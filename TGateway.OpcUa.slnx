@@ -8,6 +8,16 @@
   <Folder Name="/tests/">
     <Project Path="tests/TGateway.OpcUa.Tests/TGateway.OpcUa.Tests.csproj" />
   </Folder>
+  <Folder Name="/tests/props/">
+    <File Path="tests/interop-reference/ReferenceHost.props" />
+    <File Path="tests/interop-reference/ReferenceHost.targets" />
+  </Folder>
+  <Folder Name="/benchmarks/props/">
+    <File Path="benchmarks/reference/BenchmarkHost.targets" />
+    <File Path="benchmarks/reference/Reference.props" />
+    <File Path="benchmarks/reference/Reference.targets" />
+    <File Path="benchmarks/transport/ReferenceHost.props" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/TGateway.OpcUa.Hosted/TGateway.OpcUa.Hosted.csproj" />
     <Project Path="samples/TGateway.OpcUa.HttpsServer/TGateway.OpcUa.HttpsServer.csproj" />
@@ -19,6 +29,9 @@
     <File Path=".editorconfig" />
     <File Path=".gitignore" />
     <File Path="Directory.Build.props" />
+    <File Path="Directory.Build.targets" />
+    <File Path="OpcUaVersion.props" />
+    <File Path="PackNuget.props" />
     <File Path="README.md" />
   </Folder>
 </Solution>

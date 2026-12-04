@@ -300,7 +300,7 @@ public sealed class UaNode
         UaVariant? value = attributeId switch
         {
             UaAttributeIds.NodeId => new UaVariant(UaBuiltInType.NodeId, NodeId),
-            UaAttributeIds.NodeClass => new UaVariant(UaBuiltInType.Int32, (int)NodeClass),
+            UaAttributeIds.NodeClass => UaVariant.FromInt32((int)NodeClass),
             UaAttributeIds.BrowseName => new UaVariant(UaBuiltInType.QualifiedName, metadata?.BrowseNameOverride ?? _browseName),
             UaAttributeIds.DisplayName => new UaVariant(UaBuiltInType.LocalizedText, metadata?.DisplayNameOverride ?? _displayName),
             UaAttributeIds.Description => new UaVariant(UaBuiltInType.LocalizedText, metadata?.Description ?? metadata?.DisplayNameOverride ?? _displayName),
@@ -316,7 +316,7 @@ public sealed class UaNode
             UaAttributeIds.DataType when NodeClass is NodeClass.Variable or NodeClass.VariableType
                 => new UaVariant(UaBuiltInType.NodeId, metadata?.DataTypeOverride ?? _dataType),
             UaAttributeIds.ValueRank when NodeClass is NodeClass.Variable or NodeClass.VariableType
-                => new UaVariant(UaBuiltInType.Int32, metadata?.ValueRankOverride ?? _valueRank),
+                => UaVariant.FromInt32(metadata?.ValueRankOverride ?? _valueRank),
             UaAttributeIds.ArrayDimensions when NodeClass is NodeClass.Variable or NodeClass.VariableType
                 => new UaVariant(UaBuiltInType.UInt32, metadata?.ArrayDimensions?.AsSpan().ToArray() ?? Array.Empty<uint>(), true),
             UaAttributeIds.AccessLevel when NodeClass == NodeClass.Variable => UaVariant.FromByte((byte)(metadata?.AccessLevel ?? _defaultAccessLevel)),

@@ -43,6 +43,16 @@ public ref struct UaBinaryReader
     private int _allocationRemaining;
 
     /// <summary>
+    /// 当前读取器最近解码的非空文本，重复 ASCII 名称直接复用，不保留可被调用方改写的输入切片。
+    /// </summary>
+    private string? _lastString;
+
+    /// <summary>
+    /// 前一个不同的非空文本，覆盖名称与语言标签交替出现的情况，存储始终限制为两个字符串引用。
+    /// </summary>
+    private string? _previousString;
+
+    /// <summary>
     /// 在读取字段前限制输入整体大小。
     /// </summary>
     public UaBinaryReader(ReadOnlySpan<byte> input, UaEncodingLimits? limits = null)
@@ -210,7 +220,7 @@ public ref struct UaBinaryReader
     }
 
     /// <summary>
-    /// 保留空引用与空文本，解码前按 UTF-16 最坏成本扣除预算。
+    /// 保留空引用与空文本，重复名称仍按 UTF-16 最坏成本扣除逻辑预算。
     /// </summary>
     public string? ReadString()
     {
@@ -219,9 +229,20 @@ public ref struct UaBinaryReader
             return null;
         var bytes = ReadRaw(length);
         ClaimAllocation(length * 2L);
+        if (length == 0)
+            return string.Empty;
+        if (_lastString is { } previous && Ascii.Equals(bytes, previous))
+            return previous;
+        if (_previousString is { } earlier && Ascii.Equals(bytes, earlier))
+        {
+            _previousString = _lastString;
+            return _lastString = earlier;
+        }
         try
         {
-            return Utf8.GetString(bytes);
+            var value = Utf8.GetString(bytes);
+            _previousString = _lastString;
+            return _lastString = value;
         }
         catch (DecoderFallbackException exception)
         {
