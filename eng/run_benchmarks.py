@@ -36,7 +36,7 @@ def fingerprint(path):
 
 def source_inputs(root):
     """覆盖运行时、生成器、负载和构建入口，结束时重新枚举以同时发现修改、增加与删除。"""
-    paths = {root / "global.json", root / "Directory.Build.props", root / "TGateway.OpcUa.slnx"}
+    paths = {root / "TGateway.OpcUa.slnx", *root.glob("*.props"), *root.glob("*.targets")}
     for directory in ["src", "schema", "benchmarks", "eng"]:
         for path in (root / directory).rglob("*"):
             if path.suffix in {".cs", ".csproj", ".props", ".targets", ".xml", ".py", ".config", ".json"} and not {"obj", "bin", "__pycache__"}.intersection(path.parts):
@@ -144,7 +144,9 @@ def run_benchmarks():
                                                         "-p:DirectoryBuildPropsPath=" + str(root / "benchmarks" / "reference" / "Reference.props"),
                                                         "-p:DirectoryBuildTargetsPath=" + str(root / "benchmarks" / "reference" / "Reference.targets")],
                                          output / "reference-build.log", 900, environment))
-        manifest["steps"].append(execute(root, command + ["build", "benchmarks/TGateway.OpcUa.Benchmarks.csproj", "-c", "Release"],
+        manifest["steps"].append(execute(root, command + ["build", "benchmarks/TGateway.OpcUa.Benchmarks.csproj", "-c", "Release",
+                                                        "-p:OtherTargetFrameworks=net10.0", "-p:GeneratePackageOnBuild=false",
+                                                        "-p:SmartAssemblyIsEnabled=false"],
                                          output / "benchmark-build.log", 180, environment))
         manifest["inputs"] = source_inputs(root)
         artifacts = scratch / "artifacts"
@@ -157,8 +159,9 @@ def run_benchmarks():
         manifest["candidateAssembly"] = fingerprint(executable.parent / "TGateway.OpcUa.dll")
         environment["OPCUA_CANDIDATE_SHA256"] = manifest["candidateAssembly"]["sha256"]
         candidate = output / "runtime" / "TGateway.OpcUa.dll"
-        candidate.parent.mkdir()
-        shutil.copyfile(executable.parent / "TGateway.OpcUa.dll", candidate)
+        # 保留运行时解析所需的完整输出，并让子进程逐项核对基础库与其依赖闭包。
+        shutil.copytree(executable.parent, candidate.parent)
+        manifest["frozenRuntimeFiles"] = [fingerprint(path) for path in sorted(candidate.parent.rglob("*")) if path.is_file()]
         manifest["frozenCandidateAssembly"] = fingerprint(candidate)
         if manifest["frozenCandidateAssembly"]["sha256"] != manifest["candidateAssembly"]["sha256"]:
             raise ValueError("The frozen candidate runtime copy does not match the completed build.")
@@ -179,11 +182,8 @@ def run_benchmarks():
         manifest["loadedReferenceCoreTypesAssembly"] = fingerprint(executable.parent / core_types.name)
         if manifest["referenceCoreTypesAssembly"]["sha256"] != manifest["loadedReferenceCoreTypesAssembly"]["sha256"]:
             raise ValueError("The benchmark output contains a different OPC UA Core Types assembly.")
-        manifest["archivedAssemblies"] = []
-        for assembly in [original, scratch / "reference/bin/Opc.Ua.Core/Release/net10.0/Opc.Ua.Core.dll", core_types, certificates, executable]:
-            archived = candidate.parent / assembly.name
-            shutil.copyfile(assembly, archived)
-            manifest["archivedAssemblies"].append(fingerprint(archived))
+        manifest["archivedAssemblies"] = [fingerprint(candidate.parent / assembly.name) for assembly in
+                                         [original, scratch / "reference/bin/Opc.Ua.Core/Release/net10.0/Opc.Ua.Core.dll", core_types, certificates, executable]]
         if args.suite in {"builtin", "diagnostic", "all"}:
             manifest["correctnessPreflight"] = execute(root, command + ["exec", str(executable), "--validate-builtins"],
                                                        output / "correctness-preflight.log", 120, environment)
@@ -213,6 +213,8 @@ def run_benchmarks():
         manifest["sourceStability"] = {"unchanged": after == manifest["inputs"], "inputsAfter": after}
         if not manifest["sourceStability"]["unchanged"]:
             raise ValueError("Benchmark source or build inputs changed during execution; this run cannot validate performance.")
+        if manifest["frozenRuntimeFiles"] != [fingerprint(path) for path in sorted(candidate.parent.rglob("*")) if path.is_file()]:
+            raise ValueError("The frozen benchmark runtime changed during execution.")
         manifest["status"] = "passed"
         manifest["measurement"] = args.job != "Dry"
         print("PASS: benchmark execution; Dry validates execution only." if args.job == "Dry" else "PASS: measurement completed; inspect every scenario before assessing performance.", flush=True)

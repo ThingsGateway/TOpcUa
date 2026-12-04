@@ -54,6 +54,16 @@ public ref struct UaBinaryWriter
     private const byte DataValueServerPicosecondsFlag = 32;
 
     /// <summary>
+    /// 扩展节点头声明后续绝对命名空间 URI，同时要求线上命名空间索引归零。
+    /// </summary>
+    private const byte ExpandedNodeIdNamespaceUriFlag = 128;
+
+    /// <summary>
+    /// 扩展节点头声明后续远端服务器索引。
+    /// </summary>
+    private const byte ExpandedNodeIdServerIndexFlag = 64;
+
+    /// <summary>
     /// 外部输出及不可变配额，不持有可跨挂起点使用的 Span。
     /// </summary>
     private readonly IBufferWriter<byte> _output;
@@ -312,39 +322,40 @@ public ref struct UaBinaryWriter
     }
 
     /// <summary>
-    /// 在节点编码头中合并 ExpandedNodeId 存在位。
+    /// 合并扩展节点存在位，仅覆盖线上命名空间索引，不重建或复制调用方标识。
     /// </summary>
     private void WriteNodeIdCore(UaNodeId value, byte flags)
     {
+        var namespaceIndex = (flags & ExpandedNodeIdNamespaceUriFlag) != 0 ? (ushort)0 : value.NamespaceIndex;
         switch (value.Kind)
         {
-            case 0 when value.NamespaceIndex == 0 && value.NumericIdentifier <= byte.MaxValue:
+            case 0 when namespaceIndex == 0 && value.NumericIdentifier <= byte.MaxValue:
                 WriteByte(flags);
                 WriteByte((byte)value.NumericIdentifier);
                 break;
-            case 0 when value.NamespaceIndex <= byte.MaxValue && value.NumericIdentifier <= ushort.MaxValue:
+            case 0 when namespaceIndex <= byte.MaxValue && value.NumericIdentifier <= ushort.MaxValue:
                 WriteByte((byte)(flags | 1));
-                WriteByte((byte)value.NamespaceIndex);
+                WriteByte((byte)namespaceIndex);
                 WriteUInt16((ushort)value.NumericIdentifier);
                 break;
             case 0:
                 WriteByte((byte)(flags | 2));
-                WriteUInt16(value.NamespaceIndex);
+                WriteUInt16(namespaceIndex);
                 WriteUInt32(value.NumericIdentifier);
                 break;
             case 1:
                 WriteByte((byte)(flags | 3));
-                WriteUInt16(value.NamespaceIndex);
+                WriteUInt16(namespaceIndex);
                 WriteString(value.StringIdentifier);
                 break;
             case 2:
                 WriteByte((byte)(flags | 4));
-                WriteUInt16(value.NamespaceIndex);
+                WriteUInt16(namespaceIndex);
                 WriteGuid(value.GuidIdentifier);
                 break;
             case 3:
                 WriteByte((byte)(flags | 5));
-                WriteUInt16(value.NamespaceIndex);
+                WriteUInt16(namespaceIndex);
                 CheckByteLength(value.OpaqueIdentifier.Length);
                 WriteInt32(value.OpaqueIdentifier.Length);
                 WriteRaw(value.OpaqueIdentifier.Span);
@@ -359,18 +370,8 @@ public ref struct UaBinaryWriter
     /// </summary>
     public void WriteExpandedNodeId(UaExpandedNodeId value)
     {
-        var node = value.NodeId;
-        if (value.NamespaceUri != null && node.NamespaceIndex != 0)
-        {
-            node = node.Kind switch
-            {
-                0 => new UaNodeId(node.NumericIdentifier),
-                1 => new UaNodeId(node.StringIdentifier!),
-                2 => new UaNodeId(node.GuidIdentifier),
-                _ => new UaNodeId(node.OpaqueIdentifier.Span)
-            };
-        }
-        WriteNodeIdCore(node, (byte)((value.NamespaceUri != null ? 0x80 : 0) | (value.ServerIndex != 0 ? 0x40 : 0)));
+        WriteNodeIdCore(value.NodeId, (byte)((value.NamespaceUri != null ? ExpandedNodeIdNamespaceUriFlag : 0)
+            | (value.ServerIndex != 0 ? ExpandedNodeIdServerIndexFlag : 0)));
         if (value.NamespaceUri != null)
             WriteString(value.NamespaceUri);
         if (value.ServerIndex != 0)

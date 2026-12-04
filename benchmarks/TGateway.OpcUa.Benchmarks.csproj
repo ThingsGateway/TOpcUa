@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <ReferenceBinaries Condition="'$(ReferenceBinaries)' == ''">$(OpcUaArtifacts)\..\reference\bin</ReferenceBinaries>
+    <UaBenchmarkRuntimeDirectory Condition="'$(UaBenchmarkRuntimeDll)' != ''">$([System.IO.Path]::GetDirectoryName('$(UaBenchmarkRuntimeDll)'))</UaBenchmarkRuntimeDirectory>
   </PropertyGroup>
   <ItemGroup>
     <!-- 进程级网络负载各自拥有独立入口与依赖图，不编入微基准宿主。 -->
@@ -15,7 +16,25 @@
       <HintPath>$(UaBenchmarkRuntimeDll)</HintPath>
       <Private>true</Private>
     </Reference>
-    <PackageReference Include="TGateway.Foundation" Version="2.4.5" Condition="'$(UaBenchmarkRuntimeDll)' != ''" />
+    <!-- 包声明提供完整传递依赖，直接引用将基础库及工具库固定为本轮已验证的实际快照。 -->
+    <PackageReference Include="TGateway.Foundation" Version="$(TGatewayFoundationVersion)"
+                      Condition="'$(UaBenchmarkRuntimeDll)' != ''" />
+    <Reference Include="TGateway.Foundation" Condition="'$(UaBenchmarkRuntimeDll)' != ''">
+      <HintPath>$(UaBenchmarkRuntimeDirectory)\TGateway.Foundation.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="TUtility" Condition="'$(UaBenchmarkRuntimeDll)' != ''">
+      <HintPath>$(UaBenchmarkRuntimeDirectory)\TUtility.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="TUtility.Core" Condition="'$(UaBenchmarkRuntimeDll)' != ''">
+      <HintPath>$(UaBenchmarkRuntimeDirectory)\TUtility.Core.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="TUtility.App" Condition="'$(UaBenchmarkRuntimeDll)' != ''">
+      <HintPath>$(UaBenchmarkRuntimeDirectory)\TUtility.App.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
     <!-- 只在对照工程使用冻结源码编译产物，不将官方 SDK 引入新驱动的实现。 -->
     <Reference Include="Opc.Ua.Types">
       <HintPath>$(ReferenceBinaries)\Opc.Ua.Types\Release\$(TargetFramework)\Opc.Ua.Types.dll</HintPath>

@@ -1,0 +1,23 @@
+<Project>
+  <PropertyGroup>
+    <!-- 只有显式导入本文件的产品库参与打包，测试与示例保持不可打包。 -->
+    <IsPackable>true</IsPackable>
+    <!-- 验证构建沿用任务输出根，普通构建写入工作区共用的 NuGet 目录。 -->
+    <PackageOutputPath Condition="'$(PackageOutputPath)' == '' AND '$(OpcUaArtifacts)' != ''">$(OpcUaArtifacts)\packages</PackageOutputPath>
+    <PackageOutputPath Condition="'$(PackageOutputPath)' == ''">$(MSBuildThisFileDirectory)..\nupkgs</PackageOutputPath>
+    <!-- 包内资源名称与 TGateway 保持一致，资源随本项目一同交付。 -->
+    <PackageTags>TGateway;OPC;OPCUA;IOT;设备采集;边缘网关;物联网</PackageTags>
+    <PackageProjectUrl>https://gitee.com/ThingsGateway/ThingsGateway</PackageProjectUrl>
+    <PackageIcon>favicon.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <!-- 使用包根目录中的说明、许可证和品牌资源，安装时不复制到消费者项目。 -->
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" />
+    <None Include="$(MSBuildThisFileDirectory)LICENSE" Pack="true" PackagePath="\" />
+    <None Include="$(MSBuildThisFileDirectory)favicon.png" Pack="true" PackagePath="\" />
+    <None Include="$(MSBuildThisFileDirectory)logo.svg" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

@@ -31,7 +31,7 @@ def fingerprint(path):
 
 def source_inputs(root):
     """枚举源码、模型、夹具、运行器和可用的冻结 XSD，结束时重新枚举以识别新增和删除。"""
-    paths = {root / "global.json", root / "Directory.Build.props", root / "TGateway.OpcUa.slnx"}
+    paths = {root / "TGateway.OpcUa.slnx", *root.glob("*.props"), *root.glob("*.targets")}
     for directory in ["src", "schema", "tests", "samples", "eng"]:
         for path in (root / directory).rglob("*"):
             if path.suffix.lower() in {".cs", ".csproj", ".props", ".targets", ".xml", ".bsd", ".py", ".config", ".json"} and not {"obj", "bin", "__pycache__"}.intersection(path.parts):
@@ -135,10 +135,12 @@ def verify():
     environment["OPCUA_TASK_ROOT"] = str(scratch)
     output = scratch / "verification" / f"{args.mode}-{stamp}"
     output.mkdir(parents=True)
-    manifest = {"mode": args.mode, "security": args.security, "policy": args.policy, "identity": args.identity,
-                "sdk": json.loads((root / "global.json").read_text(encoding="utf-8"))["sdk"], "steps": [], "status": "running",
-                "inputs": source_inputs(root)}
     command = [sys.executable, str(root / "eng" / "run_dotnet.py")]
+    # 记录本次实际选用的 SDK，不依赖仓库内固定版本文件。
+    sdk_version = subprocess.check_output(command + ["--version"], cwd=root, env=environment, text=True, timeout=60).strip()
+    manifest = {"mode": args.mode, "security": args.security, "policy": args.policy, "identity": args.identity,
+                "sdk": {"version": sdk_version}, "steps": [], "status": "running",
+                "inputs": source_inputs(root)}
     print(f"Verification evidence: {output}", flush=True)
     try:
         names = None

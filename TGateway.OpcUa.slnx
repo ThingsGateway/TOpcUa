@@ -15,4 +15,10 @@
     <Project Path="samples/TGateway.OpcUa.Validation/TGateway.OpcUa.Validation.csproj" />
     <Project Path="samples/TGateway.OpcUa.History/TGateway.OpcUa.History.csproj" />
   </Folder>
+  <Folder Name="/props/">
+    <File Path=".editorconfig" />
+    <File Path=".gitignore" />
+    <File Path="Directory.Build.props" />
+    <File Path="README.md" />
+  </Folder>
 </Solution>

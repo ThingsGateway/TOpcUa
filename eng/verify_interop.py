@@ -39,7 +39,7 @@ def wait_ready(process, address, timeout):
 
 def interop_inputs(root):
     """枚举协议、生成器、两侧宿主及执行脚本，结束时同时检测输入修改、增删。"""
-    paths = {root / "global.json", root / "Directory.Build.props", root / "docs" / "baseline" / "protocol-data.json"}
+    paths = {root / "docs" / "baseline" / "protocol-data.json", *root.glob("*.props"), *root.glob("*.targets")}
     for directory in ["src", "schema", "eng", "tests/interop-reference", "tests/interop-independent", "samples/TGateway.OpcUa.QuickStart"]:
         for path in (root / directory).rglob("*"):
             if path.suffix in {".cs", ".csproj", ".props", ".targets", ".xml", ".py", ".config", ".json"} and not {"obj", "bin", "__pycache__"}.intersection(path.parts):

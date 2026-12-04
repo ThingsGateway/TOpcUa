@@ -32,10 +32,10 @@ Dry默认只检查执行与数据等价。Quick固定一个进程启动、三轮
 
 1. 检查参考 HEAD 和干净状态，核对冻结标准输入摘要。
 2. 使用 `reference/Reference.props`、`Reference.targets` 构建官方 Core 及其 Types 依赖；不修改参考源码，所有输出隔离。
-3. 构建基准，核对官方 Core/Types/Core.Types/Certificates DLL 与源码产物的 SHA256；将被测库 DLL 固定到当前运行的 `runtime/`，BDN 子构建通过显式 DLL 引用加载该快照。
-4. 每个 Setup 再核对双方**实际加载**的程序集版本及 SHA256；身份场景另外核对用户令牌和证书所属程序集，不符则失败退出。子构建继续正常构建依赖，避免 `BuildProjectReferences=false` 使 BDN 自动宿主缺失必要输出。
+3. 构建基准，核对官方 Core/Types/Core.Types/Certificates DLL 与源码产物的 SHA256；将完整运行输出固定到当前运行的 `runtime/`，BDN 子构建通过显式 DLL 引用加载被测库及同一份 Foundation、TUtility。
+4. 每个 Setup 再核对双方**实际加载**的程序集版本及 SHA256，平台依赖按实际加载的 `runtimes/` 路径比较；身份场景另外核对用户令牌和证书所属程序集，不符则失败退出。子构建正常编译基准宿主，完成依赖复制后恢复固定的基础库，避免同版本传递包替换被测产物；不要全局设置 `BuildProjectReferences=false`。
 5. 在计量外逐字节比较编码结果，并检查双方解码后的每个业务字段。内置值与诊断另执行全部124种输入的独立预检，包括矩阵维度和破坏来源缓冲后的所有权检查。
-6. 执行选定 BDN 作业，保留日志、JSON/CSV/Markdown 原始结果、输入及二进制摘要；结束时重新枚举并核对运行时、生成器、负载、工程配置和脚本输入，运行中变动则拒绝该次测量。
+6. 执行选定 BDN 作业，保留日志、JSON/CSV/Markdown 原始结果、输入及二进制摘要；结束时重新枚举并核对完整运行快照、运行时源码、生成器、负载、工程配置和脚本输入，运行中变动则拒绝该次测量。
 
 基准工程对官方 Types/Core 历史传递包排除 compile/runtime 资产，生产库的依赖不因此改变。Core 的日志初始化依赖显式声明与冻结源码一致的 Logging/Telemetry 及其 Diagnostics、Channels、Http、RateLimiting、Bcl.TimeProvider 依赖闭包，自动宿主正常继承这些运行资产；它们与 Foundation 的历史 10.x 传递资产分开处理。程序集身份校验专门防止包解析覆盖显式参考 DLL。
 

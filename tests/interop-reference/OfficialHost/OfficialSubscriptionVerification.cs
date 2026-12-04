@@ -206,7 +206,7 @@ internal sealed class OfficialSubscriptionVerification
         Console.WriteLine("DiagnosticFieldVerification: official client; session fields, service counters and arrays matched their structures; security access verified.");
     }
 
-    /// <summary>官方客户端按实际会话身份浏览诊断实例，字段与同批完整结构必须具有相同类型和内容。</summary>
+    /// <summary>官方客户端核对诊断字段与完整结构一致；未加密通道须隐藏安全实例并拒绝标准数组读取。</summary>
     private async Task RequireDiagnosticFieldsAsync(uint subscriptions, uint items)
     {
         var array = await SendAsync<ReadResponse>(new ReadRequest { RequestHeader = Header(), TimestampsToReturn = TimestampsToReturn.Neither,
@@ -252,9 +252,13 @@ internal sealed class OfficialSubscriptionVerification
             throw new InvalidOperationException("The official diagnostic fields did not track their actual session resources.");
         if (_channel.EndpointDescription.SecurityMode != MessageSecurityMode.SignAndEncrypt)
         {
+            if (parents.ContainsKey("SessionSecurityDiagnostics"))
+                throw new InvalidOperationException("The unencrypted official client could browse its protected security diagnostics.");
             var denied = await SendAsync<ReadResponse>(new ReadRequest { RequestHeader = Header(), NodesToRead = new[] {
-                new ReadValueId { NodeId = parents["SessionSecurityDiagnostics"], AttributeId = Attributes.Value } } });
-            if (denied.Results.Count != 1 || denied.Results[0].StatusCode != StatusCodes.BadSecurityModeInsufficient)
+                new ReadValueId { NodeId = VariableIds.Server_ServerDiagnostics_SessionsDiagnosticsSummary_SessionSecurityDiagnosticsArray,
+                    AttributeId = Attributes.Value } } });
+            if (denied.Results.Count != 1 || denied.Results[0].StatusCode != StatusCodes.BadSecurityModeInsufficient
+                || !denied.Results[0].WrappedValue.IsNull)
                 throw new InvalidOperationException("The unencrypted official client was not denied access to security diagnostics.");
             return;
         }

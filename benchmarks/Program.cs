@@ -20,7 +20,7 @@ internal static class Program
     private const byte PresentLocaleAndTextMask = 3;
 
     /// <summary>
-    /// 透传调用方参数，并复用先行构建的固定依赖产物，避免基准子构建改变被测库的编译选项。
+    /// 透传调用方参数，子构建固定为NET10并复用被测库快照，禁止触发依赖项目的打包或混淆。
     /// </summary>
     private static int Main(string[] args)
     {
@@ -54,6 +54,9 @@ internal static class Program
                 new MsBuildArgument("-p:RestoreFallbackFolders=" + Environment.GetEnvironmentVariable("OPCUA_RESTORE_FALLBACK")),
                 new MsBuildArgument("-p:CustomBeforeMicrosoftCommonTargets=" + hostTargets),
                 new MsBuildArgument("-p:UaBenchmarkRuntimeDll=" + candidate),
+                new MsBuildArgument("-p:OtherTargetFrameworks=net10.0"),
+                new MsBuildArgument("-p:GeneratePackageOnBuild=false"),
+                new MsBuildArgument("-p:SmartAssemblyIsEnabled=false"),
                 new MsBuildArgument("-bl:" + Path.Combine(logs, "{}.binlog"))
             })
             .DontEnforcePowerPlan()

@@ -6,7 +6,7 @@
 python tests/reference-apps/verify.py --client-mode all
 ```
 
-前提是 .NET SDK 10.0.100、Foundation 包源和 Windows x64 原生工具链可用，参考 checkout 干净且处于冻结提交。首次冷构建官方应用约需数分钟；脚本为官方构建保留 420 秒预算。正常构建本库和默认 solution 无需参考应用。
+前提是支持 .NET 10 的 SDK、Foundation 包源和 Windows x64 原生工具链可用，参考 checkout 干净且处于冻结提交。首次冷构建官方应用约需数分钟；脚本为官方构建保留 420 秒预算。正常构建本库和默认 solution 无需参考应用。
 
 默认仅运行新侧 JIT；`--client-mode all` 执行两个方向 × net10 × 新侧 JIT/win-x64 NativeAOT 的四组合，官方侧均为 net10 JIT。定向排错可以使用：
 

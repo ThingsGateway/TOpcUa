@@ -2,11 +2,30 @@
 
 独立的 OPC UA Client、Server 与复杂类型库，基于 Foundation，可在独立宿主中使用，不依赖 TGateway 主程序或插件。
 
-项目目标框架为 `net10.0`，构建使用 `global.json` 指定的 .NET SDK 10.0.100。源生成器目标为 `netstandard2.0`。
+项目目标框架为 `net10.0`，使用本机支持该目标框架的 .NET SDK 构建。源生成器目标为 `netstandard2.0`。
+
+## NuGet 包
+
+| 包 | 用途 |
+| --- | --- |
+| `TGateway.OpcUa` | OPC UA Client、Server、协议编解码与复杂类型 |
+| `TGateway.OpcUa.Hosting` | 宿主配置与依赖注入 |
+| `TGateway.OpcUa.Https` | TouchSocket HTTPS 与 WebSocket 传输 |
+| `TGateway.OpcUa.Generators` | 业务模型与协议的编译期源生成器 |
+
+在项目根目录打包：
+
+```powershell
+dotnet pack TGateway.OpcUa.slnx -c Release -p:UseLocalWorkspaceReferences=false -p:GeneratePackageOnBuild=false
+```
+
+包输出到上一级 `nupkgs` 目录。完整工作区默认引用本地 Foundation 源码；上述命令改用 `TGateway.Foundation` NuGet 包。Release 构建也会自动打包产品库。
+
+消费者按需引用宿主与传输包；需要生成业务模型时，另行引用 `TGateway.OpcUa.Generators` 并设置 `PrivateAssets="all"`。模型编译输入见[源生成指南](docs/source-generation.md#配置编译输入)。
 
 ## 快速开始
 
-准备 Python 3 和上述 .NET SDK，在本项目根目录的两个终端中分别运行服务器和客户端。HTTPS 与 WebSocket 使用原版 TouchSocket 4.3.11；`eng/run_dotnet.py` 负责统一启动环境：
+准备 Python 3 和支持 .NET 10 的 SDK，在本项目根目录的两个终端中分别运行服务器和客户端。HTTPS 与 WebSocket 使用原版 TouchSocket 4.3.11；`eng/run_dotnet.py` 负责统一启动环境：
 
 ```powershell
 python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- server

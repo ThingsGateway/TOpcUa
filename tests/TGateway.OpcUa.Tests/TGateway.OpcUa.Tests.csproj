@@ -47,7 +47,7 @@
     <ProjectReference Include="..\..\src\TGateway.OpcUa.Hosting\TGateway.OpcUa.Hosting.csproj" />
     <ProjectReference Include="..\..\src\TGateway.OpcUa.Https\TGateway.OpcUa.Https.csproj" />
     <ProjectReference Include="..\..\src\TGateway.OpcUa.Generators\TGateway.OpcUa.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(MicrosoftCodeAnalysisVersion)" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageReference Include="NUnit" Version="5.0.0" />
     <PackageReference Include="NUnit3TestAdapter" Version="6.3.1" PrivateAssets="all" />

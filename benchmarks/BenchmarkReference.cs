@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Security.Cryptography;
 
 namespace TGateway.OpcUa.Benchmarks;
@@ -77,5 +79,45 @@ internal static class BenchmarkReference
         }
 
         Console.WriteLine($"Candidate: {typeof(UaBinaryWriter).Assembly.FullName}; SHA256={loadedCandidateHash}");
+        VerifyCandidateDependencies();
+    }
+
+    /// <summary>
+    /// 按宿主实际选择的相对运行时路径核对完整依赖快照，包含平台专用实现而非同名占位程序集。
+    /// </summary>
+    private static void VerifyCandidateDependencies()
+    {
+        var candidate = Environment.GetEnvironmentVariable("OPCUA_CANDIDATE_ASSEMBLY")
+            ?? throw new InvalidOperationException("The frozen candidate runtime is not configured.");
+        var directory = Path.GetDirectoryName(Path.GetFullPath(candidate))!;
+        var pending = new Stack<Assembly>();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        pending.Push(typeof(UaBinaryWriter).Assembly);
+        pending.Push(typeof(TouchSocket.Core.ByteBlock).Assembly);
+        pending.Push(typeof(TouchSocket.Sockets.TcpClient).Assembly);
+        pending.Push(Assembly.Load("TGateway.Foundation"));
+
+        while (pending.TryPop(out var loaded))
+        {
+            var name = loaded.GetName().Name!;
+            if (!visited.Add(name))
+                continue;
+
+            var relative = Path.GetRelativePath(AppContext.BaseDirectory, loaded.Location);
+            var path = Path.Combine(directory, relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                ? name + ".dll" : relative);
+            using var expected = File.OpenRead(path);
+            using var actual = File.OpenRead(loaded.Location);
+            var actualHash = SHA256.HashData(actual);
+            if (!SHA256.HashData(expected).AsSpan().SequenceEqual(actualHash))
+                throw new InvalidOperationException($"A candidate dependency differs from the frozen runtime: {loaded.FullName}; path {loaded.Location}.");
+
+            Console.WriteLine($"CandidateDependency: {loaded.FullName}; SHA256={Convert.ToHexString(actualHash)}");
+            foreach (var reference in loaded.GetReferencedAssemblies())
+            {
+                if (File.Exists(Path.Combine(directory, reference.Name + ".dll")))
+                    pending.Push(Assembly.Load(reference));
+            }
+        }
     }
 }

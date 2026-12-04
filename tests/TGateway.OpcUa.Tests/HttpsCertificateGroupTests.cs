@@ -221,14 +221,15 @@ public sealed class HttpsCertificateGroupTests
         await Request(successor, host.Address, budget.Token);
     }
 
-    /// <summary>离线完整签发链必须真正在线发送中间CA，客户端只有根信任且禁止下载，不借机器预装中间证书。</summary>
+    /// <summary>离线完整签发链使用独立CA名称隔离平台证书查找，实际TLS必须发送中间CA，客户端只显式信任根且禁止下载。</summary>
     [Test]
     public async Task NativeTlsSendsTheConfiguredIntermediateChain()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(25)); using var fixture = new HttpsCertificateGroupFixture();
         var start = DateTimeOffset.UtcNow.AddDays(-1); var end = CertificateFixture.Now.AddYears(2);
-        using var root = CertificateFixture.CreateAuthority(null, "CN=TLS Push Root", notBefore: start, notAfter: end);
-        using var issuer = CertificateFixture.CreateAuthority(root, "CN=TLS Push Intermediate", notBefore: start, notAfter: end.AddDays(-1));
+        var identity = Guid.NewGuid().ToString("N");
+        using var root = CertificateFixture.CreateAuthority(null, "CN=TLS Push Root " + identity, notBefore: start, notAfter: end);
+        using var issuer = CertificateFixture.CreateAuthority(root, "CN=TLS Push Intermediate " + identity, notBefore: start, notAfter: end.AddDays(-1));
         using var certificate = fixture.Application.Certificates.CreateApplication(uri: null, host: "localhost", client: false,
             notBefore: start, notAfter: end.AddDays(-2), issuer: issuer);
         await using var server = fixture.CreateServer(); var configuration = server.EnableServerConfiguration(fixture.Options());

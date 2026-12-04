@@ -1,0 +1,7 @@
+<Project>
+  <!-- 在项目属性确定后绑定包版本，Release 构建同时生成可发布包。 -->
+  <PropertyGroup Condition="'$(IsPackable)' == 'true'">
+    <PackageVersion>$(Version)</PackageVersion>
+    <GeneratePackageOnBuild Condition="'$(Configuration)' == 'Release'">true</GeneratePackageOnBuild>
+  </PropertyGroup>
+</Project>
