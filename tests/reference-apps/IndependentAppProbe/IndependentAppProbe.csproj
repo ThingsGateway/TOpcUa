@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible Condition="'$(UaNativePublish)' == 'true'">true</IsAotCompatible>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PublishAot Condition="'$(UaNativePublish)' == 'true'">true</PublishAot>
+    <!-- 原生进程检查自身身份，JIT 进程检查实际加载的生产库。 -->
+    <DefineConstants Condition="'$(UaNativePublish)' == 'true'">$(DefineConstants);UA_APP_NATIVE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 应用验收只复用自己的示例模型和生产 API，不引用官方协议类型。 -->
+    <Compile Include="..\..\..\samples\TGateway.OpcUa.QuickStart\SampleModel.cs" Link="SampleModel.cs" />
+    <!-- 共享模型安装事件和动态类型方法，原始应用探针必须链接其完整实现。 -->
+    <Compile Include="..\..\..\samples\TGateway.OpcUa.QuickStart\SampleEvents.cs" Link="SampleEvents.cs" />
+    <Compile Include="..\..\..\samples\TGateway.OpcUa.QuickStart\SampleModelChanges.cs" Link="SampleModelChanges.cs" />
+    <ProjectReference Include="..\..\..\src\TGateway.OpcUa\TGateway.OpcUa.csproj" />
+  </ItemGroup>
+</Project>

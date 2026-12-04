@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 客户端缓存使用固定选择顺序；生成字段索引和过滤子句，运行时不解析路径。 -->
+<ConditionEvents>
+  <Column Name="EventType" Owner="BaseEventType" Path="EventType" Attribute="Value" Type="NodeId" />
+  <Column Name="EventId" Owner="BaseEventType" Path="EventId" Attribute="Value" Type="ByteString" />
+  <Column Name="ConditionId" Owner="ConditionType" Path="" Attribute="NodeId" Type="NodeId" />
+  <Column Name="BranchId" Owner="ConditionType" Path="BranchId" Attribute="Value" Type="NodeId" />
+  <Column Name="Retain" Owner="ConditionType" Path="Retain" Attribute="Value" Type="Boolean" />
+  <Column Name="Enabled" Owner="ConditionType" Path="EnabledState/Id" Attribute="Value" Type="Boolean" />
+  <Column Name="Acked" Owner="AcknowledgeableConditionType" Path="AckedState/Id" Attribute="Value" Type="Boolean" />
+  <Column Name="Confirmed" Owner="AcknowledgeableConditionType" Path="ConfirmedState/Id" Attribute="Value" Type="Boolean" />
+  <Column Name="Active" Owner="AlarmConditionType" Path="ActiveState/Id" Attribute="Value" Type="Boolean" />
+  <Column Name="Severity" Owner="BaseEventType" Path="Severity" Attribute="Value" Type="UInt16" />
+  <Column Name="Message" Owner="BaseEventType" Path="Message" Attribute="Value" Type="LocalizedText" />
+  <Column Name="Time" Owner="BaseEventType" Path="Time" Attribute="Value" Type="DateTime" />
+  <Column Name="ReceiveTime" Owner="BaseEventType" Path="ReceiveTime" Attribute="Value" Type="DateTime" />
+  <Column Name="SourceNode" Owner="BaseEventType" Path="SourceNode" Attribute="Value" Type="NodeId" />
+  <Column Name="Quality" Owner="ConditionType" Path="Quality" Attribute="Value" Type="StatusCode" />
+  <Column Name="Comment" Owner="ConditionType" Path="Comment" Attribute="Value" Type="LocalizedText" />
+</ConditionEvents>

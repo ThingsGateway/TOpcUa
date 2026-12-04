@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 尺寸来自冻结安全策略元数据与 UA Binary 规则；生成目录不自动开放对应端点。 -->
+<SecurityPolicies>
+  <Policy Name="None" Uri="http://opcfoundation.org/UA/SecurityPolicy#None" Description="显式不签名、不加密的标准策略身份。" />
+  <Policy Name="Basic128Rsa15" Kind="RsaSha1" Uri="http://opcfoundation.org/UA/SecurityPolicy#Basic128Rsa15" Description="显式选择的P_SHA1、HMAC-SHA1、AES128-CBC及RSA-PKCS1-SHA1传统策略身份。">
+    <Parameter Name="DerivedSignatureKeyLength" Value="16" Description="每方向HMAC-SHA1签名密钥字节数，与20字节完整摘要分开。" />
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="16" Description="每方向AES128密钥字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="16" Description="每方向CBC初始向量字节数。" />
+    <Parameter Name="SymmetricSignatureLength" Value="20" Description="完整HMAC-SHA1签名字节数，不按密钥长度截短。" />
+    <Parameter Name="SecureChannelNonceLength" Value="16" Description="安全通道每方nonce的精确字节数。" />
+    <Uri Name="AsymmetricSignatureUri" Value="http://www.w3.org/2000/09/xmldsig#rsa-sha1" Description="会话RSA-PKCS1-SHA1签名的标准算法身份。" />
+    <Uri Name="AsymmetricEncryptionUri" Value="http://www.w3.org/2001/04/xmlenc#rsa-1_5" Description="用户名密码RSA-PKCS1v1.5加密的标准算法身份。" />
+    <Parameter Name="MinAsymmetricKeyLength" Value="1024" Description="此显式策略允许的RSA最小密钥位数，证书信任仍单独验证。" />
+    <Parameter Name="MaxAsymmetricKeyLength" Value="2048" Description="此显式策略允许的RSA最大密钥位数。" />
+    <Parameter Name="AsymmetricEncryptionOverhead" Value="11" Description="PKCS1v1.5每个RSA密文块的最小编码开销字节数。" />
+    <Parameter Name="SymmetricBlockLength" Value="16" Description="AES-CBC明文块字节数。" />
+    <Parameter Name="CertificateThumbprintLength" Value="20" Description="OPN接收方证书的SHA1指纹字节数。" />
+    <Parameter Name="ExtraPaddingKeyLength" Value="2048" Description="OPN扩展填充计数的RSA位数阈值，此策略最大密钥不超过它。" />
+    <Algorithm Name="AsymmetricSignatureHash" Type="HashAlgorithmName" Value="SHA1" Description="RSA签名、P_SHA1派生和HMAC-SHA1使用的固定摘要。" />
+    <Algorithm Name="AsymmetricSignaturePadding" Type="RSASignaturePadding" Value="Pkcs1" Description="OPN和会话签名使用PKCS1v1.5。" />
+    <Algorithm Name="AsymmetricEncryptionPadding" Type="RSAEncryptionPadding" Value="Pkcs1" Description="OPN和用户名密码使用RSA-PKCS1v1.5加密。" />
+    <Parameter Name="SessionNonceLength" Value="32" Description="会话挑战使用32字节，不能复用16字节的安全通道随机数长度。" />
+  </Policy>
+  <Policy Name="Basic256" Kind="RsaSha1" Uri="http://opcfoundation.org/UA/SecurityPolicy#Basic256" Description="显式选择的P_SHA1、HMAC-SHA1、AES256-CBC、RSA-OAEP-SHA1及RSA-PKCS1-SHA1传统策略身份。">
+    <Parameter Name="DerivedSignatureKeyLength" Value="24" Description="每方向HMAC-SHA1签名密钥字节数，与20字节完整摘要分开。" />
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="32" Description="每方向AES256密钥字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="16" Description="每方向CBC初始向量字节数。" />
+    <Parameter Name="SymmetricSignatureLength" Value="20" Description="完整HMAC-SHA1签名字节数，不按密钥长度截短。" />
+    <Parameter Name="SecureChannelNonceLength" Value="32" Description="安全通道每方nonce的精确字节数。" />
+    <Uri Name="AsymmetricSignatureUri" Value="http://www.w3.org/2000/09/xmldsig#rsa-sha1" Description="会话RSA-PKCS1-SHA1签名的标准算法身份。" />
+    <Uri Name="AsymmetricEncryptionUri" Value="http://www.w3.org/2001/04/xmlenc#rsa-oaep" Description="用户名密码RSA-OAEP-SHA1加密的标准算法身份。" />
+    <Parameter Name="MinAsymmetricKeyLength" Value="1024" Description="此显式策略允许的RSA最小密钥位数，证书信任仍单独验证。" />
+    <Parameter Name="MaxAsymmetricKeyLength" Value="2048" Description="此显式策略允许的RSA最大密钥位数。" />
+    <Parameter Name="AsymmetricEncryptionOverhead" Value="42" Description="OAEP-SHA1每个RSA密文块减少的明文字节数。" />
+    <Parameter Name="SymmetricBlockLength" Value="16" Description="AES-CBC明文块字节数。" />
+    <Parameter Name="CertificateThumbprintLength" Value="20" Description="OPN接收方证书的SHA1指纹字节数。" />
+    <Parameter Name="ExtraPaddingKeyLength" Value="2048" Description="OPN扩展填充计数的RSA位数阈值，此策略最大密钥不超过它。" />
+    <Algorithm Name="AsymmetricSignatureHash" Type="HashAlgorithmName" Value="SHA1" Description="RSA签名、P_SHA1派生和HMAC-SHA1使用的固定摘要。" />
+    <Algorithm Name="AsymmetricSignaturePadding" Type="RSASignaturePadding" Value="Pkcs1" Description="OPN和会话签名使用PKCS1v1.5。" />
+    <Algorithm Name="AsymmetricEncryptionPadding" Type="RSAEncryptionPadding" Value="OaepSHA1" Description="OPN和用户名密码使用带SHA1的RSA-OAEP加密。" />
+    <Parameter Name="SessionNonceLength" Value="32" Description="会话挑战的最少字节数，与通道随机数分别验证。" />
+  </Policy>
+  <Policy Name="Basic256Sha256" Kind="RsaSha256" Uri="http://opcfoundation.org/UA/SecurityPolicy#Basic256Sha256" Description="P_SHA256、HMAC-SHA256、AES256-CBC、RSA-OAEP-SHA1 与 RSA-PKCS1-SHA256 策略身份。">
+    <Parameter Name="DerivedSignatureKeyLength" Value="32" Description="每方向 HMAC 签名密钥字节数。" />
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="32" Description="每方向 AES256 密钥字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="16" Description="每方向 CBC 初始向量字节数。" />
+    <Parameter Name="SymmetricSignatureLength" Value="32" Description="完整 HMAC-SHA256 签名字节数，不截短。" />
+    <Parameter Name="SecureChannelNonceLength" Value="32" Description="安全通道每方 nonce 的精确字节数，会话应用 nonce 至少采用此长度。" />
+    <Uri Name="AsymmetricSignatureUri" Value="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256" Description="会话应用签名的标准算法身份，不能用摘要 OID 代替。" />
+    <Uri Name="AsymmetricEncryptionUri" Value="http://www.w3.org/2001/04/xmlenc#rsa-oaep" Description="用户名密码令牌的 RSA-OAEP-SHA1 算法身份，不以安全策略 URI 代替。" />
+    <Parameter Name="MinAsymmetricKeyLength" Value="2048" Description="应用证书 RSA 最小密钥位数。" />
+    <Parameter Name="MaxAsymmetricKeyLength" Value="4096" Description="应用证书 RSA 最大密钥位数。" />
+    <Parameter Name="AsymmetricEncryptionOverhead" Value="42" Description="OAEP-SHA1 每 RSA 密文块减少的明文字节数，等于两倍摘要长度加二。" />
+    <Parameter Name="SymmetricBlockLength" Value="16" Description="AES-CBC 明文块字节数，UA 填充独立于密码原语。" />
+    <Parameter Name="CertificateThumbprintLength" Value="20" Description="OPN 接收方证书的 SHA1 指纹字节数，不用于消息签名。" />
+    <Parameter Name="ExtraPaddingKeyLength" Value="2048" Description="接收方 RSA 密钥超过此位数时，OPN 填充增加高八位计数字节。" />
+    <Algorithm Name="AsymmetricSignatureHash" Type="HashAlgorithmName" Value="SHA256" Description="OPN 的 RSA 签名摘要算法，区别于 OAEP 的 SHA1。" />
+    <Algorithm Name="AsymmetricSignaturePadding" Type="RSASignaturePadding" Value="Pkcs1" Description="OPN 签名使用 PKCS1 v1.5 编码。" />
+    <Algorithm Name="AsymmetricEncryptionPadding" Type="RSAEncryptionPadding" Value="OaepSHA1" Description="OPN 加密使用带 SHA1 的 RSA-OAEP。" />
+    <Parameter Name="SessionNonceLength" Value="32" Description="会话挑战的最少字节数，与通道随机数分别验证。" />
+  </Policy>
+  <Policy Name="Aes128_Sha256_RsaOaep" Kind="RsaSha256" Uri="http://opcfoundation.org/UA/SecurityPolicy#Aes128_Sha256_RsaOaep" Description="P_SHA256、HMAC-SHA256、AES128-CBC、RSA-OAEP-SHA1 与 RSA-PKCS1-SHA256 策略身份。">
+    <Parameter Name="DerivedSignatureKeyLength" Value="32" Description="每方向 HMAC 签名密钥字节数，与 AES 密钥长度分别计算。" />
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="16" Description="每方向 AES128 密钥字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="16" Description="每方向 CBC 初始向量字节数。" />
+    <Parameter Name="SymmetricSignatureLength" Value="32" Description="完整 HMAC-SHA256 签名字节数。" />
+    <Parameter Name="SecureChannelNonceLength" Value="32" Description="安全通道每方 nonce 的精确字节数，会话应用 nonce 至少采用此长度。" />
+    <Uri Name="AsymmetricSignatureUri" Value="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256" Description="会话应用签名的标准算法身份。" />
+    <Uri Name="AsymmetricEncryptionUri" Value="http://www.w3.org/2001/04/xmlenc#rsa-oaep" Description="用户名密码令牌的 RSA-OAEP-SHA1 算法身份。" />
+    <Parameter Name="MinAsymmetricKeyLength" Value="2048" Description="应用证书 RSA 最小密钥位数。" />
+    <Parameter Name="MaxAsymmetricKeyLength" Value="4096" Description="应用证书 RSA 最大密钥位数。" />
+    <Parameter Name="AsymmetricEncryptionOverhead" Value="42" Description="OAEP-SHA1 每 RSA 密文块减少的明文字节数。" />
+    <Parameter Name="SymmetricBlockLength" Value="16" Description="AES-CBC 明文块字节数。" />
+    <Parameter Name="CertificateThumbprintLength" Value="20" Description="OPN 接收方证书的 SHA1 指纹字节数。" />
+    <Parameter Name="ExtraPaddingKeyLength" Value="2048" Description="接收方 RSA 超过此位数时，OPN 填充增加高八位计数字节。" />
+    <Algorithm Name="AsymmetricSignatureHash" Type="HashAlgorithmName" Value="SHA256" Description="OPN 和会话应用签名的摘要算法。" />
+    <Algorithm Name="AsymmetricSignaturePadding" Type="RSASignaturePadding" Value="Pkcs1" Description="OPN 和会话应用签名使用 PKCS1 v1.5。" />
+    <Algorithm Name="AsymmetricEncryptionPadding" Type="RSAEncryptionPadding" Value="OaepSHA1" Description="OPN 加密使用带 SHA1 的 RSA-OAEP。" />
+    <Parameter Name="SessionNonceLength" Value="32" Description="会话挑战的最少字节数，与通道随机数分别验证。" />
+  </Policy>
+  <Policy Name="Aes256_Sha256_RsaPss" Kind="RsaSha256" Uri="http://opcfoundation.org/UA/SecurityPolicy#Aes256_Sha256_RsaPss" Description="P_SHA256、HMAC-SHA256、AES256-CBC、RSA-OAEP-SHA256 与 RSA-PSS-SHA256 策略身份。">
+    <Parameter Name="DerivedSignatureKeyLength" Value="32" Description="每方向 HMAC 签名密钥字节数。" />
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="32" Description="每方向 AES256 密钥字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="16" Description="每方向 CBC 初始向量字节数。" />
+    <Parameter Name="SymmetricSignatureLength" Value="32" Description="完整 HMAC-SHA256 签名字节数。" />
+    <Parameter Name="SecureChannelNonceLength" Value="32" Description="安全通道每方 nonce 的精确字节数，会话应用 nonce 至少采用此长度。" />
+    <Uri Name="AsymmetricSignatureUri" Value="http://opcfoundation.org/UA/security/rsa-pss-sha2-256" Description="RSA-PSS-SHA256 会话应用签名的标准算法身份。" />
+    <Uri Name="AsymmetricEncryptionUri" Value="http://opcfoundation.org/UA/security/rsa-oaep-sha2-256" Description="用户名密码令牌的 RSA-OAEP-SHA256 算法身份。" />
+    <Parameter Name="MinAsymmetricKeyLength" Value="2048" Description="应用证书 RSA 最小密钥位数。" />
+    <Parameter Name="MaxAsymmetricKeyLength" Value="4096" Description="应用证书 RSA 最大密钥位数。" />
+    <Parameter Name="AsymmetricEncryptionOverhead" Value="66" Description="OAEP-SHA256 每 RSA 密文块减少的明文字节数，等于两倍摘要长度加二。" />
+    <Parameter Name="SymmetricBlockLength" Value="16" Description="AES-CBC 明文块字节数。" />
+    <Parameter Name="CertificateThumbprintLength" Value="20" Description="OPN 接收方证书的 SHA1 指纹字节数，与 OAEP 和签名摘要不同。" />
+    <Parameter Name="ExtraPaddingKeyLength" Value="2048" Description="接收方 RSA 超过此位数时，OPN 填充增加高八位计数字节。" />
+    <Algorithm Name="AsymmetricSignatureHash" Type="HashAlgorithmName" Value="SHA256" Description="OPN 和会话应用签名使用 SHA256 摘要。" />
+    <Algorithm Name="AsymmetricSignaturePadding" Type="RSASignaturePadding" Value="Pss" Description="OPN 和会话应用签名使用 RSA-PSS，盐长由 BCL 按摘要长度处理。" />
+    <Algorithm Name="AsymmetricEncryptionPadding" Type="RSAEncryptionPadding" Value="OaepSHA256" Description="OPN 加密使用带 SHA256 的 RSA-OAEP。" />
+    <Parameter Name="SessionNonceLength" Value="32" Description="会话挑战的最少字节数，与通道随机数分别验证。" />
+  </Policy>
+  <Policy Name="ECC_nistP256" Kind="EccCbc" Uri="http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256" Description="NIST P256临时ECDH、HKDF-SHA256、HMAC-SHA256、AES128-CBC和ECDSA-SHA256策略。">
+    <Parameter Name="DerivedSignatureKeyLength" Value="32" Description="每方向HMAC密钥的字节数。" />
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="16" Description="加密模式每方向AES128密钥的字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="16" Description="加密模式每方向CBC初始向量的字节数。" />
+    <Parameter Name="SymmetricSignatureLength" Value="32" Description="完整HMAC-SHA256的字节数。" />
+    <Parameter Name="SecureChannelNonceLength" Value="64" Description="临时公钥固定宽度X和Y拼接后的字节数，不包含SEC1前缀。" />
+    <Parameter Name="SessionNonceLength" Value="32" Description="应用会话挑战的最少随机字节数。" />
+    <Parameter Name="SymmetricBlockLength" Value="16" Description="AES-CBC明文块的字节数。" />
+    <Parameter Name="CertificateThumbprintLength" Value="20" Description="UASC非对称头接收证书SHA1指纹的字节数，不用于用户秘密封装。" />
+    <Algorithm Name="AsymmetricSignatureHash" Type="HashAlgorithmName" Value="SHA256" Description="ECDSA、HKDF和HMAC共用的固定摘要。" />
+    <Algorithm Name="KeyAgreementCurve" Type="ECCurve" Value="nistP256" Description="安全通道临时ECDH使用的曲线。" />
+    <Algorithm Name="CompatibleSignatureCurve" Type="ECCurve" Value="nistP384" Description="同曲线族可额外接受的P384证书签名身份。" />
+    <Uri Name="AsymmetricSignatureUri" Value="http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256" Description="OPN及会话签名的标准算法身份。" />
+  </Policy>
+  <Policy Name="ECC_nistP384" Kind="EccCbc" Uri="http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP384" Description="NIST P384临时ECDH、HKDF-SHA384、HMAC-SHA384、AES256-CBC和ECDSA-SHA384策略。">
+    <Parameter Name="DerivedSignatureKeyLength" Value="48" Description="每方向HMAC密钥的字节数。" />
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="32" Description="加密模式每方向AES256密钥的字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="16" Description="加密模式每方向CBC初始向量的字节数。" />
+    <Parameter Name="SymmetricSignatureLength" Value="48" Description="完整HMAC-SHA384的字节数。" />
+    <Parameter Name="SecureChannelNonceLength" Value="96" Description="临时P384公钥固定宽度X和Y拼接后的字节数。" />
+    <Parameter Name="SessionNonceLength" Value="32" Description="应用会话挑战的最少随机字节数。" />
+    <Parameter Name="SymmetricBlockLength" Value="16" Description="AES-CBC明文块的字节数。" />
+    <Parameter Name="CertificateThumbprintLength" Value="20" Description="UASC非对称头接收证书SHA1指纹的字节数，不用于用户秘密封装。" />
+    <Algorithm Name="AsymmetricSignatureHash" Type="HashAlgorithmName" Value="SHA384" Description="ECDSA、HKDF和HMAC共用的固定摘要。" />
+    <Algorithm Name="KeyAgreementCurve" Type="ECCurve" Value="nistP384" Description="安全通道临时ECDH使用的曲线。" />
+    <Algorithm Name="CompatibleSignatureCurve" Type="ECCurve" Value="nistP384" Description="此策略只接受P384证书签名身份。" />
+    <Uri Name="AsymmetricSignatureUri" Value="http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384" Description="OPN及会话签名的标准算法身份。" />
+  </Policy>
+  <Policy Name="ECC_brainpoolP256r1" Kind="EccCbc" Uri="http://opcfoundation.org/UA/SecurityPolicy#ECC_brainpoolP256r1" Description="Brainpool P256r1临时ECDH、HKDF-SHA256、HMAC-SHA256和AES128-CBC策略。">
+    <Parameter Name="DerivedSignatureKeyLength" Value="32" Description="每方向HMAC密钥的字节数。" />
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="16" Description="加密模式每方向AES128密钥的字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="16" Description="加密模式每方向CBC初始向量的字节数。" />
+    <Parameter Name="SymmetricSignatureLength" Value="32" Description="完整HMAC-SHA256的字节数。" />
+    <Parameter Name="SecureChannelNonceLength" Value="64" Description="临时公钥固定宽度X和Y拼接后的字节数。" />
+    <Parameter Name="SessionNonceLength" Value="32" Description="应用会话挑战的最少随机字节数。" />
+    <Parameter Name="SymmetricBlockLength" Value="16" Description="AES-CBC明文块的字节数。" />
+    <Parameter Name="CertificateThumbprintLength" Value="20" Description="UASC非对称头接收证书SHA1指纹的字节数，不用于用户秘密封装。" />
+    <Algorithm Name="AsymmetricSignatureHash" Type="HashAlgorithmName" Value="SHA256" Description="ECDSA、HKDF和HMAC共用的固定摘要。" />
+    <Algorithm Name="KeyAgreementCurve" Type="ECCurve" Value="brainpoolP256r1" Description="临时ECDH使用的Brainpool曲线。" />
+    <Algorithm Name="CompatibleSignatureCurve" Type="ECCurve" Value="brainpoolP384r1" Description="同曲线族可额外接受的P384r1证书签名身份。" />
+    <Uri Name="AsymmetricSignatureUri" Value="http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256" Description="OPN及会话签名的标准算法身份。" />
+  </Policy>
+  <Policy Name="ECC_brainpoolP384r1" Kind="EccCbc" Uri="http://opcfoundation.org/UA/SecurityPolicy#ECC_brainpoolP384r1" Description="Brainpool P384r1临时ECDH、HKDF-SHA384、HMAC-SHA384和AES256-CBC策略。">
+    <Parameter Name="DerivedSignatureKeyLength" Value="48" Description="每方向HMAC密钥的字节数。" />
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="32" Description="加密模式每方向AES256密钥的字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="16" Description="加密模式每方向CBC初始向量的字节数。" />
+    <Parameter Name="SymmetricSignatureLength" Value="48" Description="完整HMAC-SHA384的字节数。" />
+    <Parameter Name="SecureChannelNonceLength" Value="96" Description="临时公钥固定宽度X和Y拼接后的字节数。" />
+    <Parameter Name="SessionNonceLength" Value="32" Description="应用会话挑战的最少随机字节数。" />
+    <Parameter Name="SymmetricBlockLength" Value="16" Description="AES-CBC明文块的字节数。" />
+    <Parameter Name="CertificateThumbprintLength" Value="20" Description="UASC非对称头接收证书SHA1指纹的字节数，不用于用户秘密封装。" />
+    <Algorithm Name="AsymmetricSignatureHash" Type="HashAlgorithmName" Value="SHA384" Description="ECDSA、HKDF和HMAC共用的固定摘要。" />
+    <Algorithm Name="KeyAgreementCurve" Type="ECCurve" Value="brainpoolP384r1" Description="临时ECDH使用的Brainpool曲线。" />
+    <Algorithm Name="CompatibleSignatureCurve" Type="ECCurve" Value="brainpoolP384r1" Description="此策略只接受P384r1证书签名身份。" />
+    <Uri Name="AsymmetricSignatureUri" Value="http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384" Description="OPN及会话签名的标准算法身份。" />
+  </Policy>
+  <Policy Name="ECC_nistP256_AesGcm" Kind="EccAesGcm" Base="ECC_nistP256" Uri="http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256_AesGcm" Description="NIST P256协商及AES128-GCM增强通道。">
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="16" Description="每方向AES128密钥字节数，Sign模式同样需要。" />
+    <Parameter Name="InitializationVectorLength" Value="12" Description="派生基础nonce的字节数，逐帧混入Token及前序号。" />
+    <Parameter Name="SymmetricSignatureLength" Value="16" Description="完整GCM认证tag字节数。" />
+  </Policy>
+  <Policy Name="ECC_nistP256_ChaChaPoly" Kind="EccChaChaPoly" Base="ECC_nistP256" Uri="http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256_ChaChaPoly" Description="NIST P256协商及ChaCha20-Poly1305增强通道。">
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="32" Description="每方向ChaCha20密钥字节数，独立于ECDH曲线位数。" />
+    <Parameter Name="InitializationVectorLength" Value="12" Description="派生基础nonce的字节数。" />
+    <Parameter Name="SymmetricSignatureLength" Value="16" Description="完整Poly1305认证tag字节数。" />
+  </Policy>
+  <Policy Name="ECC_nistP384_AesGcm" Kind="EccAesGcm" Base="ECC_nistP384" Uri="http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP384_AesGcm" Description="NIST P384协商及AES256-GCM增强通道。">
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="32" Description="每方向AES256密钥字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="12" Description="派生基础nonce的字节数。" />
+    <Parameter Name="SymmetricSignatureLength" Value="16" Description="完整GCM认证tag字节数。" />
+  </Policy>
+  <Policy Name="ECC_nistP384_ChaChaPoly" Kind="EccChaChaPoly" Base="ECC_nistP384" Uri="http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP384_ChaChaPoly" Description="NIST P384协商及ChaCha20-Poly1305增强通道。">
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="32" Description="每方向ChaCha20密钥字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="12" Description="派生基础nonce的字节数。" />
+    <Parameter Name="SymmetricSignatureLength" Value="16" Description="完整Poly1305认证tag字节数。" />
+  </Policy>
+  <Policy Name="ECC_brainpoolP256r1_AesGcm" Kind="EccAesGcm" Base="ECC_brainpoolP256r1" Uri="http://opcfoundation.org/UA/SecurityPolicy#ECC_brainpoolP256r1_AesGcm" Description="Brainpool P256r1协商及AES128-GCM增强通道。">
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="16" Description="每方向AES128密钥字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="12" Description="派生基础nonce的字节数。" />
+    <Parameter Name="SymmetricSignatureLength" Value="16" Description="完整GCM认证tag字节数。" />
+  </Policy>
+  <Policy Name="ECC_brainpoolP256r1_ChaChaPoly" Kind="EccChaChaPoly" Base="ECC_brainpoolP256r1" Uri="http://opcfoundation.org/UA/SecurityPolicy#ECC_brainpoolP256r1_ChaChaPoly" Description="Brainpool P256r1协商及ChaCha20-Poly1305增强通道。">
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="32" Description="每方向ChaCha20密钥字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="12" Description="派生基础nonce的字节数。" />
+    <Parameter Name="SymmetricSignatureLength" Value="16" Description="完整Poly1305认证tag字节数。" />
+  </Policy>
+  <Policy Name="ECC_brainpoolP384r1_AesGcm" Kind="EccAesGcm" Base="ECC_brainpoolP384r1" Uri="http://opcfoundation.org/UA/SecurityPolicy#ECC_brainpoolP384r1_AesGcm" Description="Brainpool P384r1协商及AES256-GCM增强通道。">
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="32" Description="每方向AES256密钥字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="12" Description="派生基础nonce的字节数。" />
+    <Parameter Name="SymmetricSignatureLength" Value="16" Description="完整GCM认证tag字节数。" />
+  </Policy>
+  <Policy Name="ECC_brainpoolP384r1_ChaChaPoly" Kind="EccChaChaPoly" Base="ECC_brainpoolP384r1" Uri="http://opcfoundation.org/UA/SecurityPolicy#ECC_brainpoolP384r1_ChaChaPoly" Description="Brainpool P384r1协商及ChaCha20-Poly1305增强通道。">
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="32" Description="每方向ChaCha20密钥字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="12" Description="派生基础nonce的字节数。" />
+    <Parameter Name="SymmetricSignatureLength" Value="16" Description="完整Poly1305认证tag字节数。" />
+  </Policy>
+  <Policy Name="RSA_DH_AesGcm" Kind="RsaDhAesGcm" Uri="http://opcfoundation.org/UA/SecurityPolicy#RSA_DH_AesGcm" Description="RSA-PKCS1-SHA256应用签名、FFDHE3072、HKDF-SHA256及AES128-GCM增强通道。">
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="16" Description="双消息模式每方向AES128密钥的字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="12" Description="派生基础nonce的字节数，逐帧混入Token和前序号。" />
+    <Parameter Name="SymmetricSignatureLength" Value="16" Description="完整GCM认证tag的字节数，不作为SHA256摘要长度。" />
+    <Parameter Name="SecureChannelNonceLength" Value="384" Description="RFC7919的FFDHE3072公开值定宽大端字节数，完整原始共享秘密也采用此宽度。" />
+    <Parameter Name="SessionNonceLength" Value="32" Description="应用会话随机挑战下界，与DH公开值宽度独立。" />
+    <Parameter Name="SymmetricBlockLength" Value="1" Description="AEAD按字节处理，无CBC或RSA加密填充。" />
+    <Parameter Name="CertificateThumbprintLength" Value="20" Description="UASC非对称头沿用SHA1接收方指纹，增强会话另用SHA256证书摘要。" />
+    <Parameter Name="MinAsymmetricKeyLength" Value="2048" Description="RSA应用签名密钥允许的最小位数。" />
+    <Parameter Name="MaxAsymmetricKeyLength" Value="4096" Description="RSA应用签名密钥允许的最大位数。" />
+    <Algorithm Name="AsymmetricSignatureHash" Type="HashAlgorithmName" Value="SHA256" Description="RSA签名、HKDF和增强会话证书摘要使用的固定算法。" />
+    <Algorithm Name="AsymmetricSignaturePadding" Type="RSASignaturePadding" Value="Pkcs1" Description="OPN、会话和用户名封装签名固定使用PKCS1v1.5。" />
+    <Uri Name="AsymmetricSignatureUri" Value="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256" Description="完整RSA-PKCS1-SHA256签名的标准算法身份。" />
+  </Policy>
+  <Policy Name="RSA_DH_ChaChaPoly" Kind="RsaDhChaChaPoly" Uri="http://opcfoundation.org/UA/SecurityPolicy#RSA_DH_ChaChaPoly" Description="RSA-PKCS1-SHA256应用签名、FFDHE3072、HKDF-SHA256及ChaCha20-Poly1305增强通道。">
+    <Parameter Name="SymmetricEncryptionKeyLength" Value="32" Description="双消息模式每方向ChaCha20密钥的字节数。" />
+    <Parameter Name="InitializationVectorLength" Value="12" Description="派生基础nonce的字节数，逐帧混入Token和前序号。" />
+    <Parameter Name="SymmetricSignatureLength" Value="16" Description="完整Poly1305认证tag的字节数，不作为SHA256摘要长度。" />
+    <Parameter Name="SecureChannelNonceLength" Value="384" Description="RFC7919的FFDHE3072公开值定宽大端字节数，续期保留完整原始共享秘密。" />
+    <Parameter Name="SessionNonceLength" Value="32" Description="应用会话随机挑战下界，不复用DH公开值。" />
+    <Parameter Name="SymmetricBlockLength" Value="1" Description="AEAD按字节处理，不增加CBC块填充。" />
+    <Parameter Name="CertificateThumbprintLength" Value="20" Description="UASC非对称头接收方SHA1指纹字节数。" />
+    <Parameter Name="MinAsymmetricKeyLength" Value="2048" Description="RSA应用签名密钥允许的最小位数。" />
+    <Parameter Name="MaxAsymmetricKeyLength" Value="4096" Description="RSA应用签名密钥允许的最大位数。" />
+    <Algorithm Name="AsymmetricSignatureHash" Type="HashAlgorithmName" Value="SHA256" Description="RSA签名、HKDF及增强会话证书摘要使用的固定算法。" />
+    <Algorithm Name="AsymmetricSignaturePadding" Type="RSASignaturePadding" Value="Pkcs1" Description="RSA签名固定使用PKCS1v1.5，不接受PSS替代。" />
+    <Uri Name="AsymmetricSignatureUri" Value="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256" Description="完整RSA-PKCS1-SHA256签名的标准算法身份。" />
+  </Policy>
+</SecurityPolicies>

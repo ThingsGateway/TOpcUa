@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <NamespaceUris>
+    <Uri>urn:test:generated:graph</Uri>
+    <Uri>urn:test:generated:base</Uri>
+    <Uri>urn:test:generated:metadata</Uri>
+  </NamespaceUris>
+  <UADataType NodeId="ns=1;s=Empty" BrowseName="1:Empty">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">Structure</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Empty.Binary</Reference>
+    </References>
+    <Definition Name="Empty" />
+  </UADataType>
+  <UAObject NodeId="ns=1;s=Empty.Binary" BrowseName="0:Default Binary" />
+  <UADataType NodeId="ns=1;s=Link" BrowseName="1:Link">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">Structure</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Link.Binary</Reference>
+    </References>
+    <Definition Name="Link">
+      <Field Name="Counter" DataType="UInt32" />
+      <Field Name="Next" DataType="ns=1;s=Link" IsOptional="true" />
+    </Definition>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=Link.Binary" BrowseName="0:Default Binary" />
+  <UADataType NodeId="ns=1;s=Envelope" BrowseName="1:Envelope">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">Structure</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Envelope.Binary</Reference>
+    </References>
+    <Definition Name="Envelope">
+      <Field Name="Parent" DataType="ns=2;s=BaseVector" />
+      <Field Name="Children" DataType="ns=1;s=Link" ValueRank="1" />
+      <Field Name="EmptyValues" DataType="ns=1;s=Empty" ValueRank="1" />
+      <Field Name="Matrix" DataType="Int32" ValueRank="2" />
+      <Field Name="TreeMatrix" DataType="ns=1;s=Link" ValueRank="2" />
+      <Field Name="Blobs" DataType="ByteString" ValueRank="1" />
+      <Field Name="Texts" DataType="String" ValueRank="1" />
+      <Field Name="Flags" DataType="Boolean" ValueRank="1" />
+      <Field Name="Modes" DataType="ns=3;g=14c56ce3-061d-4fa8-b68e-ffac67d7c967" ValueRank="1" />
+      <Field Name="Actual" DataType="Structure" AllowSubTypes="true" />
+      <Field Name="Diagnostic" DataType="DiagnosticInfo" />
+      <Field Name="Raw" DataType="BaseDataType" />
+    </Definition>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=Envelope.Binary" BrowseName="0:Default Binary" />
+  <UADataType NodeId="ns=1;s=Scalars" BrowseName="1:Scalars">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">Structure</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Scalars.Binary</Reference>
+    </References>
+    <Definition Name="Scalars">
+      <Field Name="BooleanValue" DataType="Boolean" />
+      <Field Name="SByteValue" DataType="SByte" />
+      <Field Name="ByteValue" DataType="Byte" />
+      <Field Name="Int16Value" DataType="Int16" />
+      <Field Name="UInt16Value" DataType="UInt16" />
+      <Field Name="Int32Value" DataType="Int32" />
+      <Field Name="UInt32Value" DataType="UInt32" />
+      <Field Name="Int64Value" DataType="Int64" />
+      <Field Name="UInt64Value" DataType="UInt64" />
+      <Field Name="FloatValue" DataType="Float" />
+      <Field Name="DoubleValue" DataType="Double" />
+      <Field Name="StringValue" DataType="String" />
+      <Field Name="DateTimeValue" DataType="DateTime" />
+      <Field Name="GuidValue" DataType="Guid" />
+      <Field Name="ByteStringValue" DataType="ByteString" />
+      <Field Name="XmlValue" DataType="XmlElement" />
+      <Field Name="NodeValue" DataType="NodeId" />
+      <Field Name="ExpandedValue" DataType="ExpandedNodeId" />
+      <Field Name="StatusValue" DataType="StatusCode" />
+      <Field Name="QualifiedValue" DataType="QualifiedName" />
+      <Field Name="LocalizedValue" DataType="LocalizedText" />
+      <Field Name="ExtensionValue" DataType="Structure" />
+      <Field Name="DataValueValue" DataType="DataValue" />
+      <Field Name="VariantValue" DataType="BaseDataType" />
+      <Field Name="DiagnosticValue" DataType="DiagnosticInfo" />
+    </Definition>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=Scalars.Binary" BrowseName="0:Default Binary" />
+</UANodeSet>

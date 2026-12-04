@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <NamespaceUris><Uri>urn:test:generated:base</Uri></NamespaceUris>
+  <UADataType NodeId="ns=1;s=BaseCounter" BrowseName="1:BaseCounter">
+    <References><Reference ReferenceType="HasSubtype" IsForward="false">UInt64</Reference></References>
+  </UADataType>
+  <UADataType NodeId="ns=1;s=BaseVector" BrowseName="1:BaseVector">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">Structure</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=BaseVector.Binary</Reference>
+    </References>
+    <Definition Name="BaseVector"><Field Name="Counter" DataType="ns=1;s=BaseCounter" /></Definition>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=BaseVector.Binary" BrowseName="0:Default Binary" />
+</UANodeSet>

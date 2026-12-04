@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 官方宿主独立运行，不引用新驱动或 Foundation，避免同名程序集及进程内适配干扰互操作。 -->
+    <ProjectReference Include="..\..\..\..\opencode\UA-.NETStandard\src\Opc.Ua.Server\Opc.Ua.Server.csproj" />
+    <ProjectReference Include="..\..\..\..\opencode\UA-.NETStandard\src\Opc.Ua.Client\Opc.Ua.Client.csproj" />
+  </ItemGroup>
+</Project>

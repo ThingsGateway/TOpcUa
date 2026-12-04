@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <NamespaceUris><Uri>urn:test:bsd:main</Uri><Uri>urn:test:bsd:external</Uri></NamespaceUris>
+  <UADataType NodeId="ns=1;s=Mode" BrowseName="1:Mode">
+    <References><Reference ReferenceType="HasSubtype" IsForward="false">Enumeration</Reference></References>
+  </UADataType>
+  <UADataType NodeId="ns=1;s=Tiny" BrowseName="1:Tiny">
+    <References><Reference ReferenceType="HasSubtype" IsForward="false">Enumeration</Reference></References>
+  </UADataType>
+  <UADataType NodeId="ns=1;s=Small" BrowseName="1:Small">
+    <References><Reference ReferenceType="HasSubtype" IsForward="false">Enumeration</Reference></References>
+  </UADataType>
+  <UADataType NodeId="ns=1;s=Wide" BrowseName="1:Wide">
+    <References><Reference ReferenceType="HasSubtype" IsForward="false">Enumeration</Reference></References>
+  </UADataType>
+  <UADataType NodeId="ns=1;s=Base" BrowseName="1:Base">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">Structure</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Base.Binary</Reference>
+    </References>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=Base.Binary" BrowseName="0:Default Binary" />
+  <UADataType NodeId="ns=1;s=Derived" BrowseName="1:Derived">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">ns=1;s=Base</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Derived.Binary</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Derived.Xml</Reference>
+    </References>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=Derived.Binary" BrowseName="0:Default Binary" />
+  <UAObject NodeId="ns=1;s=Derived.Xml" BrowseName="0:Default XML" />
+  <UADataType NodeId="ns=1;s=Optional" BrowseName="1:Optional">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">Structure</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Optional.Binary</Reference>
+    </References>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=Optional.Binary" BrowseName="0:Default Binary" />
+  <UADataType NodeId="ns=1;s=Choice" BrowseName="1:Choice">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">Union</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Choice.Binary</Reference>
+    </References>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=Choice.Binary" BrowseName="0:Default Binary" />
+</UANodeSet>

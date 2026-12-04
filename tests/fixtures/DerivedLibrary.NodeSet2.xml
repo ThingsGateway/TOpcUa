@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <NamespaceUris><Uri>urn:test:generated:derived</Uri><Uri>urn:test:generated:base</Uri></NamespaceUris>
+  <UADataType NodeId="ns=1;s=DerivedVector" BrowseName="1:DerivedVector">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">ns=2;s=BaseVector</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=DerivedVector.Binary</Reference>
+    </References>
+    <Definition Name="DerivedVector"><Field Name="Note" DataType="String" IsOptional="true" /></Definition>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=DerivedVector.Binary" BrowseName="0:Default Binary" />
+</UANodeSet>

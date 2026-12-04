@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<opc:TypeDictionary xmlns:opc="http://opcfoundation.org/BinarySchema/" xmlns:ua="http://opcfoundation.org/UA/"
+                    TargetNamespace="urn:TGateway.OpcUa:Validation:Legacy" DefaultByteOrder="LittleEndian">
+  <opc:StructuredType Name="LegacyMeasurement" BaseType="ua:ExtensionObject">
+    <opc:Field Name="LabelSpecified" TypeName="opc:Bit" />
+    <opc:Field Name="Reserved" TypeName="opc:Bit" Length="31" />
+    <opc:Field Name="Sequence" TypeName="opc:UInt64" />
+    <opc:Field Name="NoOfSamples" TypeName="opc:Int32" />
+    <opc:Field Name="Samples" TypeName="opc:Int32" LengthField="NoOfSamples" />
+    <opc:Field Name="Label" TypeName="opc:CharArray" SwitchField="LabelSpecified" />
+  </opc:StructuredType>
+</opc:TypeDictionary>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 用户管理的标准模型与有序签名，仅作为源生成输入，不在运行时解析。 -->
+<UserManagement TypeId="24264" InstanceId="24290" ConfigurationTypeId="12581" ConfigurationId="12637">
+  <Field Name="Users" Type="UserManagementDataType" Rank="OneDimension" Optional="false" DeclarationId="24265" InstanceId="24301" />
+  <Field Name="PasswordLength" Type="Range" Rank="Scalar" Optional="false" DeclarationId="24266" InstanceId="24302" />
+  <Field Name="PasswordOptions" Type="PasswordOptionsMask" Rank="Scalar" Optional="false" DeclarationId="24267" InstanceId="24303" />
+  <Field Name="PasswordRestrictions" Type="LocalizedText" Rank="Scalar" Optional="true" DeclarationId="24268" InstanceId="24291" />
+  <Method Name="AddUser" TypeId="24282" InputTypeId="24283" DeclarationId="24269" InputDeclarationId="24270" InstanceId="24304" InputInstanceId="24305">
+    <Input Name="UserName" Type="String" />
+    <Input Name="Password" Type="String" />
+    <Input Name="UserConfiguration" Type="UserConfigurationMask" />
+    <Input Name="Description" Type="String" />
+  </Method>
+  <Method Name="ModifyUser" TypeId="24284" InputTypeId="24285" DeclarationId="24271" InputDeclarationId="24272" InstanceId="24306" InputInstanceId="24307">
+    <Input Name="UserName" Type="String" />
+    <Input Name="ModifyPassword" Type="Boolean" />
+    <Input Name="Password" Type="String" />
+    <Input Name="ModifyUserConfiguration" Type="Boolean" />
+    <Input Name="UserConfiguration" Type="UserConfigurationMask" />
+    <Input Name="ModifyDescription" Type="Boolean" />
+    <Input Name="Description" Type="String" />
+  </Method>
+  <Method Name="RemoveUser" TypeId="24286" InputTypeId="24287" DeclarationId="24273" InputDeclarationId="24274" InstanceId="24308" InputInstanceId="24309">
+    <Input Name="UserName" Type="String" />
+  </Method>
+  <Method Name="ChangePassword" TypeId="24288" InputTypeId="24289" DeclarationId="24275" InputDeclarationId="24276" InstanceId="24310" InputInstanceId="24311">
+    <Input Name="OldPassword" Type="String" />
+    <Input Name="NewPassword" Type="String" />
+  </Method>
+</UserManagement>

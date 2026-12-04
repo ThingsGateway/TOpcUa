@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- JIT 构建核对实际加载 DLL；原生构建启用完整 AOT 分析并核对正在执行的 EXE。 -->
+    <IsAotCompatible Condition="'$(UaNativePublish)' == 'true'">true</IsAotCompatible>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PublishAot Condition="'$(UaNativePublish)' == 'true'">true</PublishAot>
+    <!-- 原生宿主编译时仅保留 EXE 身份校验，不生成依赖程序集文件位置的运行分支。 -->
+    <DefineConstants Condition="'$(UaNativePublish)' == 'true'">$(DefineConstants);UA_INTEROP_NATIVE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 安全示例使用相同公开配置和业务模型，互操作宿主不引用官方协议类型。 -->
+    <Compile Include="..\..\..\samples\TGateway.OpcUa.QuickStart\SampleSecurity.cs" Link="SampleSecurity.cs" />
+    <Compile Include="..\..\..\samples\TGateway.OpcUa.QuickStart\SampleUserCertificate.cs" Link="SampleUserCertificate.cs" />
+    <Compile Include="..\..\..\samples\TGateway.OpcUa.QuickStart\SampleModel.cs" Link="SampleModel.cs" />
+    <!-- 共享模型安装事件和动态类型方法，互操作宿主必须链接其完整实现。 -->
+    <Compile Include="..\..\..\samples\TGateway.OpcUa.QuickStart\SampleEvents.cs" Link="SampleEvents.cs" />
+    <Compile Include="..\..\..\samples\TGateway.OpcUa.QuickStart\SampleModelChanges.cs" Link="SampleModelChanges.cs" />
+    <!-- 新客户端宿主只引用生产库，不通过官方类型或测试适配层发送协议请求。 -->
+    <ProjectReference Include="..\..\..\src\TGateway.OpcUa\TGateway.OpcUa.csproj" />
+  </ItemGroup>
+</Project>

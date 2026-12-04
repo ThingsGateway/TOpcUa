@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<bs:TypeDictionary xmlns:bs="http://opcfoundation.org/BinarySchema/" xmlns:ua="http://opcfoundation.org/UA/"
+                   TargetNamespace="urn:test:bsd:external" DefaultByteOrder="LittleEndian">
+  <bs:StructuredType Name="External" BaseType="ua:ExtensionObject"><bs:Field Name="Label" TypeName="bs:String" /></bs:StructuredType>
+</bs:TypeDictionary>

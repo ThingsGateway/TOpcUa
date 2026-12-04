@@ -1,0 +1,5 @@
+<Project>
+  <!-- 宿主采用本项目的net10策略；官方依赖沿冻结源码自身的编译和生成规则构建。 -->
+  <Import Project="..\..\Directory.Build.props" Condition="'$(MSBuildProjectName)' == 'ReferenceTransportHost'" />
+  <Import Project="..\reference\Reference.props" Condition="'$(MSBuildProjectName)' != 'ReferenceTransportHost'" />
+</Project>

@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>Standalone Foundation-based OPC UA client, complex types and server.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 完整工作区直接联调 Foundation，独立检出时使用已发布的 SDK 包。 -->
+    <ProjectReference Include="../../../TGateway/TGateway/src/TGateway.Foundation/TGateway.Foundation.csproj" Condition="Exists('../../../TGateway/TGateway/src/TGateway.Foundation/TGateway.Foundation.csproj')" />
+    <PackageReference Include="TGateway.Foundation" Version="2.4.5" Condition="!Exists('../../../TGateway/TGateway/src/TGateway.Foundation/TGateway.Foundation.csproj')" />
+    <ProjectReference Include="..\TGateway.OpcUa.Generators\TGateway.OpcUa.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="PublishAot;PublishTrimmed;RuntimeIdentifier;SelfContained" />
+    <AdditionalFiles Include="..\..\schema\ProtocolSchema.xml" />
+    <AdditionalFiles Include="..\..\schema\StandardIdentifiers.xml" />
+    <AdditionalFiles Include="..\..\schema\SecurityPolicies.xml" />
+    <AdditionalFiles Include="..\..\schema\TcpMessages.xml" />
+    <AdditionalFiles Include="..\..\schema\FileMethods.xml" />
+    <AdditionalFiles Include="..\..\schema\ServerMethods.xml" />
+    <AdditionalFiles Include="..\..\schema\AliasNames.xml" />
+    <AdditionalFiles Include="..\..\schema\NamespaceMetadata.xml" />
+    <AdditionalFiles Include="..\..\schema\RoleModel.xml" />
+    <AdditionalFiles Include="..\..\schema\UserManagement.xml" />
+    <AdditionalFiles Include="..\..\schema\ServerConfiguration.xml" />
+    <AdditionalFiles Include="..\..\schema\CertificateGroupAlarms.xml" />
+    <AdditionalFiles Include="..\..\schema\TrustList.xml" />
+    <AdditionalFiles Include="..\..\schema\ConfigurationFile.xml" />
+    <AdditionalFiles Include="..\..\schema\ConditionMethods.xml" />
+    <AdditionalFiles Include="..\..\schema\ConditionModel.xml" />
+    <AdditionalFiles Include="..\..\schema\ConditionEvents.xml" />
+    <AdditionalFiles Include="..\..\schema\ProgramMethods.xml" />
+    <InternalsVisibleTo Include="TGateway.OpcUa.Tests" />
+    <InternalsVisibleTo Include="TGateway.OpcUa.Hosting" />
+    <InternalsVisibleTo Include="TGateway.OpcUa.Https" />
+    <InternalsVisibleTo Include="TGateway.OpcUa.Validation" />
+    <InternalsVisibleTo Include="TGateway.OpcUa.Benchmarks" />
+  </ItemGroup>
+</Project>

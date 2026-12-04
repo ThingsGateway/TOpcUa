@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<opc:TypeDictionary xmlns:opc="http://opcfoundation.org/BinarySchema/" xmlns:ua="http://opcfoundation.org/UA/"
+                    xmlns:m="urn:test:bsd:main" xmlns:e="urn:test:bsd:external"
+                    TargetNamespace="urn:test:bsd:main" DefaultByteOrder="LittleEndian">
+  <opc:Import Namespace="urn:test:bsd:external" Location="never-open-this-location.bsd" />
+  <opc:EnumeratedType Name="Mode" LengthInBits="32">
+    <opc:EnumeratedValue Name="Ready" Value="1" /><opc:EnumeratedValue Name="Fault" Value="-2" />
+  </opc:EnumeratedType>
+  <opc:EnumeratedType Name="Tiny" LengthInBits="8">
+    <opc:EnumeratedValue Name="Minimum" Value="-128" /><opc:EnumeratedValue Name="Maximum" Value="127" />
+  </opc:EnumeratedType>
+  <opc:EnumeratedType Name="Small" LengthInBits="16">
+    <opc:EnumeratedValue Name="Minimum" Value="-32768" /><opc:EnumeratedValue Name="Maximum" Value="32767" />
+  </opc:EnumeratedType>
+  <opc:EnumeratedType Name="Wide" LengthInBits="64">
+    <opc:EnumeratedValue Name="Minimum" Value="-9223372036854775808" /><opc:EnumeratedValue Name="Maximum" Value="9223372036854775807" />
+  </opc:EnumeratedType>
+  <opc:StructuredType Name="Base" BaseType="ua:ExtensionObject">
+    <opc:Field Name="Sequence" TypeName="opc:UInt16" />
+  </opc:StructuredType>
+  <opc:StructuredType Name="Derived" BaseType="m:Base">
+    <opc:Field Name="State" TypeName="m:Mode" />
+    <opc:Field Name="SmallCode" TypeName="m:Small" />
+    <opc:Field Name="TinyCode" TypeName="m:Tiny" />
+    <opc:Field Name="WideCode" TypeName="m:Wide" />
+    <opc:Field Name="NoOfSamples" TypeName="opc:Int32" /><opc:Field Name="Samples" TypeName="opc:Int32" LengthField="NoOfSamples" />
+    <opc:Field Name="NoOfBlocks" TypeName="opc:Int32" /><opc:Field Name="Blocks" TypeName="opc:ByteString" LengthField="NoOfBlocks" />
+    <opc:Field Name="External" TypeName="e:External" />
+  </opc:StructuredType>
+  <opc:StructuredType Name="Optional" BaseType="ua:ExtensionObject">
+    <opc:Field Name="NoteSpecified" TypeName="opc:Bit" /><opc:Field Name="SamplesSpecified" TypeName="opc:Bit" />
+    <opc:Field Name="Reserved" TypeName="opc:Bit" Length="30" />
+    <opc:Field Name="Counter" TypeName="opc:UInt32" />
+    <opc:Field Name="Note" TypeName="opc:CharArray" SwitchField="NoteSpecified" />
+    <opc:Field Name="NoOfSamples" TypeName="opc:Int32" SwitchField="SamplesSpecified" />
+    <opc:Field Name="Samples" TypeName="opc:Double" LengthField="NoOfSamples" SwitchField="SamplesSpecified" />
+  </opc:StructuredType>
+  <opc:StructuredType Name="Choice" BaseType="ua:ExtensionObject">
+    <opc:Field Name="SwitchField" TypeName="opc:UInt32" />
+    <opc:Field Name="Text" TypeName="opc:String" SwitchField="SwitchField" SwitchValue="1" />
+    <opc:Field Name="NoOfValues" TypeName="opc:Int32" SwitchField="SwitchField" SwitchValue="2" />
+    <opc:Field Name="Values" TypeName="opc:Int64" LengthField="NoOfValues" SwitchField="SwitchField" SwitchValue="2" />
+  </opc:StructuredType>
+</opc:TypeDictionary>

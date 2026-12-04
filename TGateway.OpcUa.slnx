@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TGateway.OpcUa/TGateway.OpcUa.csproj" />
+    <Project Path="src/TGateway.OpcUa.Hosting/TGateway.OpcUa.Hosting.csproj" />
+    <Project Path="src/TGateway.OpcUa.Https/TGateway.OpcUa.Https.csproj" />
+    <Project Path="src/TGateway.OpcUa.Generators/TGateway.OpcUa.Generators.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TGateway.OpcUa.Tests/TGateway.OpcUa.Tests.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/TGateway.OpcUa.Hosted/TGateway.OpcUa.Hosted.csproj" />
+    <Project Path="samples/TGateway.OpcUa.HttpsServer/TGateway.OpcUa.HttpsServer.csproj" />
+    <Project Path="samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj" />
+    <Project Path="samples/TGateway.OpcUa.Validation/TGateway.OpcUa.Validation.csproj" />
+    <Project Path="samples/TGateway.OpcUa.History/TGateway.OpcUa.History.csproj" />
+  </Folder>
+</Solution>

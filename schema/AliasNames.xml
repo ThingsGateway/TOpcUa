@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Part17标准合同；身份由具名常量提供，方法签名、客户端和标准分类在编译期生成。 -->
+<AliasNames>
+  <Method Name="FindAlias" Result="AliasNameDataType" Description="递归查找名称和引用类型匹配的别名，返回独占结构数组。">
+    <Input Name="AliasNameSearchPattern" Type="String" Rank="Scalar" />
+    <Input Name="ReferenceTypeFilter" Type="NodeId" Rank="Scalar" />
+    <Output Name="AliasNodeList" Type="AliasNameDataType" Rank="OneDimension" />
+  </Method>
+  <Method Name="FindAliasVerbose" Result="AliasNameVerboseDataType" Description="递归查找详细别名，保留每个目标服务器与所属分类。">
+    <Input Name="AliasNameSearchPattern" Type="String" Rank="Scalar" />
+    <Input Name="ReferenceTypeFilter" Type="NodeId" Rank="Scalar" />
+    <Output Name="AliasNodeList" Type="AliasNameVerboseDataType" Rank="OneDimension" />
+  </Method>
+  <Method Name="AddAliasesToCategory" Result="StatusCode" Description="只向指定分类添加名称目标映射，返回与输入一一对应的状态。">
+    <Input Name="AliasNames" Type="String" Rank="OneDimension" />
+    <Input Name="TargetNodes" Type="ExpandedNodeId" Rank="OneDimension" />
+    <Input Name="TargetServers" Type="String" Rank="OneDimension" />
+    <Input Name="TargetReferenceType" Type="NodeId" Rank="Scalar" />
+    <Output Name="ErrorCodes" Type="StatusCode" Rank="OneDimension" />
+  </Method>
+  <Method Name="DeleteAliasesFromCategory" Result="StatusCode" Description="只从指定分类删除匹配映射，其他目标和后代分类保持不变。">
+    <Input Name="AliasNames" Type="String" Rank="OneDimension" />
+    <Input Name="TargetNodes" Type="ExpandedNodeId" Rank="OneDimension" />
+    <Output Name="ErrorCodes" Type="StatusCode" Rank="OneDimension" />
+  </Method>
+  <Category Name="Aliases" Parent="ObjectsFolder" />
+  <Category Name="TagVariables" Parent="Aliases" />
+  <Category Name="Topics" Parent="Aliases" />
+</AliasNames>

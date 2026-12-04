@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcpMessages>
+  <Message Name="ReverseHello">
+    <Field Name="ServerUri" Type="String" />
+    <Field Name="EndpointUrl" Type="String" />
+  </Message>
+  <Message Name="Error">
+    <Field Name="StatusCode" Type="UInt32" />
+    <Field Name="Reason" Type="String" />
+  </Message>
+</TcpMessages>

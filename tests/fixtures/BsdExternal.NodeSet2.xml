@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <NamespaceUris><Uri>urn:test:bsd:external</Uri></NamespaceUris>
+  <UADataType NodeId="ns=1;s=External" BrowseName="1:External">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">Structure</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=External.Binary</Reference>
+    </References>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=External.Binary" BrowseName="0:Default Binary" />
+</UANodeSet>

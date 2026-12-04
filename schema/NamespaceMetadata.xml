@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Part5命名空间元数据声明，字段顺序、线类型、可选性和标准身份由源生成器共同消费。 -->
+<NamespaceMetadata>
+  <Method Name="ExportNamespace" Inputs="0" Outputs="0" />
+  <Field Name="NamespaceUri" Type="String" Rank="Scalar" Optional="false" Description="本对象描述的命名空间URI，使用大小写敏感的稳定身份。" />
+  <Field Name="NamespaceVersion" Type="String" Rank="Scalar" Optional="false" Description="命名空间的人类可读版本，与机器可比较的ModelVersion分开。" />
+  <Field Name="NamespacePublicationDate" Type="DateTime" Rank="Scalar" Optional="false" Description="命名空间发布的UTC时刻，未指定时为UTC最小值。" />
+  <Field Name="IsNamespaceSubset" Type="Boolean" Rank="Scalar" Optional="false" Description="服务器只实现命名空间子集时明确公布，不能据目录存在声称完整实现。" />
+  <Field Name="StaticNodeIdTypes" Type="IdType" Rank="OneDimension" Optional="false" Description="在实现此命名空间的服务器之间保持一致的标识种类。" />
+  <Field Name="StaticNumericNodeIdRange" Type="NumericRange" Rank="OneDimension" Optional="false" Description="保持一致的UInt32数字标识闭区间，不能使用数组切片的有符号范围。" />
+  <Field Name="StaticStringNodeIdPattern" Type="String" Rank="Scalar" Optional="false" Description="保持一致的字符串标识模式，仅公布声明，不在服务端执行外部正则。" />
+  <Field Name="DefaultRolePermissions" Type="RolePermissionType" Rank="OneDimension" Optional="true" Description="节点未声明角色权限时采用的当前命名空间默认表。" />
+  <Field Name="DefaultUserRolePermissions" Type="RolePermissionType" Rank="OneDimension" Optional="true" Description="与第一层按相同角色求交的默认用户权限，空值不增加限制。" />
+  <Field Name="DefaultAccessRestrictions" Type="AccessRestrictionType" Rank="Scalar" Optional="true" Description="节点未声明访问限制时采用的模式要求，零明确覆盖宿主默认限制。" />
+  <Field Name="ConfigurationVersion" Type="VersionTime" Rank="Scalar" Optional="true" Description="按2000年UTC纪元秒表达的实例配置版本，由宿主明确维护。" />
+  <Field Name="ModelVersion" Type="SemanticVersionString" Rank="Scalar" Optional="true" Description="命名空间的语义版本，遵循主版本、次版本、补丁及可选预发布和构建标记。" />
+</NamespaceMetadata>

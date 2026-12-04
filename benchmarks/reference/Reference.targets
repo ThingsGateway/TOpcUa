@@ -1,0 +1,4 @@
+<Project>
+  <!-- 复用参考库自己的生成器依赖注册，保留其编译行为，所有输出仍位于隔离目录。 -->
+  <Import Project="$(MSBuildThisFileDirectory)..\..\..\opencode\UA-.NETStandard\Directory.Build.targets" />
+</Project>

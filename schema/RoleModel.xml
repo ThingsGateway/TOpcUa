@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Part5/18角色目录；Owner数字按根、六属性、六方法及各输入属性的固定顺序对应冻结标准身份。 -->
+<RoleModel RoleSetType="15607" RoleSet="15606" AuditType="17641" ServerTypeServerCapabilities="2009" ServerTypeRoleSet="16289" ServerCapabilitiesTypeRoleSet="16295">
+  <Field Name="Identities" Type="IdentityMappingRuleType" Rank="OneDimension" Writable="false" Optional="false" />
+  <Field Name="ApplicationsExclude" Type="Boolean" Rank="Scalar" Writable="true" Optional="true" />
+  <Field Name="Applications" Type="String" Rank="OneDimension" Writable="false" Optional="true" />
+  <Field Name="EndpointsExclude" Type="Boolean" Rank="Scalar" Writable="true" Optional="true" />
+  <Field Name="Endpoints" Type="EndpointType" Rank="OneDimension" Writable="false" Optional="true" />
+  <Field Name="CustomConfiguration" Type="Boolean" Rank="Scalar" Writable="false" Optional="true" />
+  <Method Name="AddRole" Owner="RoleSet" TypeId="16002" InputId="16003" OutputId="16004" DeclarationIds="15997,15998,15999" InstanceIds="16301,16302,16303" ServerDeclarationIds="16290,16291,16292" CapabilitiesDeclarationIds="16296,16297,16298">
+    <Input Name="RoleName" Type="String" />
+    <Input Name="NamespaceUri" Type="String" />
+    <Output Name="RoleNodeId" Type="NodeId" />
+  </Method>
+  <Method Name="RemoveRole" Owner="RoleSet" TypeId="16005" InputId="16006" DeclarationIds="16000,16001" InstanceIds="16304,16305" ServerDeclarationIds="16293,16294" CapabilitiesDeclarationIds="16299,16300">
+    <Input Name="RoleNodeId" Type="NodeId" />
+  </Method>
+  <Method Name="AddIdentity" Owner="Role" TypeId="15636" InputId="15637">
+    <Input Name="Rule" Type="IdentityMappingRuleType" />
+  </Method>
+  <Method Name="RemoveIdentity" Owner="Role" TypeId="15638" InputId="15639">
+    <Input Name="Rule" Type="IdentityMappingRuleType" />
+  </Method>
+  <Method Name="AddApplication" Owner="Role" TypeId="16184" InputId="16185">
+    <Input Name="ApplicationUri" Type="String" />
+  </Method>
+  <Method Name="RemoveApplication" Owner="Role" TypeId="16186" InputId="16187">
+    <Input Name="ApplicationUri" Type="String" />
+  </Method>
+  <Method Name="AddEndpoint" Owner="Role" TypeId="16188" InputId="16189">
+    <Input Name="Endpoint" Type="EndpointType" />
+  </Method>
+  <Method Name="RemoveEndpoint" Owner="Role" TypeId="16190" InputId="16191">
+    <Input Name="Endpoint" Type="EndpointType" />
+  </Method>
+  <Owner Name="RoleType" StandardName="RoleType" Declaration="true" Reserved="false" Ids="15620,16173,15410,16174,15411,16175,24139,15624,15625,15626,15627,16176,16177,16178,16179,16180,16181,16182,16183" />
+  <Owner Name="RoleNamePlaceholder" StandardName="RoleSetType_RoleName_Placeholder" Declaration="true" Reserved="false" Ids="15608,16162,15408,16163,15409,16164,24138,15612,15613,15614,15615,16165,16166,16167,16168,16169,16170,16171,16172" />
+  <Owner Name="Anonymous" StandardName="WellKnownRole_Anonymous" Declaration="false" Reserved="true" Ids="15644,16192,15412,16193,15413,16194,24140,15648,15649,15650,15651,16195,16196,16197,16198,16199,16200,16201,16202" />
+  <Owner Name="AuthenticatedUser" StandardName="WellKnownRole_AuthenticatedUser" Declaration="false" Reserved="true" Ids="15656,16203,15414,16204,15415,16205,24141,15660,15661,15662,15663,16206,16207,16208,16209,16210,16211,16212,16213" />
+  <Owner Name="TrustedApplication" StandardName="WellKnownRole_TrustedApplication" Declaration="false" Reserved="true" Ids="18625,18626,18627,18628,18629,18630,18631,18632,18633,18634,18635,18636,18637,18638,18639,18640,18641,18642,18643" />
+  <Owner Name="Observer" StandardName="WellKnownRole_Observer" Declaration="false" Reserved="false" Ids="15668,16214,15416,16215,15417,16216,24142,15672,15673,15674,15675,16217,16218,16219,16220,16221,16222,16223,16224" />
+  <Owner Name="Operator" StandardName="WellKnownRole_Operator" Declaration="false" Reserved="false" Ids="15680,16225,15418,16226,15423,16227,24143,15684,15685,15686,15687,16228,16229,16230,16231,16232,16233,16234,16235" />
+  <Owner Name="Engineer" StandardName="WellKnownRole_Engineer" Declaration="false" Reserved="false" Ids="16036,16236,15424,16237,15425,16238,24144,16041,16042,16043,16044,16239,16240,16241,16242,16243,16244,16245,16246" />
+  <Owner Name="Supervisor" StandardName="WellKnownRole_Supervisor" Declaration="false" Reserved="false" Ids="15692,16247,15426,16248,15427,16249,24145,15696,15697,15698,15699,16250,16251,16252,16253,16254,16255,16256,16257" />
+  <Owner Name="ConfigureAdmin" StandardName="WellKnownRole_ConfigureAdmin" Declaration="false" Reserved="false" Ids="15716,16269,15428,16270,15429,16271,24146,15720,15721,15722,15723,16272,16273,16274,16275,16276,16277,16278,16279" />
+  <Owner Name="SecurityAdmin" StandardName="WellKnownRole_SecurityAdmin" Declaration="false" Reserved="false" Ids="15704,16258,15430,16259,15527,16260,24147,15708,15709,15710,15711,16261,16262,16263,16264,16265,16266,16267,16268" />
+</RoleModel>

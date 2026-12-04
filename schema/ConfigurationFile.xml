@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Part12配置文件的四级标准身份与完整线签名，编译后运行时不解析XML。 -->
+<ConfigurationFile>
+  <Method Name="Open" Inputs="Mode.Byte" Outputs="FileHandle.UInt32" />
+  <Method Name="Close" Inputs="FileHandle.UInt32" Outputs="" />
+  <Method Name="Read" Inputs="FileHandle.UInt32,Length.Int32" Outputs="Data.ByteString" />
+  <Method Name="Write" Inputs="FileHandle.UInt32,Data.ByteString" Outputs="" />
+  <Method Name="GetPosition" Inputs="FileHandle.UInt32" Outputs="Position.UInt64" />
+  <Method Name="SetPosition" Inputs="FileHandle.UInt32,Position.UInt64" Outputs="" />
+  <Method Name="CloseAndUpdate" Inputs="FileHandle.UInt32,VersionToUpdate.VersionTime,Targets.ConfigurationUpdateTargetType[],RevertAfterTime.Duration,RestartDelayTime.Duration" Outputs="UpdateResults.StatusCode[],NewVersion.VersionTime,UpdateId.Guid" />
+  <Method Name="ConfirmUpdate" Inputs="UpdateId.Guid" Outputs="" />
+  <Layout Name="Type" Id="15437" Properties="LastUpdateTime:15438:UtcTime,CurrentVersion:15439:VersionTime,ActivityTimeout:15503:Duration,SupportedDataType:15504:NodeId" Methods="CloseAndUpdate:15505:15506:15507,ConfirmUpdate:15508:15511:0" />
+  <Layout Name="ApplicationType" Id="15550" Properties="AvailableNetworks:15551:String[],AvailablePorts:15552:NumericRange,MaxEndpoints:19414:UInt16,MaxCertificateGroups:19415:UInt16,SecurityPolicyUris:15553:UriString[],UserTokenTypes:15554:UserTokenPolicy[],CertificateTypes:15555:NodeId[],CertificateGroupPurposes:19416:NodeId[]" Methods="" />
+  <Layout Name="Declaration" Id="15564" Properties="Size:15565:UInt64,Writable:15566:Boolean,UserWritable:15567:Boolean,OpenCount:15568:UInt16,MimeType:15569:String,MaxByteStringLength:15570:UInt32,LastModifiedTime:15571:DateTime,LastUpdateTime:15812:UtcTime,CurrentVersion:15813:VersionTime,ActivityTimeout:15814:Duration,SupportedDataType:15848:NodeId,AvailableNetworks:16646:String[],AvailablePorts:16647:NumericRange,MaxEndpoints:19420:UInt16,MaxCertificateGroups:19421:UInt16,SecurityPolicyUris:16648:UriString[],UserTokenTypes:16649:UserTokenPolicy[],CertificateTypes:16650:NodeId[],CertificateGroupPurposes:19422:NodeId[]" Methods="Open:15572:15573:15574,Close:15575:15790:0,Read:15791:15792:15804,Write:15805:15806:0,GetPosition:15807:15808:15809,SetPosition:15810:15811:0,CloseAndUpdate:15849:15850:15851,ConfirmUpdate:15863:15864:0" />
+  <Layout Name="Instance" Id="15892" Properties="Size:15893:UInt64,Writable:15894:Boolean,UserWritable:15937:Boolean,OpenCount:15938:UInt16,MimeType:15939:String,MaxByteStringLength:15989:UInt32,LastModifiedTime:15994:DateTime,LastUpdateTime:16283:UtcTime,CurrentVersion:16306:VersionTime,ActivityTimeout:16315:Duration,SupportedDataType:16316:NodeId,AvailableNetworks:16652:String[],AvailablePorts:16653:NumericRange,MaxEndpoints:19442:UInt16,MaxCertificateGroups:19443:UInt16,SecurityPolicyUris:16654:UriString[],UserTokenTypes:16655:UserTokenPolicy[],CertificateTypes:16656:NodeId[],CertificateGroupPurposes:19444:NodeId[]" Methods="Open:16013:16020:16059,Close:16060:16061:0,Read:16074:16075:16076,Write:16101:16102:0,GetPosition:16103:16122:16123,SetPosition:16124:16160:0,CloseAndUpdate:16317:16318:16319,ConfirmUpdate:16320:16321:0" />
+  <MethodTypes Identities="CloseAndUpdate:15513:15514:15515,ConfirmUpdate:15516:15536:0" />
+</ConfigurationFile>

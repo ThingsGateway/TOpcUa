@@ -1,0 +1,2512 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Protocol Namespace="http://opcfoundation.org/UA/" Version="1.05.03">
+  <Enum Name="IdType" Storage="Int32" Flags="false" DataTypeId="256" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Numeric" Number="0" />
+    <Value Name="String" Number="1" />
+    <Value Name="Guid" Number="2" />
+    <Value Name="Opaque" Number="3" />
+    <NodeValue Name="Numeric" Number="0" />
+    <NodeValue Name="String" Number="1" />
+    <NodeValue Name="Guid" Number="2" />
+    <NodeValue Name="Opaque" Number="3" />
+  </Enum>
+  <Enum Name="NodeClass" Storage="Int32" Flags="false" DataTypeId="257" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Unspecified" Number="0" />
+    <Value Name="Object" Number="1" />
+    <Value Name="Variable" Number="2" />
+    <Value Name="Method" Number="4" />
+    <Value Name="ObjectType" Number="8" />
+    <Value Name="VariableType" Number="16" />
+    <Value Name="ReferenceType" Number="32" />
+    <Value Name="DataType" Number="64" />
+    <Value Name="View" Number="128" />
+    <NodeValue Name="Unspecified" Number="0" />
+    <NodeValue Name="Object" Number="1" />
+    <NodeValue Name="Variable" Number="2" />
+    <NodeValue Name="Method" Number="4" />
+    <NodeValue Name="ObjectType" Number="8" />
+    <NodeValue Name="VariableType" Number="16" />
+    <NodeValue Name="ReferenceType" Number="32" />
+    <NodeValue Name="DataType" Number="64" />
+    <NodeValue Name="View" Number="128" />
+  </Enum>
+  <Enum Name="PermissionType" Storage="UInt32" Flags="true" DataTypeId="94" InAddressSpace="true" Abstract="false" ParentId="7">
+    <Value Name="Browse" Number="1" />
+    <Value Name="ReadRolePermissions" Number="2" />
+    <Value Name="WriteAttribute" Number="4" />
+    <Value Name="WriteRolePermissions" Number="8" />
+    <Value Name="WriteHistorizing" Number="16" />
+    <Value Name="Read" Number="32" />
+    <Value Name="Write" Number="64" />
+    <Value Name="ReadHistory" Number="128" />
+    <Value Name="InsertHistory" Number="256" />
+    <Value Name="ModifyHistory" Number="512" />
+    <Value Name="DeleteHistory" Number="1024" />
+    <Value Name="ReceiveEvents" Number="2048" />
+    <Value Name="Call" Number="4096" />
+    <Value Name="AddReference" Number="8192" />
+    <Value Name="RemoveReference" Number="16384" />
+    <Value Name="DeleteNode" Number="32768" />
+    <Value Name="AddNode" Number="65536" />
+    <NodeValue Name="Browse" Number="0" />
+    <NodeValue Name="ReadRolePermissions" Number="1" />
+    <NodeValue Name="WriteAttribute" Number="2" />
+    <NodeValue Name="WriteRolePermissions" Number="3" />
+    <NodeValue Name="WriteHistorizing" Number="4" />
+    <NodeValue Name="Read" Number="5" />
+    <NodeValue Name="Write" Number="6" />
+    <NodeValue Name="ReadHistory" Number="7" />
+    <NodeValue Name="InsertHistory" Number="8" />
+    <NodeValue Name="ModifyHistory" Number="9" />
+    <NodeValue Name="DeleteHistory" Number="10" />
+    <NodeValue Name="ReceiveEvents" Number="11" />
+    <NodeValue Name="Call" Number="12" />
+    <NodeValue Name="AddReference" Number="13" />
+    <NodeValue Name="RemoveReference" Number="14" />
+    <NodeValue Name="DeleteNode" Number="15" />
+    <NodeValue Name="AddNode" Number="16" />
+  </Enum>
+  <Enum Name="AccessLevelType" Storage="Byte" Flags="true" DataTypeId="15031" InAddressSpace="true" Abstract="false" ParentId="3">
+    <Value Name="CurrentRead" Number="1" />
+    <Value Name="CurrentWrite" Number="2" />
+    <Value Name="HistoryRead" Number="4" />
+    <Value Name="HistoryWrite" Number="8" />
+    <Value Name="SemanticChange" Number="16" />
+    <Value Name="StatusWrite" Number="32" />
+    <Value Name="TimestampWrite" Number="64" />
+    <NodeValue Name="CurrentRead" Number="0" />
+    <NodeValue Name="CurrentWrite" Number="1" />
+    <NodeValue Name="HistoryRead" Number="2" />
+    <NodeValue Name="HistoryWrite" Number="3" />
+    <NodeValue Name="SemanticChange" Number="4" />
+    <NodeValue Name="StatusWrite" Number="5" />
+    <NodeValue Name="TimestampWrite" Number="6" />
+  </Enum>
+  <Enum Name="AccessLevelExType" Storage="UInt32" Flags="true" DataTypeId="15406" InAddressSpace="true" Abstract="false" ParentId="7">
+    <Value Name="CurrentRead" Number="1" />
+    <Value Name="CurrentWrite" Number="2" />
+    <Value Name="HistoryRead" Number="4" />
+    <Value Name="HistoryWrite" Number="8" />
+    <Value Name="SemanticChange" Number="16" />
+    <Value Name="StatusWrite" Number="32" />
+    <Value Name="TimestampWrite" Number="64" />
+    <Value Name="NonatomicRead" Number="256" />
+    <Value Name="NonatomicWrite" Number="512" />
+    <Value Name="WriteFullArrayOnly" Number="1024" />
+    <Value Name="NoSubDataTypes" Number="2048" />
+    <Value Name="NonVolatile" Number="4096" />
+    <Value Name="Constant" Number="8192" />
+    <NodeValue Name="CurrentRead" Number="0" />
+    <NodeValue Name="CurrentWrite" Number="1" />
+    <NodeValue Name="HistoryRead" Number="2" />
+    <NodeValue Name="HistoryWrite" Number="3" />
+    <NodeValue Name="SemanticChange" Number="4" />
+    <NodeValue Name="StatusWrite" Number="5" />
+    <NodeValue Name="TimestampWrite" Number="6" />
+    <NodeValue Name="NonatomicRead" Number="8" />
+    <NodeValue Name="NonatomicWrite" Number="9" />
+    <NodeValue Name="WriteFullArrayOnly" Number="10" />
+    <NodeValue Name="NoSubDataTypes" Number="11" />
+    <NodeValue Name="NonVolatile" Number="12" />
+    <NodeValue Name="Constant" Number="13" />
+  </Enum>
+  <Enum Name="EventNotifierType" Storage="Byte" Flags="true" DataTypeId="15033" InAddressSpace="true" Abstract="false" ParentId="3">
+    <Value Name="SubscribeToEvents" Number="1" />
+    <Value Name="HistoryRead" Number="4" />
+    <Value Name="HistoryWrite" Number="8" />
+    <NodeValue Name="SubscribeToEvents" Number="0" />
+    <NodeValue Name="HistoryRead" Number="2" />
+    <NodeValue Name="HistoryWrite" Number="3" />
+  </Enum>
+  <Enum Name="AccessRestrictionType" Storage="UInt16" Flags="true" DataTypeId="95" InAddressSpace="true" Abstract="false" ParentId="5">
+    <Value Name="SigningRequired" Number="1" />
+    <Value Name="EncryptionRequired" Number="2" />
+    <Value Name="SessionRequired" Number="4" />
+    <Value Name="ApplyRestrictionsToBrowse" Number="8" />
+    <NodeValue Name="SigningRequired" Number="0" />
+    <NodeValue Name="EncryptionRequired" Number="1" />
+    <NodeValue Name="SessionRequired" Number="2" />
+    <NodeValue Name="ApplyRestrictionsToBrowse" Number="3" />
+  </Enum>
+  <Type Name="RolePermissionType" Kind="Type" DataTypeId="96" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="128" XmlId="16126">
+    <Field Name="RoleId" Type="NodeId" Array="false" />
+    <Field Name="Permissions" Type="PermissionType" Array="false" />
+  </Type>
+  <Type Name="DataTypeDefinition" Kind="Type" DataTypeId="97" InAddressSpace="true" Abstract="true" ParentId="22" BinaryId="121" XmlId="14797" />
+  <Enum Name="StructureType" Storage="Int32" Flags="false" DataTypeId="98" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Structure" Number="0" />
+    <Value Name="StructureWithOptionalFields" Number="1" />
+    <Value Name="Union" Number="2" />
+    <Value Name="StructureWithSubtypedValues" Number="3" />
+    <Value Name="UnionWithSubtypedValues" Number="4" />
+    <NodeValue Name="Structure" Number="0" />
+    <NodeValue Name="StructureWithOptionalFields" Number="1" />
+    <NodeValue Name="Union" Number="2" />
+    <NodeValue Name="StructureWithSubtypedValues" Number="3" />
+    <NodeValue Name="UnionWithSubtypedValues" Number="4" />
+  </Enum>
+  <Type Name="StructureField" Kind="Type" DataTypeId="101" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="14844" XmlId="14800">
+    <Field Name="Name" Type="String" Array="false" />
+    <Field Name="Description" Type="LocalizedText" Array="false" />
+    <Field Name="DataType" Type="NodeId" Array="false" />
+    <Field Name="ValueRank" Type="Int32" Array="false" />
+    <Field Name="ArrayDimensions" Type="UInt32" Array="true" />
+    <Field Name="MaxStringLength" Type="UInt32" Array="false" />
+    <Field Name="IsOptional" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="StructureDefinition" Kind="Type" Base="DataTypeDefinition" DataTypeId="99" InAddressSpace="true" Abstract="false" ParentId="97" BinaryId="122" XmlId="14798">
+    <Field Name="DefaultEncodingId" Type="NodeId" Array="false" />
+    <Field Name="BaseDataType" Type="NodeId" Array="false" />
+    <Field Name="StructureType" Type="StructureType" Array="false" />
+    <Field Name="Fields" Type="StructureField" Array="true" />
+  </Type>
+  <Type Name="EnumDefinition" Kind="Type" Base="DataTypeDefinition" DataTypeId="100" InAddressSpace="true" Abstract="false" ParentId="97" BinaryId="123" XmlId="14799">
+    <Field Name="Fields" Type="EnumField" Array="true" />
+  </Type>
+  <Type Name="Node" Kind="Type" DataTypeId="258" BinaryId="260" XmlId="259">
+    <Field Name="NodeId" Type="NodeId" Array="false" />
+    <Field Name="NodeClass" Type="NodeClass" Array="false" />
+    <Field Name="BrowseName" Type="QualifiedName" Array="false" />
+    <Field Name="DisplayName" Type="LocalizedText" Array="false" />
+    <Field Name="Description" Type="LocalizedText" Array="false" />
+    <Field Name="WriteMask" Type="UInt32" Array="false" />
+    <Field Name="UserWriteMask" Type="UInt32" Array="false" />
+    <Field Name="RolePermissions" Type="RolePermissionType" Array="true" />
+    <Field Name="UserRolePermissions" Type="RolePermissionType" Array="true" />
+    <Field Name="AccessRestrictions" Type="UInt16" Array="false" />
+    <Field Name="References" Type="ReferenceNode" Array="true" />
+  </Type>
+  <Type Name="InstanceNode" Kind="Type" Base="Node" DataTypeId="11879" BinaryId="11889" XmlId="11887" />
+  <Type Name="TypeNode" Kind="Type" Base="Node" DataTypeId="11880" BinaryId="11890" XmlId="11888" />
+  <Type Name="ObjectNode" Kind="Type" Base="InstanceNode" DataTypeId="261" BinaryId="263" XmlId="262">
+    <Field Name="EventNotifier" Type="Byte" Array="false" />
+  </Type>
+  <Type Name="ObjectTypeNode" Kind="Type" Base="TypeNode" DataTypeId="264" BinaryId="266" XmlId="265">
+    <Field Name="IsAbstract" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="VariableNode" Kind="Type" Base="InstanceNode" DataTypeId="267" BinaryId="269" XmlId="268">
+    <Field Name="Value" Type="Variant" Array="false" />
+    <Field Name="DataType" Type="NodeId" Array="false" />
+    <Field Name="ValueRank" Type="Int32" Array="false" />
+    <Field Name="ArrayDimensions" Type="UInt32" Array="true" />
+    <Field Name="AccessLevel" Type="Byte" Array="false" />
+    <Field Name="UserAccessLevel" Type="Byte" Array="false" />
+    <Field Name="MinimumSamplingInterval" Type="Duration" Array="false" />
+    <Field Name="Historizing" Type="Boolean" Array="false" />
+    <Field Name="AccessLevelEx" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="VariableTypeNode" Kind="Type" Base="TypeNode" DataTypeId="270" BinaryId="272" XmlId="271">
+    <Field Name="Value" Type="Variant" Array="false" />
+    <Field Name="DataType" Type="NodeId" Array="false" />
+    <Field Name="ValueRank" Type="Int32" Array="false" />
+    <Field Name="ArrayDimensions" Type="UInt32" Array="true" />
+    <Field Name="IsAbstract" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="ReferenceTypeNode" Kind="Type" Base="TypeNode" DataTypeId="273" BinaryId="275" XmlId="274">
+    <Field Name="IsAbstract" Type="Boolean" Array="false" />
+    <Field Name="Symmetric" Type="Boolean" Array="false" />
+    <Field Name="InverseName" Type="LocalizedText" Array="false" />
+  </Type>
+  <Type Name="MethodNode" Kind="Type" Base="InstanceNode" DataTypeId="276" BinaryId="278" XmlId="277">
+    <Field Name="Executable" Type="Boolean" Array="false" />
+    <Field Name="UserExecutable" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="ViewNode" Kind="Type" Base="InstanceNode" DataTypeId="279" BinaryId="281" XmlId="280">
+    <Field Name="ContainsNoLoops" Type="Boolean" Array="false" />
+    <Field Name="EventNotifier" Type="Byte" Array="false" />
+  </Type>
+  <Type Name="DataTypeNode" Kind="Type" Base="TypeNode" DataTypeId="282" BinaryId="284" XmlId="283">
+    <Field Name="IsAbstract" Type="Boolean" Array="false" />
+    <Field Name="DataTypeDefinition" Type="ExtensionObject" Array="false" />
+  </Type>
+  <Type Name="ReferenceNode" Kind="Type" DataTypeId="285" BinaryId="287" XmlId="286">
+    <Field Name="ReferenceTypeId" Type="NodeId" Array="false" />
+    <Field Name="IsInverse" Type="Boolean" Array="false" />
+    <Field Name="TargetId" Type="ExpandedNodeId" Array="false" />
+  </Type>
+  <Type Name="Argument" Kind="Type" DataTypeId="296" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="298" XmlId="297">
+    <Field Name="Name" Type="String" Array="false" />
+    <Field Name="DataType" Type="NodeId" Array="false" />
+    <Field Name="ValueRank" Type="Int32" Array="false" />
+    <Field Name="ArrayDimensions" Type="UInt32" Array="true" />
+    <Field Name="Description" Type="LocalizedText" Array="false" />
+  </Type>
+  <Type Name="EnumValueType" Kind="Type" DataTypeId="7594" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="8251" XmlId="7616">
+    <Field Name="Value" Type="Int64" Array="false" />
+    <Field Name="DisplayName" Type="LocalizedText" Array="false" />
+    <Field Name="Description" Type="LocalizedText" Array="false" />
+  </Type>
+  <Type Name="EnumField" Kind="Type" Base="EnumValueType" DataTypeId="102" InAddressSpace="true" Abstract="false" ParentId="7594" BinaryId="14845" XmlId="14801">
+    <Field Name="Name" Type="String" Array="false" />
+  </Type>
+  <Type Name="OptionSet" Kind="Type" DataTypeId="12755" InAddressSpace="true" Abstract="true" ParentId="22" BinaryId="12765" XmlId="12757">
+    <Field Name="Value" Type="ByteString" Array="false" />
+    <Field Name="ValidBits" Type="ByteString" Array="false" />
+  </Type>
+  <Alias Name="NormalizedString" Type="String" DataTypeId="12877" InAddressSpace="true" Abstract="false" ParentId="12" />
+  <Alias Name="DecimalString" Type="String" DataTypeId="12878" InAddressSpace="true" Abstract="false" ParentId="12" />
+  <Alias Name="DurationString" Type="String" DataTypeId="12879" InAddressSpace="true" Abstract="false" ParentId="12" />
+  <Alias Name="TimeString" Type="String" DataTypeId="12880" InAddressSpace="true" Abstract="false" ParentId="12" />
+  <Alias Name="DateString" Type="String" DataTypeId="12881" InAddressSpace="true" Abstract="false" ParentId="12" />
+  <Alias Name="Duration" Type="Double" DataTypeId="290" InAddressSpace="true" Abstract="false" ParentId="11" />
+  <Alias Name="UtcTime" Type="DateTime" DataTypeId="294" InAddressSpace="true" Abstract="false" ParentId="13" />
+  <Alias Name="LocaleId" Type="String" DataTypeId="295" InAddressSpace="true" Abstract="false" ParentId="12" />
+  <Type Name="TimeZoneDataType" Kind="Type" DataTypeId="8912" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="8917" XmlId="8913">
+    <Field Name="Offset" Type="Int16" Array="false" />
+    <Field Name="DaylightSavingInOffset" Type="Boolean" Array="false" />
+  </Type>
+  <Alias Name="Index" Type="UInt32" DataTypeId="17588" InAddressSpace="true" Abstract="false" ParentId="7" />
+  <Alias Name="IntegerId" Type="UInt32" DataTypeId="288" InAddressSpace="true" Abstract="false" ParentId="7" />
+  <Enum Name="ApplicationType" Storage="Int32" Flags="false" DataTypeId="307" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Server" Number="0" />
+    <Value Name="Client" Number="1" />
+    <Value Name="ClientAndServer" Number="2" />
+    <Value Name="DiscoveryServer" Number="3" />
+    <NodeValue Name="Server" Number="0" />
+    <NodeValue Name="Client" Number="1" />
+    <NodeValue Name="ClientAndServer" Number="2" />
+    <NodeValue Name="DiscoveryServer" Number="3" />
+  </Enum>
+  <Type Name="ApplicationDescription" Kind="Type" DataTypeId="308" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="310" XmlId="309">
+    <Field Name="ApplicationUri" Type="String" Array="false" />
+    <Field Name="ProductUri" Type="String" Array="false" />
+    <Field Name="ApplicationName" Type="LocalizedText" Array="false" />
+    <Field Name="ApplicationType" Type="ApplicationType" Array="false" />
+    <Field Name="GatewayServerUri" Type="String" Array="false" />
+    <Field Name="DiscoveryProfileUri" Type="String" Array="false" />
+    <Field Name="DiscoveryUrls" Type="String" Array="true" />
+  </Type>
+  <Type Name="RequestHeader" Kind="Type" DataTypeId="389" BinaryId="391" XmlId="390">
+    <Field Name="AuthenticationToken" Type="SessionAuthenticationToken" Array="false" />
+    <Field Name="Timestamp" Type="UtcTime" Array="false" />
+    <Field Name="RequestHandle" Type="IntegerId" Array="false" />
+    <Field Name="ReturnDiagnostics" Type="UInt32" Array="false" />
+    <Field Name="AuditEntryId" Type="String" Array="false" />
+    <Field Name="TimeoutHint" Type="UInt32" Array="false" />
+    <Field Name="AdditionalHeader" Type="ExtensionObject" Array="false" />
+  </Type>
+  <Type Name="ResponseHeader" Kind="Type" DataTypeId="392" BinaryId="394" XmlId="393">
+    <Field Name="Timestamp" Type="UtcTime" Array="false" />
+    <Field Name="RequestHandle" Type="IntegerId" Array="false" />
+    <Field Name="ServiceResult" Type="StatusCode" Array="false" />
+    <Field Name="ServiceDiagnostics" Type="DiagnosticInfo" Array="false" />
+    <Field Name="StringTable" Type="String" Array="true" />
+    <Field Name="AdditionalHeader" Type="ExtensionObject" Array="false" />
+  </Type>
+  <Alias Name="VersionTime" Type="UInt32" DataTypeId="20998" InAddressSpace="true" Abstract="false" ParentId="7" />
+  <Type Name="ServiceFault" Kind="Type" DataTypeId="395" BinaryId="397" XmlId="396">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+  </Type>
+  <Type Name="SessionlessInvokeRequestType" Kind="Type" DataTypeId="15901" BinaryId="15903" XmlId="15902">
+    <Field Name="UrisVersion" Type="VersionTime" Array="false" />
+    <Field Name="NamespaceUris" Type="String" Array="true" />
+    <Field Name="ServerUris" Type="String" Array="true" />
+    <Field Name="LocaleIds" Type="LocaleId" Array="true" />
+    <Field Name="ServiceId" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="SessionlessInvokeResponseType" Kind="Type" DataTypeId="20999" BinaryId="21001" XmlId="21000">
+    <Field Name="NamespaceUris" Type="String" Array="true" />
+    <Field Name="ServerUris" Type="String" Array="true" />
+    <Field Name="ServiceId" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="FindServersRequest" Kind="Request" DataTypeId="420" BinaryId="422" XmlId="421">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="EndpointUrl" Type="String" Array="false" />
+    <Field Name="LocaleIds" Type="LocaleId" Array="true" />
+    <Field Name="ServerUris" Type="String" Array="true" />
+  </Type>
+  <Type Name="FindServersResponse" Kind="Response" DataTypeId="423" BinaryId="425" XmlId="424">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Servers" Type="ApplicationDescription" Array="true" />
+  </Type>
+  <Service Name="FindServers" />
+  <Type Name="ServerOnNetwork" Kind="Type" DataTypeId="12189" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="12207" XmlId="12195">
+    <Field Name="RecordId" Type="UInt32" Array="false" />
+    <Field Name="ServerName" Type="String" Array="false" />
+    <Field Name="DiscoveryUrl" Type="String" Array="false" />
+    <Field Name="ServerCapabilities" Type="String" Array="true" />
+  </Type>
+  <Type Name="FindServersOnNetworkRequest" Kind="Request" DataTypeId="12190" BinaryId="12208" XmlId="12196">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="StartingRecordId" Type="Counter" Array="false" />
+    <Field Name="MaxRecordsToReturn" Type="UInt32" Array="false" />
+    <Field Name="ServerCapabilityFilter" Type="String" Array="true" />
+  </Type>
+  <Type Name="FindServersOnNetworkResponse" Kind="Response" DataTypeId="12191" BinaryId="12209" XmlId="12197">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="LastCounterResetTime" Type="UtcTime" Array="false" />
+    <Field Name="Servers" Type="ServerOnNetwork" Array="true" />
+  </Type>
+  <Service Name="FindServersOnNetwork" />
+  <Alias Name="ApplicationInstanceCertificate" Type="ByteString" DataTypeId="311" InAddressSpace="true" Abstract="false" ParentId="15" />
+  <Enum Name="MessageSecurityMode" Storage="Int32" Flags="false" DataTypeId="302" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Invalid" Number="0" />
+    <Value Name="None" Number="1" />
+    <Value Name="Sign" Number="2" />
+    <Value Name="SignAndEncrypt" Number="3" />
+    <NodeValue Name="Invalid" Number="0" />
+    <NodeValue Name="None" Number="1" />
+    <NodeValue Name="Sign" Number="2" />
+    <NodeValue Name="SignAndEncrypt" Number="3" />
+  </Enum>
+  <Enum Name="UserTokenType" Storage="Int32" Flags="false" DataTypeId="303" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Anonymous" Number="0" />
+    <Value Name="UserName" Number="1" />
+    <Value Name="Certificate" Number="2" />
+    <Value Name="IssuedToken" Number="3" />
+    <NodeValue Name="Anonymous" Number="0" />
+    <NodeValue Name="UserName" Number="1" />
+    <NodeValue Name="Certificate" Number="2" />
+    <NodeValue Name="IssuedToken" Number="3" />
+  </Enum>
+  <Type Name="UserTokenPolicy" Kind="Type" DataTypeId="304" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="306" XmlId="305">
+    <Field Name="PolicyId" Type="String" Array="false" />
+    <Field Name="TokenType" Type="UserTokenType" Array="false" />
+    <Field Name="IssuedTokenType" Type="String" Array="false" />
+    <Field Name="IssuerEndpointUrl" Type="String" Array="false" />
+    <Field Name="SecurityPolicyUri" Type="String" Array="false" />
+  </Type>
+  <Type Name="EndpointDescription" Kind="Type" DataTypeId="312" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="314" XmlId="313">
+    <Field Name="EndpointUrl" Type="String" Array="false" />
+    <Field Name="Server" Type="ApplicationDescription" Array="false" />
+    <Field Name="ServerCertificate" Type="ApplicationInstanceCertificate" Array="false" />
+    <Field Name="SecurityMode" Type="MessageSecurityMode" Array="false" />
+    <Field Name="SecurityPolicyUri" Type="String" Array="false" />
+    <Field Name="UserIdentityTokens" Type="UserTokenPolicy" Array="true" />
+    <Field Name="TransportProfileUri" Type="String" Array="false" />
+    <Field Name="SecurityLevel" Type="Byte" Array="false" />
+  </Type>
+  <Type Name="GetEndpointsRequest" Kind="Request" DataTypeId="426" BinaryId="428" XmlId="427">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="EndpointUrl" Type="String" Array="false" />
+    <Field Name="LocaleIds" Type="LocaleId" Array="true" />
+    <Field Name="ProfileUris" Type="String" Array="true" />
+  </Type>
+  <Type Name="GetEndpointsResponse" Kind="Response" DataTypeId="429" BinaryId="431" XmlId="430">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Endpoints" Type="EndpointDescription" Array="true" />
+  </Type>
+  <Service Name="GetEndpoints" />
+  <Type Name="RegisteredServer" Kind="Type" DataTypeId="432" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="434" XmlId="433">
+    <Field Name="ServerUri" Type="String" Array="false" />
+    <Field Name="ProductUri" Type="String" Array="false" />
+    <Field Name="ServerNames" Type="LocalizedText" Array="true" />
+    <Field Name="ServerType" Type="ApplicationType" Array="false" />
+    <Field Name="GatewayServerUri" Type="String" Array="false" />
+    <Field Name="DiscoveryUrls" Type="String" Array="true" />
+    <Field Name="SemaphoreFilePath" Type="String" Array="false" />
+    <Field Name="IsOnline" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="RegisterServerRequest" Kind="Request" DataTypeId="435" BinaryId="437" XmlId="436">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="Server" Type="RegisteredServer" Array="false" />
+  </Type>
+  <Type Name="RegisterServerResponse" Kind="Response" DataTypeId="438" BinaryId="440" XmlId="439">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+  </Type>
+  <Service Name="RegisterServer" />
+  <Type Name="DiscoveryConfiguration" Kind="Type" DataTypeId="12890" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="12900" XmlId="12892" />
+  <Type Name="MdnsDiscoveryConfiguration" Kind="Type" Base="DiscoveryConfiguration" DataTypeId="12891" InAddressSpace="true" Abstract="false" ParentId="12890" BinaryId="12901" XmlId="12893">
+    <Field Name="MdnsServerName" Type="String" Array="false" />
+    <Field Name="ServerCapabilities" Type="String" Array="true" />
+  </Type>
+  <Type Name="RegisterServer2Request" Kind="Request" DataTypeId="12193" BinaryId="12211" XmlId="12199">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="Server" Type="RegisteredServer" Array="false" />
+    <Field Name="DiscoveryConfiguration" Type="ExtensionObject" Array="true" />
+  </Type>
+  <Type Name="RegisterServer2Response" Kind="Response" DataTypeId="12194" BinaryId="12212" XmlId="12200">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="ConfigurationResults" Type="StatusCode" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="RegisterServer2" />
+  <Enum Name="SecurityTokenRequestType" Storage="Int32" Flags="false" DataTypeId="315" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Issue" Number="0" />
+    <Value Name="Renew" Number="1" />
+    <NodeValue Name="Issue" Number="0" />
+    <NodeValue Name="Renew" Number="1" />
+  </Enum>
+  <Type Name="ChannelSecurityToken" Kind="Type" DataTypeId="441" BinaryId="443" XmlId="442">
+    <Field Name="ChannelId" Type="UInt32" Array="false" />
+    <Field Name="TokenId" Type="UInt32" Array="false" />
+    <Field Name="CreatedAt" Type="UtcTime" Array="false" />
+    <Field Name="RevisedLifetime" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="OpenSecureChannelRequest" Kind="Request" DataTypeId="444" BinaryId="446" XmlId="445">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="ClientProtocolVersion" Type="UInt32" Array="false" />
+    <Field Name="RequestType" Type="SecurityTokenRequestType" Array="false" />
+    <Field Name="SecurityMode" Type="MessageSecurityMode" Array="false" />
+    <Field Name="ClientNonce" Type="ByteString" Array="false" />
+    <Field Name="RequestedLifetime" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="OpenSecureChannelResponse" Kind="Response" DataTypeId="447" BinaryId="449" XmlId="448">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="ServerProtocolVersion" Type="UInt32" Array="false" />
+    <Field Name="SecurityToken" Type="ChannelSecurityToken" Array="false" />
+    <Field Name="ServerNonce" Type="ByteString" Array="false" />
+  </Type>
+  <Service Name="OpenSecureChannel" />
+  <Type Name="CloseSecureChannelRequest" Kind="Request" DataTypeId="450" BinaryId="452" XmlId="451">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+  </Type>
+  <Type Name="CloseSecureChannelResponse" Kind="Response" DataTypeId="453" BinaryId="455" XmlId="454">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+  </Type>
+  <Service Name="CloseSecureChannel" />
+  <Type Name="SignedSoftwareCertificate" Kind="Type" DataTypeId="344" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="346" XmlId="345">
+    <Field Name="CertificateData" Type="ByteString" Array="false" />
+    <Field Name="Signature" Type="ByteString" Array="false" />
+  </Type>
+  <Alias Name="SessionAuthenticationToken" Type="NodeId" DataTypeId="388" InAddressSpace="true" Abstract="false" ParentId="17" />
+  <Type Name="SignatureData" Kind="Type" DataTypeId="456" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="458" XmlId="457">
+    <Field Name="Algorithm" Type="String" Array="false" />
+    <Field Name="Signature" Type="ByteString" Array="false" />
+  </Type>
+  <Type Name="CreateSessionRequest" Kind="Request" DataTypeId="459" BinaryId="461" XmlId="460">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="ClientDescription" Type="ApplicationDescription" Array="false" />
+    <Field Name="ServerUri" Type="String" Array="false" />
+    <Field Name="EndpointUrl" Type="String" Array="false" />
+    <Field Name="SessionName" Type="String" Array="false" />
+    <Field Name="ClientNonce" Type="ByteString" Array="false" />
+    <Field Name="ClientCertificate" Type="ApplicationInstanceCertificate" Array="false" />
+    <Field Name="RequestedSessionTimeout" Type="Duration" Array="false" />
+    <Field Name="MaxResponseMessageSize" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="CreateSessionResponse" Kind="Response" DataTypeId="462" BinaryId="464" XmlId="463">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="SessionId" Type="NodeId" Array="false" />
+    <Field Name="AuthenticationToken" Type="SessionAuthenticationToken" Array="false" />
+    <Field Name="RevisedSessionTimeout" Type="Duration" Array="false" />
+    <Field Name="ServerNonce" Type="ByteString" Array="false" />
+    <Field Name="ServerCertificate" Type="ApplicationInstanceCertificate" Array="false" />
+    <Field Name="ServerEndpoints" Type="EndpointDescription" Array="true" />
+    <Field Name="ServerSoftwareCertificates" Type="SignedSoftwareCertificate" Array="true" />
+    <Field Name="ServerSignature" Type="SignatureData" Array="false" />
+    <Field Name="MaxRequestMessageSize" Type="UInt32" Array="false" />
+  </Type>
+  <Service Name="CreateSession" />
+  <Type Name="UserIdentityToken" Kind="Type" DataTypeId="316" InAddressSpace="true" Abstract="true" ParentId="22" BinaryId="318" XmlId="317">
+    <Field Name="PolicyId" Type="String" Array="false" />
+  </Type>
+  <Type Name="AnonymousIdentityToken" Kind="Type" Base="UserIdentityToken" DataTypeId="319" InAddressSpace="true" Abstract="false" ParentId="316" BinaryId="321" XmlId="320" />
+  <Type Name="UserNameIdentityToken" Kind="Type" Base="UserIdentityToken" DataTypeId="322" InAddressSpace="true" Abstract="false" ParentId="316" BinaryId="324" XmlId="323">
+    <Field Name="UserName" Type="String" Array="false" />
+    <Field Name="Password" Type="ByteString" Array="false" />
+    <Field Name="EncryptionAlgorithm" Type="String" Array="false" />
+  </Type>
+  <Type Name="X509IdentityToken" Kind="Type" Base="UserIdentityToken" DataTypeId="325" InAddressSpace="true" Abstract="false" ParentId="316" BinaryId="327" XmlId="326">
+    <Field Name="CertificateData" Type="ByteString" Array="false" />
+  </Type>
+  <Type Name="IssuedIdentityToken" Kind="Type" Base="UserIdentityToken" DataTypeId="938" InAddressSpace="true" Abstract="false" ParentId="316" BinaryId="940" XmlId="939">
+    <Field Name="TokenData" Type="ByteString" Array="false" />
+    <Field Name="EncryptionAlgorithm" Type="String" Array="false" />
+  </Type>
+  <Alias Name="RsaEncryptedSecret" Type="Variant" DataTypeId="17545" />
+  <Alias Name="EccEncryptedSecret" Type="Variant" DataTypeId="17546" />
+  <Type Name="ActivateSessionRequest" Kind="Request" DataTypeId="465" BinaryId="467" XmlId="466">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="ClientSignature" Type="SignatureData" Array="false" />
+    <Field Name="ClientSoftwareCertificates" Type="SignedSoftwareCertificate" Array="true" />
+    <Field Name="LocaleIds" Type="LocaleId" Array="true" />
+    <Field Name="UserIdentityToken" Type="ExtensionObject" Array="false" />
+    <Field Name="UserTokenSignature" Type="SignatureData" Array="false" />
+  </Type>
+  <Type Name="ActivateSessionResponse" Kind="Response" DataTypeId="468" BinaryId="470" XmlId="469">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="ServerNonce" Type="ByteString" Array="false" />
+    <Field Name="Results" Type="StatusCode" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="ActivateSession" />
+  <Type Name="CloseSessionRequest" Kind="Request" DataTypeId="471" BinaryId="473" XmlId="472">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="DeleteSubscriptions" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="CloseSessionResponse" Kind="Response" DataTypeId="474" BinaryId="476" XmlId="475">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+  </Type>
+  <Service Name="CloseSession" />
+  <Type Name="CancelRequest" Kind="Request" DataTypeId="477" BinaryId="479" XmlId="478">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="RequestHandle" Type="IntegerId" Array="false" />
+  </Type>
+  <Type Name="CancelResponse" Kind="Response" DataTypeId="480" BinaryId="482" XmlId="481">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="CancelCount" Type="UInt32" Array="false" />
+  </Type>
+  <Service Name="Cancel" />
+  <Enum Name="NodeAttributesMask" Storage="Int32" Flags="false" DataTypeId="348" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="None" Number="0" />
+    <Value Name="AccessLevel" Number="1" />
+    <Value Name="ArrayDimensions" Number="2" />
+    <Value Name="BrowseName" Number="4" />
+    <Value Name="ContainsNoLoops" Number="8" />
+    <Value Name="DataType" Number="16" />
+    <Value Name="Description" Number="32" />
+    <Value Name="DisplayName" Number="64" />
+    <Value Name="EventNotifier" Number="128" />
+    <Value Name="Executable" Number="256" />
+    <Value Name="Historizing" Number="512" />
+    <Value Name="InverseName" Number="1024" />
+    <Value Name="IsAbstract" Number="2048" />
+    <Value Name="MinimumSamplingInterval" Number="4096" />
+    <Value Name="NodeClass" Number="8192" />
+    <Value Name="NodeId" Number="16384" />
+    <Value Name="Symmetric" Number="32768" />
+    <Value Name="UserAccessLevel" Number="65536" />
+    <Value Name="UserExecutable" Number="131072" />
+    <Value Name="UserWriteMask" Number="262144" />
+    <Value Name="ValueRank" Number="524288" />
+    <Value Name="WriteMask" Number="1048576" />
+    <Value Name="Value" Number="2097152" />
+    <Value Name="DataTypeDefinition" Number="4194304" />
+    <Value Name="RolePermissions" Number="8388608" />
+    <Value Name="AccessRestrictions" Number="16777216" />
+    <Value Name="All" Number="33554431" />
+    <Value Name="BaseNode" Number="26501220" />
+    <Value Name="Object" Number="26501348" />
+    <Value Name="ObjectType" Number="26503268" />
+    <Value Name="Variable" Number="26571383" />
+    <Value Name="VariableType" Number="28600438" />
+    <Value Name="Method" Number="26632548" />
+    <Value Name="ReferenceType" Number="26537060" />
+    <Value Name="View" Number="26501356" />
+    <NodeValue Name="None" Number="0" />
+    <NodeValue Name="AccessLevel" Number="1" />
+    <NodeValue Name="ArrayDimensions" Number="2" />
+    <NodeValue Name="BrowseName" Number="4" />
+    <NodeValue Name="ContainsNoLoops" Number="8" />
+    <NodeValue Name="DataType" Number="16" />
+    <NodeValue Name="Description" Number="32" />
+    <NodeValue Name="DisplayName" Number="64" />
+    <NodeValue Name="EventNotifier" Number="128" />
+    <NodeValue Name="Executable" Number="256" />
+    <NodeValue Name="Historizing" Number="512" />
+    <NodeValue Name="InverseName" Number="1024" />
+    <NodeValue Name="IsAbstract" Number="2048" />
+    <NodeValue Name="MinimumSamplingInterval" Number="4096" />
+    <NodeValue Name="NodeClass" Number="8192" />
+    <NodeValue Name="NodeId" Number="16384" />
+    <NodeValue Name="Symmetric" Number="32768" />
+    <NodeValue Name="UserAccessLevel" Number="65536" />
+    <NodeValue Name="UserExecutable" Number="131072" />
+    <NodeValue Name="UserWriteMask" Number="262144" />
+    <NodeValue Name="ValueRank" Number="524288" />
+    <NodeValue Name="WriteMask" Number="1048576" />
+    <NodeValue Name="Value" Number="2097152" />
+    <NodeValue Name="DataTypeDefinition" Number="4194304" />
+    <NodeValue Name="RolePermissions" Number="8388608" />
+    <NodeValue Name="AccessRestrictions" Number="16777216" />
+    <NodeValue Name="All" Number="33554431" />
+    <NodeValue Name="BaseNode" Number="26501220" />
+    <NodeValue Name="Object" Number="26501348" />
+    <NodeValue Name="ObjectType" Number="26503268" />
+    <NodeValue Name="Variable" Number="26571383" />
+    <NodeValue Name="VariableType" Number="28600438" />
+    <NodeValue Name="Method" Number="26632548" />
+    <NodeValue Name="ReferenceType" Number="26537060" />
+    <NodeValue Name="View" Number="26501356" />
+  </Enum>
+  <Type Name="NodeAttributes" Kind="Type" DataTypeId="349" BinaryId="351" XmlId="350">
+    <Field Name="SpecifiedAttributes" Type="UInt32" Array="false" />
+    <Field Name="DisplayName" Type="LocalizedText" Array="false" />
+    <Field Name="Description" Type="LocalizedText" Array="false" />
+    <Field Name="WriteMask" Type="UInt32" Array="false" />
+    <Field Name="UserWriteMask" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="ObjectAttributes" Kind="Type" Base="NodeAttributes" DataTypeId="352" BinaryId="354" XmlId="353">
+    <Field Name="EventNotifier" Type="Byte" Array="false" />
+  </Type>
+  <Type Name="VariableAttributes" Kind="Type" Base="NodeAttributes" DataTypeId="355" BinaryId="357" XmlId="356">
+    <Field Name="Value" Type="Variant" Array="false" />
+    <Field Name="DataType" Type="NodeId" Array="false" />
+    <Field Name="ValueRank" Type="Int32" Array="false" />
+    <Field Name="ArrayDimensions" Type="UInt32" Array="true" />
+    <Field Name="AccessLevel" Type="Byte" Array="false" />
+    <Field Name="UserAccessLevel" Type="Byte" Array="false" />
+    <Field Name="MinimumSamplingInterval" Type="Duration" Array="false" />
+    <Field Name="Historizing" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="MethodAttributes" Kind="Type" Base="NodeAttributes" DataTypeId="358" BinaryId="360" XmlId="359">
+    <Field Name="Executable" Type="Boolean" Array="false" />
+    <Field Name="UserExecutable" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="ObjectTypeAttributes" Kind="Type" Base="NodeAttributes" DataTypeId="361" BinaryId="363" XmlId="362">
+    <Field Name="IsAbstract" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="VariableTypeAttributes" Kind="Type" Base="NodeAttributes" DataTypeId="364" BinaryId="366" XmlId="365">
+    <Field Name="Value" Type="Variant" Array="false" />
+    <Field Name="DataType" Type="NodeId" Array="false" />
+    <Field Name="ValueRank" Type="Int32" Array="false" />
+    <Field Name="ArrayDimensions" Type="UInt32" Array="true" />
+    <Field Name="IsAbstract" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="ReferenceTypeAttributes" Kind="Type" Base="NodeAttributes" DataTypeId="367" BinaryId="369" XmlId="368">
+    <Field Name="IsAbstract" Type="Boolean" Array="false" />
+    <Field Name="Symmetric" Type="Boolean" Array="false" />
+    <Field Name="InverseName" Type="LocalizedText" Array="false" />
+  </Type>
+  <Type Name="DataTypeAttributes" Kind="Type" Base="NodeAttributes" DataTypeId="370" BinaryId="372" XmlId="371">
+    <Field Name="IsAbstract" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="ViewAttributes" Kind="Type" Base="NodeAttributes" DataTypeId="373" BinaryId="375" XmlId="374">
+    <Field Name="ContainsNoLoops" Type="Boolean" Array="false" />
+    <Field Name="EventNotifier" Type="Byte" Array="false" />
+  </Type>
+  <Type Name="GenericAttributeValue" Kind="Type" DataTypeId="17606" BinaryId="17610" XmlId="17608">
+    <Field Name="AttributeId" Type="IntegerId" Array="false" />
+    <Field Name="Value" Type="Variant" Array="false" />
+  </Type>
+  <Type Name="GenericAttributes" Kind="Type" Base="NodeAttributes" DataTypeId="17607" BinaryId="17611" XmlId="17609">
+    <Field Name="AttributeValues" Type="GenericAttributeValue" Array="true" />
+  </Type>
+  <Type Name="AddNodesItem" Kind="Type" DataTypeId="376" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="378" XmlId="377">
+    <Field Name="ParentNodeId" Type="ExpandedNodeId" Array="false" />
+    <Field Name="ReferenceTypeId" Type="NodeId" Array="false" />
+    <Field Name="RequestedNewNodeId" Type="ExpandedNodeId" Array="false" />
+    <Field Name="BrowseName" Type="QualifiedName" Array="false" />
+    <Field Name="NodeClass" Type="NodeClass" Array="false" />
+    <Field Name="NodeAttributes" Type="ExtensionObject" Array="false" />
+    <Field Name="TypeDefinition" Type="ExpandedNodeId" Array="false" />
+  </Type>
+  <Type Name="AddNodesResult" Kind="Type" DataTypeId="483" BinaryId="485" XmlId="484">
+    <Field Name="StatusCode" Type="StatusCode" Array="false" />
+    <Field Name="AddedNodeId" Type="NodeId" Array="false" />
+  </Type>
+  <Type Name="AddNodesRequest" Kind="Request" DataTypeId="486" BinaryId="488" XmlId="487">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="NodesToAdd" Type="AddNodesItem" Array="true" />
+  </Type>
+  <Type Name="AddNodesResponse" Kind="Response" DataTypeId="489" BinaryId="491" XmlId="490">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="AddNodesResult" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="AddNodes" />
+  <Type Name="AddReferencesItem" Kind="Type" DataTypeId="379" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="381" XmlId="380">
+    <Field Name="SourceNodeId" Type="NodeId" Array="false" />
+    <Field Name="ReferenceTypeId" Type="NodeId" Array="false" />
+    <Field Name="IsForward" Type="Boolean" Array="false" />
+    <Field Name="TargetServerUri" Type="String" Array="false" />
+    <Field Name="TargetNodeId" Type="ExpandedNodeId" Array="false" />
+    <Field Name="TargetNodeClass" Type="NodeClass" Array="false" />
+  </Type>
+  <Type Name="AddReferencesRequest" Kind="Request" DataTypeId="492" BinaryId="494" XmlId="493">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="ReferencesToAdd" Type="AddReferencesItem" Array="true" />
+  </Type>
+  <Type Name="AddReferencesResponse" Kind="Response" DataTypeId="495" BinaryId="497" XmlId="496">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="StatusCode" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="AddReferences" />
+  <Type Name="DeleteNodesItem" Kind="Type" DataTypeId="382" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="384" XmlId="383">
+    <Field Name="NodeId" Type="NodeId" Array="false" />
+    <Field Name="DeleteTargetReferences" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="DeleteNodesRequest" Kind="Request" DataTypeId="498" BinaryId="500" XmlId="499">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="NodesToDelete" Type="DeleteNodesItem" Array="true" />
+  </Type>
+  <Type Name="DeleteNodesResponse" Kind="Response" DataTypeId="501" BinaryId="503" XmlId="502">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="StatusCode" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="DeleteNodes" />
+  <Type Name="DeleteReferencesItem" Kind="Type" DataTypeId="385" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="387" XmlId="386">
+    <Field Name="SourceNodeId" Type="NodeId" Array="false" />
+    <Field Name="ReferenceTypeId" Type="NodeId" Array="false" />
+    <Field Name="IsForward" Type="Boolean" Array="false" />
+    <Field Name="TargetNodeId" Type="ExpandedNodeId" Array="false" />
+    <Field Name="DeleteBidirectional" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="DeleteReferencesRequest" Kind="Request" DataTypeId="504" BinaryId="506" XmlId="505">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="ReferencesToDelete" Type="DeleteReferencesItem" Array="true" />
+  </Type>
+  <Type Name="DeleteReferencesResponse" Kind="Response" DataTypeId="507" BinaryId="509" XmlId="508">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="StatusCode" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="DeleteReferences" />
+  <Enum Name="AttributeWriteMask" Storage="UInt32" Flags="true" DataTypeId="347" InAddressSpace="true" Abstract="false" ParentId="7">
+    <Value Name="AccessLevel" Number="1" />
+    <Value Name="ArrayDimensions" Number="2" />
+    <Value Name="BrowseName" Number="4" />
+    <Value Name="ContainsNoLoops" Number="8" />
+    <Value Name="DataType" Number="16" />
+    <Value Name="Description" Number="32" />
+    <Value Name="DisplayName" Number="64" />
+    <Value Name="EventNotifier" Number="128" />
+    <Value Name="Executable" Number="256" />
+    <Value Name="Historizing" Number="512" />
+    <Value Name="InverseName" Number="1024" />
+    <Value Name="IsAbstract" Number="2048" />
+    <Value Name="MinimumSamplingInterval" Number="4096" />
+    <Value Name="NodeClass" Number="8192" />
+    <Value Name="NodeId" Number="16384" />
+    <Value Name="Symmetric" Number="32768" />
+    <Value Name="UserAccessLevel" Number="65536" />
+    <Value Name="UserExecutable" Number="131072" />
+    <Value Name="UserWriteMask" Number="262144" />
+    <Value Name="ValueRank" Number="524288" />
+    <Value Name="WriteMask" Number="1048576" />
+    <Value Name="ValueForVariableType" Number="2097152" />
+    <Value Name="DataTypeDefinition" Number="4194304" />
+    <Value Name="RolePermissions" Number="8388608" />
+    <Value Name="AccessRestrictions" Number="16777216" />
+    <Value Name="AccessLevelEx" Number="33554432" />
+    <NodeValue Name="AccessLevel" Number="0" />
+    <NodeValue Name="ArrayDimensions" Number="1" />
+    <NodeValue Name="BrowseName" Number="2" />
+    <NodeValue Name="ContainsNoLoops" Number="3" />
+    <NodeValue Name="DataType" Number="4" />
+    <NodeValue Name="Description" Number="5" />
+    <NodeValue Name="DisplayName" Number="6" />
+    <NodeValue Name="EventNotifier" Number="7" />
+    <NodeValue Name="Executable" Number="8" />
+    <NodeValue Name="Historizing" Number="9" />
+    <NodeValue Name="InverseName" Number="10" />
+    <NodeValue Name="IsAbstract" Number="11" />
+    <NodeValue Name="MinimumSamplingInterval" Number="12" />
+    <NodeValue Name="NodeClass" Number="13" />
+    <NodeValue Name="NodeId" Number="14" />
+    <NodeValue Name="Symmetric" Number="15" />
+    <NodeValue Name="UserAccessLevel" Number="16" />
+    <NodeValue Name="UserExecutable" Number="17" />
+    <NodeValue Name="UserWriteMask" Number="18" />
+    <NodeValue Name="ValueRank" Number="19" />
+    <NodeValue Name="WriteMask" Number="20" />
+    <NodeValue Name="ValueForVariableType" Number="21" />
+    <NodeValue Name="DataTypeDefinition" Number="22" />
+    <NodeValue Name="RolePermissions" Number="23" />
+    <NodeValue Name="AccessRestrictions" Number="24" />
+    <NodeValue Name="AccessLevelEx" Number="25" />
+  </Enum>
+  <Enum Name="BrowseDirection" Storage="Int32" Flags="false" DataTypeId="510">
+    <Value Name="Forward" Number="0" />
+    <Value Name="Inverse" Number="1" />
+    <Value Name="Both" Number="2" />
+    <Value Name="Invalid" Number="3" />
+  </Enum>
+  <Type Name="ViewDescription" Kind="Type" DataTypeId="511" BinaryId="513" XmlId="512">
+    <Field Name="ViewId" Type="NodeId" Array="false" />
+    <Field Name="Timestamp" Type="UtcTime" Array="false" />
+    <Field Name="ViewVersion" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="BrowseDescription" Kind="Type" DataTypeId="514" BinaryId="516" XmlId="515">
+    <Field Name="NodeId" Type="NodeId" Array="false" />
+    <Field Name="BrowseDirection" Type="BrowseDirection" Array="false" />
+    <Field Name="ReferenceTypeId" Type="NodeId" Array="false" />
+    <Field Name="IncludeSubtypes" Type="Boolean" Array="false" />
+    <Field Name="NodeClassMask" Type="UInt32" Array="false" />
+    <Field Name="ResultMask" Type="UInt32" Array="false" />
+  </Type>
+  <Enum Name="BrowseResultMask" Storage="Int32" Flags="false" DataTypeId="517">
+    <Value Name="None" Number="0" />
+    <Value Name="ReferenceTypeId" Number="1" />
+    <Value Name="IsForward" Number="2" />
+    <Value Name="NodeClass" Number="4" />
+    <Value Name="BrowseName" Number="8" />
+    <Value Name="DisplayName" Number="16" />
+    <Value Name="TypeDefinition" Number="32" />
+    <Value Name="All" Number="63" />
+    <Value Name="ReferenceTypeInfo" Number="3" />
+    <Value Name="TargetInfo" Number="60" />
+  </Enum>
+  <Type Name="ReferenceDescription" Kind="Type" DataTypeId="518" BinaryId="520" XmlId="519">
+    <Field Name="ReferenceTypeId" Type="NodeId" Array="false" />
+    <Field Name="IsForward" Type="Boolean" Array="false" />
+    <Field Name="NodeId" Type="ExpandedNodeId" Array="false" />
+    <Field Name="BrowseName" Type="QualifiedName" Array="false" />
+    <Field Name="DisplayName" Type="LocalizedText" Array="false" />
+    <Field Name="NodeClass" Type="NodeClass" Array="false" />
+    <Field Name="TypeDefinition" Type="ExpandedNodeId" Array="false" />
+  </Type>
+  <Alias Name="ContinuationPoint" Type="ByteString" DataTypeId="521" InAddressSpace="true" Abstract="false" ParentId="15" />
+  <Type Name="BrowseResult" Kind="Type" DataTypeId="522" BinaryId="524" XmlId="523">
+    <Field Name="StatusCode" Type="StatusCode" Array="false" />
+    <Field Name="ContinuationPoint" Type="ContinuationPoint" Array="false" />
+    <Field Name="References" Type="ReferenceDescription" Array="true" />
+  </Type>
+  <Type Name="BrowseRequest" Kind="Request" DataTypeId="525" BinaryId="527" XmlId="526">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="View" Type="ViewDescription" Array="false" />
+    <Field Name="RequestedMaxReferencesPerNode" Type="Counter" Array="false" />
+    <Field Name="NodesToBrowse" Type="BrowseDescription" Array="true" />
+  </Type>
+  <Type Name="BrowseResponse" Kind="Response" DataTypeId="528" BinaryId="530" XmlId="529">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="BrowseResult" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="Browse" />
+  <Type Name="BrowseNextRequest" Kind="Request" DataTypeId="531" BinaryId="533" XmlId="532">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="ReleaseContinuationPoints" Type="Boolean" Array="false" />
+    <Field Name="ContinuationPoints" Type="ContinuationPoint" Array="true" />
+  </Type>
+  <Type Name="BrowseNextResponse" Kind="Response" DataTypeId="534" BinaryId="536" XmlId="535">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="BrowseResult" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="BrowseNext" />
+  <Type Name="RelativePathElement" Kind="Type" DataTypeId="537" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="539" XmlId="538">
+    <Field Name="ReferenceTypeId" Type="NodeId" Array="false" />
+    <Field Name="IsInverse" Type="Boolean" Array="false" />
+    <Field Name="IncludeSubtypes" Type="Boolean" Array="false" />
+    <Field Name="TargetName" Type="QualifiedName" Array="false" />
+  </Type>
+  <Type Name="RelativePath" Kind="Type" DataTypeId="540" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="542" XmlId="541">
+    <Field Name="Elements" Type="RelativePathElement" Array="true" />
+  </Type>
+  <Type Name="BrowsePath" Kind="Type" DataTypeId="543" BinaryId="545" XmlId="544">
+    <Field Name="StartingNode" Type="NodeId" Array="false" />
+    <Field Name="RelativePath" Type="RelativePath" Array="false" />
+  </Type>
+  <Type Name="BrowsePathTarget" Kind="Type" DataTypeId="546" BinaryId="548" XmlId="547">
+    <Field Name="TargetId" Type="ExpandedNodeId" Array="false" />
+    <Field Name="RemainingPathIndex" Type="Index" Array="false" />
+  </Type>
+  <Type Name="BrowsePathResult" Kind="Type" DataTypeId="549" BinaryId="551" XmlId="550">
+    <Field Name="StatusCode" Type="StatusCode" Array="false" />
+    <Field Name="Targets" Type="BrowsePathTarget" Array="true" />
+  </Type>
+  <Type Name="TranslateBrowsePathsToNodeIdsRequest" Kind="Request" DataTypeId="552" BinaryId="554" XmlId="553">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="BrowsePaths" Type="BrowsePath" Array="true" />
+  </Type>
+  <Type Name="TranslateBrowsePathsToNodeIdsResponse" Kind="Response" DataTypeId="555" BinaryId="557" XmlId="556">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="BrowsePathResult" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="TranslateBrowsePathsToNodeIds" />
+  <Type Name="RegisterNodesRequest" Kind="Request" DataTypeId="558" BinaryId="560" XmlId="559">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="NodesToRegister" Type="NodeId" Array="true" />
+  </Type>
+  <Type Name="RegisterNodesResponse" Kind="Response" DataTypeId="561" BinaryId="563" XmlId="562">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="RegisteredNodeIds" Type="NodeId" Array="true" />
+  </Type>
+  <Service Name="RegisterNodes" />
+  <Type Name="UnregisterNodesRequest" Kind="Request" DataTypeId="564" BinaryId="566" XmlId="565">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="NodesToUnregister" Type="NodeId" Array="true" />
+  </Type>
+  <Type Name="UnregisterNodesResponse" Kind="Response" DataTypeId="567" BinaryId="569" XmlId="568">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+  </Type>
+  <Service Name="UnregisterNodes" />
+  <Alias Name="Counter" Type="UInt32" DataTypeId="289" InAddressSpace="true" Abstract="false" ParentId="7" />
+  <Alias Name="NumericRange" Type="String" DataTypeId="291" InAddressSpace="true" Abstract="false" ParentId="12" />
+  <Type Name="EndpointConfiguration" Kind="Type" DataTypeId="331" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="333" XmlId="332">
+    <Field Name="OperationTimeout" Type="Int32" Array="false" />
+    <Field Name="UseBinaryEncoding" Type="Boolean" Array="false" />
+    <Field Name="MaxStringLength" Type="Int32" Array="false" />
+    <Field Name="MaxByteStringLength" Type="Int32" Array="false" />
+    <Field Name="MaxArrayLength" Type="Int32" Array="false" />
+    <Field Name="MaxMessageSize" Type="Int32" Array="false" />
+    <Field Name="MaxBufferSize" Type="Int32" Array="false" />
+    <Field Name="ChannelLifetime" Type="Int32" Array="false" />
+    <Field Name="SecurityTokenLifetime" Type="Int32" Array="false" />
+  </Type>
+  <Type Name="QueryDataDescription" Kind="Type" DataTypeId="570" BinaryId="572" XmlId="571">
+    <Field Name="RelativePath" Type="RelativePath" Array="false" />
+    <Field Name="AttributeId" Type="IntegerId" Array="false" />
+    <Field Name="IndexRange" Type="NumericRange" Array="false" />
+  </Type>
+  <Type Name="NodeTypeDescription" Kind="Type" DataTypeId="573" BinaryId="575" XmlId="574">
+    <Field Name="TypeDefinitionNode" Type="ExpandedNodeId" Array="false" />
+    <Field Name="IncludeSubTypes" Type="Boolean" Array="false" />
+    <Field Name="DataToReturn" Type="QueryDataDescription" Array="true" />
+  </Type>
+  <Enum Name="FilterOperator" Storage="Int32" Flags="false" DataTypeId="576" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Equals" Number="0" />
+    <Value Name="IsNull" Number="1" />
+    <Value Name="GreaterThan" Number="2" />
+    <Value Name="LessThan" Number="3" />
+    <Value Name="GreaterThanOrEqual" Number="4" />
+    <Value Name="LessThanOrEqual" Number="5" />
+    <Value Name="Like" Number="6" />
+    <Value Name="Not" Number="7" />
+    <Value Name="Between" Number="8" />
+    <Value Name="InList" Number="9" />
+    <Value Name="And" Number="10" />
+    <Value Name="Or" Number="11" />
+    <Value Name="Cast" Number="12" />
+    <Value Name="InView" Number="13" />
+    <Value Name="OfType" Number="14" />
+    <Value Name="RelatedTo" Number="15" />
+    <Value Name="BitwiseAnd" Number="16" />
+    <Value Name="BitwiseOr" Number="17" />
+    <NodeValue Name="Equals" Number="0" />
+    <NodeValue Name="IsNull" Number="1" />
+    <NodeValue Name="GreaterThan" Number="2" />
+    <NodeValue Name="LessThan" Number="3" />
+    <NodeValue Name="GreaterThanOrEqual" Number="4" />
+    <NodeValue Name="LessThanOrEqual" Number="5" />
+    <NodeValue Name="Like" Number="6" />
+    <NodeValue Name="Not" Number="7" />
+    <NodeValue Name="Between" Number="8" />
+    <NodeValue Name="InList" Number="9" />
+    <NodeValue Name="And" Number="10" />
+    <NodeValue Name="Or" Number="11" />
+    <NodeValue Name="Cast" Number="12" />
+    <NodeValue Name="InView" Number="13" />
+    <NodeValue Name="OfType" Number="14" />
+    <NodeValue Name="RelatedTo" Number="15" />
+    <NodeValue Name="BitwiseAnd" Number="16" />
+    <NodeValue Name="BitwiseOr" Number="17" />
+  </Enum>
+  <Type Name="QueryDataSet" Kind="Type" DataTypeId="577" BinaryId="579" XmlId="578">
+    <Field Name="NodeId" Type="ExpandedNodeId" Array="false" />
+    <Field Name="TypeDefinitionNode" Type="ExpandedNodeId" Array="false" />
+    <Field Name="Values" Type="Variant" Array="true" />
+  </Type>
+  <Type Name="NodeReference" Kind="Type" DataTypeId="580" BinaryId="582" XmlId="581">
+    <Field Name="NodeId" Type="NodeId" Array="false" />
+    <Field Name="ReferenceTypeId" Type="NodeId" Array="false" />
+    <Field Name="IsForward" Type="Boolean" Array="false" />
+    <Field Name="ReferencedNodeIds" Type="NodeId" Array="true" />
+  </Type>
+  <Type Name="ContentFilterElement" Kind="Type" DataTypeId="583" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="585" XmlId="584">
+    <Field Name="FilterOperator" Type="FilterOperator" Array="false" />
+    <Field Name="FilterOperands" Type="ExtensionObject" Array="true" />
+  </Type>
+  <Type Name="ContentFilter" Kind="Type" DataTypeId="586" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="588" XmlId="587">
+    <Field Name="Elements" Type="ContentFilterElement" Array="true" />
+  </Type>
+  <Type Name="FilterOperand" Kind="Type" DataTypeId="589" InAddressSpace="true" Abstract="true" ParentId="22" BinaryId="591" XmlId="590" />
+  <Type Name="ElementOperand" Kind="Type" Base="FilterOperand" DataTypeId="592" InAddressSpace="true" Abstract="false" ParentId="589" BinaryId="594" XmlId="593">
+    <Field Name="Index" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="LiteralOperand" Kind="Type" Base="FilterOperand" DataTypeId="595" InAddressSpace="true" Abstract="false" ParentId="589" BinaryId="597" XmlId="596">
+    <Field Name="Value" Type="Variant" Array="false" />
+  </Type>
+  <Type Name="AttributeOperand" Kind="Type" Base="FilterOperand" DataTypeId="598" InAddressSpace="true" Abstract="false" ParentId="589" BinaryId="600" XmlId="599">
+    <Field Name="NodeId" Type="NodeId" Array="false" />
+    <Field Name="Alias" Type="String" Array="false" />
+    <Field Name="BrowsePath" Type="RelativePath" Array="false" />
+    <Field Name="AttributeId" Type="IntegerId" Array="false" />
+    <Field Name="IndexRange" Type="NumericRange" Array="false" />
+  </Type>
+  <Type Name="SimpleAttributeOperand" Kind="Type" Base="FilterOperand" DataTypeId="601" InAddressSpace="true" Abstract="false" ParentId="589" BinaryId="603" XmlId="602">
+    <Field Name="TypeDefinitionId" Type="NodeId" Array="false" />
+    <Field Name="BrowsePath" Type="QualifiedName" Array="true" />
+    <Field Name="AttributeId" Type="IntegerId" Array="false" />
+    <Field Name="IndexRange" Type="NumericRange" Array="false" />
+  </Type>
+  <Type Name="ContentFilterElementResult" Kind="Type" DataTypeId="604" BinaryId="606" XmlId="605">
+    <Field Name="StatusCode" Type="StatusCode" Array="false" />
+    <Field Name="OperandStatusCodes" Type="StatusCode" Array="true" />
+    <Field Name="OperandDiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Type Name="ContentFilterResult" Kind="Type" DataTypeId="607" BinaryId="609" XmlId="608">
+    <Field Name="ElementResults" Type="ContentFilterElementResult" Array="true" />
+    <Field Name="ElementDiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Type Name="ParsingResult" Kind="Type" DataTypeId="610" BinaryId="612" XmlId="611">
+    <Field Name="StatusCode" Type="StatusCode" Array="false" />
+    <Field Name="DataStatusCodes" Type="StatusCode" Array="true" />
+    <Field Name="DataDiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Type Name="QueryFirstRequest" Kind="Request" DataTypeId="613" BinaryId="615" XmlId="614">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="View" Type="ViewDescription" Array="false" />
+    <Field Name="NodeTypes" Type="NodeTypeDescription" Array="true" />
+    <Field Name="Filter" Type="ContentFilter" Array="false" />
+    <Field Name="MaxDataSetsToReturn" Type="Counter" Array="false" />
+    <Field Name="MaxReferencesToReturn" Type="Counter" Array="false" />
+  </Type>
+  <Type Name="QueryFirstResponse" Kind="Response" DataTypeId="616" BinaryId="618" XmlId="617">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="QueryDataSets" Type="QueryDataSet" Array="true" />
+    <Field Name="ContinuationPoint" Type="ContinuationPoint" Array="false" />
+    <Field Name="ParsingResults" Type="ParsingResult" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+    <Field Name="FilterResult" Type="ContentFilterResult" Array="false" />
+  </Type>
+  <Service Name="QueryFirst" />
+  <Type Name="QueryNextRequest" Kind="Request" DataTypeId="619" BinaryId="621" XmlId="620">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="ReleaseContinuationPoint" Type="Boolean" Array="false" />
+    <Field Name="ContinuationPoint" Type="ContinuationPoint" Array="false" />
+  </Type>
+  <Type Name="QueryNextResponse" Kind="Response" DataTypeId="622" BinaryId="624" XmlId="623">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="QueryDataSets" Type="QueryDataSet" Array="true" />
+    <Field Name="RevisedContinuationPoint" Type="ContinuationPoint" Array="false" />
+  </Type>
+  <Service Name="QueryNext" />
+  <Enum Name="TimestampsToReturn" Storage="Int32" Flags="false" DataTypeId="625">
+    <Value Name="Source" Number="0" />
+    <Value Name="Server" Number="1" />
+    <Value Name="Both" Number="2" />
+    <Value Name="Neither" Number="3" />
+    <Value Name="Invalid" Number="4" />
+  </Enum>
+  <Type Name="ReadValueId" Kind="Type" DataTypeId="626" BinaryId="628" XmlId="627">
+    <Field Name="NodeId" Type="NodeId" Array="false" />
+    <Field Name="AttributeId" Type="IntegerId" Array="false" />
+    <Field Name="IndexRange" Type="NumericRange" Array="false" />
+    <Field Name="DataEncoding" Type="QualifiedName" Array="false" />
+  </Type>
+  <Type Name="ReadRequest" Kind="Request" DataTypeId="629" BinaryId="631" XmlId="630">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="MaxAge" Type="Duration" Array="false" />
+    <Field Name="TimestampsToReturn" Type="TimestampsToReturn" Array="false" />
+    <Field Name="NodesToRead" Type="ReadValueId" Array="true" />
+  </Type>
+  <Type Name="ReadResponse" Kind="Response" DataTypeId="632" BinaryId="634" XmlId="633">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="DataValue" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="Read" />
+  <Type Name="HistoryReadValueId" Kind="Type" DataTypeId="635" BinaryId="637" XmlId="636">
+    <Field Name="NodeId" Type="NodeId" Array="false" />
+    <Field Name="IndexRange" Type="NumericRange" Array="false" />
+    <Field Name="DataEncoding" Type="QualifiedName" Array="false" />
+    <Field Name="ContinuationPoint" Type="ContinuationPoint" Array="false" />
+  </Type>
+  <Type Name="HistoryReadResult" Kind="Type" DataTypeId="638" BinaryId="640" XmlId="639">
+    <Field Name="StatusCode" Type="StatusCode" Array="false" />
+    <Field Name="ContinuationPoint" Type="ContinuationPoint" Array="false" />
+    <Field Name="HistoryData" Type="ExtensionObject" Array="false" />
+  </Type>
+  <Type Name="HistoryReadDetails" Kind="Type" DataTypeId="641" BinaryId="643" XmlId="642" />
+  <Type Name="ReadEventDetails" Kind="Type" Base="HistoryReadDetails" DataTypeId="644" BinaryId="646" XmlId="645">
+    <Field Name="NumValuesPerNode" Type="Counter" Array="false" />
+    <Field Name="StartTime" Type="UtcTime" Array="false" />
+    <Field Name="EndTime" Type="UtcTime" Array="false" />
+    <Field Name="Filter" Type="EventFilter" Array="false" />
+  </Type>
+  <Type Name="ReadEventDetails2" Kind="Type" Base="ReadEventDetails" DataTypeId="32799" BinaryId="32800" XmlId="32801">
+    <Field Name="ReadModified" Type="Boolean" Array="false" />
+  </Type>
+  <Enum Name="SortOrderType" Storage="Int32" Flags="false" DataTypeId="18646">
+    <Value Name="Ascending" Number="0" />
+    <Value Name="Descending" Number="1" />
+  </Enum>
+  <Type Name="SortRuleElement" Kind="Type" DataTypeId="18648" BinaryId="18650" XmlId="18652">
+    <Field Name="SortOrder" Type="SortOrderType" Array="false" />
+    <Field Name="EventField" Type="SimpleAttributeOperand" Array="false" />
+  </Type>
+  <Type Name="ReadEventDetailsSorted" Kind="Type" Base="ReadEventDetails" DataTypeId="18649" BinaryId="18651" XmlId="18653">
+    <Field Name="SortClause" Type="SortRuleElement" Array="true" />
+  </Type>
+  <Type Name="ReadRawModifiedDetails" Kind="Type" Base="HistoryReadDetails" DataTypeId="647" BinaryId="649" XmlId="648">
+    <Field Name="IsReadModified" Type="Boolean" Array="false" />
+    <Field Name="StartTime" Type="UtcTime" Array="false" />
+    <Field Name="EndTime" Type="UtcTime" Array="false" />
+    <Field Name="NumValuesPerNode" Type="Counter" Array="false" />
+    <Field Name="ReturnBounds" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="ReadProcessedDetails" Kind="Type" Base="HistoryReadDetails" DataTypeId="650" BinaryId="652" XmlId="651">
+    <Field Name="StartTime" Type="UtcTime" Array="false" />
+    <Field Name="EndTime" Type="UtcTime" Array="false" />
+    <Field Name="ProcessingInterval" Type="Duration" Array="false" />
+    <Field Name="AggregateType" Type="NodeId" Array="true" />
+    <Field Name="AggregateConfiguration" Type="AggregateConfiguration" Array="false" />
+  </Type>
+  <Type Name="ReadAtTimeDetails" Kind="Type" Base="HistoryReadDetails" DataTypeId="653" BinaryId="655" XmlId="654">
+    <Field Name="ReqTimes" Type="UtcTime" Array="true" />
+    <Field Name="UseSimpleBounds" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="ReadAnnotationDataDetails" Kind="Type" Base="HistoryReadDetails" DataTypeId="23497" BinaryId="23500" XmlId="23506">
+    <Field Name="ReqTimes" Type="UtcTime" Array="true" />
+  </Type>
+  <Type Name="HistoryData" Kind="Type" DataTypeId="656" BinaryId="658" XmlId="657">
+    <Field Name="DataValues" Type="DataValue" Array="true" />
+  </Type>
+  <Type Name="ModificationInfo" Kind="Type" DataTypeId="11216" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="11226" XmlId="11218">
+    <Field Name="ModificationTime" Type="UtcTime" Array="false" />
+    <Field Name="UpdateType" Type="HistoryUpdateType" Array="false" />
+    <Field Name="UserName" Type="String" Array="false" />
+  </Type>
+  <Type Name="HistoryModifiedData" Kind="Type" Base="HistoryData" DataTypeId="11217" BinaryId="11227" XmlId="11219">
+    <Field Name="ModificationInfos" Type="ModificationInfo" Array="true" />
+  </Type>
+  <Type Name="HistoryEvent" Kind="Type" DataTypeId="659" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="661" XmlId="660">
+    <Field Name="Events" Type="HistoryEventFieldList" Array="true" />
+  </Type>
+  <Type Name="HistoryModifiedEvent" Kind="Type" Base="HistoryEvent" DataTypeId="32824" InAddressSpace="true" Abstract="false" ParentId="659" BinaryId="32825" XmlId="32829">
+    <Field Name="ModificationInfos" Type="ModificationInfo" Array="true" />
+  </Type>
+  <Type Name="HistoryReadRequest" Kind="Request" DataTypeId="662" BinaryId="664" XmlId="663">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="HistoryReadDetails" Type="ExtensionObject" Array="false" />
+    <Field Name="TimestampsToReturn" Type="TimestampsToReturn" Array="false" />
+    <Field Name="ReleaseContinuationPoints" Type="Boolean" Array="false" />
+    <Field Name="NodesToRead" Type="HistoryReadValueId" Array="true" />
+  </Type>
+  <Type Name="HistoryReadResponse" Kind="Response" DataTypeId="665" BinaryId="667" XmlId="666">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="HistoryReadResult" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="HistoryRead" />
+  <Type Name="WriteValue" Kind="Type" DataTypeId="668" BinaryId="670" XmlId="669">
+    <Field Name="NodeId" Type="NodeId" Array="false" />
+    <Field Name="AttributeId" Type="IntegerId" Array="false" />
+    <Field Name="IndexRange" Type="NumericRange" Array="false" />
+    <Field Name="Value" Type="DataValue" Array="false" />
+  </Type>
+  <Type Name="WriteRequest" Kind="Request" DataTypeId="671" BinaryId="673" XmlId="672">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="NodesToWrite" Type="WriteValue" Array="true" />
+  </Type>
+  <Type Name="WriteResponse" Kind="Response" DataTypeId="674" BinaryId="676" XmlId="675">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="StatusCode" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="Write" />
+  <Type Name="HistoryUpdateDetails" Kind="Type" DataTypeId="677" BinaryId="679" XmlId="678" />
+  <Enum Name="HistoryUpdateType" Storage="Int32" Flags="false" DataTypeId="11234" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Insert" Number="1" />
+    <Value Name="Replace" Number="2" />
+    <Value Name="Update" Number="3" />
+    <Value Name="Delete" Number="4" />
+    <NodeValue Name="Insert" Number="1" />
+    <NodeValue Name="Replace" Number="2" />
+    <NodeValue Name="Update" Number="3" />
+    <NodeValue Name="Delete" Number="4" />
+  </Enum>
+  <Enum Name="PerformUpdateType" Storage="Int32" Flags="false" DataTypeId="11293" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Insert" Number="1" />
+    <Value Name="Replace" Number="2" />
+    <Value Name="Update" Number="3" />
+    <Value Name="Remove" Number="4" />
+    <NodeValue Name="Insert" Number="1" />
+    <NodeValue Name="Replace" Number="2" />
+    <NodeValue Name="Update" Number="3" />
+    <NodeValue Name="Remove" Number="4" />
+  </Enum>
+  <Type Name="UpdateDataDetails" Kind="Type" Base="HistoryUpdateDetails" DataTypeId="680" BinaryId="682" XmlId="681">
+    <Field Name="NodeId" Type="NodeId" Array="false" />
+    <Field Name="PerformInsertReplace" Type="PerformUpdateType" Array="false" />
+    <Field Name="UpdateValues" Type="DataValue" Array="true" />
+  </Type>
+  <Type Name="UpdateStructureDataDetails" Kind="Type" Base="HistoryUpdateDetails" DataTypeId="11295" BinaryId="11300" XmlId="11296">
+    <Field Name="NodeId" Type="NodeId" Array="false" />
+    <Field Name="PerformInsertReplace" Type="PerformUpdateType" Array="false" />
+    <Field Name="UpdateValues" Type="DataValue" Array="true" />
+  </Type>
+  <Type Name="UpdateEventDetails" Kind="Type" Base="HistoryUpdateDetails" DataTypeId="683" BinaryId="685" XmlId="684">
+    <Field Name="NodeId" Type="NodeId" Array="false" />
+    <Field Name="PerformInsertReplace" Type="PerformUpdateType" Array="false" />
+    <Field Name="Filter" Type="EventFilter" Array="false" />
+    <Field Name="EventData" Type="HistoryEventFieldList" Array="true" />
+  </Type>
+  <Type Name="DeleteRawModifiedDetails" Kind="Type" Base="HistoryUpdateDetails" DataTypeId="686" BinaryId="688" XmlId="687">
+    <Field Name="NodeId" Type="NodeId" Array="false" />
+    <Field Name="IsDeleteModified" Type="Boolean" Array="false" />
+    <Field Name="StartTime" Type="UtcTime" Array="false" />
+    <Field Name="EndTime" Type="UtcTime" Array="false" />
+  </Type>
+  <Type Name="DeleteAtTimeDetails" Kind="Type" Base="HistoryUpdateDetails" DataTypeId="689" BinaryId="691" XmlId="690">
+    <Field Name="NodeId" Type="NodeId" Array="false" />
+    <Field Name="ReqTimes" Type="UtcTime" Array="true" />
+  </Type>
+  <Type Name="DeleteEventDetails" Kind="Type" Base="HistoryUpdateDetails" DataTypeId="692" BinaryId="694" XmlId="693">
+    <Field Name="NodeId" Type="NodeId" Array="false" />
+    <Field Name="EventIds" Type="ByteString" Array="true" />
+  </Type>
+  <Type Name="HistoryUpdateResult" Kind="Type" DataTypeId="695" BinaryId="697" XmlId="696">
+    <Field Name="StatusCode" Type="StatusCode" Array="false" />
+    <Field Name="OperationResults" Type="StatusCode" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Type Name="HistoryUpdateRequest" Kind="Request" DataTypeId="698" BinaryId="700" XmlId="699">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="HistoryUpdateDetails" Type="ExtensionObject" Array="true" />
+  </Type>
+  <Type Name="HistoryUpdateResponse" Kind="Response" DataTypeId="701" BinaryId="703" XmlId="702">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="HistoryUpdateResult" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="HistoryUpdate" />
+  <Type Name="CallMethodRequest" Kind="Type" DataTypeId="704" BinaryId="706" XmlId="705">
+    <Field Name="ObjectId" Type="NodeId" Array="false" />
+    <Field Name="MethodId" Type="NodeId" Array="false" />
+    <Field Name="InputArguments" Type="Variant" Array="true" />
+  </Type>
+  <Type Name="CallMethodResult" Kind="Type" DataTypeId="707" BinaryId="709" XmlId="708">
+    <Field Name="StatusCode" Type="StatusCode" Array="false" />
+    <Field Name="InputArgumentResults" Type="StatusCode" Array="true" />
+    <Field Name="InputArgumentDiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+    <Field Name="OutputArguments" Type="Variant" Array="true" />
+  </Type>
+  <Type Name="CallRequest" Kind="Request" DataTypeId="710" BinaryId="712" XmlId="711">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="MethodsToCall" Type="CallMethodRequest" Array="true" />
+  </Type>
+  <Type Name="CallResponse" Kind="Response" DataTypeId="713" BinaryId="715" XmlId="714">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="CallMethodResult" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="Call" />
+  <Enum Name="MonitoringMode" Storage="Int32" Flags="false" DataTypeId="716">
+    <Value Name="Disabled" Number="0" />
+    <Value Name="Sampling" Number="1" />
+    <Value Name="Reporting" Number="2" />
+  </Enum>
+  <Enum Name="DataChangeTrigger" Storage="Int32" Flags="false" DataTypeId="717">
+    <Value Name="Status" Number="0" />
+    <Value Name="StatusValue" Number="1" />
+    <Value Name="StatusValueTimestamp" Number="2" />
+  </Enum>
+  <Enum Name="DeadbandType" Storage="Int32" Flags="false" DataTypeId="718">
+    <Value Name="None" Number="0" />
+    <Value Name="Absolute" Number="1" />
+    <Value Name="Percent" Number="2" />
+  </Enum>
+  <Type Name="MonitoringFilter" Kind="Type" DataTypeId="719" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="721" XmlId="720" />
+  <Type Name="DataChangeFilter" Kind="Type" Base="MonitoringFilter" DataTypeId="722" BinaryId="724" XmlId="723">
+    <Field Name="Trigger" Type="DataChangeTrigger" Array="false" />
+    <Field Name="DeadbandType" Type="UInt32" Array="false" />
+    <Field Name="DeadbandValue" Type="Double" Array="false" />
+  </Type>
+  <Type Name="EventFilter" Kind="Type" Base="MonitoringFilter" DataTypeId="725" InAddressSpace="true" Abstract="false" ParentId="719" BinaryId="727" XmlId="726">
+    <Field Name="SelectClauses" Type="SimpleAttributeOperand" Array="true" />
+    <Field Name="WhereClause" Type="ContentFilter" Array="false" />
+  </Type>
+  <Type Name="AggregateConfiguration" Kind="Type" DataTypeId="948" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="950" XmlId="949">
+    <Field Name="UseServerCapabilitiesDefaults" Type="Boolean" Array="false" />
+    <Field Name="TreatUncertainAsBad" Type="Boolean" Array="false" />
+    <Field Name="PercentDataBad" Type="Byte" Array="false" />
+    <Field Name="PercentDataGood" Type="Byte" Array="false" />
+    <Field Name="UseSlopedExtrapolation" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="AggregateFilter" Kind="Type" Base="MonitoringFilter" DataTypeId="728" BinaryId="730" XmlId="729">
+    <Field Name="StartTime" Type="UtcTime" Array="false" />
+    <Field Name="AggregateType" Type="NodeId" Array="false" />
+    <Field Name="ProcessingInterval" Type="Duration" Array="false" />
+    <Field Name="AggregateConfiguration" Type="AggregateConfiguration" Array="false" />
+  </Type>
+  <Type Name="MonitoringFilterResult" Kind="Type" DataTypeId="731" BinaryId="733" XmlId="732" />
+  <Type Name="EventFilterResult" Kind="Type" Base="MonitoringFilterResult" DataTypeId="734" BinaryId="736" XmlId="735">
+    <Field Name="SelectClauseResults" Type="StatusCode" Array="true" />
+    <Field Name="SelectClauseDiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+    <Field Name="WhereClauseResult" Type="ContentFilterResult" Array="false" />
+  </Type>
+  <Type Name="AggregateFilterResult" Kind="Type" Base="MonitoringFilterResult" DataTypeId="737" BinaryId="739" XmlId="738">
+    <Field Name="RevisedStartTime" Type="UtcTime" Array="false" />
+    <Field Name="RevisedProcessingInterval" Type="Duration" Array="false" />
+    <Field Name="RevisedAggregateConfiguration" Type="AggregateConfiguration" Array="false" />
+  </Type>
+  <Type Name="MonitoringParameters" Kind="Type" DataTypeId="740" BinaryId="742" XmlId="741">
+    <Field Name="ClientHandle" Type="IntegerId" Array="false" />
+    <Field Name="SamplingInterval" Type="Duration" Array="false" />
+    <Field Name="Filter" Type="ExtensionObject" Array="false" />
+    <Field Name="QueueSize" Type="Counter" Array="false" />
+    <Field Name="DiscardOldest" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="MonitoredItemCreateRequest" Kind="Type" DataTypeId="743" BinaryId="745" XmlId="744">
+    <Field Name="ItemToMonitor" Type="ReadValueId" Array="false" />
+    <Field Name="MonitoringMode" Type="MonitoringMode" Array="false" />
+    <Field Name="RequestedParameters" Type="MonitoringParameters" Array="false" />
+  </Type>
+  <Type Name="MonitoredItemCreateResult" Kind="Type" DataTypeId="746" BinaryId="748" XmlId="747">
+    <Field Name="StatusCode" Type="StatusCode" Array="false" />
+    <Field Name="MonitoredItemId" Type="IntegerId" Array="false" />
+    <Field Name="RevisedSamplingInterval" Type="Duration" Array="false" />
+    <Field Name="RevisedQueueSize" Type="Counter" Array="false" />
+    <Field Name="FilterResult" Type="ExtensionObject" Array="false" />
+  </Type>
+  <Type Name="CreateMonitoredItemsRequest" Kind="Request" DataTypeId="749" BinaryId="751" XmlId="750">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="SubscriptionId" Type="IntegerId" Array="false" />
+    <Field Name="TimestampsToReturn" Type="TimestampsToReturn" Array="false" />
+    <Field Name="ItemsToCreate" Type="MonitoredItemCreateRequest" Array="true" />
+  </Type>
+  <Type Name="CreateMonitoredItemsResponse" Kind="Response" DataTypeId="752" BinaryId="754" XmlId="753">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="MonitoredItemCreateResult" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="CreateMonitoredItems" />
+  <Type Name="MonitoredItemModifyRequest" Kind="Type" DataTypeId="755" BinaryId="757" XmlId="756">
+    <Field Name="MonitoredItemId" Type="IntegerId" Array="false" />
+    <Field Name="RequestedParameters" Type="MonitoringParameters" Array="false" />
+  </Type>
+  <Type Name="MonitoredItemModifyResult" Kind="Type" DataTypeId="758" BinaryId="760" XmlId="759">
+    <Field Name="StatusCode" Type="StatusCode" Array="false" />
+    <Field Name="RevisedSamplingInterval" Type="Duration" Array="false" />
+    <Field Name="RevisedQueueSize" Type="Counter" Array="false" />
+    <Field Name="FilterResult" Type="ExtensionObject" Array="false" />
+  </Type>
+  <Type Name="ModifyMonitoredItemsRequest" Kind="Request" DataTypeId="761" BinaryId="763" XmlId="762">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="SubscriptionId" Type="IntegerId" Array="false" />
+    <Field Name="TimestampsToReturn" Type="TimestampsToReturn" Array="false" />
+    <Field Name="ItemsToModify" Type="MonitoredItemModifyRequest" Array="true" />
+  </Type>
+  <Type Name="ModifyMonitoredItemsResponse" Kind="Response" DataTypeId="764" BinaryId="766" XmlId="765">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="MonitoredItemModifyResult" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="ModifyMonitoredItems" />
+  <Type Name="SetMonitoringModeRequest" Kind="Request" DataTypeId="767" BinaryId="769" XmlId="768">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="SubscriptionId" Type="IntegerId" Array="false" />
+    <Field Name="MonitoringMode" Type="MonitoringMode" Array="false" />
+    <Field Name="MonitoredItemIds" Type="IntegerId" Array="true" />
+  </Type>
+  <Type Name="SetMonitoringModeResponse" Kind="Response" DataTypeId="770" BinaryId="772" XmlId="771">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="StatusCode" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="SetMonitoringMode" />
+  <Type Name="SetTriggeringRequest" Kind="Request" DataTypeId="773" BinaryId="775" XmlId="774">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="SubscriptionId" Type="IntegerId" Array="false" />
+    <Field Name="TriggeringItemId" Type="IntegerId" Array="false" />
+    <Field Name="LinksToAdd" Type="IntegerId" Array="true" />
+    <Field Name="LinksToRemove" Type="IntegerId" Array="true" />
+  </Type>
+  <Type Name="SetTriggeringResponse" Kind="Response" DataTypeId="776" BinaryId="778" XmlId="777">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="AddResults" Type="StatusCode" Array="true" />
+    <Field Name="AddDiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+    <Field Name="RemoveResults" Type="StatusCode" Array="true" />
+    <Field Name="RemoveDiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="SetTriggering" />
+  <Type Name="DeleteMonitoredItemsRequest" Kind="Request" DataTypeId="779" BinaryId="781" XmlId="780">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="SubscriptionId" Type="IntegerId" Array="false" />
+    <Field Name="MonitoredItemIds" Type="IntegerId" Array="true" />
+  </Type>
+  <Type Name="DeleteMonitoredItemsResponse" Kind="Response" DataTypeId="782" BinaryId="784" XmlId="783">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="StatusCode" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="DeleteMonitoredItems" />
+  <Type Name="CreateSubscriptionRequest" Kind="Request" DataTypeId="785" BinaryId="787" XmlId="786">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="RequestedPublishingInterval" Type="Duration" Array="false" />
+    <Field Name="RequestedLifetimeCount" Type="Counter" Array="false" />
+    <Field Name="RequestedMaxKeepAliveCount" Type="Counter" Array="false" />
+    <Field Name="MaxNotificationsPerPublish" Type="Counter" Array="false" />
+    <Field Name="PublishingEnabled" Type="Boolean" Array="false" />
+    <Field Name="Priority" Type="Byte" Array="false" />
+  </Type>
+  <Type Name="CreateSubscriptionResponse" Kind="Response" DataTypeId="788" BinaryId="790" XmlId="789">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="SubscriptionId" Type="IntegerId" Array="false" />
+    <Field Name="RevisedPublishingInterval" Type="Duration" Array="false" />
+    <Field Name="RevisedLifetimeCount" Type="Counter" Array="false" />
+    <Field Name="RevisedMaxKeepAliveCount" Type="Counter" Array="false" />
+  </Type>
+  <Service Name="CreateSubscription" />
+  <Type Name="ModifySubscriptionRequest" Kind="Request" DataTypeId="791" BinaryId="793" XmlId="792">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="SubscriptionId" Type="IntegerId" Array="false" />
+    <Field Name="RequestedPublishingInterval" Type="Duration" Array="false" />
+    <Field Name="RequestedLifetimeCount" Type="Counter" Array="false" />
+    <Field Name="RequestedMaxKeepAliveCount" Type="Counter" Array="false" />
+    <Field Name="MaxNotificationsPerPublish" Type="Counter" Array="false" />
+    <Field Name="Priority" Type="Byte" Array="false" />
+  </Type>
+  <Type Name="ModifySubscriptionResponse" Kind="Response" DataTypeId="794" BinaryId="796" XmlId="795">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="RevisedPublishingInterval" Type="Duration" Array="false" />
+    <Field Name="RevisedLifetimeCount" Type="Counter" Array="false" />
+    <Field Name="RevisedMaxKeepAliveCount" Type="Counter" Array="false" />
+  </Type>
+  <Service Name="ModifySubscription" />
+  <Type Name="SetPublishingModeRequest" Kind="Request" DataTypeId="797" BinaryId="799" XmlId="798">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="PublishingEnabled" Type="Boolean" Array="false" />
+    <Field Name="SubscriptionIds" Type="IntegerId" Array="true" />
+  </Type>
+  <Type Name="SetPublishingModeResponse" Kind="Response" DataTypeId="800" BinaryId="802" XmlId="801">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="StatusCode" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="SetPublishingMode" />
+  <Type Name="NotificationMessage" Kind="Type" DataTypeId="803" BinaryId="805" XmlId="804">
+    <Field Name="SequenceNumber" Type="Counter" Array="false" />
+    <Field Name="PublishTime" Type="UtcTime" Array="false" />
+    <Field Name="NotificationData" Type="ExtensionObject" Array="true" />
+  </Type>
+  <Type Name="NotificationData" Kind="Type" DataTypeId="945" BinaryId="947" XmlId="946" />
+  <Type Name="DataChangeNotification" Kind="Type" Base="NotificationData" DataTypeId="809" BinaryId="811" XmlId="810">
+    <Field Name="MonitoredItems" Type="MonitoredItemNotification" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Type Name="MonitoredItemNotification" Kind="Type" DataTypeId="806" BinaryId="808" XmlId="807">
+    <Field Name="ClientHandle" Type="IntegerId" Array="false" />
+    <Field Name="Value" Type="DataValue" Array="false" />
+  </Type>
+  <Type Name="EventNotificationList" Kind="Type" Base="NotificationData" DataTypeId="914" BinaryId="916" XmlId="915">
+    <Field Name="Events" Type="EventFieldList" Array="true" />
+  </Type>
+  <Type Name="EventFieldList" Kind="Type" DataTypeId="917" BinaryId="919" XmlId="918">
+    <Field Name="ClientHandle" Type="IntegerId" Array="false" />
+    <Field Name="EventFields" Type="Variant" Array="true" />
+  </Type>
+  <Type Name="HistoryEventFieldList" Kind="Type" DataTypeId="920" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="922" XmlId="921">
+    <Field Name="EventFields" Type="Variant" Array="true" />
+  </Type>
+  <Type Name="StatusChangeNotification" Kind="Type" Base="NotificationData" DataTypeId="818" BinaryId="820" XmlId="819">
+    <Field Name="Status" Type="StatusCode" Array="false" />
+    <Field Name="DiagnosticInfo" Type="DiagnosticInfo" Array="false" />
+  </Type>
+  <Type Name="SubscriptionAcknowledgement" Kind="Type" DataTypeId="821" BinaryId="823" XmlId="822">
+    <Field Name="SubscriptionId" Type="IntegerId" Array="false" />
+    <Field Name="SequenceNumber" Type="Counter" Array="false" />
+  </Type>
+  <Type Name="PublishRequest" Kind="Request" DataTypeId="824" BinaryId="826" XmlId="825">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="SubscriptionAcknowledgements" Type="SubscriptionAcknowledgement" Array="true" />
+  </Type>
+  <Type Name="PublishResponse" Kind="Response" DataTypeId="827" BinaryId="829" XmlId="828">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="SubscriptionId" Type="IntegerId" Array="false" />
+    <Field Name="AvailableSequenceNumbers" Type="Counter" Array="true" />
+    <Field Name="MoreNotifications" Type="Boolean" Array="false" />
+    <Field Name="NotificationMessage" Type="NotificationMessage" Array="false" />
+    <Field Name="Results" Type="StatusCode" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="Publish" />
+  <Type Name="RepublishRequest" Kind="Request" DataTypeId="830" BinaryId="832" XmlId="831">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="SubscriptionId" Type="IntegerId" Array="false" />
+    <Field Name="RetransmitSequenceNumber" Type="Counter" Array="false" />
+  </Type>
+  <Type Name="RepublishResponse" Kind="Response" DataTypeId="833" BinaryId="835" XmlId="834">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="NotificationMessage" Type="NotificationMessage" Array="false" />
+  </Type>
+  <Service Name="Republish" />
+  <Type Name="TransferResult" Kind="Type" DataTypeId="836" BinaryId="838" XmlId="837">
+    <Field Name="StatusCode" Type="StatusCode" Array="false" />
+    <Field Name="AvailableSequenceNumbers" Type="Counter" Array="true" />
+  </Type>
+  <Type Name="TransferSubscriptionsRequest" Kind="Request" DataTypeId="839" BinaryId="841" XmlId="840">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="SubscriptionIds" Type="IntegerId" Array="true" />
+    <Field Name="SendInitialValues" Type="Boolean" Array="false" />
+  </Type>
+  <Type Name="TransferSubscriptionsResponse" Kind="Response" DataTypeId="842" BinaryId="844" XmlId="843">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="TransferResult" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="TransferSubscriptions" />
+  <Type Name="DeleteSubscriptionsRequest" Kind="Request" DataTypeId="845" BinaryId="847" XmlId="846">
+    <Field Name="RequestHeader" Type="RequestHeader" Array="false" />
+    <Field Name="SubscriptionIds" Type="IntegerId" Array="true" />
+  </Type>
+  <Type Name="DeleteSubscriptionsResponse" Kind="Response" DataTypeId="848" BinaryId="850" XmlId="849">
+    <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
+    <Field Name="Results" Type="StatusCode" Array="true" />
+    <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
+  </Type>
+  <Service Name="DeleteSubscriptions" />
+  <Type Name="BuildInfo" Kind="Type" DataTypeId="338" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="340" XmlId="339">
+    <Field Name="ProductUri" Type="String" Array="false" />
+    <Field Name="ManufacturerName" Type="String" Array="false" />
+    <Field Name="ProductName" Type="String" Array="false" />
+    <Field Name="SoftwareVersion" Type="String" Array="false" />
+    <Field Name="BuildNumber" Type="String" Array="false" />
+    <Field Name="BuildDate" Type="UtcTime" Array="false" />
+  </Type>
+  <Enum Name="RedundancySupport" Storage="Int32" Flags="false" DataTypeId="851" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="None" Number="0" />
+    <Value Name="Cold" Number="1" />
+    <Value Name="Warm" Number="2" />
+    <Value Name="Hot" Number="3" />
+    <Value Name="Transparent" Number="4" />
+    <Value Name="HotAndMirrored" Number="5" />
+    <NodeValue Name="None" Number="0" />
+    <NodeValue Name="Cold" Number="1" />
+    <NodeValue Name="Warm" Number="2" />
+    <NodeValue Name="Hot" Number="3" />
+    <NodeValue Name="Transparent" Number="4" />
+    <NodeValue Name="HotAndMirrored" Number="5" />
+  </Enum>
+  <Enum Name="ServerState" Storage="Int32" Flags="false" DataTypeId="852" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Running" Number="0" />
+    <Value Name="Failed" Number="1" />
+    <Value Name="NoConfiguration" Number="2" />
+    <Value Name="Suspended" Number="3" />
+    <Value Name="Shutdown" Number="4" />
+    <Value Name="Test" Number="5" />
+    <Value Name="CommunicationFault" Number="6" />
+    <Value Name="Unknown" Number="7" />
+    <NodeValue Name="Running" Number="0" />
+    <NodeValue Name="Failed" Number="1" />
+    <NodeValue Name="NoConfiguration" Number="2" />
+    <NodeValue Name="Suspended" Number="3" />
+    <NodeValue Name="Shutdown" Number="4" />
+    <NodeValue Name="Test" Number="5" />
+    <NodeValue Name="CommunicationFault" Number="6" />
+    <NodeValue Name="Unknown" Number="7" />
+  </Enum>
+  <Type Name="RedundantServerDataType" Kind="Type" DataTypeId="853" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="855" XmlId="854">
+    <Field Name="ServerId" Type="String" Array="false" />
+    <Field Name="ServiceLevel" Type="Byte" Array="false" />
+    <Field Name="ServerState" Type="ServerState" Array="false" />
+  </Type>
+  <Type Name="EndpointUrlListDataType" Kind="Type" DataTypeId="11943" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="11957" XmlId="11949">
+    <Field Name="EndpointUrlList" Type="String" Array="true" />
+  </Type>
+  <Type Name="NetworkGroupDataType" Kind="Type" DataTypeId="11944" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="11958" XmlId="11950">
+    <Field Name="ServerUri" Type="String" Array="false" />
+    <Field Name="NetworkPaths" Type="EndpointUrlListDataType" Array="true" />
+  </Type>
+  <Type Name="SamplingIntervalDiagnosticsDataType" Kind="Type" DataTypeId="856" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="858" XmlId="857">
+    <Field Name="SamplingInterval" Type="Duration" Array="false" />
+    <Field Name="MonitoredItemCount" Type="UInt32" Array="false" />
+    <Field Name="MaxMonitoredItemCount" Type="UInt32" Array="false" />
+    <Field Name="DisabledMonitoredItemCount" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="ServerDiagnosticsSummaryDataType" Kind="Type" DataTypeId="859" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="861" XmlId="860">
+    <Field Name="ServerViewCount" Type="UInt32" Array="false" />
+    <Field Name="CurrentSessionCount" Type="UInt32" Array="false" />
+    <Field Name="CumulatedSessionCount" Type="UInt32" Array="false" />
+    <Field Name="SecurityRejectedSessionCount" Type="UInt32" Array="false" />
+    <Field Name="RejectedSessionCount" Type="UInt32" Array="false" />
+    <Field Name="SessionTimeoutCount" Type="UInt32" Array="false" />
+    <Field Name="SessionAbortCount" Type="UInt32" Array="false" />
+    <Field Name="CurrentSubscriptionCount" Type="UInt32" Array="false" />
+    <Field Name="CumulatedSubscriptionCount" Type="UInt32" Array="false" />
+    <Field Name="PublishingIntervalCount" Type="UInt32" Array="false" />
+    <Field Name="SecurityRejectedRequestsCount" Type="UInt32" Array="false" />
+    <Field Name="RejectedRequestsCount" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="ServerStatusDataType" Kind="Type" DataTypeId="862" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="864" XmlId="863">
+    <Field Name="StartTime" Type="UtcTime" Array="false" />
+    <Field Name="CurrentTime" Type="UtcTime" Array="false" />
+    <Field Name="State" Type="ServerState" Array="false" />
+    <Field Name="BuildInfo" Type="BuildInfo" Array="false" />
+    <Field Name="SecondsTillShutdown" Type="UInt32" Array="false" />
+    <Field Name="ShutdownReason" Type="LocalizedText" Array="false" />
+  </Type>
+  <Type Name="SessionDiagnosticsDataType" Kind="Type" DataTypeId="865" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="867" XmlId="866">
+    <Field Name="SessionId" Type="NodeId" Array="false" />
+    <Field Name="SessionName" Type="String" Array="false" />
+    <Field Name="ClientDescription" Type="ApplicationDescription" Array="false" />
+    <Field Name="ServerUri" Type="String" Array="false" />
+    <Field Name="EndpointUrl" Type="String" Array="false" />
+    <Field Name="LocaleIds" Type="LocaleId" Array="true" />
+    <Field Name="ActualSessionTimeout" Type="Duration" Array="false" />
+    <Field Name="MaxResponseMessageSize" Type="UInt32" Array="false" />
+    <Field Name="ClientConnectionTime" Type="UtcTime" Array="false" />
+    <Field Name="ClientLastContactTime" Type="UtcTime" Array="false" />
+    <Field Name="CurrentSubscriptionsCount" Type="UInt32" Array="false" />
+    <Field Name="CurrentMonitoredItemsCount" Type="UInt32" Array="false" />
+    <Field Name="CurrentPublishRequestsInQueue" Type="UInt32" Array="false" />
+    <Field Name="TotalRequestCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="UnauthorizedRequestCount" Type="UInt32" Array="false" />
+    <Field Name="ReadCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="HistoryReadCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="WriteCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="HistoryUpdateCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="CallCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="CreateMonitoredItemsCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="ModifyMonitoredItemsCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="SetMonitoringModeCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="SetTriggeringCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="DeleteMonitoredItemsCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="CreateSubscriptionCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="ModifySubscriptionCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="SetPublishingModeCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="PublishCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="RepublishCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="TransferSubscriptionsCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="DeleteSubscriptionsCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="AddNodesCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="AddReferencesCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="DeleteNodesCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="DeleteReferencesCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="BrowseCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="BrowseNextCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="TranslateBrowsePathsToNodeIdsCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="QueryFirstCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="QueryNextCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="RegisterNodesCount" Type="ServiceCounterDataType" Array="false" />
+    <Field Name="UnregisterNodesCount" Type="ServiceCounterDataType" Array="false" />
+  </Type>
+  <Type Name="SessionSecurityDiagnosticsDataType" Kind="Type" DataTypeId="868" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="870" XmlId="869">
+    <Field Name="SessionId" Type="NodeId" Array="false" />
+    <Field Name="ClientUserIdOfSession" Type="String" Array="false" />
+    <Field Name="ClientUserIdHistory" Type="String" Array="true" />
+    <Field Name="AuthenticationMechanism" Type="String" Array="false" />
+    <Field Name="Encoding" Type="String" Array="false" />
+    <Field Name="TransportProtocol" Type="String" Array="false" />
+    <Field Name="SecurityMode" Type="MessageSecurityMode" Array="false" />
+    <Field Name="SecurityPolicyUri" Type="String" Array="false" />
+    <Field Name="ClientCertificate" Type="ByteString" Array="false" />
+  </Type>
+  <Type Name="ServiceCounterDataType" Kind="Type" DataTypeId="871" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="873" XmlId="872">
+    <Field Name="TotalCount" Type="UInt32" Array="false" />
+    <Field Name="ErrorCount" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="StatusResult" Kind="Type" DataTypeId="299" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="301" XmlId="300">
+    <Field Name="StatusCode" Type="StatusCode" Array="false" />
+    <Field Name="DiagnosticInfo" Type="DiagnosticInfo" Array="false" />
+  </Type>
+  <Type Name="SubscriptionDiagnosticsDataType" Kind="Type" DataTypeId="874" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="876" XmlId="875">
+    <Field Name="SessionId" Type="NodeId" Array="false" />
+    <Field Name="SubscriptionId" Type="UInt32" Array="false" />
+    <Field Name="Priority" Type="Byte" Array="false" />
+    <Field Name="PublishingInterval" Type="Duration" Array="false" />
+    <Field Name="MaxKeepAliveCount" Type="UInt32" Array="false" />
+    <Field Name="MaxLifetimeCount" Type="UInt32" Array="false" />
+    <Field Name="MaxNotificationsPerPublish" Type="UInt32" Array="false" />
+    <Field Name="PublishingEnabled" Type="Boolean" Array="false" />
+    <Field Name="ModifyCount" Type="UInt32" Array="false" />
+    <Field Name="EnableCount" Type="UInt32" Array="false" />
+    <Field Name="DisableCount" Type="UInt32" Array="false" />
+    <Field Name="RepublishRequestCount" Type="UInt32" Array="false" />
+    <Field Name="RepublishMessageRequestCount" Type="UInt32" Array="false" />
+    <Field Name="RepublishMessageCount" Type="UInt32" Array="false" />
+    <Field Name="TransferRequestCount" Type="UInt32" Array="false" />
+    <Field Name="TransferredToAltClientCount" Type="UInt32" Array="false" />
+    <Field Name="TransferredToSameClientCount" Type="UInt32" Array="false" />
+    <Field Name="PublishRequestCount" Type="UInt32" Array="false" />
+    <Field Name="DataChangeNotificationsCount" Type="UInt32" Array="false" />
+    <Field Name="EventNotificationsCount" Type="UInt32" Array="false" />
+    <Field Name="NotificationsCount" Type="UInt32" Array="false" />
+    <Field Name="LatePublishRequestCount" Type="UInt32" Array="false" />
+    <Field Name="CurrentKeepAliveCount" Type="UInt32" Array="false" />
+    <Field Name="CurrentLifetimeCount" Type="UInt32" Array="false" />
+    <Field Name="UnacknowledgedMessageCount" Type="UInt32" Array="false" />
+    <Field Name="DiscardedMessageCount" Type="UInt32" Array="false" />
+    <Field Name="MonitoredItemCount" Type="UInt32" Array="false" />
+    <Field Name="DisabledMonitoredItemCount" Type="UInt32" Array="false" />
+    <Field Name="MonitoringQueueOverflowCount" Type="UInt32" Array="false" />
+    <Field Name="NextSequenceNumber" Type="UInt32" Array="false" />
+    <Field Name="EventQueueOverflowCount" Type="UInt32" Array="false" />
+  </Type>
+  <Enum Name="ModelChangeStructureVerbMask" Storage="Int32" Flags="false" DataTypeId="11941">
+    <Value Name="NodeAdded" Number="1" />
+    <Value Name="NodeDeleted" Number="2" />
+    <Value Name="ReferenceAdded" Number="4" />
+    <Value Name="ReferenceDeleted" Number="8" />
+    <Value Name="DataTypeChanged" Number="16" />
+  </Enum>
+  <Type Name="ModelChangeStructureDataType" Kind="Type" DataTypeId="877" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="879" XmlId="878">
+    <Field Name="Affected" Type="NodeId" Array="false" />
+    <Field Name="AffectedType" Type="NodeId" Array="false" />
+    <Field Name="Verb" Type="Byte" Array="false" />
+  </Type>
+  <Type Name="SemanticChangeStructureDataType" Kind="Type" DataTypeId="897" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="899" XmlId="898">
+    <Field Name="Affected" Type="NodeId" Array="false" />
+    <Field Name="AffectedType" Type="NodeId" Array="false" />
+  </Type>
+  <Type Name="Range" Kind="Type" DataTypeId="884" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="886" XmlId="885">
+    <Field Name="Low" Type="Double" Array="false" />
+    <Field Name="High" Type="Double" Array="false" />
+  </Type>
+  <Type Name="EUInformation" Kind="Type" DataTypeId="887" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="889" XmlId="888">
+    <Field Name="NamespaceUri" Type="String" Array="false" />
+    <Field Name="UnitId" Type="Int32" Array="false" />
+    <Field Name="DisplayName" Type="LocalizedText" Array="false" />
+    <Field Name="Description" Type="LocalizedText" Array="false" />
+  </Type>
+  <Enum Name="AxisScaleEnumeration" Storage="Int32" Flags="false" DataTypeId="12077" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Linear" Number="0" />
+    <Value Name="Log" Number="1" />
+    <Value Name="Ln" Number="2" />
+    <NodeValue Name="Linear" Number="0" />
+    <NodeValue Name="Log" Number="1" />
+    <NodeValue Name="Ln" Number="2" />
+  </Enum>
+  <Type Name="ComplexNumberType" Kind="Type" DataTypeId="12171" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="12181" XmlId="12173">
+    <Field Name="Real" Type="Float" Array="false" />
+    <Field Name="Imaginary" Type="Float" Array="false" />
+  </Type>
+  <Type Name="DoubleComplexNumberType" Kind="Type" DataTypeId="12172" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="12182" XmlId="12174">
+    <Field Name="Real" Type="Double" Array="false" />
+    <Field Name="Imaginary" Type="Double" Array="false" />
+  </Type>
+  <Type Name="AxisInformation" Kind="Type" DataTypeId="12079" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="12089" XmlId="12081">
+    <Field Name="EngineeringUnits" Type="EUInformation" Array="false" />
+    <Field Name="EURange" Type="Range" Array="false" />
+    <Field Name="Title" Type="LocalizedText" Array="false" />
+    <Field Name="AxisScaleType" Type="AxisScaleEnumeration" Array="false" />
+    <Field Name="AxisSteps" Type="Double" Array="true" />
+  </Type>
+  <Type Name="XVType" Kind="Type" DataTypeId="12080" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="12090" XmlId="12082">
+    <Field Name="X" Type="Double" Array="false" />
+    <Field Name="Value" Type="Float" Array="false" />
+  </Type>
+  <Type Name="ProgramDiagnosticDataType" Kind="Type" DataTypeId="894" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="896" XmlId="895">
+    <Field Name="CreateSessionId" Type="NodeId" Array="false" />
+    <Field Name="CreateClientName" Type="String" Array="false" />
+    <Field Name="InvocationCreationTime" Type="UtcTime" Array="false" />
+    <Field Name="LastTransitionTime" Type="UtcTime" Array="false" />
+    <Field Name="LastMethodCall" Type="String" Array="false" />
+    <Field Name="LastMethodSessionId" Type="NodeId" Array="false" />
+    <Field Name="LastMethodInputArguments" Type="Argument" Array="true" />
+    <Field Name="LastMethodOutputArguments" Type="Argument" Array="true" />
+    <Field Name="LastMethodCallTime" Type="UtcTime" Array="false" />
+    <Field Name="LastMethodReturnStatus" Type="StatusResult" Array="false" />
+  </Type>
+  <Type Name="ProgramDiagnostic2DataType" Kind="Type" DataTypeId="24033" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="24034" XmlId="24038">
+    <Field Name="CreateSessionId" Type="NodeId" Array="false" />
+    <Field Name="CreateClientName" Type="String" Array="false" />
+    <Field Name="InvocationCreationTime" Type="UtcTime" Array="false" />
+    <Field Name="LastTransitionTime" Type="UtcTime" Array="false" />
+    <Field Name="LastMethodCall" Type="String" Array="false" />
+    <Field Name="LastMethodSessionId" Type="NodeId" Array="false" />
+    <Field Name="LastMethodInputArguments" Type="Argument" Array="true" />
+    <Field Name="LastMethodOutputArguments" Type="Argument" Array="true" />
+    <Field Name="LastMethodInputValues" Type="Variant" Array="true" />
+    <Field Name="LastMethodOutputValues" Type="Variant" Array="true" />
+    <Field Name="LastMethodCallTime" Type="UtcTime" Array="false" />
+    <Field Name="LastMethodReturnStatus" Type="StatusCode" Array="false" />
+  </Type>
+  <Type Name="Annotation" Kind="Type" DataTypeId="891" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="893" XmlId="892">
+    <Field Name="Message" Type="String" Array="false" />
+    <Field Name="UserName" Type="String" Array="false" />
+    <Field Name="AnnotationTime" Type="UtcTime" Array="false" />
+  </Type>
+  <Enum Name="ExceptionDeviationFormat" Storage="Int32" Flags="false" DataTypeId="890" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="AbsoluteValue" Number="0" />
+    <Value Name="PercentOfValue" Number="1" />
+    <Value Name="PercentOfRange" Number="2" />
+    <Value Name="PercentOfEURange" Number="3" />
+    <Value Name="Unknown" Number="4" />
+    <NodeValue Name="AbsoluteValue" Number="0" />
+    <NodeValue Name="PercentOfValue" Number="1" />
+    <NodeValue Name="PercentOfRange" Number="2" />
+    <NodeValue Name="PercentOfEURange" Number="3" />
+    <NodeValue Name="Unknown" Number="4" />
+  </Enum>
+  <Alias Name="BaseDataType" Type="Variant" DataTypeId="24" InAddressSpace="true" Abstract="true" ParentId="0" />
+  <Alias Name="Number" Type="Variant" DataTypeId="26" InAddressSpace="true" Abstract="true" ParentId="24" />
+  <Alias Name="Integer" Type="Variant" DataTypeId="27" InAddressSpace="true" Abstract="true" ParentId="26" />
+  <Alias Name="UInteger" Type="Variant" DataTypeId="28" InAddressSpace="true" Abstract="true" ParentId="26" />
+  <Alias Name="Enumeration" Type="Int32" DataTypeId="29" InAddressSpace="true" Abstract="true" ParentId="24" />
+  <Identity Name="Boolean" DataTypeId="1" InAddressSpace="true" Abstract="false" ParentId="24" />
+  <Identity Name="SByte" DataTypeId="2" InAddressSpace="true" Abstract="false" ParentId="27" />
+  <Identity Name="Byte" DataTypeId="3" InAddressSpace="true" Abstract="false" ParentId="28" />
+  <Identity Name="Int16" DataTypeId="4" InAddressSpace="true" Abstract="false" ParentId="27" />
+  <Identity Name="UInt16" DataTypeId="5" InAddressSpace="true" Abstract="false" ParentId="28" />
+  <Identity Name="Int32" DataTypeId="6" InAddressSpace="true" Abstract="false" ParentId="27" />
+  <Identity Name="UInt32" DataTypeId="7" InAddressSpace="true" Abstract="false" ParentId="28" />
+  <Identity Name="Int64" DataTypeId="8" InAddressSpace="true" Abstract="false" ParentId="27" />
+  <Identity Name="UInt64" DataTypeId="9" InAddressSpace="true" Abstract="false" ParentId="28" />
+  <Identity Name="Float" DataTypeId="10" InAddressSpace="true" Abstract="false" ParentId="26" />
+  <Identity Name="Double" DataTypeId="11" InAddressSpace="true" Abstract="false" ParentId="26" />
+  <Identity Name="String" DataTypeId="12" InAddressSpace="true" Abstract="false" ParentId="24" />
+  <Identity Name="DateTime" DataTypeId="13" InAddressSpace="true" Abstract="false" ParentId="24" />
+  <Identity Name="Guid" DataTypeId="14" InAddressSpace="true" Abstract="false" ParentId="24" />
+  <Identity Name="ByteString" DataTypeId="15" InAddressSpace="true" Abstract="false" ParentId="24" />
+  <Identity Name="XmlElement" DataTypeId="16" InAddressSpace="true" Abstract="false" ParentId="24" />
+  <Identity Name="NodeId" DataTypeId="17" InAddressSpace="true" Abstract="false" ParentId="24" />
+  <Identity Name="ExpandedNodeId" DataTypeId="18" InAddressSpace="true" Abstract="false" ParentId="24" />
+  <Identity Name="StatusCode" DataTypeId="19" InAddressSpace="true" Abstract="false" ParentId="24" />
+  <Identity Name="QualifiedName" DataTypeId="20" InAddressSpace="true" Abstract="false" ParentId="24" />
+  <Identity Name="LocalizedText" DataTypeId="21" InAddressSpace="true" Abstract="false" ParentId="24" />
+  <Alias Name="Structure" Type="ExtensionObject" DataTypeId="22" InAddressSpace="true" Abstract="true" ParentId="24" />
+  <Identity Name="DataValue" DataTypeId="23" InAddressSpace="true" Abstract="false" ParentId="24" />
+  <Identity Name="DiagnosticInfo" DataTypeId="25" InAddressSpace="true" Abstract="false" ParentId="24" />
+  <Alias Name="Image" Type="ByteString" DataTypeId="30" InAddressSpace="true" Abstract="true" ParentId="15" />
+  <Alias Name="Decimal" Type="DecimalDataType" DataTypeId="50" InAddressSpace="true" Abstract="false" ParentId="26" />
+  <Enum Name="NamingRuleType" Storage="Int32" Flags="false" DataTypeId="120" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Mandatory" Number="1" />
+    <Value Name="Optional" Number="2" />
+    <Value Name="Constraint" Number="3" />
+    <NodeValue Name="Mandatory" Number="1" />
+    <NodeValue Name="Optional" Number="2" />
+    <NodeValue Name="Constraint" Number="3" />
+  </Enum>
+  <Alias Name="ImageBMP" Type="Image" DataTypeId="2000" InAddressSpace="true" Abstract="false" ParentId="30" />
+  <Alias Name="ImageGIF" Type="Image" DataTypeId="2001" InAddressSpace="true" Abstract="false" ParentId="30" />
+  <Alias Name="ImageJPG" Type="Image" DataTypeId="2002" InAddressSpace="true" Abstract="false" ParentId="30" />
+  <Alias Name="ImagePNG" Type="Image" DataTypeId="2003" InAddressSpace="true" Abstract="false" ParentId="30" />
+  <Alias Name="AudioDataType" Type="ByteString" DataTypeId="16307" InAddressSpace="true" Abstract="false" ParentId="15" />
+  <Type Name="Union" Kind="Union" Abstract="true" DataTypeId="12756" InAddressSpace="true" ParentId="22" BinaryId="12766" XmlId="12758" />
+  <Alias Name="UriString" Type="String" DataTypeId="23751" InAddressSpace="true" Abstract="false" ParentId="12" />
+  <Enum Name="RedundantServerMode" Storage="Int32" Flags="false" DataTypeId="32417" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="PrimaryWithBackup" Number="0" />
+    <Value Name="PrimaryOnly" Number="1" />
+    <Value Name="BackupReady" Number="2" />
+    <Value Name="BackupNotReady" Number="3" />
+    <NodeValue Name="PrimaryWithBackup" Number="0" />
+    <NodeValue Name="PrimaryOnly" Number="1" />
+    <NodeValue Name="BackupReady" Number="2" />
+    <NodeValue Name="BackupNotReady" Number="3" />
+  </Enum>
+  <Alias Name="BitFieldMaskDataType" Type="UInt64" DataTypeId="11737" InAddressSpace="true" Abstract="false" ParentId="9" />
+  <Alias Name="SemanticVersionString" Type="String" DataTypeId="24263" InAddressSpace="true" Abstract="false" ParentId="12" />
+  <Type Name="KeyValuePair" Kind="Type" Abstract="false" DataTypeId="14533" InAddressSpace="true" ParentId="22" BinaryId="14846" XmlId="14802">
+    <Field Name="Key" Type="QualifiedName" Array="false" />
+    <Field Name="Value" Type="BaseDataType" Array="false" />
+  </Type>
+  <Type Name="AdditionalParametersType" Kind="Type" Abstract="false" DataTypeId="16313" InAddressSpace="true" ParentId="22" BinaryId="17537" XmlId="17541">
+    <Field Name="Parameters" Type="KeyValuePair" Array="true" />
+  </Type>
+  <Type Name="EphemeralKeyType" Kind="Type" Abstract="false" DataTypeId="17548" InAddressSpace="true" ParentId="22" BinaryId="17549" XmlId="17553">
+    <Field Name="PublicKey" Type="ByteString" Array="false" />
+    <Field Name="Signature" Type="ByteString" Array="false" />
+  </Type>
+  <Type Name="EndpointType" Kind="Type" Abstract="false" DataTypeId="15528" InAddressSpace="true" ParentId="22" BinaryId="15671" XmlId="15949">
+    <Field Name="EndpointUrl" Type="String" Array="false" />
+    <Field Name="SecurityMode" Type="MessageSecurityMode" Array="false" />
+    <Field Name="SecurityPolicyUri" Type="String" Array="false" />
+    <Field Name="TransportProfileUri" Type="String" Array="false" />
+  </Type>
+  <Alias Name="Handle" Type="UInt32" DataTypeId="31917" InAddressSpace="true" Abstract="false" ParentId="7" />
+  <Alias Name="TrimmedString" Type="String" DataTypeId="31918" InAddressSpace="true" Abstract="false" ParentId="12" />
+  <Type Name="BitFieldDefinition" Kind="Type" Abstract="false" DataTypeId="32421" InAddressSpace="true" ParentId="22" BinaryId="32422" XmlId="32426">
+    <Field Name="Name" Type="String" Array="false" />
+    <Field Name="Description" Type="LocalizedText" Array="false" />
+    <Field Name="Reserved" Type="Boolean" Array="false" />
+    <Field Name="StartingBitPosition" Type="UInt32" Array="false" />
+    <Field Name="EndingBitPosition" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="RationalNumber" Kind="Type" Abstract="false" DataTypeId="18806" InAddressSpace="true" ParentId="22" BinaryId="18815" XmlId="18851">
+    <Field Name="Numerator" Type="Int32" Array="false" />
+    <Field Name="Denominator" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="Vector" Kind="Type" Abstract="true" DataTypeId="18807" InAddressSpace="true" ParentId="22" BinaryId="18816" XmlId="18852" />
+  <Type Name="ThreeDVector" Kind="Type" Abstract="false" Base="Vector" DataTypeId="18808" InAddressSpace="true" ParentId="18807" BinaryId="18817" XmlId="18853">
+    <Field Name="X" Type="Double" Array="false" />
+    <Field Name="Y" Type="Double" Array="false" />
+    <Field Name="Z" Type="Double" Array="false" />
+  </Type>
+  <Type Name="CartesianCoordinates" Kind="Type" Abstract="true" DataTypeId="18809" InAddressSpace="true" ParentId="22" BinaryId="18818" XmlId="18854" />
+  <Type Name="ThreeDCartesianCoordinates" Kind="Type" Abstract="false" Base="CartesianCoordinates" DataTypeId="18810" InAddressSpace="true" ParentId="18809" BinaryId="18819" XmlId="18855">
+    <Field Name="X" Type="Double" Array="false" />
+    <Field Name="Y" Type="Double" Array="false" />
+    <Field Name="Z" Type="Double" Array="false" />
+  </Type>
+  <Type Name="Orientation" Kind="Type" Abstract="true" DataTypeId="18811" InAddressSpace="true" ParentId="22" BinaryId="18820" XmlId="18856" />
+  <Type Name="ThreeDOrientation" Kind="Type" Abstract="false" Base="Orientation" DataTypeId="18812" InAddressSpace="true" ParentId="18811" BinaryId="18821" XmlId="18857">
+    <Field Name="A" Type="Double" Array="false" />
+    <Field Name="B" Type="Double" Array="false" />
+    <Field Name="C" Type="Double" Array="false" />
+  </Type>
+  <Type Name="Frame" Kind="Type" Abstract="true" DataTypeId="18813" InAddressSpace="true" ParentId="22" BinaryId="18822" XmlId="18858" />
+  <Type Name="ThreeDFrame" Kind="Type" Abstract="false" Base="Frame" DataTypeId="18814" InAddressSpace="true" ParentId="18813" BinaryId="18823" XmlId="18859">
+    <Field Name="CartesianCoordinates" Type="ThreeDCartesianCoordinates" Array="false" />
+    <Field Name="Orientation" Type="ThreeDOrientation" Array="false" />
+  </Type>
+  <Enum Name="OpenFileMode" Storage="Int32" Flags="false" DataTypeId="11939" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Read" Number="1" />
+    <Value Name="Write" Number="2" />
+    <Value Name="EraseExisting" Number="4" />
+    <Value Name="Append" Number="8" />
+    <NodeValue Name="Read" Number="1" />
+    <NodeValue Name="Write" Number="2" />
+    <NodeValue Name="EraseExisting" Number="4" />
+    <NodeValue Name="Append" Number="8" />
+  </Enum>
+  <Enum Name="IdentityCriteriaType" Storage="Int32" Flags="false" DataTypeId="15632" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="UserName" Number="1" />
+    <Value Name="Thumbprint" Number="2" />
+    <Value Name="Role" Number="3" />
+    <Value Name="GroupId" Number="4" />
+    <Value Name="Anonymous" Number="5" />
+    <Value Name="AuthenticatedUser" Number="6" />
+    <Value Name="Application" Number="7" />
+    <Value Name="X509Subject" Number="8" />
+    <Value Name="TrustedApplication" Number="9" />
+    <NodeValue Name="UserName" Number="1" />
+    <NodeValue Name="Thumbprint" Number="2" />
+    <NodeValue Name="Role" Number="3" />
+    <NodeValue Name="GroupId" Number="4" />
+    <NodeValue Name="Anonymous" Number="5" />
+    <NodeValue Name="AuthenticatedUser" Number="6" />
+    <NodeValue Name="Application" Number="7" />
+    <NodeValue Name="X509Subject" Number="8" />
+    <NodeValue Name="TrustedApplication" Number="9" />
+  </Enum>
+  <Type Name="IdentityMappingRuleType" Kind="Type" Abstract="false" DataTypeId="15634" InAddressSpace="true" ParentId="22" BinaryId="15736" XmlId="15728">
+    <Field Name="CriteriaType" Type="IdentityCriteriaType" Array="false" />
+    <Field Name="Criteria" Type="String" Array="false" />
+  </Type>
+  <Type Name="CurrencyUnitType" Kind="Type" Abstract="false" DataTypeId="23498" InAddressSpace="true" ParentId="22" BinaryId="23507" XmlId="23520">
+    <Field Name="NumericCode" Type="Int16" Array="false" />
+    <Field Name="Exponent" Type="SByte" Array="false" />
+    <Field Name="AlphabeticCode" Type="String" Array="false" />
+    <Field Name="Currency" Type="LocalizedText" Array="false" />
+  </Type>
+  <Type Name="NumberRange" Kind="Type" Abstract="false" DataTypeId="23903" InAddressSpace="true" ParentId="22" BinaryId="24250" XmlId="24352">
+    <Field Name="Low" Type="Number" Array="false" />
+    <Field Name="High" Type="Number" Array="false" />
+  </Type>
+  <Type Name="AnnotationDataType" Kind="Type" Abstract="false" DataTypeId="32434" InAddressSpace="true" ParentId="22" BinaryId="32560" XmlId="32572">
+    <Field Name="Annotation" Type="String" Array="false" />
+    <Field Name="Discipline" Type="String" Array="false" />
+    <Field Name="Uri" Type="String" Array="false" />
+  </Type>
+  <Type Name="LinearConversionDataType" Kind="Type" Abstract="false" DataTypeId="32435" InAddressSpace="true" ParentId="22" BinaryId="32561" XmlId="32573">
+    <Field Name="InitialAddend" Type="Float" Array="false" />
+    <Field Name="Multiplicand" Type="Float" Array="false" />
+    <Field Name="Divisor" Type="Float" Array="false" />
+    <Field Name="FinalAddend" Type="Float" Array="false" />
+  </Type>
+  <Enum Name="ConversionLimitEnum" Storage="Int32" Flags="false" DataTypeId="32436" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="NoConversion" Number="0" />
+    <Value Name="Limited" Number="1" />
+    <Value Name="Unlimited" Number="2" />
+    <NodeValue Name="NoConversion" Number="0" />
+    <NodeValue Name="Limited" Number="1" />
+    <NodeValue Name="Unlimited" Number="2" />
+  </Enum>
+  <Type Name="QuantityDimension" Kind="Type" Abstract="false" DataTypeId="32438" InAddressSpace="true" ParentId="22" BinaryId="32562" XmlId="32574">
+    <Field Name="MassExponent" Type="SByte" Array="false" />
+    <Field Name="LengthExponent" Type="SByte" Array="false" />
+    <Field Name="TimeExponent" Type="SByte" Array="false" />
+    <Field Name="ElectricCurrentExponent" Type="SByte" Array="false" />
+    <Field Name="AmountOfSubstanceExponent" Type="SByte" Array="false" />
+    <Field Name="LuminousIntensityExponent" Type="SByte" Array="false" />
+    <Field Name="AbsoluteTemperatureExponent" Type="SByte" Array="false" />
+    <Field Name="DimensionlessExponent" Type="SByte" Array="false" />
+  </Type>
+  <Enum Name="AlarmMask" Storage="UInt16" Flags="true" DataTypeId="32251" InAddressSpace="true" Abstract="false" ParentId="5">
+    <Value Name="Active" Number="1" />
+    <Value Name="Unacknowledged" Number="2" />
+    <Value Name="Unconfirmed" Number="4" />
+    <NodeValue Name="Active" Number="0" />
+    <NodeValue Name="Unacknowledged" Number="1" />
+    <NodeValue Name="Unconfirmed" Number="2" />
+  </Enum>
+  <Enum Name="TrustListValidationOptions" Storage="UInt32" Flags="true" DataTypeId="23564" InAddressSpace="true" Abstract="false" ParentId="7">
+    <Value Name="SuppressCertificateExpired" Number="1" />
+    <Value Name="SuppressHostNameInvalid" Number="2" />
+    <Value Name="SuppressRevocationStatusUnknown" Number="4" />
+    <Value Name="SuppressIssuerCertificateExpired" Number="8" />
+    <Value Name="SuppressIssuerRevocationStatusUnknown" Number="16" />
+    <Value Name="CheckRevocationStatusOnline" Number="32" />
+    <Value Name="CheckRevocationStatusOffline" Number="64" />
+    <NodeValue Name="SuppressCertificateExpired" Number="0" />
+    <NodeValue Name="SuppressHostNameInvalid" Number="1" />
+    <NodeValue Name="SuppressRevocationStatusUnknown" Number="2" />
+    <NodeValue Name="SuppressIssuerCertificateExpired" Number="3" />
+    <NodeValue Name="SuppressIssuerRevocationStatusUnknown" Number="4" />
+    <NodeValue Name="CheckRevocationStatusOnline" Number="5" />
+    <NodeValue Name="CheckRevocationStatusOffline" Number="6" />
+  </Enum>
+  <Enum Name="TrustListMasks" Storage="Int32" Flags="false" DataTypeId="12552" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="None" Number="0" />
+    <Value Name="TrustedCertificates" Number="1" />
+    <Value Name="TrustedCrls" Number="2" />
+    <Value Name="IssuerCertificates" Number="4" />
+    <Value Name="IssuerCrls" Number="8" />
+    <Value Name="All" Number="15" />
+    <NodeValue Name="None" Number="0" />
+    <NodeValue Name="TrustedCertificates" Number="1" />
+    <NodeValue Name="TrustedCrls" Number="2" />
+    <NodeValue Name="IssuerCertificates" Number="4" />
+    <NodeValue Name="IssuerCrls" Number="8" />
+    <NodeValue Name="All" Number="15" />
+  </Enum>
+  <Type Name="TrustListDataType" Kind="Type" Abstract="false" DataTypeId="12554" InAddressSpace="true" ParentId="22" BinaryId="12680" XmlId="12676">
+    <Field Name="SpecifiedLists" Type="UInt32" Array="false" />
+    <Field Name="TrustedCertificates" Type="ByteString" Array="true" />
+    <Field Name="TrustedCrls" Type="ByteString" Array="true" />
+    <Field Name="IssuerCertificates" Type="ByteString" Array="true" />
+    <Field Name="IssuerCrls" Type="ByteString" Array="true" />
+  </Type>
+  <Type Name="BaseConfigurationDataType" Kind="Type" Abstract="true" DataTypeId="15434" InAddressSpace="true" ParentId="22" BinaryId="16538" XmlId="16587">
+    <Field Name="ConfigurationVersion" Type="VersionTime" Array="false" />
+    <Field Name="ConfigurationProperties" Type="KeyValuePair" Array="true" />
+  </Type>
+  <Type Name="BaseConfigurationRecordDataType" Kind="Type" Abstract="true" DataTypeId="15435" InAddressSpace="true" ParentId="22" BinaryId="16539" XmlId="16588">
+    <Field Name="Name" Type="String" Array="false" />
+    <Field Name="RecordProperties" Type="KeyValuePair" Array="true" />
+  </Type>
+  <Type Name="CertificateGroupDataType" Kind="Type" Abstract="false" Base="BaseConfigurationRecordDataType" DataTypeId="15436" InAddressSpace="true" ParentId="15435" BinaryId="16540" XmlId="16589">
+    <Field Name="Purpose" Type="NodeId" Array="false" />
+    <Field Name="CertificateTypes" Type="NodeId" Array="true" />
+    <Field Name="IsCertificateAssigned" Type="Boolean" Array="true" />
+    <Field Name="ValidationOptions" Type="TrustListValidationOptions" Array="false" />
+  </Type>
+  <Type Name="ConfigurationUpdateTargetType" Kind="Type" Abstract="false" DataTypeId="15538" InAddressSpace="true" ParentId="22" BinaryId="16541" XmlId="16590">
+    <Field Name="Path" Type="String" Array="false" />
+    <Field Name="UpdateType" Type="ConfigurationUpdateType" Array="false" />
+  </Type>
+  <Enum Name="ConfigurationUpdateType" Storage="Int32" Flags="false" DataTypeId="15539" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Insert" Number="1" />
+    <Value Name="Replace" Number="2" />
+    <Value Name="InsertOrReplace" Number="3" />
+    <Value Name="Delete" Number="4" />
+    <NodeValue Name="Insert" Number="1" />
+    <NodeValue Name="Replace" Number="2" />
+    <NodeValue Name="InsertOrReplace" Number="3" />
+    <NodeValue Name="Delete" Number="4" />
+  </Enum>
+  <Type Name="TransactionErrorType" Kind="Type" Abstract="false" DataTypeId="32285" InAddressSpace="true" ParentId="22" BinaryId="32382" XmlId="32386">
+    <Field Name="TargetId" Type="NodeId" Array="false" />
+    <Field Name="Error" Type="StatusCode" Array="false" />
+    <Field Name="Message" Type="LocalizedText" Array="false" />
+  </Type>
+  <Type Name="ApplicationConfigurationDataType" Kind="Type" Abstract="false" Base="BaseConfigurationDataType" DataTypeId="23743" InAddressSpace="true" ParentId="15434" BinaryId="23754" XmlId="23762">
+    <Field Name="ApplicationIdentity" Type="ApplicationIdentityDataType" Array="false" />
+    <Field Name="CertificateGroups" Type="CertificateGroupDataType" Array="true" />
+    <Field Name="ServerEndpoints" Type="ServerEndpointDataType" Array="true" />
+    <Field Name="ClientEndpoints" Type="EndpointDataType" Array="true" />
+    <Field Name="SecuritySettings" Type="SecuritySettingsDataType" Array="true" />
+    <Field Name="UserTokenSettings" Type="UserTokenSettingsDataType" Array="true" />
+    <Field Name="AuthorizationServices" Type="AuthorizationServiceConfigurationDataType" Array="true" />
+  </Type>
+  <Type Name="ApplicationIdentityDataType" Kind="Type" Abstract="false" Base="BaseConfigurationRecordDataType" DataTypeId="15556" InAddressSpace="true" ParentId="15435" BinaryId="16543" XmlId="16592">
+    <Field Name="ApplicationUri" Type="UriString" Array="false" />
+    <Field Name="ApplicationNames" Type="LocalizedText" Array="true" />
+    <Field Name="AdditionalServers" Type="ApplicationDescription" Array="true" />
+  </Type>
+  <Type Name="EndpointDataType" Kind="Type" Abstract="false" Base="BaseConfigurationRecordDataType" DataTypeId="15557" InAddressSpace="true" ParentId="15435" BinaryId="16544" XmlId="16593">
+    <Field Name="DiscoveryUrls" Type="UriString" Array="true" />
+    <Field Name="NetworkName" Type="String" Array="false" />
+    <Field Name="Port" Type="UInt16" Array="false" />
+  </Type>
+  <Type Name="ServerEndpointDataType" Kind="Type" Abstract="false" Base="EndpointDataType" DataTypeId="15558" InAddressSpace="true" ParentId="15557" BinaryId="16545" XmlId="16594">
+    <Field Name="EndpointUrls" Type="UriString" Array="true" />
+    <Field Name="SecuritySettingNames" Type="String" Array="true" />
+    <Field Name="TransportProfileUri" Type="UriString" Array="false" />
+    <Field Name="UserTokenSettingNames" Type="String" Array="true" />
+    <Field Name="ReverseConnectUrls" Type="String" Array="true" />
+  </Type>
+  <Type Name="SecuritySettingsDataType" Kind="Type" Abstract="false" Base="BaseConfigurationRecordDataType" DataTypeId="15559" InAddressSpace="true" ParentId="15435" BinaryId="16546" XmlId="16595">
+    <Field Name="SecurityModes" Type="MessageSecurityMode" Array="true" />
+    <Field Name="SecurityPolicyUris" Type="String" Array="true" />
+    <Field Name="CertificateGroupName" Type="String" Array="false" />
+  </Type>
+  <Type Name="UserTokenSettingsDataType" Kind="Type" Abstract="false" Base="BaseConfigurationRecordDataType" DataTypeId="15560" InAddressSpace="true" ParentId="15435" BinaryId="16547" XmlId="16596">
+    <Field Name="TokenType" Type="UserTokenType" Array="false" />
+    <Field Name="IssuedTokenType" Type="String" Array="false" />
+    <Field Name="IssuerEndpointUrl" Type="String" Array="false" />
+    <Field Name="SecurityPolicyUri" Type="String" Array="false" />
+    <Field Name="CertificateGroupName" Type="String" Array="false" />
+    <Field Name="AuthorizationServiceName" Type="String" Array="false" />
+  </Type>
+  <Type Name="ServiceCertificateDataType" Kind="Type" Abstract="false" DataTypeId="23724" InAddressSpace="true" ParentId="22" BinaryId="23725" XmlId="23735">
+    <Field Name="Certificate" Type="ByteString" Array="false" />
+    <Field Name="Issuers" Type="ByteString" Array="true" />
+    <Field Name="ValidFrom" Type="UtcTime" Array="false" />
+    <Field Name="ValidTo" Type="UtcTime" Array="false" />
+  </Type>
+  <Type Name="AuthorizationServiceConfigurationDataType" Kind="Type" Abstract="false" Base="BaseConfigurationRecordDataType" DataTypeId="23744" InAddressSpace="true" ParentId="15435" BinaryId="23755" XmlId="23763">
+    <Field Name="ServiceUri" Type="UriString" Array="false" />
+    <Field Name="ServiceCertificates" Type="ServiceCertificateDataType" Array="true" />
+    <Field Name="IssuerEndpointSettings" Type="String" Array="false" />
+  </Type>
+  <Type Name="DecimalDataType" Kind="Type" Abstract="false" DataTypeId="17861" BinaryId="17863" XmlId="17862">
+    <Field Name="Scale" Type="Int16" Array="false" />
+    <Field Name="Value" Type="ByteString" Array="false" />
+  </Type>
+  <Type Name="DataTypeSchemaHeader" Kind="Type" Abstract="true" DataTypeId="15534" InAddressSpace="true" ParentId="22" BinaryId="15676" XmlId="15950">
+    <Field Name="Namespaces" Type="String" Array="true" />
+    <Field Name="StructureDataTypes" Type="StructureDescription" Array="true" />
+    <Field Name="EnumDataTypes" Type="EnumDescription" Array="true" />
+    <Field Name="SimpleDataTypes" Type="SimpleTypeDescription" Array="true" />
+  </Type>
+  <Type Name="DataTypeDescription" Kind="Type" Abstract="true" DataTypeId="14525" InAddressSpace="true" ParentId="22" BinaryId="125" XmlId="14796">
+    <Field Name="DataTypeId" Type="NodeId" Array="false" />
+    <Field Name="Name" Type="QualifiedName" Array="false" />
+  </Type>
+  <Type Name="StructureDescription" Kind="Type" Abstract="false" Base="DataTypeDescription" DataTypeId="15487" InAddressSpace="true" ParentId="14525" BinaryId="126" XmlId="15589">
+    <Field Name="StructureDefinition" Type="StructureDefinition" Array="false" />
+  </Type>
+  <Type Name="EnumDescription" Kind="Type" Abstract="false" Base="DataTypeDescription" DataTypeId="15488" InAddressSpace="true" ParentId="14525" BinaryId="127" XmlId="15590">
+    <Field Name="EnumDefinition" Type="EnumDefinition" Array="false" />
+    <Field Name="BuiltInType" Type="Byte" Array="false" />
+  </Type>
+  <Type Name="SimpleTypeDescription" Kind="Type" Abstract="false" Base="DataTypeDescription" DataTypeId="15005" InAddressSpace="true" ParentId="14525" BinaryId="15421" XmlId="15529">
+    <Field Name="BaseDataType" Type="NodeId" Array="false" />
+    <Field Name="BuiltInType" Type="Byte" Array="false" />
+  </Type>
+  <Type Name="UABinaryFileDataType" Kind="Type" Abstract="false" Base="DataTypeSchemaHeader" DataTypeId="15006" InAddressSpace="true" ParentId="15534" BinaryId="15422" XmlId="15531">
+    <Field Name="SchemaLocation" Type="String" Array="false" />
+    <Field Name="FileHeader" Type="KeyValuePair" Array="true" />
+    <Field Name="Body" Type="BaseDataType" Array="false" />
+  </Type>
+  <Type Name="PortableQualifiedName" Kind="Type" Abstract="false" DataTypeId="24105" InAddressSpace="true" ParentId="22" BinaryId="24108" XmlId="24120">
+    <Field Name="NamespaceUri" Type="String" Array="false" />
+    <Field Name="Name" Type="String" Array="false" />
+  </Type>
+  <Type Name="PortableNodeId" Kind="Type" Abstract="false" DataTypeId="24106" InAddressSpace="true" ParentId="22" BinaryId="24109" XmlId="24121">
+    <Field Name="NamespaceUri" Type="String" Array="false" />
+    <Field Name="Identifier" Type="NodeId" Array="false" />
+  </Type>
+  <Type Name="UnsignedRationalNumber" Kind="Type" Abstract="false" DataTypeId="24107" InAddressSpace="true" ParentId="22" BinaryId="24110" XmlId="24122">
+    <Field Name="Numerator" Type="UInt32" Array="false" />
+    <Field Name="Denominator" Type="UInt32" Array="false" />
+  </Type>
+  <Enum Name="PubSubConfigurationRefMask" Storage="UInt32" Flags="true" DataTypeId="25517" InAddressSpace="true" Abstract="false" ParentId="7">
+    <Value Name="ElementAdd" Number="1" />
+    <Value Name="ElementMatch" Number="2" />
+    <Value Name="ElementModify" Number="4" />
+    <Value Name="ElementRemove" Number="8" />
+    <Value Name="ReferenceWriter" Number="16" />
+    <Value Name="ReferenceReader" Number="32" />
+    <Value Name="ReferenceWriterGroup" Number="64" />
+    <Value Name="ReferenceReaderGroup" Number="128" />
+    <Value Name="ReferenceConnection" Number="256" />
+    <Value Name="ReferencePubDataset" Number="512" />
+    <Value Name="ReferenceSubDataset" Number="1024" />
+    <Value Name="ReferenceSecurityGroup" Number="2048" />
+    <Value Name="ReferencePushTarget" Number="4096" />
+    <NodeValue Name="ElementAdd" Number="0" />
+    <NodeValue Name="ElementMatch" Number="1" />
+    <NodeValue Name="ElementModify" Number="2" />
+    <NodeValue Name="ElementRemove" Number="3" />
+    <NodeValue Name="ReferenceWriter" Number="4" />
+    <NodeValue Name="ReferenceReader" Number="5" />
+    <NodeValue Name="ReferenceWriterGroup" Number="6" />
+    <NodeValue Name="ReferenceReaderGroup" Number="7" />
+    <NodeValue Name="ReferenceConnection" Number="8" />
+    <NodeValue Name="ReferencePubDataset" Number="9" />
+    <NodeValue Name="ReferenceSubDataset" Number="10" />
+    <NodeValue Name="ReferenceSecurityGroup" Number="11" />
+    <NodeValue Name="ReferencePushTarget" Number="12" />
+  </Enum>
+  <Type Name="PubSubConfigurationRefDataType" Kind="Type" Abstract="false" DataTypeId="25519" InAddressSpace="true" ParentId="22" BinaryId="25531" XmlId="25547">
+    <Field Name="ConfigurationMask" Type="PubSubConfigurationRefMask" Array="false" />
+    <Field Name="ElementIndex" Type="UInt16" Array="false" />
+    <Field Name="ConnectionIndex" Type="UInt16" Array="false" />
+    <Field Name="GroupIndex" Type="UInt16" Array="false" />
+  </Type>
+  <Type Name="PubSubConfigurationValueDataType" Kind="Type" Abstract="false" DataTypeId="25520" InAddressSpace="true" ParentId="22" BinaryId="25532" XmlId="25548">
+    <Field Name="ConfigurationElement" Type="PubSubConfigurationRefDataType" Array="false" />
+    <Field Name="Name" Type="String" Array="false" />
+    <Field Name="Identifier" Type="BaseDataType" Array="false" />
+  </Type>
+  <Type Name="AliasNameDataType" Kind="Type" Abstract="false" DataTypeId="23468" InAddressSpace="true" ParentId="22" BinaryId="23499" XmlId="23505">
+    <Field Name="AliasName" Type="QualifiedName" Array="false" />
+    <Field Name="ReferencedNodes" Type="ExpandedNodeId" Array="true" />
+  </Type>
+  <Type Name="AliasNameVerboseDataType" Kind="Type" Abstract="false" DataTypeId="24051" InAddressSpace="true" ParentId="22" BinaryId="24262" XmlId="24353">
+    <Field Name="AliasName" Type="QualifiedName" Array="false" />
+    <Field Name="ReferencedNodes" Type="ExpandedNodeId" Array="true" />
+    <Field Name="ServerUris" Type="String" Array="true" />
+    <Field Name="AliasNameCategoryId" Type="NodeId" Array="false" />
+  </Type>
+  <Type Name="AliasCategoryUpdateDataType" Kind="Type" Abstract="false" DataTypeId="24052" InAddressSpace="true" ParentId="22" BinaryId="24338" XmlId="24354">
+    <Field Name="Category" Type="PortableNodeId" Array="false" />
+    <Field Name="LastChange" Type="VersionTime" Array="false" />
+  </Type>
+  <Type Name="AliasUpdateDataType" Kind="Type" Abstract="false" DataTypeId="24053" InAddressSpace="true" ParentId="22" BinaryId="24339" XmlId="24355">
+    <Field Name="ApplicationUri" Type="String" Array="false" />
+    <Field Name="Categories" Type="AliasCategoryUpdateDataType" Array="true" />
+  </Type>
+  <Enum Name="PasswordOptionsMask" Storage="UInt32" Flags="true" DataTypeId="24277" InAddressSpace="true" Abstract="false" ParentId="7">
+    <Value Name="SupportInitialPasswordChange" Number="1" />
+    <Value Name="SupportDisableUser" Number="2" />
+    <Value Name="SupportDisableDeleteForUser" Number="4" />
+    <Value Name="SupportNoChangeForUser" Number="8" />
+    <Value Name="SupportDescriptionForUser" Number="16" />
+    <Value Name="RequiresUpperCaseCharacters" Number="32" />
+    <Value Name="RequiresLowerCaseCharacters" Number="64" />
+    <Value Name="RequiresDigitCharacters" Number="128" />
+    <Value Name="RequiresSpecialCharacters" Number="256" />
+    <NodeValue Name="SupportInitialPasswordChange" Number="0" />
+    <NodeValue Name="SupportDisableUser" Number="1" />
+    <NodeValue Name="SupportDisableDeleteForUser" Number="2" />
+    <NodeValue Name="SupportNoChangeForUser" Number="3" />
+    <NodeValue Name="SupportDescriptionForUser" Number="4" />
+    <NodeValue Name="RequiresUpperCaseCharacters" Number="5" />
+    <NodeValue Name="RequiresLowerCaseCharacters" Number="6" />
+    <NodeValue Name="RequiresDigitCharacters" Number="7" />
+    <NodeValue Name="RequiresSpecialCharacters" Number="8" />
+  </Enum>
+  <Enum Name="UserConfigurationMask" Storage="UInt32" Flags="true" DataTypeId="24279" InAddressSpace="true" Abstract="false" ParentId="7">
+    <Value Name="NoDelete" Number="1" />
+    <Value Name="Disabled" Number="2" />
+    <Value Name="NoChangeByUser" Number="4" />
+    <Value Name="MustChangePassword" Number="8" />
+    <NodeValue Name="NoDelete" Number="0" />
+    <NodeValue Name="Disabled" Number="1" />
+    <NodeValue Name="NoChangeByUser" Number="2" />
+    <NodeValue Name="MustChangePassword" Number="3" />
+  </Enum>
+  <Type Name="UserManagementDataType" Kind="Type" Abstract="false" DataTypeId="24281" InAddressSpace="true" ParentId="22" BinaryId="24292" XmlId="24296">
+    <Field Name="UserName" Type="String" Array="false" />
+    <Field Name="UserConfiguration" Type="UserConfigurationMask" Array="false" />
+    <Field Name="Description" Type="String" Array="false" />
+  </Type>
+  <Alias Name="EncodedTicket" Type="String" DataTypeId="25726" InAddressSpace="true" Abstract="false" ParentId="12" />
+  <Enum Name="Duplex" Storage="Int32" Flags="false" DataTypeId="24210" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Full" Number="0" />
+    <Value Name="Half" Number="1" />
+    <Value Name="Unknown" Number="2" />
+    <NodeValue Name="Full" Number="0" />
+    <NodeValue Name="Half" Number="1" />
+    <NodeValue Name="Unknown" Number="2" />
+  </Enum>
+  <Enum Name="InterfaceAdminStatus" Storage="Int32" Flags="false" DataTypeId="24212" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Up" Number="0" />
+    <Value Name="Down" Number="1" />
+    <Value Name="Testing" Number="2" />
+    <NodeValue Name="Up" Number="0" />
+    <NodeValue Name="Down" Number="1" />
+    <NodeValue Name="Testing" Number="2" />
+  </Enum>
+  <Enum Name="InterfaceOperStatus" Storage="Int32" Flags="false" DataTypeId="24214" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Up" Number="0" />
+    <Value Name="Down" Number="1" />
+    <Value Name="Testing" Number="2" />
+    <Value Name="Unknown" Number="3" />
+    <Value Name="Dormant" Number="4" />
+    <Value Name="NotPresent" Number="5" />
+    <Value Name="LowerLayerDown" Number="6" />
+    <NodeValue Name="Up" Number="0" />
+    <NodeValue Name="Down" Number="1" />
+    <NodeValue Name="Testing" Number="2" />
+    <NodeValue Name="Unknown" Number="3" />
+    <NodeValue Name="Dormant" Number="4" />
+    <NodeValue Name="NotPresent" Number="5" />
+    <NodeValue Name="LowerLayerDown" Number="6" />
+  </Enum>
+  <Enum Name="NegotiationStatus" Storage="Int32" Flags="false" DataTypeId="24216" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="InProgress" Number="0" />
+    <Value Name="Complete" Number="1" />
+    <Value Name="Failed" Number="2" />
+    <Value Name="Unknown" Number="3" />
+    <Value Name="NoNegotiation" Number="4" />
+    <NodeValue Name="InProgress" Number="0" />
+    <NodeValue Name="Complete" Number="1" />
+    <NodeValue Name="Failed" Number="2" />
+    <NodeValue Name="Unknown" Number="3" />
+    <NodeValue Name="NoNegotiation" Number="4" />
+  </Enum>
+  <Enum Name="TsnFailureCode" Storage="Int32" Flags="false" DataTypeId="24218" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="NoFailure" Number="0" />
+    <Value Name="InsufficientBandwidth" Number="1" />
+    <Value Name="InsufficientResources" Number="2" />
+    <Value Name="InsufficientTrafficClassBandwidth" Number="3" />
+    <Value Name="StreamIdInUse" Number="4" />
+    <Value Name="StreamDestinationAddressInUse" Number="5" />
+    <Value Name="StreamPreemptedByHigherRank" Number="6" />
+    <Value Name="LatencyHasChanged" Number="7" />
+    <Value Name="EgressPortNotAvbCapable" Number="8" />
+    <Value Name="UseDifferentDestinationAddress" Number="9" />
+    <Value Name="OutOfMsrpResources" Number="10" />
+    <Value Name="OutOfMmrpResources" Number="11" />
+    <Value Name="CannotStoreDestinationAddress" Number="12" />
+    <Value Name="PriorityIsNotAnSrcClass" Number="13" />
+    <Value Name="MaxFrameSizeTooLarge" Number="14" />
+    <Value Name="MaxFanInPortsLimitReached" Number="15" />
+    <Value Name="FirstValueChangedForStreamId" Number="16" />
+    <Value Name="VlanBlockedOnEgress" Number="17" />
+    <Value Name="VlanTaggingDisabledOnEgress" Number="18" />
+    <Value Name="SrClassPriorityMismatch" Number="19" />
+    <Value Name="FeatureNotPropagated" Number="20" />
+    <Value Name="MaxLatencyExceeded" Number="21" />
+    <Value Name="BridgeDoesNotProvideNetworkId" Number="22" />
+    <Value Name="StreamTransformNotSupported" Number="23" />
+    <Value Name="StreamIdTypeNotSupported" Number="24" />
+    <Value Name="FeatureNotSupported" Number="25" />
+    <NodeValue Name="NoFailure" Number="0" />
+    <NodeValue Name="InsufficientBandwidth" Number="1" />
+    <NodeValue Name="InsufficientResources" Number="2" />
+    <NodeValue Name="InsufficientTrafficClassBandwidth" Number="3" />
+    <NodeValue Name="StreamIdInUse" Number="4" />
+    <NodeValue Name="StreamDestinationAddressInUse" Number="5" />
+    <NodeValue Name="StreamPreemptedByHigherRank" Number="6" />
+    <NodeValue Name="LatencyHasChanged" Number="7" />
+    <NodeValue Name="EgressPortNotAvbCapable" Number="8" />
+    <NodeValue Name="UseDifferentDestinationAddress" Number="9" />
+    <NodeValue Name="OutOfMsrpResources" Number="10" />
+    <NodeValue Name="OutOfMmrpResources" Number="11" />
+    <NodeValue Name="CannotStoreDestinationAddress" Number="12" />
+    <NodeValue Name="PriorityIsNotAnSrcClass" Number="13" />
+    <NodeValue Name="MaxFrameSizeTooLarge" Number="14" />
+    <NodeValue Name="MaxFanInPortsLimitReached" Number="15" />
+    <NodeValue Name="FirstValueChangedForStreamId" Number="16" />
+    <NodeValue Name="VlanBlockedOnEgress" Number="17" />
+    <NodeValue Name="VlanTaggingDisabledOnEgress" Number="18" />
+    <NodeValue Name="SrClassPriorityMismatch" Number="19" />
+    <NodeValue Name="FeatureNotPropagated" Number="20" />
+    <NodeValue Name="MaxLatencyExceeded" Number="21" />
+    <NodeValue Name="BridgeDoesNotProvideNetworkId" Number="22" />
+    <NodeValue Name="StreamTransformNotSupported" Number="23" />
+    <NodeValue Name="StreamIdTypeNotSupported" Number="24" />
+    <NodeValue Name="FeatureNotSupported" Number="25" />
+  </Enum>
+  <Enum Name="TsnStreamState" Storage="Int32" Flags="false" DataTypeId="24220" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="Disabled" Number="0" />
+    <Value Name="Configuring" Number="1" />
+    <Value Name="Ready" Number="2" />
+    <Value Name="Operational" Number="3" />
+    <Value Name="Error" Number="4" />
+    <NodeValue Name="Disabled" Number="0" />
+    <NodeValue Name="Configuring" Number="1" />
+    <NodeValue Name="Ready" Number="2" />
+    <NodeValue Name="Operational" Number="3" />
+    <NodeValue Name="Error" Number="4" />
+  </Enum>
+  <Enum Name="TsnTalkerStatus" Storage="Int32" Flags="false" DataTypeId="24222" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="None" Number="0" />
+    <Value Name="Ready" Number="1" />
+    <Value Name="Failed" Number="2" />
+    <NodeValue Name="None" Number="0" />
+    <NodeValue Name="Ready" Number="1" />
+    <NodeValue Name="Failed" Number="2" />
+  </Enum>
+  <Enum Name="TsnListenerStatus" Storage="Int32" Flags="false" DataTypeId="24224" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="None" Number="0" />
+    <Value Name="Ready" Number="1" />
+    <Value Name="PartialFailed" Number="2" />
+    <Value Name="Failed" Number="3" />
+    <NodeValue Name="None" Number="0" />
+    <NodeValue Name="Ready" Number="1" />
+    <NodeValue Name="PartialFailed" Number="2" />
+    <NodeValue Name="Failed" Number="3" />
+  </Enum>
+  <Enum Name="ChassisIdSubtype" Storage="Int32" Flags="false" DataTypeId="18947" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="ChassisComponent" Number="1" />
+    <Value Name="InterfaceAlias" Number="2" />
+    <Value Name="PortComponent" Number="3" />
+    <Value Name="MacAddress" Number="4" />
+    <Value Name="NetworkAddress" Number="5" />
+    <Value Name="InterfaceName" Number="6" />
+    <Value Name="Local" Number="7" />
+    <NodeValue Name="ChassisComponent" Number="1" />
+    <NodeValue Name="InterfaceAlias" Number="2" />
+    <NodeValue Name="PortComponent" Number="3" />
+    <NodeValue Name="MacAddress" Number="4" />
+    <NodeValue Name="NetworkAddress" Number="5" />
+    <NodeValue Name="InterfaceName" Number="6" />
+    <NodeValue Name="Local" Number="7" />
+  </Enum>
+  <Enum Name="PortIdSubtype" Storage="Int32" Flags="false" DataTypeId="18949" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="InterfaceAlias" Number="1" />
+    <Value Name="PortComponent" Number="2" />
+    <Value Name="MacAddress" Number="3" />
+    <Value Name="NetworkAddress" Number="4" />
+    <Value Name="InterfaceName" Number="5" />
+    <Value Name="AgentCircuitId" Number="6" />
+    <Value Name="Local" Number="7" />
+    <NodeValue Name="InterfaceAlias" Number="1" />
+    <NodeValue Name="PortComponent" Number="2" />
+    <NodeValue Name="MacAddress" Number="3" />
+    <NodeValue Name="NetworkAddress" Number="4" />
+    <NodeValue Name="InterfaceName" Number="5" />
+    <NodeValue Name="AgentCircuitId" Number="6" />
+    <NodeValue Name="Local" Number="7" />
+  </Enum>
+  <Enum Name="ManAddrIfSubtype" Storage="Int32" Flags="false" DataTypeId="18951" InAddressSpace="true" Abstract="false" ParentId="29">
+    <Value Name="None" Number="0" />
+    <Value Name="Unknown" Number="1" />
+    <Value Name="PortRef" Number="2" />
+    <Value Name="SystemPortNumber" Number="3" />
+    <NodeValue Name="None" Number="0" />
+    <NodeValue Name="Unknown" Number="1" />
+    <NodeValue Name="PortRef" Number="2" />
+    <NodeValue Name="SystemPortNumber" Number="3" />
+  </Enum>
+  <Type Name="PriorityMappingEntryType" Kind="Type" Abstract="false" DataTypeId="25220" InAddressSpace="true" ParentId="22" BinaryId="25239" XmlId="25243">
+    <Field Name="MappingUri" Type="String" Array="false" />
+    <Field Name="PriorityLabel" Type="String" Array="false" />
+    <Field Name="PriorityValue_PCP" Type="Byte" Array="false" />
+    <Field Name="PriorityValue_DSCP" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="LldpManagementAddressTxPortType" Kind="Type" Abstract="false" DataTypeId="18953" InAddressSpace="true" ParentId="22" BinaryId="19079" XmlId="19100">
+    <Field Name="AddressSubtype" Type="UInt32" Array="false" />
+    <Field Name="ManAddress" Type="String" Array="false" />
+    <Field Name="TxEnable" Type="Boolean" Array="false" />
+    <Field Name="AddrLen" Type="UInt32" Array="false" />
+    <Field Name="IfSubtype" Type="ManAddrIfSubtype" Array="false" />
+    <Field Name="IfId" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="LldpManagementAddressType" Kind="Type" Abstract="false" DataTypeId="18954" InAddressSpace="true" ParentId="22" BinaryId="19080" XmlId="19101">
+    <Field Name="AddressSubtype" Type="UInt32" Array="false" />
+    <Field Name="Address" Type="String" Array="false" />
+    <Field Name="IfSubtype" Type="ManAddrIfSubtype" Array="false" />
+    <Field Name="IfId" Type="UInt32" Array="false" />
+  </Type>
+  <Type Name="LldpTlvType" Kind="Type" Abstract="false" DataTypeId="18955" InAddressSpace="true" ParentId="22" BinaryId="19081" XmlId="19102">
+    <Field Name="TlvType" Type="UInt32" Array="false" />
+    <Field Name="TlvInfo" Type="ByteString" Array="false" />
+  </Type>
+  <Enum Name="LldpSystemCapabilitiesMap" Storage="UInt32" Flags="true" DataTypeId="18956" InAddressSpace="true" Abstract="false" ParentId="7">
+    <Value Name="Other" Number="1" />
+    <Value Name="Repeater" Number="2" />
+    <Value Name="Bridge" Number="4" />
+    <Value Name="WlanAccessPoint" Number="8" />
+    <Value Name="Router" Number="16" />
+    <Value Name="Telephone" Number="32" />
+    <Value Name="DocsisCableDevice" Number="64" />
+    <Value Name="StationOnly" Number="128" />
+    <Value Name="CvlanComponent" Number="256" />
+    <Value Name="SvlanComponent" Number="512" />
+    <Value Name="TwoPortMacRelay" Number="1024" />
+    <NodeValue Name="Other" Number="0" />
+    <NodeValue Name="Repeater" Number="1" />
+    <NodeValue Name="Bridge" Number="2" />
+    <NodeValue Name="WlanAccessPoint" Number="3" />
+    <NodeValue Name="Router" Number="4" />
+    <NodeValue Name="Telephone" Number="5" />
+    <NodeValue Name="DocsisCableDevice" Number="6" />
+    <NodeValue Name="StationOnly" Number="7" />
+    <NodeValue Name="CvlanComponent" Number="8" />
+    <NodeValue Name="SvlanComponent" Number="9" />
+    <NodeValue Name="TwoPortMacRelay" Number="10" />
+  </Enum>
+  <Type Name="ReferenceDescriptionDataType" Kind="Type" Abstract="false" DataTypeId="32659" InAddressSpace="true" ParentId="22" BinaryId="32661" XmlId="32669">
+    <Field Name="SourceNode" Type="NodeId" Array="false" />
+    <Field Name="ReferenceType" Type="NodeId" Array="false" />
+    <Field Name="IsForward" Type="Boolean" Array="false" />
+    <Field Name="TargetNode" Type="ExpandedNodeId" Array="false" />
+  </Type>
+  <Type Name="ReferenceListEntryDataType" Kind="Type" Abstract="false" DataTypeId="32660" InAddressSpace="true" ParentId="22" BinaryId="32662" XmlId="32670">
+    <Field Name="ReferenceType" Type="NodeId" Array="false" />
+    <Field Name="IsForward" Type="Boolean" Array="false" />
+    <Field Name="TargetNode" Type="ExpandedNodeId" Array="false" />
+  </Type>
+  <Type Name="LogRecord" Kind="Type" Abstract="false" DataTypeId="19361" InAddressSpace="true" ParentId="22" BinaryId="19379" XmlId="19383">
+    <Field Name="Time" Type="DateTime" Array="false" />
+    <Field Name="Severity" Type="UInt16" Array="false" />
+    <Field Name="EventType" Type="NodeId" Array="false" Optional="true" />
+    <Field Name="SourceNode" Type="NodeId" Array="false" Optional="true" />
+    <Field Name="SourceName" Type="String" Array="false" Optional="true" />
+    <Field Name="Message" Type="LocalizedText" Array="false" />
+    <Field Name="TraceContext" Type="TraceContextDataType" Array="false" Optional="true" />
+    <Field Name="AdditionalData" Type="NameValuePair" Array="true" Optional="true" />
+  </Type>
+  <Type Name="LogRecordsDataType" Kind="Type" Abstract="false" DataTypeId="19745" InAddressSpace="true" ParentId="22" BinaryId="19753" XmlId="19773">
+    <Field Name="LogRecordArray" Type="LogRecord" Array="true" />
+  </Type>
+  <Type Name="SpanContextDataType" Kind="Type" Abstract="false" DataTypeId="19746" InAddressSpace="true" ParentId="22" BinaryId="19754" XmlId="19774">
+    <Field Name="TraceId" Type="Guid" Array="false" />
+    <Field Name="SpanId" Type="UInt64" Array="false" />
+  </Type>
+  <Type Name="TraceContextDataType" Kind="Type" Abstract="false" Base="SpanContextDataType" DataTypeId="19747" InAddressSpace="true" ParentId="19746" BinaryId="19755" XmlId="19775">
+    <Field Name="ParentSpanId" Type="UInt64" Array="false" />
+    <Field Name="ParentIdentifier" Type="String" Array="false" />
+  </Type>
+  <Type Name="NameValuePair" Kind="Type" Abstract="false" DataTypeId="19748" InAddressSpace="true" ParentId="22" BinaryId="19756" XmlId="19776">
+    <Field Name="Name" Type="String" Array="false" />
+    <Field Name="Value" Type="BaseDataType" Array="false" />
+  </Type>
+  <Enum Name="LogRecordMask" Storage="UInt32" Flags="true" DataTypeId="19749" InAddressSpace="true" Abstract="false" ParentId="7">
+    <Value Name="EventType" Number="1" />
+    <Value Name="SourceNode" Number="2" />
+    <Value Name="SourceName" Number="4" />
+    <Value Name="TraceContext" Number="8" />
+    <Value Name="AdditionalData" Number="16" />
+    <NodeValue Name="EventType" Number="0" />
+    <NodeValue Name="SourceNode" Number="1" />
+    <NodeValue Name="SourceName" Number="2" />
+    <NodeValue Name="TraceContext" Number="3" />
+    <NodeValue Name="AdditionalData" Number="4" />
+  </Enum>
+</Protocol>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 五个标准控制原型没有固定参数，派生类型可按OptionalPlaceholder扩展真实签名；原因映射显式消歧。 -->
+<ProgramMethods>
+  <Method Name="Start" Transitions="ReadyToRunning" Description="从就绪状态开始执行程序。" />
+  <Method Name="Suspend" Transitions="RunningToSuspended" Description="暂停当前程序，保留本次运行数据。" />
+  <Method Name="Resume" Transitions="SuspendedToRunning" Description="恢复已暂停的同一次程序运行。" />
+  <Method Name="Halt" Transitions="RunningToHalted SuspendedToHalted ReadyToHalted" Description="从任一允许来源进入停止终态。" />
+  <Method Name="Reset" Transitions="HaltedToReady SuspendedToReady" Description="复位至就绪，暂停来源遵循官方明确的运行映射。" />
+</ProgramMethods>

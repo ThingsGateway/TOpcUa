@@ -1,0 +1,4 @@
+<Project>
+  <!-- 官方依赖继续使用自身生成器注册，互操作宿主没有官方源码生成输入。 -->
+  <Import Project="..\..\benchmarks\reference\Reference.targets" Condition="'$(MSBuildProjectName)' != 'OfficialHost'" />
+</Project>

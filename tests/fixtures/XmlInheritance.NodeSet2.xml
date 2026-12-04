@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <NamespaceUris><Uri>urn:test:xml:inheritance</Uri><Uri>urn:test:xml:abstract</Uri></NamespaceUris>
+  <Models>
+    <Model ModelUri="urn:test:xml:inheritance" XmlSchemaUri="urn:test:xml:schema:derived"/>
+    <Model ModelUri="urn:test:xml:abstract" XmlSchemaUri="urn:test:xml:schema:base"/>
+  </Models>
+  <UADataType NodeId="ns=2;s=AbstractBase" BrowseName="2:AbstractBase" IsAbstract="true">
+    <References><Reference ReferenceType="HasSubtype" IsForward="false">Structure</Reference></References>
+    <Definition Name="AbstractBase"><Field Name="Counter" DataType="UInt32"/></Definition>
+  </UADataType>
+  <UADataType NodeId="ns=1;s=Packet" BrowseName="1:Packet">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">ns=2;s=AbstractBase</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Packet.Binary</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Packet.Xml</Reference>
+    </References>
+    <Definition Name="Packet"><Field Name="Text" DataType="String"/></Definition>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=Packet.Binary" BrowseName="0:Default Binary"/>
+  <UAObject NodeId="ns=1;s=Packet.Xml" BrowseName="0:Default XML"/>
+</UANodeSet>

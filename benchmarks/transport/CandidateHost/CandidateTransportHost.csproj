@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <!-- 原生开关仅在可执行宿主生效，不把PublishAot全局传给netstandard源生成器。 -->
+    <PublishAot Condition="'$(UaNativePublish)' == 'true'">true</PublishAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 两个宿主只共享输入合同与计量器，各自保留独立协议实现。 -->
+    <Compile Include="..\Common\*.cs" Link="Measurement\%(Filename)%(Extension)" />
+    <ProjectReference Include="..\..\..\src\TGateway.OpcUa\TGateway.OpcUa.csproj" />
+  </ItemGroup>
+</Project>

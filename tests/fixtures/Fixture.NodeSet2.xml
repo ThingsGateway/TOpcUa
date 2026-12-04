@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <NamespaceUris>
+    <Uri>urn:test:generated:main</Uri>
+    <Uri>urn:test:generated:metadata</Uri>
+  </NamespaceUris>
+  <Aliases>
+    <Alias Alias="FrameBase">ns=1;s=Base</Alias>
+    <Alias Alias="ModeType">ns=2;g=14c56ce3-061d-4fa8-b68e-ffac67d7c967</Alias>
+  </Aliases>
+  <UADataType NodeId="ns=1;s=Base" BrowseName="1:Base">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">Structure</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Base.Binary</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Base.Xml</Reference>
+    </References>
+    <Definition Name="Base">
+      <Field Name="Sequence" DataType="UInt16" />
+    </Definition>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=Base.Binary" BrowseName="0:Default Binary" />
+  <UAObject NodeId="ns=1;s=Base.Xml" BrowseName="0:Default XML" />
+  <UADataType NodeId="ns=1;i=1001" BrowseName="1:Frame">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">FrameBase</Reference>
+    </References>
+    <Definition Name="Frame">
+      <Field Name="State" DataType="ModeType" />
+      <Field Name="Choice" DataType="ns=1;b=AQID" />
+      <Field Name="Counter" DataType="ns=2;s=Counter" />
+      <Field Name="Samples" DataType="Int32" ValueRank="1" />
+      <Field Name="Note" DataType="String" IsOptional="true" />
+    </Definition>
+  </UADataType>
+  <UAObject NodeId="ns=1;g=8b947bcc-621d-4289-8875-7f57cbb84355" BrowseName="0:Default Binary">
+    <References>
+      <Reference ReferenceType="HasEncoding" IsForward="false">ns=1;i=1001</Reference>
+    </References>
+  </UAObject>
+  <UAObject NodeId="ns=1;s=Frame.Xml" BrowseName="0:Default XML">
+    <References><Reference ReferenceType="HasEncoding" IsForward="false">ns=1;i=1001</Reference></References>
+  </UAObject>
+  <UADataType NodeId="ns=2;g=14c56ce3-061d-4fa8-b68e-ffac67d7c967" BrowseName="2:Mode">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">Enumeration</Reference>
+    </References>
+    <Definition Name="Mode">
+      <Field Name="Ready" Value="1"><DisplayName Locale="en">Ready</DisplayName></Field>
+      <Field Name="Failure" Value="-2"><DisplayName Locale="zh-CN">故障</DisplayName><Description>Faulted state</Description></Field>
+    </Definition>
+  </UADataType>
+  <UADataType NodeId="ns=1;b=AQID" BrowseName="1:Choice">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">Union</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Choice.Binary</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Choice.Xml</Reference>
+    </References>
+    <Definition Name="Choice" IsUnion="true">
+      <Field Name="Text" DataType="String" />
+      <Field Name="Values" DataType="Int32" ValueRank="1" />
+    </Definition>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=Choice.Binary" BrowseName="0:Default Binary" />
+  <UAObject NodeId="ns=1;s=Choice.Xml" BrowseName="0:Default XML" />
+  <UADataType NodeId="ns=2;s=Counter" BrowseName="2:Counter">
+    <References><Reference ReferenceType="HasSubtype" IsForward="false">UInt64</Reference></References>
+  </UADataType>
+</UANodeSet>

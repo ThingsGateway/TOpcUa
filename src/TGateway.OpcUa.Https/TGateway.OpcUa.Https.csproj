@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>TouchSocket HTTPS Binary and Compact JSON host for the standalone OPC UA server.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TGateway.OpcUa\TGateway.OpcUa.csproj" />
+    <PackageReference Include="TouchSocket.Http" Version="4.3.11" />
+    <InternalsVisibleTo Include="TGateway.OpcUa.Tests" />
+  </ItemGroup>
+</Project>

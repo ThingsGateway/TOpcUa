@@ -1,0 +1,278 @@
+using System;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+using NUnit.Framework;
+
+using TGateway.OpcUa.Protocol;
+using TGateway.OpcUa.Verification;
+
+namespace TGateway.OpcUa.Tests;
+
+/// <summary>
+/// 真实 Foundation TCP 历史服务验收，检查逐项结果、精确历史值和会话游标生命周期。
+/// </summary>
+public sealed class HistoryTransportTests
+{
+    /// <summary>
+    /// 无历史权限的合法业务节点，用于证明请求抵达服务器且按权限拒绝。
+    /// </summary>
+    private static readonly UaNodeId DeniedId = new("NoHistory", 1);
+
+    /// <summary>
+    /// 混合类型和节点错误保持逐项结果，后继读取证明合法值已提交且非法值没有覆盖历史。
+    /// </summary>
+    [Test]
+    public async Task NetworkUpdatesPreservePerValueErrorsAndRawModifiedResults()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var store = new UaMemoryHistoryStore();
+        await using var server = CreateServer(store, new UaHistoryOptions { PageSize = 2 });
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, timeout.Token);
+        await using var client = await OpenClient(endpoint, timeout.Token);
+        var insert = new UpdateDataDetails { NodeId = HistoryStoreTests.NodeId, PerformInsertReplace = PerformUpdateType.Insert,
+            UpdateValues = new[] { HistoryStoreTests.Value(1, 10), HistoryStoreTests.Value(2, 20), HistoryStoreTests.Value(3, 30) } };
+        var first = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[]
+        {
+            UaMessageEncoding.EncodeExtension(insert),
+            UaMessageEncoding.EncodeExtension(new UpdateDataDetails { NodeId = DeniedId, PerformInsertReplace = PerformUpdateType.Insert,
+                UpdateValues = new[] { HistoryStoreTests.Value(1, 99) } }),
+            UaMessageEncoding.EncodeExtension(new UpdateDataDetails { NodeId = new UaNodeId("Unknown", 1),
+                PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = new[] { HistoryStoreTests.Value(1, 99) } })
+        } }, timeout.Token);
+        Assert.That(first.Results!.Select(item => item.StatusCode), Is.EqualTo(new[] { UaStatusCodes.Good,
+            UaStatusCodes.BadUserAccessDenied, UaStatusCodes.BadNodeIdUnknown }));
+        Assert.That(first.Results![0].OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good, UaStatusCodes.Good }));
+        var modify = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[]
+        {
+            UaMessageEncoding.EncodeExtension(new UpdateDataDetails { NodeId = HistoryStoreTests.NodeId, PerformInsertReplace = PerformUpdateType.Replace,
+                UpdateValues = new[] { HistoryStoreTests.Value(2, 22), HistoryStoreTests.Value(1, 99) with
+                    { Value = new UaVariant(UaBuiltInType.String, "wrong") }, new UaDataValue(UaVariant.FromInt32(88)) } })
+        } }, timeout.Token);
+        Assert.That(modify.Results![0].OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadTypeMismatch, UaStatusCodes.BadInvalidTimestamp }));
+        var request = ReadRequest(HistoryStoreTests.Range(0, 4));
+        request.NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryStoreTests.NodeId },
+            new HistoryReadValueId { NodeId = DeniedId }, new HistoryReadValueId { NodeId = new UaNodeId("Unknown", 1) } };
+        var firstPage = await client.HistoryReadAsync(request, timeout.Token);
+        Assert.That(firstPage.Results!.Select(item => item.StatusCode), Is.EqualTo(new[] { UaStatusCodes.Good,
+            UaStatusCodes.BadUserAccessDenied, UaStatusCodes.BadNodeIdUnknown }));
+        var values = Decode(firstPage.Results![0]);
+        Assert.That(values.DataValues!.Select(item => item.Value!.Value.GetInt32()), Is.EqualTo(new[] { 10, 22 }));
+        Assert.That(values.DataValues!.Select(item => item.SourceTimestamp), Is.EqualTo(new[] { HistoryStoreTests.Origin.AddSeconds(1), HistoryStoreTests.Origin.AddSeconds(2) }));
+        Assert.That(values.DataValues!.Select(item => item.ServerTimestamp), Is.All.Not.Null);
+        var final = await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 4), firstPage.Results[0].ContinuationPoint), timeout.Token);
+        Assert.That(Decode(final.Results![0]).DataValues!.Single().Value!.Value.GetInt32(), Is.EqualTo(30));
+        Assert.That(final.Results[0].ContinuationPoint, Is.Null.Or.Empty);
+        var history = await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 4, modified: true)), timeout.Token);
+        var modified = (HistoryModifiedData)Decode(history.Results![0]);
+        Assert.That(modified.DataValues!.Single().Value!.Value.GetInt32(), Is.EqualTo(20));
+        Assert.That(modified.ModificationInfos!.Single().UpdateType, Is.EqualTo(HistoryUpdateType.Replace));
+        Assert.That(modified.ModificationInfos![0].ModificationTime, Is.GreaterThan(HistoryStoreTests.Origin));
+    }
+
+    /// <summary>
+    /// 页快照稳定，Token 不能跨会话、重复消费或绕过游标数限制；显式释放后资源可再次取得。
+    /// </summary>
+    [Test]
+    public async Task ContinuationsEnforceSingleUseOwnershipQuotaAndStableSnapshots()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var store = new UaMemoryHistoryStore();
+        await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(1, 10), HistoryStoreTests.Value(2, 20), HistoryStoreTests.Value(3, 30));
+        await using var server = CreateServer(store, new UaHistoryOptions { PageSize = 1, MaximumContinuationPoints = 1 });
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, timeout.Token);
+        await using var client = await OpenClient(endpoint, timeout.Token);
+        await using var other = await OpenClient(endpoint, timeout.Token);
+        var first = (await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 4)), timeout.Token)).Results![0];
+        Assert.That(Decode(first).DataValues![0].Value!.Value.GetInt32(), Is.EqualTo(10));
+        Assert.That(first.ContinuationPoint, Has.Length.EqualTo(16));
+        var capacity = await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 4)), timeout.Token);
+        Assert.That(capacity.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.BadNoContinuationPoints));
+        var stolen = await other.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 4), first.ContinuationPoint), timeout.Token);
+        Assert.That(stolen.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.BadContinuationPointInvalid));
+        await HistoryStoreTests.Update(store, PerformUpdateType.Replace, HistoryStoreTests.Value(2, 222));
+        var racing = await Task.WhenAll(client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 4), first.ContinuationPoint), timeout.Token).AsTask(),
+            client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 4), first.ContinuationPoint), timeout.Token).AsTask());
+        Assert.That(racing.Select(item => item.Results![0].StatusCode), Is.EquivalentTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadContinuationPointInvalid }));
+        var second = racing.Single(item => item.Results![0].StatusCode == UaStatusCodes.Good).Results![0];
+        Assert.That(Decode(second).DataValues![0].Value!.Value.GetInt32(), Is.EqualTo(20));
+        var release = ReadRequest(new HistoryReadDetails(), second.ContinuationPoint);
+        release.HistoryReadDetails = default;
+        release.ReleaseContinuationPoints = true;
+        Assert.That((await client.HistoryReadAsync(release, timeout.Token)).Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        Assert.That((await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 4), second.ContinuationPoint), timeout.Token)).Results![0].StatusCode,
+            Is.EqualTo(UaStatusCodes.BadContinuationPointInvalid));
+        var fresh = (await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(1, 4)), timeout.Token)).Results![0];
+        Assert.That(fresh.ContinuationPoint, Has.Length.EqualTo(16));
+        var freshSecond = (await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(1, 4), fresh.ContinuationPoint), timeout.Token)).Results![0];
+        Assert.That(Decode(freshSecond).DataValues![0].Value!.Value.GetInt32(), Is.EqualTo(222));
+        Assert.That(freshSecond.ContinuationPoint, Has.Length.EqualTo(16));
+        await client.CloseSessionAsync(new CloseSessionRequest(), timeout.Token);
+        await client.OpenSessionAsync(timeout.Token);
+        var closed = await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 4), freshSecond.ContinuationPoint), timeout.Token);
+        Assert.That(closed.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.BadContinuationPointInvalid));
+        Assert.That((await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 4)), timeout.Token)).Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
+    }
+
+    /// <summary>
+    /// 游标空闲期限使用单调时钟，精确到期时回收预算而不是等待下一次实际延迟。
+    /// </summary>
+    [TestCase(999, false)]
+    [TestCase(1000, true)]
+    [TestCase(1001, true)]
+    public async Task ContinuationExpiryHasAnExactMonotonicBoundary(int elapsedMilliseconds, bool expired)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var store = new UaMemoryHistoryStore();
+        await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(1, 10), HistoryStoreTests.Value(2, 20));
+        var clock = new HandshakeClock();
+        await using var server = CreateServer(store, new UaHistoryOptions { PageSize = 1, ContinuationLifetimeSeconds = 1 }, clock);
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, timeout.Token);
+        await using var client = await OpenClient(endpoint, timeout.Token);
+        var first = (await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 3)), timeout.Token)).Results![0];
+        clock.Advance(TimeSpan.FromMilliseconds(elapsedMilliseconds));
+        var next = (await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 3), first.ContinuationPoint), timeout.Token)).Results![0];
+        Assert.That(next.StatusCode, Is.EqualTo(expired ? UaStatusCodes.BadContinuationPointInvalid : UaStatusCodes.Good));
+        if (!expired) Assert.That(Decode(next).DataValues![0].Value!.Value.GetInt32(), Is.EqualTo(20));
+        var recovered = (await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 3)), timeout.Token)).Results![0];
+        Assert.That(recovered.StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(Decode(recovered).DataValues![0].Value!.Value.GetInt32(), Is.EqualTo(10));
+    }
+
+    /// <summary>
+    /// 关闭后迟到的 provider 结果不得交付，旧请求失败也不能清除已经创建的新会话认证。
+    /// </summary>
+    [Test]
+    public async Task ClosingDuringProviderOpenDisposesLateReadersAndPreservesTheNewSession()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var store = new UaMemoryHistoryStore();
+        await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(1, 10));
+        var probe = new HistoryProviderProbe(store, pauseFirstOpen: true);
+        await using var server = CreateServer(probe, new UaHistoryOptions { PageSize = 1, MaximumContinuationPoints = 1 });
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, timeout.Token);
+        await using var client = await OpenClient(endpoint, timeout.Token);
+        var oldRead = client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 2)), timeout.Token).AsTask();
+        await probe.Entered.WaitAsync(timeout.Token);
+        Assert.That(probe.Opened, Is.EqualTo(1));
+        Assert.That(probe.Released, Is.Zero);
+        var oldToken = client.AuthenticationToken;
+        await client.CloseSessionAsync(new CloseSessionRequest(), timeout.Token);
+        await client.OpenSessionAsync(timeout.Token);
+        var currentToken = client.AuthenticationToken;
+        Assert.That(currentToken, Is.Not.EqualTo(oldToken));
+        probe.Resume();
+        var failure = await Assert.ThrowsAsync<UaException>(async () => await oldRead);
+        Assert.That(failure!.StatusCode, Is.EqualTo(UaStatusCodes.BadSessionClosed));
+        Assert.That(probe.Released, Is.EqualTo(1));
+        Assert.That(client.AuthenticationToken, Is.EqualTo(currentToken));
+        var next = (await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 2)), timeout.Token)).Results![0];
+        Assert.That(Decode(next).DataValues![0].Value!.Value.GetInt32(), Is.EqualTo(10));
+        Assert.That(probe.Opened, Is.EqualTo(2));
+        Assert.That(probe.Released, Is.EqualTo(2));
+    }
+
+    /// <summary>
+    /// 快照预算拒绝发生在真实 provider 打开后，释放资源且不耗尽后继空区间的游标名额。
+    /// </summary>
+    [Test]
+    public async Task SnapshotBudgetRejectionReleasesTheOpenedReaderExactlyOnce()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var store = new UaMemoryHistoryStore();
+        await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(1, 10));
+        var probe = new HistoryProviderProbe(store);
+        await using var server = CreateServer(probe, new UaHistoryOptions { MaximumRetainedBytesPerSession = 1, MaximumContinuationPoints = 1 });
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, timeout.Token);
+        await using var client = await OpenClient(endpoint, timeout.Token);
+        var refused = (await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 2)), timeout.Token)).Results![0];
+        Assert.That(refused.StatusCode, Is.EqualTo(UaStatusCodes.BadNoContinuationPoints));
+        Assert.That(probe.Opened, Is.EqualTo(1));
+        Assert.That(probe.Released, Is.EqualTo(1));
+        var empty = (await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(3, 4)), timeout.Token)).Results![0];
+        Assert.That(empty.StatusCode, Is.EqualTo(UaStatusCodes.GoodNoData));
+        Assert.That(((HistoryData)UaMessageEncoding.DecodeExtension(empty.HistoryData)!).DataValues, Is.Empty);
+        Assert.That(probe.Opened, Is.EqualTo(2));
+        Assert.That(probe.Released, Is.EqualTo(2));
+    }
+
+    /// <summary>
+    /// 已经准入的页读取故障也必须归还名额和预算，同会话后继正常读取不能被永久阻塞。
+    /// </summary>
+    [Test]
+    public async Task ProviderReadFailureReleasesItsLeaseAndKeepsTheSessionUsable()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var store = new UaMemoryHistoryStore();
+        await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(1, 10));
+        var probe = new HistoryProviderProbe(store, failFirstRead: true);
+        await using var server = CreateServer(probe, new UaHistoryOptions { MaximumContinuationPoints = 1 });
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, timeout.Token);
+        await using var client = await OpenClient(endpoint, timeout.Token);
+        var failed = (await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 2)), timeout.Token)).Results![0];
+        Assert.That(failed.StatusCode, Is.EqualTo(UaStatusCodes.BadUnexpectedError));
+        Assert.That(probe.Released, Is.EqualTo(1));
+        var next = (await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 2)), timeout.Token)).Results![0];
+        Assert.That(Decode(next).DataValues![0].Value!.Value.GetInt32(), Is.EqualTo(10));
+        Assert.That(probe.Opened, Is.EqualTo(2));
+        Assert.That(probe.Released, Is.EqualTo(2));
+    }
+
+    /// <summary>
+    /// 建立真实业务节点并显式启用历史位；当前值访问能力与归档能力分别配置。
+    /// </summary>
+    private static UaServer CreateServer(IUaHistoryStore store, UaHistoryOptions options, TimeProvider? timeProvider = null)
+    {
+        var server = new UaServer(timeProvider: timeProvider) { HistoryStore = store, HistoryOptions = options };
+        server.AddressSpace.AddNode(new UaNode(HistoryStoreTests.NodeId, NodeClass.Variable, new UaQualifiedName(1, "HistoryValue"),
+            new UaLocalizedText("HistoryValue"), UaNodeIds.Int32, HistoryStoreTests.Value(0, 0), options: new UaNodeOptions
+                { AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite, Historizing = true }));
+        server.AddressSpace.AddNode(new UaNode(DeniedId, NodeClass.Variable, new UaQualifiedName(1, "NoHistory"),
+            new UaLocalizedText("NoHistory"), UaNodeIds.Int32, HistoryStoreTests.Value(0, 0)));
+        return server;
+    }
+
+    /// <summary>
+    /// 客户端资源在握手失败时也归本测试回收，不将半初始化连接留给后继测试。
+    /// </summary>
+    private static async Task<UaClient> OpenClient(string endpoint, CancellationToken cancellationToken)
+    {
+        var client = new UaClient();
+        try
+        {
+            await client.ConnectAsync(endpoint, cancellationToken);
+            await client.OpenSessionAsync(cancellationToken);
+            return client;
+        }
+        catch
+        {
+            await client.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// 通过标准 HistoryReadDetails 扩展编码发起读取，不绕过实际客户端分派。
+    /// </summary>
+    private static HistoryReadRequest ReadRequest(HistoryReadDetails details, byte[]? token = null) => new()
+    {
+        HistoryReadDetails = UaMessageEncoding.EncodeExtension(details), TimestampsToReturn = TimestampsToReturn.Both,
+        NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryStoreTests.NodeId, ContinuationPoint = token } }
+    };
+
+    /// <summary>
+    /// 正文经静态生成 codec 解码，错误状态不能被当作空数组继续通过。
+    /// </summary>
+    private static HistoryData Decode(HistoryReadResult result)
+    {
+        Assert.That(result.StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        return (HistoryData)UaMessageEncoding.DecodeExtension(result.HistoryData)!;
+    }
+}

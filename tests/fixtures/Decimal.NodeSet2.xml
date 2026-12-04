@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Decimal 字段与标量别名共同用于编译期 codec、动态目录及真实服务的交叉验证。 -->
+<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <NamespaceUris><Uri>urn:test:decimal</Uri></NamespaceUris>
+  <UADataType NodeId="ns=1;s=DecimalAlias" BrowseName="1:DecimalAlias">
+    <References><Reference ReferenceType="HasSubtype" IsForward="false">Decimal</Reference></References>
+  </UADataType>
+  <UADataType NodeId="ns=1;s=Envelope" BrowseName="1:Envelope">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">Structure</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Envelope.Binary</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Envelope.Xml</Reference>
+    </References>
+    <Definition Name="Envelope">
+      <Field Name="Amount" DataType="Decimal" />
+      <Field Name="Aliased" DataType="ns=1;s=DecimalAlias" />
+      <Field Name="Values" DataType="Decimal" ValueRank="1" />
+      <Field Name="Grid" DataType="Decimal" ValueRank="2" />
+    </Definition>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=Envelope.Binary" BrowseName="0:Default Binary" />
+  <UAObject NodeId="ns=1;s=Envelope.Xml" BrowseName="0:Default XML" />
+</UANodeSet>

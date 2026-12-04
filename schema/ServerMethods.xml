@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ServerMethods>
+  <Method Name="GetMonitoredItems" TypeId="ServerTypeGetMonitoredItems" Id="ServerGetMonitoredItems" TypeInputId="ServerTypeGetMonitoredItemsInputArguments" InputId="ServerGetMonitoredItemsInputArguments" TypeOutputId="ServerTypeGetMonitoredItemsOutputArguments" OutputId="ServerGetMonitoredItemsOutputArguments">
+    <Input Name="SubscriptionId" Type="UInt32" Rank="Scalar" />
+    <Output Name="ServerHandles" Type="UInt32" Rank="OneDimension" />
+    <Output Name="ClientHandles" Type="UInt32" Rank="OneDimension" />
+  </Method>
+  <Method Name="ResendData" TypeId="ServerTypeResendData" Id="ServerResendData" TypeInputId="ServerTypeResendDataInputArguments" InputId="ServerResendDataInputArguments">
+    <Input Name="SubscriptionId" Type="UInt32" Rank="Scalar" />
+  </Method>
+  <Method Name="SetSubscriptionDurable" TypeId="ServerTypeSetSubscriptionDurable" Id="ServerSetSubscriptionDurable" TypeInputId="ServerTypeSetSubscriptionDurableInputArguments" InputId="ServerSetSubscriptionDurableInputArguments" TypeOutputId="ServerTypeSetSubscriptionDurableOutputArguments" OutputId="ServerSetSubscriptionDurableOutputArguments">
+    <Input Name="SubscriptionId" Type="UInt32" Rank="Scalar" />
+    <Input Name="LifetimeInHours" Type="UInt32" Rank="Scalar" />
+    <Output Name="RevisedLifetimeInHours" Type="UInt32" Rank="Scalar" />
+  </Method>
+</ServerMethods>

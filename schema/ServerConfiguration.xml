@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Part12在线配置的身份与完整方法签名，编译时生成运行目录和客户端，不在运行时解析。 -->
+<ServerConfiguration TypeId="12581" InstanceId="12637">
+  <Field Name="ServerCapabilities" Type="String" Array="true" DeclarationId="12708" InstanceId="12710" Optional="false" />
+  <Field Name="SupportedPrivateKeyFormats" Type="String" Array="true" DeclarationId="12583" InstanceId="12639" Optional="true" />
+  <Field Name="MaxTrustListSize" Type="UInt32" Array="false" DeclarationId="12584" InstanceId="12640" Optional="true" />
+  <Field Name="MulticastDnsEnabled" Type="Boolean" Array="false" DeclarationId="12585" InstanceId="12641" Optional="false" />
+  <Field Name="ApplicationUri" Type="UriString" Array="false" DeclarationId="25696" InstanceId="25706" Optional="true" />
+  <Field Name="ProductUri" Type="UriString" Array="false" DeclarationId="25724" InstanceId="25725" Optional="true" />
+  <Field Name="ApplicationType" Type="ApplicationType" Array="false" DeclarationId="25697" InstanceId="25707" Optional="true" />
+  <Field Name="ApplicationNames" Type="LocalizedText" Array="true" DeclarationId="18660" InstanceId="18662" Optional="true" />
+  <Field Name="HasSecureElement" Type="Boolean" Array="false" DeclarationId="23593" InstanceId="23597" Optional="true" />
+  <Field Name="SupportsTransactions" Type="Boolean" Array="false" DeclarationId="18661" InstanceId="18663" Optional="true" />
+  <Field Name="InApplicationSetup" Type="Boolean" Array="false" DeclarationId="19308" InstanceId="19309" Optional="true" />
+  <Diagnostics Name="Type" Id="32286" StartTime="32287" EndTime="32288" Result="32289" AffectedTrustLists="32290" AffectedCertificateGroups="32291" Errors="32292" />
+  <Diagnostics Name="Declaration" Id="32299" StartTime="32300" EndTime="32301" Result="32302" AffectedTrustLists="32303" AffectedCertificateGroups="32304" Errors="32305" />
+  <Diagnostics Name="Instance" Id="32336" StartTime="32337" EndTime="32338" Result="32339" AffectedTrustLists="32340" AffectedCertificateGroups="32341" Errors="32342" />
+  <GroupRejected Name="Group" Owner="CertificateGroupType" MethodId="23526" OutputId="23527" />
+  <GroupRejected Name="Folder" Owner="DefaultApplicationGroupFolderDeclaration" MethodId="23529" OutputId="23530" />
+  <GroupRejected Name="Declaration" Owner="DefaultApplicationGroupDeclaration" MethodId="23544" OutputId="23545" />
+  <GroupRejected Name="Instance" Owner="DefaultApplicationGroup" MethodId="23550" OutputId="23551" />
+  <GroupRejected Name="UserFolder" Owner="DefaultUserTokenGroupFolderDeclaration" MethodId="23533" OutputId="23534" />
+  <GroupRejected Name="UserDeclaration" Owner="DefaultUserTokenGroupDeclaration" MethodId="23548" OutputId="23549" />
+  <GroupRejected Name="UserInstance" Owner="DefaultUserTokenGroup" MethodId="23554" OutputId="23555" />
+  <GroupRejected Name="HttpsFolder" Owner="DefaultHttpsGroupFolderDeclaration" MethodId="23531" OutputId="23532" />
+  <GroupRejected Name="HttpsDeclaration" Owner="DefaultHttpsGroupDeclaration" MethodId="23546" OutputId="23547" />
+  <GroupRejected Name="HttpsInstance" Owner="DefaultHttpsGroup" MethodId="23552" OutputId="23553" />
+  <Method Name="UpdateCertificate" TypeId="12578" InputTypeId="12579" OutputTypeId="12580" DeclarationId="12616" InputDeclarationId="12617" OutputDeclarationId="12618" InstanceId="13737" InputInstanceId="13738" OutputInstanceId="13739" Encrypted="true">
+    <Input Name="CertificateGroupId" Type="NodeId" Array="false" />
+    <Input Name="CertificateTypeId" Type="NodeId" Array="false" />
+    <Input Name="Certificate" Type="ByteString" Array="false" />
+    <Input Name="IssuerCertificates" Type="ByteString" Array="true" />
+    <Input Name="PrivateKeyFormat" Type="String" Array="false" />
+    <Input Name="PrivateKey" Type="ByteString" Array="false" />
+    <Output Name="ApplyChangesRequired" Type="Boolean" Array="false" />
+  </Method>
+  <Method Name="CreateSigningRequest" TypeId="12741" InputTypeId="12742" OutputTypeId="12743" DeclarationId="12731" InputDeclarationId="12732" OutputDeclarationId="12733" InstanceId="12737" InputInstanceId="12738" OutputInstanceId="12739" Encrypted="true">
+    <Input Name="CertificateGroupId" Type="NodeId" Array="false" />
+    <Input Name="CertificateTypeId" Type="NodeId" Array="false" />
+    <Input Name="SubjectName" Type="String" Array="false" />
+    <Input Name="RegeneratePrivateKey" Type="Boolean" Array="false" />
+    <Input Name="Nonce" Type="ByteString" Array="false" />
+    <Output Name="CertificateRequest" Type="ByteString" Array="false" />
+  </Method>
+  <Method Name="ApplyChanges" TypeId="0" InputTypeId="0" OutputTypeId="0" DeclarationId="12734" InputDeclarationId="0" OutputDeclarationId="0" InstanceId="12740" InputInstanceId="0" OutputInstanceId="0" Encrypted="false" />
+  <Method Name="GetRejectedList" TypeId="12773" InputTypeId="0" OutputTypeId="12774" DeclarationId="12775" InputDeclarationId="0" OutputDeclarationId="12776" InstanceId="12777" InputInstanceId="0" OutputInstanceId="12778" Encrypted="false">
+    <Output Name="Certificates" Type="ByteString" Array="true" />
+  </Method>
+  <Method Name="GetCertificates" TypeId="32282" InputTypeId="32283" OutputTypeId="32284" DeclarationId="32296" InputDeclarationId="32297" OutputDeclarationId="32298" InstanceId="32333" InputInstanceId="32334" OutputInstanceId="32335" Encrypted="false">
+    <Input Name="CertificateGroupId" Type="NodeId" Array="false" />
+    <Output Name="CertificateTypeIds" Type="NodeId" Array="true" />
+    <Output Name="Certificates" Type="ByteString" Array="true" />
+  </Method>
+  <Method Name="CancelChanges" TypeId="0" InputTypeId="0" OutputTypeId="0" DeclarationId="25698" InputDeclarationId="0" OutputDeclarationId="0" InstanceId="25708" InputInstanceId="0" OutputInstanceId="0" Encrypted="false" />
+  <Method Name="ResetToServerDefaults" TypeId="0" InputTypeId="0" OutputTypeId="0" DeclarationId="25699" InputDeclarationId="0" OutputDeclarationId="0" InstanceId="25709" InputInstanceId="0" OutputInstanceId="0" Encrypted="false" />
+  <Method Name="CreateSelfSignedCertificate" TypeId="19327" InputTypeId="19328" OutputTypeId="19329" DeclarationId="19337" InputDeclarationId="19338" OutputDeclarationId="19339" InstanceId="19342" InputInstanceId="19343" OutputInstanceId="19344" Encrypted="false">
+    <Input Name="CertificateGroupId" Type="NodeId" Array="false" />
+    <Input Name="CertificateTypeId" Type="NodeId" Array="false" />
+    <Input Name="SubjectName" Type="String" Array="false" />
+    <Input Name="DnsNames" Type="String" Array="true" />
+    <Input Name="IpAddresses" Type="String" Array="true" />
+    <Input Name="LifetimeInDays" Type="UInt16" Array="false" />
+    <Input Name="KeySizeInBits" Type="UInt16" Array="false" />
+    <Output Name="Certificate" Type="ByteString" Array="false" />
+  </Method>
+  <Method Name="DeleteCertificate" TypeId="19330" InputTypeId="19331" OutputTypeId="0" DeclarationId="19340" InputDeclarationId="19341" OutputDeclarationId="0" InstanceId="19345" InputInstanceId="19346" OutputInstanceId="0" Encrypted="false">
+    <Input Name="CertificateGroupId" Type="NodeId" Array="false" />
+    <Input Name="CertificateTypeId" Type="NodeId" Array="false" />
+  </Method>
+  <Identifier Name="CertificateGroupsType" Value="13813" />
+  <Identifier Name="CertificateGroupType" Value="12555" />
+  <Identifier Name="CertificateGroupsDeclaration" Value="13950" />
+  <Identifier Name="CertificateGroups" Value="14053" />
+  <Identifier Name="DefaultApplicationGroupDeclaration" Value="13951" />
+  <Identifier Name="DefaultApplicationGroup" Value="14156" />
+  <Identifier Name="CertificateTypesDeclaration" Value="13984" />
+  <Identifier Name="CertificateTypes" Value="14161" />
+  <Identifier Name="CertificateTypesGroupDeclaration" Value="13631" />
+  <Identifier Name="DefaultApplicationGroupFolderDeclaration" Value="13814" />
+  <Identifier Name="CertificateTypesFolderDeclaration" Value="13847" />
+  <Identifier Name="RsaSha256ApplicationCertificateType" Value="12560" />
+  <Identifier Name="RsaMinApplicationCertificateType" Value="12559" />
+  <Identifier Name="CertificateType" Value="12556" />
+  <Identifier Name="ApplicationCertificateType" Value="12557" />
+  <Identifier Name="EccApplicationCertificateType" Value="23537" />
+  <Identifier Name="EccNistP256ApplicationCertificateType" Value="23538" />
+  <Identifier Name="EccNistP384ApplicationCertificateType" Value="23539" />
+  <Identifier Name="EccBrainpoolP256r1ApplicationCertificateType" Value="23540" />
+  <Identifier Name="EccBrainpoolP384r1ApplicationCertificateType" Value="23541" />
+  <Identifier Name="PurposeGroupDeclaration" Value="19398" />
+  <Identifier Name="PurposeFolderDeclaration" Value="19399" />
+  <Identifier Name="PurposeDeclaration" Value="19417" />
+  <Identifier Name="Purpose" Value="19428" />
+  <Identifier Name="DefaultUserTokenGroupFolderDeclaration" Value="13882" />
+  <Identifier Name="DefaultUserTokenGroupDeclaration" Value="14019" />
+  <Identifier Name="DefaultUserTokenGroup" Value="14122" />
+  <Identifier Name="UserCertificateTypesFolderDeclaration" Value="13915" />
+  <Identifier Name="UserCertificateTypesDeclaration" Value="14052" />
+  <Identifier Name="UserCertificateTypes" Value="14155" />
+  <Identifier Name="UserPurposeFolderDeclaration" Value="19401" />
+  <Identifier Name="UserPurposeDeclaration" Value="19419" />
+  <Identifier Name="UserPurpose" Value="19430" />
+  <Identifier Name="UserCertificateType" Value="19323" />
+  <Identifier Name="DefaultHttpsGroupFolderDeclaration" Value="13848" />
+  <Identifier Name="DefaultHttpsGroupDeclaration" Value="13985" />
+  <Identifier Name="DefaultHttpsGroup" Value="14088" />
+  <Identifier Name="HttpsCertificateTypesFolderDeclaration" Value="13881" />
+  <Identifier Name="HttpsCertificateTypesDeclaration" Value="14018" />
+  <Identifier Name="HttpsCertificateTypes" Value="14121" />
+  <Identifier Name="HttpsPurposeFolderDeclaration" Value="19400" />
+  <Identifier Name="HttpsPurposeDeclaration" Value="19418" />
+  <Identifier Name="HttpsPurpose" Value="19429" />
+  <Identifier Name="HttpsCertificateType" Value="12558" />
+</ServerConfiguration>

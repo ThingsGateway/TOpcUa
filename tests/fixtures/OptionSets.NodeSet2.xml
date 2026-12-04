@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <!-- 位集合覆盖四种基础宽度、超过单字节的结构位及嵌套数组，不把成员索引当作线掩码。 -->
+  <NamespaceUris><Uri>urn:test:generated:options</Uri></NamespaceUris>
+  <UADataType NodeId="ns=1;s=ByteFlags" BrowseName="1:ByteFlags">
+    <References><Reference ReferenceType="HasSubtype" IsForward="false">Byte</Reference></References>
+    <Definition Name="ByteFlags" IsOptionSet="true"><Field Name="Low" Value="0" /><Field Name="High" Value="7" /></Definition>
+  </UADataType>
+  <UADataType NodeId="ns=1;s=ShortFlags" BrowseName="1:ShortFlags">
+    <References><Reference ReferenceType="HasSubtype" IsForward="false">UInt16</Reference></References>
+    <Definition Name="ShortFlags" IsOptionSet="true"><Field Name="Low" Value="0" /><Field Name="High" Value="15" /></Definition>
+  </UADataType>
+  <UADataType NodeId="ns=1;s=WordFlags" BrowseName="1:WordFlags">
+    <References><Reference ReferenceType="HasSubtype" IsForward="false">UInt32</Reference></References>
+    <Definition Name="WordFlags" IsOptionSet="true"><Field Name="Low" Value="0" /><Field Name="High" Value="31" /></Definition>
+  </UADataType>
+  <UADataType NodeId="ns=1;s=LongFlags" BrowseName="1:LongFlags">
+    <References><Reference ReferenceType="HasSubtype" IsForward="false">UInt64</Reference></References>
+    <Definition Name="LongFlags" IsOptionSet="true"><Field Name="Low" Value="0" /><Field Name="High" Value="63"><DisplayName Locale="zh-CN">最高位</DisplayName></Field></Definition>
+  </UADataType>
+  <UADataType NodeId="ns=1;s=ExtendedFlags" BrowseName="1:ExtendedFlags">
+    <References><Reference ReferenceType="HasSubtype" IsForward="false">OptionSet</Reference><Reference ReferenceType="HasEncoding">ns=1;s=ExtendedFlags.Binary</Reference></References>
+    <Definition Name="ExtendedFlags" IsOptionSet="true"><Field Name="Low" Value="0" /><Field Name="Remote" Value="71" /></Definition>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=ExtendedFlags.Binary" BrowseName="0:Default Binary" />
+  <UADataType NodeId="ns=1;s=Packet" BrowseName="1:Packet">
+    <References><Reference ReferenceType="HasSubtype" IsForward="false">Structure</Reference><Reference ReferenceType="HasEncoding">ns=1;s=Packet.Binary</Reference></References>
+    <Definition Name="Packet">
+      <Field Name="Byte" DataType="ns=1;s=ByteFlags" />
+      <Field Name="Short" DataType="ns=1;s=ShortFlags" />
+      <Field Name="Word" DataType="ns=1;s=WordFlags" />
+      <Field Name="Long" DataType="ns=1;s=LongFlags" />
+      <Field Name="Longs" DataType="ns=1;s=LongFlags" ValueRank="1" />
+      <Field Name="Extended" DataType="ns=1;s=ExtendedFlags" />
+      <Field Name="Sets" DataType="ns=1;s=ExtendedFlags" ValueRank="1" />
+    </Definition>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=Packet.Binary" BrowseName="0:Default Binary" />
+</UANodeSet>

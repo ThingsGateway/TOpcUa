@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>Explicit standalone hosting and source-generated configuration for TGateway.OpcUa.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TGateway.OpcUa\TGateway.OpcUa.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.0" />
+    <InternalsVisibleTo Include="TGateway.OpcUa.Tests" />
+  </ItemGroup>
+</Project>

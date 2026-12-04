@@ -1,0 +1,23 @@
+<Project>
+  <PropertyGroup>
+    <!-- 子进程基准构建继承同一任务输出根目录，不向源码或系统临时目录写入。 -->
+    <OpcUaArtifacts Condition="'$(OpcUaArtifacts)' == ''">$(OPCUA_ARTIFACTS)</OpcUaArtifacts>
+    <Version>0.1.0-dev</Version>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsPackable>false</IsPackable>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <!-- 同级离线包目录仅在存在时追加，独立仓库仍使用正常 NuGet 源。 -->
+    <RestoreAdditionalProjectSources Condition="Exists('$(MSBuildThisFileDirectory)..\nupkgs')">$(RestoreAdditionalProjectSources);$(MSBuildThisFileDirectory)..\nupkgs</RestoreAdditionalProjectSources>
+    <BaseIntermediateOutputPath Condition="'$(OpcUaArtifacts)' != ''">$(OpcUaArtifacts)\obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseOutputPath Condition="'$(OpcUaArtifacts)' != ''">$(OpcUaArtifacts)\bin\$(MSBuildProjectName)\</BaseOutputPath>
+    <!-- 外置构建输出时仍排除项目本地 bin/obj，防止 IDE 产物被默认通配符再次编译。 -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);$(MSBuildProjectDirectory)\bin\**;$(MSBuildProjectDirectory)\obj\**</DefaultItemExcludes>
+    <CompilerGeneratedFilesOutputPath Condition="'$(OpcUaArtifacts)' != ''">$(OpcUaArtifacts)\generated\$(MSBuildProjectName)</CompilerGeneratedFilesOutputPath>
+  </PropertyGroup>
+</Project>

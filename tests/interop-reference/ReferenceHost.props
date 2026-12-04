@@ -1,0 +1,5 @@
+<Project>
+  <!-- 通过命令级全局导入让 NuGet 还原图和编译图使用同一隔离路径，宿主保留本项目策略。 -->
+  <Import Project="..\..\Directory.Build.props" Condition="'$(MSBuildProjectName)' == 'OfficialHost'" />
+  <Import Project="..\..\benchmarks\reference\Reference.props" Condition="'$(MSBuildProjectName)' != 'OfficialHost'" />
+</Project>

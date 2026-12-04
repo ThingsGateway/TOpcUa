@@ -1,0 +1,23 @@
+<Project>
+  <PropertyGroup>
+    <!-- 与被测项目选择同一框架，保持源生成器自身声明的目标框架。 -->
+    <UaReferenceFramework Condition="'$(UaReferenceFramework)' == ''">net10.0</UaReferenceFramework>
+    <LibCoreTargetFrameworks>$(UaReferenceFramework)</LibCoreTargetFrameworks>
+    <LibTargetFrameworks>$(UaReferenceFramework)</LibTargetFrameworks>
+    <AssemblyPrefix>Opc.Ua</AssemblyPrefix>
+    <PackagePrefix>OPCFoundation.NetStandard</PackagePrefix>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>$(NoWarn);UA_NETStandard_1</NoWarn>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Version>2.0.3-preview</Version>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <!-- 参考工程与被测工程分别输出，任务根目录由验证入口按磁盘空间选择。 -->
+    <BaseIntermediateOutputPath>$(OpcUaArtifacts)\..\reference\obj\$(UaReferenceFramework)\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(OpcUaArtifacts)\..\reference\bin\$(MSBuildProjectName)\</BaseOutputPath>
+    <!-- 中间目录外置后仍排除参考 checkout 既有 bin/obj，避免默认源码枚举纳入旧生成文件。 -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);$(MSBuildProjectDirectory)\bin\**;$(MSBuildProjectDirectory)\obj\**</DefaultItemExcludes>
+    <RestoreFallbackFolders>$(OPCUA_RESTORE_FALLBACK)</RestoreFallbackFolders>
+  </PropertyGroup>
+</Project>

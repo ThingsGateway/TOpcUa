@@ -1,0 +1,426 @@
+"""以独立进程实测双方真实TCP服务、完整结果及全进程成本，原始失败和全部样本均保留。"""
+
+import argparse
+import ctypes
+from ctypes import wintypes
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import queue
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import uuid
+
+sys.dont_write_bytecode = True
+from run_benchmarks import fingerprint, source_inputs
+from run_dotnet import task_root
+from verify import execute
+
+
+# 两套同构栈与两个交叉方向均实际执行，不能拿一个自测方向推断客户端和服务器的独立成本。
+DIRECTIONS = [("candidate", "candidate"), ("official", "official"), ("candidate", "official"), ("official", "candidate")]
+
+# Win32只读观测权限分别具名，不申请终止、写内存或创建线程权限。
+PROCESS_QUERY_INFORMATION = 0x0400
+PROCESS_VM_READ = 0x0010
+
+
+class BenchmarkProcess:
+    """只管理本次创建的子进程，按完整阶段消息推进而不通过固定睡眠猜测业务完成。"""
+
+    def __init__(self, command, folder, environment):
+        """stdout和stderr独立保存，读取线程只把完整JSON控制消息交给父运行器。"""
+        self.folder = folder
+        self.folder.mkdir()
+        self.messages = []
+        self.inbox = queue.Queue()
+        self.error_stream = (folder / "stderr.log").open("w", encoding="utf-8")
+        self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.error_stream,
+                                        text=True, encoding="utf-8", errors="strict", env=environment, cwd=folder,
+                                        creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP)
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
+        self.command = command
+
+    def _read(self):
+        """原始输出逐行落盘；损坏控制消息不能被忽略并继续宣称测量成功。"""
+        try:
+            with (self.folder / "stdout.log").open("w", encoding="utf-8") as stream:
+                for line in self.process.stdout:
+                    stream.write(line)
+                    stream.flush()
+                    if line.startswith("TransportMeasurement: "):
+                        message = json.loads(line.removeprefix("TransportMeasurement: "))
+                        self.messages.append(message)
+                        self.inbox.put(message)
+        except Exception as error:
+            self.inbox.put(error)
+        finally:
+            self.inbox.put(None)
+
+    def expect(self, kind, deadline):
+        """阶段必须准确且按顺序恰好出现一次，进程退出或超时均保留原始日志并失败。"""
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"The transport phase {kind} exceeded its budget: {self.folder}")
+        try:
+            message = self.inbox.get(timeout=remaining)
+        except queue.Empty as error:
+            raise TimeoutError(f"The transport phase {kind} did not finish: {self.folder}") from error
+        if isinstance(message, Exception):
+            raise message
+        if message is None or message.get("kind") != kind:
+            raise ValueError(f"Expected transport phase {kind}, received {message}; logs: {self.folder}")
+        return message
+
+    def send(self, command):
+        """控制通道仅发送阶段命令，不传递节点值、请求正文或替代协议响应。"""
+        self.process.stdin.write(command + "\n")
+        self.process.stdin.flush()
+
+    def finish(self, kinds, deadline):
+        """正常退出、完整控制序列和无多余消息共同构成一轮执行成功。"""
+        code = self.process.wait(timeout=max(0.01, deadline - time.monotonic()))
+        try:
+            terminal = self.inbox.get(timeout=max(0.01, deadline - time.monotonic()))
+        except queue.Empty as error:
+            raise TimeoutError(f"The transport output did not reach EOF within its deadline: {self.folder}") from error
+        if isinstance(terminal, Exception):
+            raise terminal
+        if terminal is not None:
+            raise ValueError(f"Unexpected transport output after the final phase: {self.folder}; output={terminal}")
+        self.reader.join(timeout=max(0.01, deadline - time.monotonic()))
+        if self.reader.is_alive() or code != 0 or [message["kind"] for message in self.messages] != kinds:
+            raise ValueError(f"The transport process failed or has incomplete phases: {self.folder}; exit={code}")
+        return {"command": self.command, "pid": self.process.pid, "exitCode": code, "messages": self.messages}
+
+    def close(self):
+        """异常收尾先关闭自有stdin给宿主退出机会，再只终止仍存活的当前自有PID。"""
+        try:
+            self.process.stdin.close()
+        except (BrokenPipeError, OSError):
+            pass
+        try:
+            self.process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            self.process.terminate()
+            self.process.wait(timeout=15)
+        self.reader.join(timeout=5)
+        self.process.stdout.close()
+        self.error_stream.close()
+
+
+class ProcessMemoryCounters(ctypes.Structure):
+    """对应Windows完整进程内存计数，不以托管堆或单线程分配代替Private Bytes和工作集。"""
+
+    _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t), ("PrivateUsage", ctypes.c_size_t)]
+
+
+class MemorySampler:
+    """只读取两方本轮自有PID；采样窗不包含测量后的强制GC和大结果序列化。"""
+
+    def __init__(self, client, server):
+        """固定25毫秒采样周期并保留每个原始点，Windows历史峰值另行标注。"""
+        self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        self.psapi = ctypes.WinDLL("psapi", use_last_error=True)
+        self.kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        self.kernel.OpenProcess.restype = wintypes.HANDLE
+        self.kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        self.kernel.CloseHandle.restype = wintypes.BOOL
+        self.psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessMemoryCounters), wintypes.DWORD]
+        self.psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+        self.handles = {}
+        self.samples = []
+        self.error = None
+        self.stop = threading.Event()
+        self.thread = None
+        self.started = time.monotonic()
+        try:
+            for name, owner in [("client", client), ("server", server)]:
+                handle = self.kernel.OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, False, owner.process.pid)
+                if not handle:
+                    raise ctypes.WinError(ctypes.get_last_error())
+                self.handles[name] = handle
+        except Exception:
+            self.close()
+            raise
+
+    def _sample(self):
+        """采样包括go和完成信号的少量控制开销，不能称为操作内部准确瞬时峰值。"""
+        sample = {"seconds": time.monotonic() - self.started}
+        for name, handle in self.handles.items():
+            counters = ProcessMemoryCounters()
+            counters.cb = ctypes.sizeof(counters)
+            if not self.psapi.GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb):
+                raise ctypes.WinError(ctypes.get_last_error())
+            sample[name] = {"privateBytes": counters.PrivateUsage, "workingSetBytes": counters.WorkingSetSize,
+                            "lifetimePeakWorkingSetBytes": counters.PeakWorkingSetSize}
+        self.samples.append(sample)
+
+    def _run(self):
+        """父进程采样线程只观测内存，不给业务子进程发请求或主动触发GC。"""
+        try:
+            self._sample()
+            while not self.stop.wait(0.025):
+                self._sample()
+        except Exception as error:
+            self.error = error
+
+    def start(self):
+        """在go之前启动外部观测，延迟原始样本仍只来自客户端Stopwatch。"""
+        self.started = time.monotonic()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def finish(self):
+        """完成信号后停止观测，保留原始点及采样误差边界，不拿历史峰值冒充窗口峰值。"""
+        self.stop.set()
+        if self.thread is not None:
+            self.thread.join(timeout=5)
+            if self.thread.is_alive():
+                raise TimeoutError("The process memory sampler did not stop.")
+        if self.error is not None:
+            raise self.error
+        self._sample()
+        return {"periodMilliseconds": 25, "window": "go-to-client-measured including control signaling, excluding reporting GC",
+                "samples": self.samples}
+
+    def close(self):
+        """释放本轮只读进程句柄，不对任何被测进程或其它项目执行终止操作。"""
+        self.stop.set()
+        if self.thread is not None:
+            self.thread.join(timeout=5)
+        for handle in self.handles.values():
+            self.kernel.CloseHandle(handle)
+        self.handles.clear()
+
+
+def file_map(folder):
+    """完整运行包按相对路径和字节摘要冻结，包含托管、原生依赖和资源文件。"""
+    return {str(path.relative_to(folder)): fingerprint(path)["sha256"] for path in sorted(folder.rglob("*")) if path.is_file()}
+
+
+def reference_inputs(reference):
+    """冻结官方真实编译输入，排除checkout已有bin/obj而保留其生成器和嵌入资源声明。"""
+    extensions = {".cs", ".csproj", ".props", ".targets", ".xml", ".json", ".csv", ".resx", ".uanodes"}
+    return [fingerprint(path) for path in sorted(reference.rglob("*"))
+            if path.is_file() and path.suffix.lower() in extensions and not {".git", "bin", "obj", ".vs"}.intersection(path.relative_to(reference).parts)]
+
+
+def cases(workload, batch):
+    """声明全部合法业务单元；浏览和方法各为一个完整服务，不套用读写的变量批量。"""
+    result = []
+    for name in ["Read", "WriteRead", "Browse", "Call"] if workload == "all" else [workload]:
+        sizes = [1, 100, 1000] if name in {"Read", "WriteRead"} and batch == "all" else [int(batch)] if name in {"Read", "WriteRead"} else [1]
+        result.extend({"workload": name, "batchSize": size} for size in sizes)
+    return result
+
+
+def validate_run(result, case, operations, runtime):
+    """逐项核对计数、原始延迟和真实运行模式；失败请求不能进入成功性能配对。"""
+    if (result["workload"], result["batchSize"], result["requestedOperations"], result["attemptedOperations"], result["successfulOperations"], result["failure"]) != (
+            case["workload"], case["batchSize"], operations, operations, operations, None):
+        raise ValueError("The transport result does not match its complete operation contract.")
+    latencies = result["latencyTicks"]
+    if len(latencies) != operations or any(value <= 0 for value in latencies) or result["elapsedTicks"] < sum(latencies) or result["timestampFrequency"] <= 0:
+        raise ValueError("The transport latency samples are missing or invalid.")
+    for snapshot in [result["before"], result["after"], result["afterCollection"]]:
+        if snapshot["serverGarbageCollection"] or snapshot["dynamicCodeSupported"] != (runtime == "Jit") or snapshot["dynamicCodeCompiled"] != (runtime == "Jit"):
+            raise ValueError("The measured runtime or garbage collector does not match its declared mode.")
+
+
+def run_case(output, commands, environment, case, operations, repetition, client_owner, server_owner, runtime, budget):
+    """先预热双方真实业务，再按严格握手测量；每个方向都使用新的两进程和独占端口。"""
+    identity = f"{case['workload']}-{case['batchSize']}-r{repetition}-{client_owner}-client-{server_owner}-server"
+    folder = output / identity
+    folder.mkdir()
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        endpoint = f"opc.tcp://127.0.0.1:{listener.getsockname()[1]}/transport-benchmark"
+    deadline = min(budget, time.monotonic() + 240)
+    server = None
+    client = None
+    sampler = None
+    record = {"identity": identity, **case, "repetition": repetition, "client": client_owner, "server": server_owner,
+              "runtime": runtime, "endpoint": endpoint, "status": "running"}
+    try:
+        server_command = commands[server_owner] + ["server", endpoint]
+        if server_owner == "official":
+            server_command.append(str(folder / "pki"))
+        server_start = time.monotonic()
+        server = BenchmarkProcess(server_command, folder / "server", environment)
+        server.expect("server-ready", deadline)
+        record["serverStartupSeconds"] = time.monotonic() - server_start
+        client_start = time.monotonic()
+        client = BenchmarkProcess(commands[client_owner] + ["client", endpoint, case["workload"], str(case["batchSize"]), str(operations)],
+                                  folder / "client", environment)
+        client.expect("client-ready", deadline)
+        record["clientSetupAndWarmupSeconds"] = time.monotonic() - client_start
+        server.send("begin")
+        beginning = server.expect("server-begin", deadline)
+        sampler = MemorySampler(client, server)
+        sampler.start()
+        client.send("go")
+        measured = client.expect("client-measured", deadline)
+        record["externalMemory"] = sampler.finish()
+        server.send("end")
+        ending = server.expect("server-end", deadline)
+        client.send("report")
+        result = client.expect("client-result", deadline)["result"]
+        record["result"] = result
+        if measured["snapshot"] != result["after"]:
+            raise ValueError("The measurement finish marker disagrees with the complete client result.")
+        validate_run(result, case, operations, runtime)
+        for message in [beginning, ending]:
+            snapshot = message["snapshot"]
+            if snapshot["dynamicCodeSupported"] != (runtime == "Jit") or snapshot["dynamicCodeCompiled"] != (runtime == "Jit") or snapshot["serverGarbageCollection"]:
+                raise ValueError("The server runtime does not match the declared mode.")
+        client.send("close")
+        client.expect("client-closed", deadline)
+        record["clientProcess"] = client.finish(["client-ready", "client-measured", "client-result", "client-closed"], deadline)
+        server.send("stop")
+        server.expect("server-closed", deadline)
+        record["serverProcess"] = server.finish(["server-ready", "server-begin", "server-end", "server-closed"], deadline)
+        # 回收后的存活量必须来自真实完整GC，运行时的负托管估计仍原样保存且不参与比较。
+        collected_snapshots = [result["afterCollection"], ending["afterCollection"],
+                               record["clientProcess"]["messages"][-1]["snapshot"],
+                               record["serverProcess"]["messages"][-1]["snapshot"]]
+        for snapshot in collected_snapshots:
+            if (snapshot["lastGcIndex"] <= 0 or snapshot["lastGcFragmentedBytes"] < 0
+                    or snapshot["lastGcLiveBytes"] <= 0
+                    or snapshot["lastGcLiveBytes"] != snapshot["lastGcHeapSizeBytes"] - snapshot["lastGcFragmentedBytes"]):
+                raise ValueError("The collected process heap snapshot is invalid.")
+        record["status"] = "passed"
+        print(f"PASS: {identity}; operations={operations}", flush=True)
+        return record
+    except Exception as error:
+        record.update(status="failed", error=str(error))
+        raise
+    finally:
+        cleanup_errors = []
+        if sampler is not None:
+            try:
+                sampler.close()
+            except Exception as error:
+                cleanup_errors.append(str(error))
+        for process in [client, server]:
+            if process is not None:
+                try:
+                    process.close()
+                except Exception as error:
+                    cleanup_errors.append(str(error))
+        if cleanup_errors:
+            record.update(status="failed", cleanupErrors=cleanup_errors)
+        (folder / "result.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+        if cleanup_errors and sys.exc_info()[0] is None:
+            raise RuntimeError("A transport process could not be cleaned up: " + "; ".join(cleanup_errors))
+
+
+def run():
+    """完整固定来源、构建、串行交替计量和收尾核对；执行成功只证明本次声明的负载范围。"""
+    parser = argparse.ArgumentParser(description="Compare real OPC UA TCP services and complete process memory on Windows.")
+    parser.add_argument("--workload", choices=["all", "Read", "WriteRead", "Browse", "Call"], default="all")
+    parser.add_argument("--batch", choices=["all", "1", "100", "1000"], default="all")
+    parser.add_argument("--operations", type=int, default=1000)
+    parser.add_argument("--repetitions", type=int, choices=[1, 3, 5], default=3)
+    parser.add_argument("--runtime", choices=["Jit", "Aot"], default="Jit")
+    args = parser.parse_args()
+    if os.name != "nt" or not 1000 <= args.operations <= 100000:
+        raise ValueError("Use Windows and between 1000 and 100000 complete operations per run.")
+    if args.workload in {"Browse", "Call"} and args.batch not in {"all", "1"}:
+        raise ValueError("Browse and Call require batch 1.")
+    root = Path(__file__).resolve().parents[1]
+    scratch = task_root()
+    output = scratch / "transport-benchmarks" / (args.runtime.lower() + "-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8])
+    output.mkdir(parents=True)
+    reference = root.parent / "opencode/UA-.NETStandard"
+    baseline = json.loads((root / "docs/baseline/protocol-data.json").read_text(encoding="utf-8"))
+    commit = subprocess.check_output(["git", "-C", str(reference), "rev-parse", "HEAD"], text=True).strip()
+    changes = subprocess.check_output(["git", "-C", str(reference), "status", "--porcelain"], text=True)
+    if commit != baseline["referenceCommit"] or changes.strip():
+        raise ValueError("The official checkout is not the frozen clean reference commit.")
+    environment = os.environ.copy()
+    environment.update(DOTNET_ADD_GLOBAL_TOOLS_TO_PATH="false", DOTNET_CLI_TELEMETRY_OPTOUT="true", DOTNET_NOLOGO="true",
+                       DOTNET_gcServer="0", OPCUA_TASK_ROOT=str(scratch), DOTNET_CLI_HOME=str(scratch / "cli-home"))
+    for name, directory in [("TEMP", "temp"), ("TMP", "temp"), ("NUGET_PACKAGES", "packages"), ("NUGET_HTTP_CACHE_PATH", "http-cache")]:
+        location = scratch / directory
+        location.mkdir(parents=True, exist_ok=True)
+        environment[name] = str(location)
+    dotnet = shutil.which("dotnet")
+    if dotnet is None:
+        raise ValueError("The .NET SDK executable is not available on PATH.")
+    command = [sys.executable, "-B", str(root / "eng/run_dotnet.py")]
+    contract = cases(args.workload, args.batch)
+    record = {"status": "running", "scope": "TCP None/Anonymous, serial, one connection and one session per client",
+              "runtime": args.runtime, "referenceCommit": commit, "operations": args.operations, "repetitions": args.repetitions,
+              "contract": contract, "directions": DIRECTIONS, "steps": [], "runs": [],
+              "sourceBefore": source_inputs(root), "referenceBefore": reference_inputs(reference), "commands": {},
+              "environment": {name: value for name, value in environment.items() if name.startswith(("DOTNET_", "COMPlus_"))}}
+    budget = time.monotonic() + 3300
+    print(f"Transport evidence: {output}", flush=True)
+    try:
+        record["steps"].append(execute(root, [dotnet, "--info"], output / "dotnet-info.log", 30, environment))
+        for owner, project in [("candidate", "CandidateHost/CandidateTransportHost"), ("official", "ReferenceHost/ReferenceTransportHost")]:
+            arguments = ["publish" if args.runtime == "Aot" else "build", f"benchmarks/transport/{project}.csproj", "-c", "Release"]
+            if owner == "official":
+                arguments.extend(["-p:DirectoryBuildPropsPath=" + str(root / "benchmarks/transport/ReferenceHost.props"),
+                                  "-p:DirectoryBuildTargetsPath=" + str(root / "benchmarks/reference/Reference.targets")])
+            if args.runtime == "Aot":
+                arguments.extend(["-r", "win-x64", "--self-contained", "true", "-p:UaNativePublish=true", "-o", str(output / (owner + "-publish"))])
+            record["steps"].append(execute(root, command + arguments, output / (owner + "-build.log"), 900, environment))
+            name = Path(project).name
+            original = output / (owner + "-publish") if args.runtime == "Aot" else scratch / f"artifacts/bin/{name}/Release/net10.0"
+            frozen = output / "runtime" / owner
+            before = file_map(original)
+            shutil.copytree(original, frozen)
+            if not before or file_map(frozen) != before:
+                raise ValueError("A transport runtime changed while it was being frozen.")
+            record.setdefault("runtimeFiles", {})[owner] = before
+            if args.runtime == "Jit" and owner == "official":
+                for path in frozen.glob("Opc.Ua.*.dll"):
+                    expected = scratch / "reference/bin" / path.stem / "Release/net10.0" / path.name
+                    if not expected.is_file() or fingerprint(path)["sha256"] != fingerprint(expected)["sha256"]:
+                        raise ValueError("The official host resolved a different reference assembly: " + path.name)
+                if any(frozen.glob("TGateway.*.dll")):
+                    raise ValueError("The official standalone host unexpectedly depends on the new runtime.")
+            record["commands"][owner] = [str(frozen / (name + ".exe"))] if args.runtime == "Aot" else [dotnet, "exec", str(frozen / (name + ".dll"))]
+        for repetition in range(1, args.repetitions + 1):
+            directions = DIRECTIONS if repetition % 2 else list(reversed(DIRECTIONS))
+            for case in contract:
+                for client, server in directions:
+                    if time.monotonic() >= budget:
+                        raise TimeoutError("The complete transport run exceeded its 55 minute budget.")
+                    record["runs"].append(run_case(output, record["commands"], environment, case, args.operations,
+                                                   repetition, client, server, args.runtime, budget))
+        expected = {(item["workload"], item["batchSize"], repetition, client, server)
+                    for item in contract for repetition in range(1, args.repetitions + 1) for client, server in DIRECTIONS}
+        actual = [(item["workload"], item["batchSize"], item["repetition"], item["client"], item["server"]) for item in record["runs"]]
+        if len(actual) != len(expected) or len(set(actual)) != len(actual) or set(actual) != expected:
+            raise ValueError("The transport directions do not match the complete declared contract.")
+        record["sourceAfter"] = source_inputs(root)
+        record["referenceAfter"] = reference_inputs(reference)
+        if record["sourceAfter"] != record["sourceBefore"] or record["referenceAfter"] != record["referenceBefore"]:
+            raise ValueError("Transport source inputs changed during execution.")
+        for owner, before in record["runtimeFiles"].items():
+            if file_map(output / "runtime" / owner) != before:
+                raise ValueError("A frozen transport runtime changed during measurement.")
+        record.update(status="passed", executedDirections=len(actual), sourceStable=True, runtimeStable=True)
+        print(f"PASS: {len(actual)} complete process directions; inspect raw costs and limitations before assessing performance.", flush=True)
+    except Exception as error:
+        record.update(status="failed", error=str(error))
+        raise
+    finally:
+        (output / "manifest.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    run()

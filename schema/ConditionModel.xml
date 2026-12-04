@@ -1,0 +1,421 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 人工声明条件类型、字段及继承；生成器按路径派生标准具名身份，数值独立对照冻结目录。 -->
+<ConditionModel>
+  <Type Name="BuildInfoType" Class="VariableType" Base="BaseDataVariableType" DataType="BuildInfo" Abstract="false">
+    <Field Name="ProductUri" Type="String" TypeDefinition="BaseDataVariableType" /><Field Name="ManufacturerName" Type="String" TypeDefinition="BaseDataVariableType" />
+    <Field Name="ProductName" Type="String" TypeDefinition="BaseDataVariableType" /><Field Name="SoftwareVersion" Type="String" TypeDefinition="BaseDataVariableType" />
+    <Field Name="BuildNumber" Type="String" TypeDefinition="BaseDataVariableType" /><Field Name="BuildDate" Type="UtcTime" TypeDefinition="BaseDataVariableType" />
+  </Type>
+  <Type Name="ServerStatusType" Class="VariableType" Base="BaseDataVariableType" DataType="ServerStatusDataType" Abstract="false">
+    <Field Name="StartTime" Type="UtcTime" TypeDefinition="BaseDataVariableType" /><Field Name="CurrentTime" Type="UtcTime" TypeDefinition="BaseDataVariableType" />
+    <Field Name="State" Type="ServerState" TypeDefinition="BaseDataVariableType" />
+    <Field Name="BuildInfo" Type="BuildInfo" TypeDefinition="BuildInfoType">
+      <Field Name="ProductUri" Type="String" TypeDefinition="BaseDataVariableType" /><Field Name="ManufacturerName" Type="String" TypeDefinition="BaseDataVariableType" />
+      <Field Name="ProductName" Type="String" TypeDefinition="BaseDataVariableType" /><Field Name="SoftwareVersion" Type="String" TypeDefinition="BaseDataVariableType" />
+      <Field Name="BuildNumber" Type="String" TypeDefinition="BaseDataVariableType" /><Field Name="BuildDate" Type="UtcTime" TypeDefinition="BaseDataVariableType" />
+    </Field>
+    <Field Name="SecondsTillShutdown" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="ShutdownReason" Type="LocalizedText" TypeDefinition="BaseDataVariableType" />
+  </Type>
+  <Type Name="SubscriptionDiagnosticsType" Class="VariableType" Base="BaseDataVariableType" DataType="SubscriptionDiagnosticsDataType" Abstract="false">
+    <Field Name="SessionId" Type="NodeId" TypeDefinition="BaseDataVariableType" /><Field Name="SubscriptionId" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="Priority" Type="Byte" TypeDefinition="BaseDataVariableType" /><Field Name="PublishingInterval" Type="Duration" TypeDefinition="BaseDataVariableType" />
+    <Field Name="MaxKeepAliveCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="MaxLifetimeCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="MaxNotificationsPerPublish" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="PublishingEnabled" Type="Boolean" TypeDefinition="BaseDataVariableType" />
+    <Field Name="ModifyCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="EnableCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="DisableCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="RepublishRequestCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="RepublishMessageRequestCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="RepublishMessageCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="TransferRequestCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="TransferredToAltClientCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="TransferredToSameClientCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="PublishRequestCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="DataChangeNotificationsCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="EventNotificationsCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="NotificationsCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="LatePublishRequestCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="CurrentKeepAliveCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="CurrentLifetimeCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="UnacknowledgedMessageCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="DiscardedMessageCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="MonitoredItemCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="DisabledMonitoredItemCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="MonitoringQueueOverflowCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="NextSequenceNumber" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="EventQueueOverflowCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+  </Type>
+  <Type Name="ServerDiagnosticsSummaryType" Class="VariableType" Base="BaseDataVariableType" DataType="ServerDiagnosticsSummaryDataType" Abstract="false">
+    <Field Name="ServerViewCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="CurrentSessionCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="CumulatedSessionCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="SecurityRejectedSessionCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="RejectedSessionCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="SessionTimeoutCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="SessionAbortCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="CurrentSubscriptionCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="CumulatedSubscriptionCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="PublishingIntervalCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="SecurityRejectedRequestsCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="RejectedRequestsCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+  </Type>
+  <Type Name="SessionDiagnosticsVariableType" Class="VariableType" Base="BaseDataVariableType" DataType="SessionDiagnosticsDataType" Abstract="false">
+    <Field Name="SessionId" Type="NodeId" TypeDefinition="BaseDataVariableType" /><Field Name="SessionName" Type="String" TypeDefinition="BaseDataVariableType" />
+    <Field Name="ClientDescription" Type="ApplicationDescription" TypeDefinition="BaseDataVariableType" /><Field Name="ServerUri" Type="String" TypeDefinition="BaseDataVariableType" />
+    <Field Name="EndpointUrl" Type="String" TypeDefinition="BaseDataVariableType" /><Field Name="LocaleIds" Type="LocaleId" Rank="OneDimension" TypeDefinition="BaseDataVariableType" />
+    <Field Name="ActualSessionTimeout" Type="Duration" TypeDefinition="BaseDataVariableType" /><Field Name="MaxResponseMessageSize" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="ClientConnectionTime" Type="UtcTime" TypeDefinition="BaseDataVariableType" /><Field Name="ClientLastContactTime" Type="UtcTime" TypeDefinition="BaseDataVariableType" />
+    <Field Name="CurrentSubscriptionsCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="CurrentMonitoredItemsCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="CurrentPublishRequestsInQueue" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="UnauthorizedRequestCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="TotalRequestCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" />
+    <Field Name="ReadCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" /><Field Name="HistoryReadCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" />
+    <Field Name="WriteCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" /><Field Name="HistoryUpdateCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" />
+    <Field Name="CallCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" /><Field Name="CreateMonitoredItemsCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" />
+    <Field Name="ModifyMonitoredItemsCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" /><Field Name="SetMonitoringModeCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" />
+    <Field Name="SetTriggeringCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" /><Field Name="DeleteMonitoredItemsCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" />
+    <Field Name="CreateSubscriptionCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" /><Field Name="ModifySubscriptionCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" />
+    <Field Name="SetPublishingModeCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" /><Field Name="PublishCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" />
+    <Field Name="RepublishCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" /><Field Name="TransferSubscriptionsCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" />
+    <Field Name="DeleteSubscriptionsCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" /><Field Name="AddNodesCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" />
+    <Field Name="AddReferencesCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" /><Field Name="DeleteNodesCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" />
+    <Field Name="DeleteReferencesCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" /><Field Name="BrowseCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" />
+    <Field Name="BrowseNextCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" /><Field Name="TranslateBrowsePathsToNodeIdsCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" />
+    <Field Name="QueryFirstCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" /><Field Name="QueryNextCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" />
+    <Field Name="RegisterNodesCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" /><Field Name="UnregisterNodesCount" Type="ServiceCounterDataType" TypeDefinition="BaseDataVariableType" />
+  </Type>
+  <Type Name="SessionSecurityDiagnosticsType" Class="VariableType" Base="BaseDataVariableType" DataType="SessionSecurityDiagnosticsDataType" Abstract="false">
+    <Field Name="SessionId" Type="NodeId" TypeDefinition="BaseDataVariableType" /><Field Name="ClientUserIdOfSession" Type="String" TypeDefinition="BaseDataVariableType" />
+    <Field Name="ClientUserIdHistory" Type="String" Rank="OneDimension" TypeDefinition="BaseDataVariableType" /><Field Name="AuthenticationMechanism" Type="String" TypeDefinition="BaseDataVariableType" />
+    <Field Name="Encoding" Type="String" TypeDefinition="BaseDataVariableType" /><Field Name="TransportProtocol" Type="String" TypeDefinition="BaseDataVariableType" />
+    <Field Name="SecurityMode" Type="MessageSecurityMode" TypeDefinition="BaseDataVariableType" /><Field Name="SecurityPolicyUri" Type="String" TypeDefinition="BaseDataVariableType" />
+    <Field Name="ClientCertificate" Type="ByteString" TypeDefinition="BaseDataVariableType" />
+  </Type>
+  <Type Name="AlarmStateVariableType" Class="VariableType" Base="BaseDataVariableType" DataType="AlarmMask" Abstract="false">
+    <Field Name="HighestActiveSeverity" Type="UInt16" /><Field Name="HighestUnackSeverity" Type="UInt16" />
+    <Field Name="ActiveCount" Type="UInt32" /><Field Name="UnacknowledgedCount" Type="UInt32" /><Field Name="UnconfirmedCount" Type="UInt32" />
+    <Field Name="Filter" Type="ContentFilter" />
+  </Type>
+  <Type Name="AudioVariableType" Class="VariableType" Base="BaseDataVariableType" DataType="AudioDataType" Abstract="false">
+    <Field Name="ListId" Type="String" /><Field Name="AgencyId" Type="String" /><Field Name="VersionId" Type="String" />
+  </Type>
+  <Type Name="AlarmRateVariableType" Class="VariableType" Base="BaseDataVariableType" DataType="Double" Abstract="false"><Field Name="Rate" Type="UInt16" /></Type>
+  <Type Name="AlarmMetricsType" Class="ObjectType" Base="BaseObjectType" DataType="BaseDataType" Abstract="false">
+    <Field Name="AlarmCount" Type="UInt32" TypeDefinition="BaseDataVariableType" /><Field Name="StartTime" Type="UtcTime" TypeDefinition="BaseDataVariableType" />
+    <Field Name="MaximumActiveState" Type="Duration" TypeDefinition="BaseDataVariableType" /><Field Name="MaximumUnAck" Type="Duration" TypeDefinition="BaseDataVariableType" />
+    <Field Name="CurrentAlarmRate" Type="Double" TypeDefinition="AlarmRateVariableType"><Field Name="Rate" Type="UInt16" /></Field>
+    <Field Name="MaximumAlarmRate" Type="Double" TypeDefinition="AlarmRateVariableType"><Field Name="Rate" Type="UInt16" /></Field>
+    <Field Name="MaximumReAlarmCount" Type="UInt32" TypeDefinition="BaseDataVariableType" />
+    <Field Name="AverageAlarmRate" Type="Double" TypeDefinition="AlarmRateVariableType"><Field Name="Rate" Type="UInt16" /></Field>
+  </Type>
+  <Type Name="StateVariableType" Class="VariableType" Base="BaseDataVariableType" DataType="LocalizedText" Abstract="false">
+    <Field Name="Id" Type="BaseDataType" />
+    <Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+    <Field Name="EffectiveDisplayName" Type="LocalizedText" />
+  </Type>
+  <Type Name="FiniteStateVariableType" Class="VariableType" Base="StateVariableType" DataType="LocalizedText" Abstract="false"><Field Name="Id" Type="NodeId" /></Type>
+  <Type Name="TransitionVariableType" Class="VariableType" Base="BaseDataVariableType" DataType="LocalizedText" Abstract="false">
+    <Field Name="Id" Type="BaseDataType" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+    <Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+  </Type>
+  <Type Name="FiniteTransitionVariableType" Class="VariableType" Base="TransitionVariableType" DataType="LocalizedText" Abstract="false"><Field Name="Id" Type="NodeId" /></Type>
+  <Type Name="StateMachineType" Class="ObjectType" Base="BaseObjectType" DataType="BaseDataType" Abstract="false">
+    <Field Name="CurrentState" Type="LocalizedText" TypeDefinition="StateVariableType">
+      <Field Name="Id" Type="BaseDataType" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" /><Field Name="EffectiveDisplayName" Type="LocalizedText" />
+    </Field>
+    <Field Name="LastTransition" Type="LocalizedText" TypeDefinition="TransitionVariableType">
+      <Field Name="Id" Type="BaseDataType" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+      <Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+    </Field>
+  </Type>
+  <Type Name="StateType" Class="ObjectType" Base="BaseObjectType" DataType="BaseDataType" Abstract="false"><Field Name="StateNumber" Type="UInt32" /></Type>
+  <Type Name="InitialStateType" Class="ObjectType" Base="StateType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="ChoiceStateType" Class="ObjectType" Base="StateType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="GuardVariableType" Class="VariableType" Base="BaseDataVariableType" DataType="LocalizedText" Abstract="false" />
+  <Type Name="ExpressionGuardVariableType" Class="VariableType" Base="GuardVariableType" DataType="LocalizedText" Abstract="false"><Field Name="Expression" Type="ContentFilter" /></Type>
+  <Type Name="ElseGuardVariableType" Class="VariableType" Base="GuardVariableType" DataType="LocalizedText" Abstract="false" />
+  <Type Name="TransitionType" Class="ObjectType" Base="BaseObjectType" DataType="BaseDataType" Abstract="false"><Field Name="TransitionNumber" Type="UInt32" /></Type>
+  <Type Name="TransitionEventType" Class="ObjectType" Base="BaseEventType" DataType="BaseDataType" Abstract="true">
+    <Field Name="Transition" Type="LocalizedText" TypeDefinition="TransitionVariableType">
+      <Field Name="Id" Type="BaseDataType" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+      <Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+    </Field>
+    <Field Name="FromState" Type="LocalizedText" TypeDefinition="StateVariableType">
+      <Field Name="Id" Type="BaseDataType" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" /><Field Name="EffectiveDisplayName" Type="LocalizedText" />
+    </Field>
+    <Field Name="ToState" Type="LocalizedText" TypeDefinition="StateVariableType">
+      <Field Name="Id" Type="BaseDataType" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" /><Field Name="EffectiveDisplayName" Type="LocalizedText" />
+    </Field>
+  </Type>
+  <Type Name="FiniteStateMachineType" Class="ObjectType" Base="StateMachineType" DataType="BaseDataType" Abstract="true">
+    <Field Name="CurrentState" Type="LocalizedText" TypeDefinition="FiniteStateVariableType">
+      <Field Name="Id" Type="NodeId" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" /><Field Name="EffectiveDisplayName" Type="LocalizedText" />
+    </Field>
+    <Field Name="LastTransition" Type="LocalizedText" TypeDefinition="FiniteTransitionVariableType">
+      <Field Name="Id" Type="NodeId" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+      <Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+    </Field>
+    <Field Name="AvailableStates" Type="NodeId" Rank="OneDimension" TypeDefinition="BaseDataVariableType" /><Field Name="AvailableTransitions" Type="NodeId" Rank="OneDimension" TypeDefinition="BaseDataVariableType" />
+  </Type>
+  <Type Name="ProgramDiagnostic2Type" Class="VariableType" Base="BaseDataVariableType" DataType="ProgramDiagnostic2DataType" Abstract="false">
+    <Field Name="CreateSessionId" Type="NodeId" TypeDefinition="BaseDataVariableType" /><Field Name="CreateClientName" Type="String" TypeDefinition="BaseDataVariableType" />
+    <Field Name="InvocationCreationTime" Type="UtcTime" TypeDefinition="BaseDataVariableType" /><Field Name="LastTransitionTime" Type="UtcTime" />
+    <Field Name="LastMethodCall" Type="String" TypeDefinition="BaseDataVariableType" /><Field Name="LastMethodSessionId" Type="NodeId" TypeDefinition="BaseDataVariableType" />
+    <Field Name="LastMethodInputArguments" Type="Argument" Rank="OneDimension" TypeDefinition="BaseDataVariableType" /><Field Name="LastMethodOutputArguments" Type="Argument" Rank="OneDimension" TypeDefinition="BaseDataVariableType" />
+    <Field Name="LastMethodInputValues" Type="BaseDataType" Rank="OneDimension" TypeDefinition="BaseDataVariableType" /><Field Name="LastMethodOutputValues" Type="BaseDataType" Rank="OneDimension" TypeDefinition="BaseDataVariableType" />
+    <Field Name="LastMethodCallTime" Type="UtcTime" TypeDefinition="BaseDataVariableType" /><Field Name="LastMethodReturnStatus" Type="StatusCode" TypeDefinition="BaseDataVariableType" />
+  </Type>
+  <Type Name="ProgramStateMachineType" Class="ObjectType" Base="FiniteStateMachineType" DataType="BaseDataType" Abstract="false">
+    <Field Name="Creatable" Type="Boolean" TypeOnly="true" /><Field Name="Deletable" Type="Boolean" /><Field Name="AutoDelete" Type="Boolean" />
+    <Field Name="RecycleCount" Type="Int32" /><Field Name="InstanceCount" Type="UInt32" TypeOnly="true" /><Field Name="MaxInstanceCount" Type="UInt32" TypeOnly="true" /><Field Name="MaxRecycleCount" Type="UInt32" TypeOnly="true" />
+    <Field Name="ProgramDiagnostic" Type="ProgramDiagnostic2DataType" TypeDefinition="ProgramDiagnostic2Type">
+      <Field Name="CreateSessionId" Type="NodeId" TypeDefinition="BaseDataVariableType" /><Field Name="CreateClientName" Type="String" TypeDefinition="BaseDataVariableType" />
+      <Field Name="InvocationCreationTime" Type="UtcTime" TypeDefinition="BaseDataVariableType" /><Field Name="LastTransitionTime" Type="UtcTime" />
+      <Field Name="LastMethodCall" Type="String" TypeDefinition="BaseDataVariableType" /><Field Name="LastMethodSessionId" Type="NodeId" TypeDefinition="BaseDataVariableType" />
+      <Field Name="LastMethodInputArguments" Type="Argument" Rank="OneDimension" TypeDefinition="BaseDataVariableType" /><Field Name="LastMethodOutputArguments" Type="Argument" Rank="OneDimension" TypeDefinition="BaseDataVariableType" />
+      <Field Name="LastMethodInputValues" Type="BaseDataType" Rank="OneDimension" TypeDefinition="BaseDataVariableType" /><Field Name="LastMethodOutputValues" Type="BaseDataType" Rank="OneDimension" TypeDefinition="BaseDataVariableType" />
+      <Field Name="LastMethodCallTime" Type="UtcTime" TypeDefinition="BaseDataVariableType" /><Field Name="LastMethodReturnStatus" Type="StatusCode" TypeDefinition="BaseDataVariableType" />
+    </Field>
+    <Object Name="FinalResultData" TypeDefinition="BaseObjectType" />
+    <State Name="Halted" Number="11" /><State Name="Ready" Number="12" /><State Name="Running" Number="13" /><State Name="Suspended" Number="14" />
+    <Transition Name="HaltedToReady" Number="1" From="Halted" To="Ready" Causes="Reset" Effects="ProgramTransitionEventType AuditProgramTransitionEventType" />
+    <Transition Name="ReadyToRunning" Number="2" From="Ready" To="Running" Causes="Start" Effects="ProgramTransitionEventType AuditProgramTransitionEventType" />
+    <Transition Name="RunningToHalted" Number="3" From="Running" To="Halted" Causes="Halt" Effects="ProgramTransitionEventType AuditProgramTransitionEventType" />
+    <Transition Name="RunningToReady" Number="4" From="Running" To="Ready" Causes="" Effects="ProgramTransitionEventType AuditProgramTransitionEventType" />
+    <Transition Name="RunningToSuspended" Number="5" From="Running" To="Suspended" Causes="Suspend" Effects="ProgramTransitionEventType AuditProgramTransitionEventType" />
+    <Transition Name="SuspendedToRunning" Number="6" From="Suspended" To="Running" Causes="Resume" Effects="ProgramTransitionEventType AuditProgramTransitionEventType" />
+    <Transition Name="SuspendedToHalted" Number="7" From="Suspended" To="Halted" Causes="Halt Reset" Effects="ProgramTransitionEventType AuditProgramTransitionEventType" />
+    <Transition Name="SuspendedToReady" Number="8" From="Suspended" To="Ready" Causes="Reset" Effects="ProgramTransitionEventType AuditProgramTransitionEventType" />
+    <Transition Name="ReadyToHalted" Number="9" From="Ready" To="Halted" Causes="Halt" Effects="ProgramTransitionEventType AuditProgramTransitionEventType" />
+  </Type>
+  <Type Name="ProgramTransitionEventType" Class="ObjectType" Base="TransitionEventType" DataType="BaseDataType" Abstract="true">
+    <Field Name="IntermediateResult" Type="BaseDataType" TypeDefinition="BaseDataVariableType" />
+  </Type>
+  <Type Name="TwoStateVariableType" Class="VariableType" Base="StateVariableType" DataType="LocalizedText" Abstract="false">
+    <Field Name="Id" Type="Boolean" />
+    <Field Name="TransitionTime" Type="DateTime" />
+    <Field Name="EffectiveTransitionTime" Type="DateTime" />
+    <Field Name="TrueState" Type="LocalizedText" />
+    <Field Name="FalseState" Type="LocalizedText" />
+  </Type>
+  <Type Name="ConditionVariableType" Class="VariableType" Base="BaseDataVariableType" DataType="BaseDataType" Abstract="false"><Field Name="SourceTimestamp" Type="DateTime" /></Type>
+  <Type Name="SystemEventType" Class="ObjectType" Base="BaseEventType" DataType="BaseDataType" Abstract="true" />
+  <Type Name="RefreshStartEventType" Class="ObjectType" Base="SystemEventType" DataType="BaseDataType" Abstract="true" />
+  <Type Name="RefreshEndEventType" Class="ObjectType" Base="SystemEventType" DataType="BaseDataType" Abstract="true" />
+  <Type Name="RefreshRequiredEventType" Class="ObjectType" Base="SystemEventType" DataType="BaseDataType" Abstract="true" />
+  <Type Name="AuditEventType" Class="ObjectType" Base="BaseEventType" DataType="BaseDataType" Abstract="true">
+    <Field Name="ActionTimeStamp" Type="DateTime" /><Field Name="Status" Type="Boolean" />
+    <Field Name="ServerId" Type="String" /><Field Name="ClientAuditEntryId" Type="String" /><Field Name="ClientUserId" Type="String" />
+    <Field Name="ClientApplicationUri" Type="String" />
+  </Type>
+  <Type Name="AuditUpdateMethodEventType" Class="ObjectType" Base="AuditEventType" DataType="BaseDataType" Abstract="true">
+    <Field Name="MethodId" Type="NodeId" /><Field Name="StatusCodeId" Type="StatusCode" />
+    <Field Name="InputArguments" Type="BaseDataType" Rank="OneDimension" /><Field Name="OutputArguments" Type="BaseDataType" Rank="OneDimension" />
+  </Type>
+  <!-- 配置请求和真实生效分别报告，证书与信任目录使用标准专用事件。 -->
+  <Type Name="CertificateUpdateRequestedAuditEventType" Class="ObjectType" Base="AuditUpdateMethodEventType" DataType="BaseDataType" Abstract="true" />
+  <Type Name="CertificateUpdatedAuditEventType" Class="ObjectType" Base="AuditUpdateMethodEventType" DataType="BaseDataType" Abstract="true">
+    <Field Name="CertificateGroup" Type="NodeId" /><Field Name="CertificateType" Type="NodeId" />
+  </Type>
+  <Type Name="TrustListUpdateRequestedAuditEventType" Class="ObjectType" Base="AuditUpdateMethodEventType" DataType="BaseDataType" Abstract="true" />
+  <Type Name="TrustListUpdatedAuditEventType" Class="ObjectType" Base="AuditUpdateMethodEventType" DataType="BaseDataType" Abstract="true">
+    <Field Name="TrustListId" Type="NodeId" />
+  </Type>
+  <Type Name="ConfigurationUpdatedAuditEventType" Class="ObjectType" Base="AuditEventType" DataType="BaseDataType" Abstract="true">
+    <Field Name="OldVersion" Type="VersionTime" /><Field Name="NewVersion" Type="VersionTime" />
+  </Type>
+  <Type Name="AuditUpdateStateEventType" Class="ObjectType" Base="AuditUpdateMethodEventType" DataType="BaseDataType" Abstract="true">
+    <Field Name="OldStateId" Type="BaseDataType" /><Field Name="NewStateId" Type="BaseDataType" />
+  </Type>
+  <Type Name="AuditProgramTransitionEventType" Class="ObjectType" Base="AuditUpdateStateEventType" DataType="BaseDataType" Abstract="true"><Field Name="TransitionNumber" Type="UInt32" /></Type>
+  <Type Name="AuditConditionEventType" Class="ObjectType" Base="AuditUpdateMethodEventType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="AuditConditionEnableEventType" Class="ObjectType" Base="AuditConditionEventType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="AuditConditionCommentEventType" Class="ObjectType" Base="AuditConditionEventType" DataType="BaseDataType" Abstract="false">
+    <Field Name="ConditionEventId" Type="ByteString" /><Field Name="Comment" Type="LocalizedText" />
+  </Type>
+  <Type Name="AuditConditionRespondEventType" Class="ObjectType" Base="AuditConditionEventType" DataType="BaseDataType" Abstract="false"><Field Name="SelectedResponse" Type="UInt32" /></Type>
+  <Type Name="AuditConditionAcknowledgeEventType" Class="ObjectType" Base="AuditConditionEventType" DataType="BaseDataType" Abstract="false">
+    <Field Name="ConditionEventId" Type="ByteString" /><Field Name="Comment" Type="LocalizedText" />
+  </Type>
+  <Type Name="AuditConditionConfirmEventType" Class="ObjectType" Base="AuditConditionEventType" DataType="BaseDataType" Abstract="false">
+    <Field Name="ConditionEventId" Type="ByteString" /><Field Name="Comment" Type="LocalizedText" />
+  </Type>
+  <Type Name="AuditConditionShelvingEventType" Class="ObjectType" Base="AuditConditionEventType" DataType="BaseDataType" Abstract="false"><Field Name="ShelvingTime" Type="Double" /></Type>
+  <Type Name="AuditConditionSuppressionEventType" Class="ObjectType" Base="AuditConditionEventType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="AuditConditionSilenceEventType" Class="ObjectType" Base="AuditConditionEventType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="AuditConditionResetEventType" Class="ObjectType" Base="AuditConditionEventType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="AuditConditionOutOfServiceEventType" Class="ObjectType" Base="AuditConditionEventType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="BaseConditionClassType" Class="ObjectType" Base="BaseObjectType" DataType="BaseDataType" Abstract="true" />
+  <Type Name="ProcessConditionClassType" Class="ObjectType" Base="BaseConditionClassType" DataType="BaseDataType" Abstract="true" />
+  <Type Name="MaintenanceConditionClassType" Class="ObjectType" Base="BaseConditionClassType" DataType="BaseDataType" Abstract="true" />
+  <Type Name="SystemConditionClassType" Class="ObjectType" Base="BaseConditionClassType" DataType="BaseDataType" Abstract="true" />
+  <Type Name="SafetyConditionClassType" Class="ObjectType" Base="BaseConditionClassType" DataType="BaseDataType" Abstract="true" />
+  <Type Name="HighlyManagedAlarmConditionClassType" Class="ObjectType" Base="BaseConditionClassType" DataType="BaseDataType" Abstract="true" />
+  <Type Name="TrainingConditionClassType" Class="ObjectType" Base="BaseConditionClassType" DataType="BaseDataType" Abstract="true" />
+  <Type Name="StatisticalConditionClassType" Class="ObjectType" Base="BaseConditionClassType" DataType="BaseDataType" Abstract="true" />
+  <Type Name="TestingConditionClassType" Class="ObjectType" Base="BaseConditionClassType" DataType="BaseDataType" Abstract="true" />
+  <Type Name="ConditionType" Class="ObjectType" Base="BaseEventType" DataType="BaseDataType" Abstract="true">
+    <Field Name="SupportsFilteredRetain" Type="Boolean" TypeOnly="true" />
+    <Field Name="ConditionName" Type="String" />
+    <Field Name="ConditionClassId" Type="NodeId" />
+    <Field Name="ConditionClassName" Type="LocalizedText" />
+    <Field Name="BranchId" Type="NodeId" />
+    <Field Name="Retain" Type="Boolean" />
+    <Field Name="EnabledState" Type="LocalizedText" TypeDefinition="TwoStateVariableType">
+      <Field Name="Id" Type="Boolean" />
+      <Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" /><Field Name="EffectiveDisplayName" Type="LocalizedText" />
+      <Field Name="TransitionTime" Type="DateTime" />
+      <Field Name="EffectiveTransitionTime" Type="DateTime" />
+      <Field Name="TrueState" Type="LocalizedText" />
+      <Field Name="FalseState" Type="LocalizedText" />
+    </Field>
+    <Field Name="Quality" Type="StatusCode" TypeDefinition="ConditionVariableType"><Field Name="SourceTimestamp" Type="DateTime" /></Field>
+    <Field Name="LastSeverity" Type="UInt16" TypeDefinition="ConditionVariableType"><Field Name="SourceTimestamp" Type="DateTime" /></Field>
+    <Field Name="Comment" Type="LocalizedText" TypeDefinition="ConditionVariableType"><Field Name="SourceTimestamp" Type="DateTime" /></Field>
+    <Field Name="ClientUserId" Type="String" />
+  </Type>
+  <Type Name="DialogConditionType" Class="ObjectType" Base="ConditionType" DataType="BaseDataType" Abstract="false">
+    <Field Name="DialogState" Type="LocalizedText" TypeDefinition="TwoStateVariableType">
+      <Field Name="Id" Type="Boolean" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+      <Field Name="EffectiveDisplayName" Type="LocalizedText" /><Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+      <Field Name="TrueState" Type="LocalizedText" /><Field Name="FalseState" Type="LocalizedText" />
+    </Field>
+    <Field Name="Prompt" Type="LocalizedText" />
+    <Field Name="ResponseOptionSet" Type="LocalizedText" Rank="OneDimension" />
+    <Field Name="DefaultResponse" Type="Int32" />
+    <Field Name="OkResponse" Type="Int32" />
+    <Field Name="CancelResponse" Type="Int32" />
+    <Field Name="LastResponse" Type="Int32" />
+  </Type>
+  <Type Name="AcknowledgeableConditionType" Class="ObjectType" Base="ConditionType" DataType="BaseDataType" Abstract="false">
+    <Field Name="AckedState" Type="LocalizedText" TypeDefinition="TwoStateVariableType">
+      <Field Name="Id" Type="Boolean" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+      <Field Name="EffectiveDisplayName" Type="LocalizedText" /><Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+      <Field Name="TrueState" Type="LocalizedText" /><Field Name="FalseState" Type="LocalizedText" />
+    </Field>
+    <Field Name="ConfirmedState" Type="LocalizedText" TypeDefinition="TwoStateVariableType">
+      <Field Name="Id" Type="Boolean" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+      <Field Name="EffectiveDisplayName" Type="LocalizedText" /><Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+      <Field Name="TrueState" Type="LocalizedText" /><Field Name="FalseState" Type="LocalizedText" />
+    </Field>
+  </Type>
+  <Type Name="AlarmConditionType" Class="ObjectType" Base="AcknowledgeableConditionType" DataType="BaseDataType" Abstract="false">
+    <Field Name="ActiveState" Type="LocalizedText" TypeDefinition="TwoStateVariableType">
+      <Field Name="Id" Type="Boolean" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+      <Field Name="EffectiveDisplayName" Type="LocalizedText" /><Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+      <Field Name="TrueState" Type="LocalizedText" /><Field Name="FalseState" Type="LocalizedText" />
+    </Field>
+    <Field Name="SuppressedState" Type="LocalizedText" TypeDefinition="TwoStateVariableType">
+      <Field Name="Id" Type="Boolean" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+      <Field Name="EffectiveDisplayName" Type="LocalizedText" /><Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+      <Field Name="TrueState" Type="LocalizedText" /><Field Name="FalseState" Type="LocalizedText" />
+    </Field>
+    <Field Name="OutOfServiceState" Type="LocalizedText" TypeDefinition="TwoStateVariableType">
+      <Field Name="Id" Type="Boolean" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+      <Field Name="EffectiveDisplayName" Type="LocalizedText" /><Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+      <Field Name="TrueState" Type="LocalizedText" /><Field Name="FalseState" Type="LocalizedText" />
+    </Field>
+    <Field Name="SilenceState" Type="LocalizedText" TypeDefinition="TwoStateVariableType">
+      <Field Name="Id" Type="Boolean" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+      <Field Name="EffectiveDisplayName" Type="LocalizedText" /><Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+      <Field Name="TrueState" Type="LocalizedText" /><Field Name="FalseState" Type="LocalizedText" />
+    </Field>
+    <Field Name="LatchedState" Type="LocalizedText" TypeDefinition="TwoStateVariableType">
+      <Field Name="Id" Type="Boolean" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+      <Field Name="EffectiveDisplayName" Type="LocalizedText" /><Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+      <Field Name="TrueState" Type="LocalizedText" /><Field Name="FalseState" Type="LocalizedText" />
+    </Field>
+    <Object Name="ShelvingState" TypeDefinition="ShelvedStateMachineType">
+      <Field Name="CurrentState" Type="LocalizedText" TypeDefinition="FiniteStateVariableType">
+        <Field Name="Id" Type="NodeId" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" /><Field Name="EffectiveDisplayName" Type="LocalizedText" />
+      </Field>
+      <Field Name="LastTransition" Type="LocalizedText" TypeDefinition="FiniteTransitionVariableType">
+        <Field Name="Id" Type="NodeId" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+        <Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+      </Field>
+      <Field Name="AvailableStates" Type="NodeId" Rank="OneDimension" TypeDefinition="BaseDataVariableType" /><Field Name="AvailableTransitions" Type="NodeId" Rank="OneDimension" TypeDefinition="BaseDataVariableType" />
+      <Field Name="UnshelveTime" Type="Double" />
+    </Object>
+    <Field Name="SuppressedOrShelved" Type="Boolean" />
+    <Field Name="MaxTimeShelved" Type="Double" />
+    <Field Name="AudibleEnabled" Type="Boolean" />
+    <Field Name="AudibleSound" Type="AudioDataType" TypeDefinition="AudioVariableType">
+      <Field Name="ListId" Type="String" /><Field Name="AgencyId" Type="String" /><Field Name="VersionId" Type="String" />
+    </Field>
+    <Field Name="OnDelay" Type="Double" /><Field Name="OffDelay" Type="Double" />
+    <Field Name="FirstInGroupFlag" Type="Boolean" TypeDefinition="BaseDataVariableType" />
+    <Object Name="FirstInGroup" TypeDefinition="AlarmGroupType" />
+    <Field Name="ReAlarmTime" Type="Double" />
+    <Field Name="ReAlarmRepeatCount" Type="Int16" TypeDefinition="BaseDataVariableType" />
+    <Field Name="InputNode" Type="NodeId" />
+  </Type>
+  <Type Name="ShelvedStateMachineType" Class="ObjectType" Base="FiniteStateMachineType" DataType="BaseDataType" Abstract="false">
+    <Field Name="UnshelveTime" Type="Double" />
+    <State Name="Unshelved" Number="1" />
+    <State Name="TimedShelved" Number="2" />
+    <State Name="OneShotShelved" Number="3" />
+    <Transition Name="UnshelvedToTimedShelved" Number="12" From="Unshelved" To="TimedShelved" Causes="TimedShelve TimedShelve2" />
+    <Transition Name="UnshelvedToOneShotShelved" Number="13" From="Unshelved" To="OneShotShelved" Causes="OneShotShelve OneShotShelve2" />
+    <Transition Name="TimedShelvedToUnshelved" Number="21" From="TimedShelved" To="Unshelved" Causes="Unshelve Unshelve2" />
+    <Transition Name="TimedShelvedToOneShotShelved" Number="23" From="TimedShelved" To="OneShotShelved" Causes="OneShotShelve OneShotShelve2" />
+    <Transition Name="OneShotShelvedToUnshelved" Number="31" From="OneShotShelved" To="Unshelved" Causes="Unshelve Unshelve2" />
+    <Transition Name="OneShotShelvedToTimedShelved" Number="32" From="OneShotShelved" To="TimedShelved" Causes="TimedShelve TimedShelve2" />
+  </Type>
+  <Type Name="LimitAlarmType" Class="ObjectType" Base="AlarmConditionType" DataType="BaseDataType" Abstract="false">
+    <Field Name="HighHighLimit" Type="Double" />
+    <Field Name="HighLimit" Type="Double" />
+    <Field Name="LowLimit" Type="Double" />
+    <Field Name="LowLowLimit" Type="Double" />
+  </Type>
+  <Type Name="ExclusiveLimitStateMachineType" Class="ObjectType" Base="FiniteStateMachineType" DataType="BaseDataType" Abstract="false">
+    <State Name="HighHigh" Number="1" />
+    <State Name="High" Number="2" />
+    <State Name="Low" Number="3" />
+    <State Name="LowLow" Number="4" />
+    <Transition Name="LowLowToLow" Number="43" From="LowLow" To="Low" Causes="" />
+    <Transition Name="LowToLowLow" Number="34" From="Low" To="LowLow" Causes="" />
+    <Transition Name="HighHighToHigh" Number="12" From="HighHigh" To="High" Causes="" />
+    <Transition Name="HighToHighHigh" Number="21" From="High" To="HighHigh" Causes="" />
+  </Type>
+  <Type Name="ExclusiveLimitAlarmType" Class="ObjectType" Base="LimitAlarmType" DataType="BaseDataType" Abstract="false">
+    <Object Name="LimitState" TypeDefinition="ExclusiveLimitStateMachineType">
+      <Field Name="CurrentState" Type="LocalizedText" TypeDefinition="FiniteStateVariableType">
+        <Field Name="Id" Type="NodeId" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" /><Field Name="EffectiveDisplayName" Type="LocalizedText" />
+      </Field>
+      <Field Name="LastTransition" Type="LocalizedText" TypeDefinition="FiniteTransitionVariableType">
+        <Field Name="Id" Type="NodeId" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+        <Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+      </Field>
+      <Field Name="AvailableStates" Type="NodeId" Rank="OneDimension" TypeDefinition="BaseDataVariableType" /><Field Name="AvailableTransitions" Type="NodeId" Rank="OneDimension" TypeDefinition="BaseDataVariableType" />
+    </Object>
+  </Type>
+  <Type Name="ExclusiveLevelAlarmType" Class="ObjectType" Base="ExclusiveLimitAlarmType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="ExclusiveRateOfChangeAlarmType" Class="ObjectType" Base="ExclusiveLimitAlarmType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="ExclusiveDeviationAlarmType" Class="ObjectType" Base="ExclusiveLimitAlarmType" DataType="BaseDataType" Abstract="false"><Field Name="SetpointNode" Type="NodeId" /></Type>
+  <Type Name="NonExclusiveLimitAlarmType" Class="ObjectType" Base="LimitAlarmType" DataType="BaseDataType" Abstract="false">
+    <Field Name="HighHighState" Type="LocalizedText" TypeDefinition="TwoStateVariableType">
+      <Field Name="Id" Type="Boolean" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+      <Field Name="EffectiveDisplayName" Type="LocalizedText" /><Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+      <Field Name="TrueState" Type="LocalizedText" /><Field Name="FalseState" Type="LocalizedText" />
+    </Field>
+    <Field Name="HighState" Type="LocalizedText" TypeDefinition="TwoStateVariableType">
+      <Field Name="Id" Type="Boolean" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+      <Field Name="EffectiveDisplayName" Type="LocalizedText" /><Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+      <Field Name="TrueState" Type="LocalizedText" /><Field Name="FalseState" Type="LocalizedText" />
+    </Field>
+    <Field Name="LowState" Type="LocalizedText" TypeDefinition="TwoStateVariableType">
+      <Field Name="Id" Type="Boolean" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+      <Field Name="EffectiveDisplayName" Type="LocalizedText" /><Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+      <Field Name="TrueState" Type="LocalizedText" /><Field Name="FalseState" Type="LocalizedText" />
+    </Field>
+    <Field Name="LowLowState" Type="LocalizedText" TypeDefinition="TwoStateVariableType">
+      <Field Name="Id" Type="Boolean" /><Field Name="Name" Type="QualifiedName" /><Field Name="Number" Type="UInt32" />
+      <Field Name="EffectiveDisplayName" Type="LocalizedText" /><Field Name="TransitionTime" Type="DateTime" /><Field Name="EffectiveTransitionTime" Type="DateTime" />
+      <Field Name="TrueState" Type="LocalizedText" /><Field Name="FalseState" Type="LocalizedText" />
+    </Field>
+  </Type>
+  <Type Name="NonExclusiveLevelAlarmType" Class="ObjectType" Base="NonExclusiveLimitAlarmType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="NonExclusiveRateOfChangeAlarmType" Class="ObjectType" Base="NonExclusiveLimitAlarmType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="NonExclusiveDeviationAlarmType" Class="ObjectType" Base="NonExclusiveLimitAlarmType" DataType="BaseDataType" Abstract="false"><Field Name="SetpointNode" Type="NodeId" /></Type>
+  <Type Name="DiscreteAlarmType" Class="ObjectType" Base="AlarmConditionType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="OffNormalAlarmType" Class="ObjectType" Base="DiscreteAlarmType" DataType="BaseDataType" Abstract="false"><Field Name="NormalState" Type="NodeId" /></Type>
+  <Type Name="TripAlarmType" Class="ObjectType" Base="OffNormalAlarmType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="SystemOffNormalAlarmType" Class="ObjectType" Base="OffNormalAlarmType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="TrustListOutOfDateAlarmType" Class="ObjectType" Base="SystemOffNormalAlarmType" DataType="BaseDataType" Abstract="false">
+    <Field Name="TrustListId" Type="NodeId" /><Field Name="LastUpdateTime" Type="UtcTime" /><Field Name="UpdateFrequency" Type="Duration" />
+  </Type>
+  <Type Name="InstrumentDiagnosticAlarmType" Class="ObjectType" Base="OffNormalAlarmType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="SystemDiagnosticAlarmType" Class="ObjectType" Base="OffNormalAlarmType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="CertificateExpirationAlarmType" Class="ObjectType" Base="SystemOffNormalAlarmType" DataType="BaseDataType" Abstract="false">
+    <Field Name="ExpirationDate" Type="DateTime" /><Field Name="ExpirationLimit" Type="Double" />
+    <Field Name="CertificateType" Type="NodeId" /><Field Name="Certificate" Type="ByteString" />
+  </Type>
+  <Type Name="DiscrepancyAlarmType" Class="ObjectType" Base="AlarmConditionType" DataType="BaseDataType" Abstract="false">
+    <Field Name="TargetValueNode" Type="NodeId" /><Field Name="ExpectedTime" Type="Double" /><Field Name="Tolerance" Type="Double" />
+  </Type>
+  <Type Name="AlarmGroupType" Class="ObjectType" Base="FolderType" DataType="BaseDataType" Abstract="false" />
+  <Type Name="AlarmSuppressionGroupType" Class="ObjectType" Base="AlarmGroupType" DataType="BaseDataType" Abstract="false" />
+</ConditionModel>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 条件方法独立声明标准归属和有序参数；编号来自冻结标准目录，客户端和服务端共用生成合同。 -->
+<ConditionMethods>
+  <Method Owner="ConditionType" Name="Disable" Description="禁用条件并报告最终非保留状态。" />
+  <Method Owner="ConditionType" Name="Enable" Description="启用条件并报告当前状态。" />
+  <Method Owner="ConditionType" Name="AddComment" Description="针对指定历史事件身份添加本地化注释。">
+    <Input Name="EventId" Type="ByteString" Rank="Scalar" />
+    <Input Name="Comment" Type="LocalizedText" Rank="Scalar" />
+  </Method>
+  <Method Owner="ConditionType" Name="ConditionRefresh" Description="刷新当前会话指定订阅中仍需保留的条件。">
+    <Input Name="SubscriptionId" Type="UInt32" Rank="Scalar" />
+  </Method>
+  <Method Owner="ConditionType" Name="ConditionRefresh2" Description="仅刷新当前会话指定事件监控项中的保留条件。">
+    <Input Name="SubscriptionId" Type="UInt32" Rank="Scalar" />
+    <Input Name="MonitoredItemId" Type="UInt32" Rank="Scalar" />
+  </Method>
+  <Method Owner="AcknowledgeableConditionType" Name="Acknowledge" Description="确认指定事件所属条件代次，不影响后续激活。">
+    <Input Name="EventId" Type="ByteString" Rank="Scalar" />
+    <Input Name="Comment" Type="LocalizedText" Rank="Scalar" />
+  </Method>
+  <Method Owner="AcknowledgeableConditionType" Name="Confirm" Description="对已经确认的指定条件代次完成复核。">
+    <Input Name="EventId" Type="ByteString" Rank="Scalar" />
+    <Input Name="Comment" Type="LocalizedText" Rank="Scalar" />
+  </Method>
+  <Method Owner="AlarmConditionType" Name="Silence" Description="停止当前告警的声音提示。" />
+  <Method Owner="AlarmConditionType" Name="Suppress" Description="抑制告警并保留可刷新的条件状态。" />
+  <Method Owner="AlarmConditionType" Name="Suppress2" Description="抑制告警并记录操作注释。"><Input Name="Comment" Type="LocalizedText" Rank="Scalar" /></Method>
+  <Method Owner="AlarmConditionType" Name="Unsuppress" Description="解除告警抑制。" />
+  <Method Owner="AlarmConditionType" Name="Unsuppress2" Description="解除告警抑制并记录操作注释。"><Input Name="Comment" Type="LocalizedText" Rank="Scalar" /></Method>
+  <Method Owner="AlarmConditionType" Name="RemoveFromService" Description="将告警移出运行服务。" />
+  <Method Owner="AlarmConditionType" Name="RemoveFromService2" Description="移出运行服务并记录操作注释。"><Input Name="Comment" Type="LocalizedText" Rank="Scalar" /></Method>
+  <Method Owner="AlarmConditionType" Name="PlaceInService" Description="将告警重新投入运行服务。" />
+  <Method Owner="AlarmConditionType" Name="PlaceInService2" Description="投入运行服务并记录操作注释。"><Input Name="Comment" Type="LocalizedText" Rank="Scalar" /></Method>
+  <Method Owner="AlarmConditionType" Name="Reset" Description="在输入恢复正常后复位锁存告警。" />
+  <Method Owner="AlarmConditionType" Name="Reset2" Description="复位锁存告警并记录操作注释。"><Input Name="Comment" Type="LocalizedText" Rank="Scalar" /></Method>
+  <Method Owner="AlarmConditionType" Name="GetGroupMemberships" Description="返回当前告警所属组的标准节点身份。"><Output Name="Groups" Type="NodeId" Rank="OneDimension" /></Method>
+  <Method Owner="ShelvedStateMachineType" Name="TimedShelve" Description="在搁置状态对象上申请以毫秒计的有限定时搁置。"><Input Name="ShelvingTime" Type="Double" Rank="Scalar" /></Method>
+  <Method Owner="ShelvedStateMachineType" Name="TimedShelve2" Description="定时搁置并记录操作注释。"><Input Name="ShelvingTime" Type="Double" Rank="Scalar" /><Input Name="Comment" Type="LocalizedText" Rank="Scalar" /></Method>
+  <Method Owner="ShelvedStateMachineType" Name="Unshelve" Description="在搁置状态对象上取消搁置。" />
+  <Method Owner="ShelvedStateMachineType" Name="Unshelve2" Description="取消搁置并记录操作注释。"><Input Name="Comment" Type="LocalizedText" Rank="Scalar" /></Method>
+  <Method Owner="ShelvedStateMachineType" Name="OneShotShelve" Description="搁置直到本轮激活结束或最大搁置期限。" />
+  <Method Owner="ShelvedStateMachineType" Name="OneShotShelve2" Description="单次搁置并记录操作注释。"><Input Name="Comment" Type="LocalizedText" Rank="Scalar" /></Method>
+  <Method Owner="DialogConditionType" Name="Respond" Description="提交当前活动对话的选项索引。"><Input Name="SelectedResponse" Type="Int32" Rank="Scalar" /></Method>
+  <Method Owner="DialogConditionType" Name="Respond2" Description="提交对话选项并记录操作注释。"><Input Name="SelectedResponse" Type="Int32" Rank="Scalar" /><Input Name="Comment" Type="LocalizedText" Rank="Scalar" /></Method>
+  <Method Owner="AlarmMetricsType" Name="Reset" Description="清除告警指标计数、速率和持续时间并重新设置统计起点。" />
+</ConditionMethods>

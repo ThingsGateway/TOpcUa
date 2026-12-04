@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FileMethods>
+  <Method Type="FileType" Id="FileTypeOpen" Name="Open" InputId="FileTypeOpenInputArguments" OutputId="FileTypeOpenOutputArguments">
+    <Input Name="Mode" Type="Byte" />
+    <Output Name="FileHandle" Type="UInt32" />
+  </Method>
+  <Method Type="FileType" Id="FileTypeClose" Name="Close" InputId="FileTypeCloseInputArguments">
+    <Input Name="FileHandle" Type="UInt32" />
+  </Method>
+  <Method Type="FileType" Id="FileTypeRead" Name="Read" InputId="FileTypeReadInputArguments" OutputId="FileTypeReadOutputArguments">
+    <Input Name="FileHandle" Type="UInt32" />
+    <Input Name="Length" Type="Int32" />
+    <Output Name="Data" Type="ByteString" />
+  </Method>
+  <Method Type="FileType" Id="FileTypeWrite" Name="Write" InputId="FileTypeWriteInputArguments">
+    <Input Name="FileHandle" Type="UInt32" />
+    <Input Name="Data" Type="ByteString" />
+  </Method>
+  <Method Type="FileType" Id="FileTypeGetPosition" Name="GetPosition" InputId="FileTypeGetPositionInputArguments" OutputId="FileTypeGetPositionOutputArguments">
+    <Input Name="FileHandle" Type="UInt32" />
+    <Output Name="Position" Type="UInt64" />
+  </Method>
+  <Method Type="FileType" Id="FileTypeSetPosition" Name="SetPosition" InputId="FileTypeSetPositionInputArguments">
+    <Input Name="FileHandle" Type="UInt32" />
+    <Input Name="Position" Type="UInt64" />
+  </Method>
+  <Method Type="FileDirectoryType" Id="FileDirectoryTypeCreateDirectory" Name="CreateDirectory" InputId="FileDirectoryTypeCreateDirectoryInputArguments" OutputId="FileDirectoryTypeCreateDirectoryOutputArguments">
+    <Input Name="DirectoryName" Type="String" />
+    <Output Name="DirectoryNodeId" Type="NodeId" />
+  </Method>
+  <Method Type="FileDirectoryType" Id="FileDirectoryTypeCreateFile" Name="CreateFile" InputId="FileDirectoryTypeCreateFileInputArguments" OutputId="FileDirectoryTypeCreateFileOutputArguments">
+    <Input Name="FileName" Type="String" />
+    <Input Name="RequestFileOpen" Type="Boolean" />
+    <Output Name="FileNodeId" Type="NodeId" />
+    <Output Name="FileHandle" Type="UInt32" />
+  </Method>
+  <Method Type="FileDirectoryType" Id="FileDirectoryTypeDeleteFileSystemObject" Name="Delete" InputId="FileDirectoryTypeDeleteFileSystemObjectInputArguments">
+    <Input Name="ObjectToDelete" Type="NodeId" />
+  </Method>
+  <Method Type="FileDirectoryType" Id="FileDirectoryTypeMoveOrCopy" Name="MoveOrCopy" InputId="FileDirectoryTypeMoveOrCopyInputArguments" OutputId="FileDirectoryTypeMoveOrCopyOutputArguments">
+    <Input Name="ObjectToMoveOrCopy" Type="NodeId" />
+    <Input Name="TargetDirectory" Type="NodeId" />
+    <Input Name="CreateCopy" Type="Boolean" />
+    <Input Name="NewName" Type="String" />
+    <Output Name="NewNodeId" Type="NodeId" />
+  </Method>
+  <Method Type="TemporaryFileTransferType" Id="TemporaryFileTransferTypeGenerateFileForRead" Name="GenerateFileForRead" InputId="TemporaryFileTransferTypeGenerateFileForReadInputArguments" OutputId="TemporaryFileTransferTypeGenerateFileForReadOutputArguments">
+    <Input Name="GenerateOptions" Type="BaseDataType" />
+    <Output Name="FileNodeId" Type="NodeId" />
+    <Output Name="FileHandle" Type="UInt32" />
+    <Output Name="CompletionStateMachine" Type="NodeId" />
+  </Method>
+  <Method Type="TemporaryFileTransferType" Id="TemporaryFileTransferTypeGenerateFileForWrite" Name="GenerateFileForWrite" InputId="TemporaryFileTransferTypeGenerateFileForWriteInputArguments" OutputId="TemporaryFileTransferTypeGenerateFileForWriteOutputArguments">
+    <Input Name="GenerateOptions" Type="BaseDataType" />
+    <Output Name="FileNodeId" Type="NodeId" />
+    <Output Name="FileHandle" Type="UInt32" />
+  </Method>
+  <Method Type="TemporaryFileTransferType" Id="TemporaryFileTransferTypeCloseAndCommit" Name="CloseAndCommit" InputId="TemporaryFileTransferTypeCloseAndCommitInputArguments" OutputId="TemporaryFileTransferTypeCloseAndCommitOutputArguments">
+    <Input Name="FileHandle" Type="UInt32" />
+    <Output Name="CompletionStateMachine" Type="NodeId" />
+  </Method>
+</FileMethods>
