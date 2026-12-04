@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using System.Text.Json;
 
@@ -384,12 +385,7 @@ public ref struct UaJsonReader
             Advance();
             return number;
         }
-        var text = ReadString();
-        if (text == null)
-            return 0;
-        var separator = text.LastIndexOf('_');
-        var numeric = text.AsSpan(separator + 1);
-        return long.TryParse(numeric, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) ? value : throw InvalidValue();
+        return ReadIntegerText<long>(NumberStyles.AllowLeadingSign, true);
     }
 
     /// <summary>
@@ -406,33 +402,43 @@ public ref struct UaJsonReader
             Advance();
             return number;
         }
-        var text = ReadString();
-        if (text == null)
-            return 0;
-        var numeric = text.AsSpan(text.LastIndexOf('_') + 1);
-        return ulong.TryParse(numeric, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : throw InvalidValue();
+        return ReadIntegerText<ulong>(NumberStyles.None, true);
     }
 
     /// <summary>
     /// 标准Int64文本不经过Double解析，缺省null恢复零。
     /// </summary>
-    public long ReadInt64()
-    {
-        var text = ReadString();
-        if (text == null)
-            return 0;
-        return long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) ? value : throw InvalidValue();
-    }
+    public long ReadInt64() => ReadIntegerText<long>(NumberStyles.AllowLeadingSign);
 
     /// <summary>
     /// UInt64文本必须为无空白十进制无符号整数。
     /// </summary>
-    public ulong ReadUInt64()
+    public ulong ReadUInt64() => ReadIntegerText<ulong>(NumberStyles.None);
+
+    /// <summary>
+    /// 整数与枚举共用原有字符校验和配额，静态数值解析保留有符号范围及枚举末段规则而不产生临时字符串。
+    /// </summary>
+    private T ReadIntegerText<T>(NumberStyles style, bool enumeration = false) where T : struct, INumberBase<T>
     {
-        var text = ReadString();
-        if (text == null)
-            return 0;
-        return ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : throw InvalidValue();
+        if (TryReadNull())
+            return default;
+        Require(JsonTokenType.String);
+        char[]? rented = null;
+        Span<char> buffer = _reader.ValueSpan.Length <= StackCharacters ? stackalloc char[StackCharacters]
+            : rented = ArrayPool<char>.Shared.Rent(_reader.ValueSpan.Length);
+        try
+        {
+            var text = buffer[..CopyValidatedString(buffer)];
+            Advance();
+            if (enumeration)
+                text = text[(text.LastIndexOf('_') + 1)..];
+            return T.TryParse(text, style, CultureInfo.InvariantCulture, out var value) ? value : throw InvalidValue();
+        }
+        finally
+        {
+            if (rented != null)
+                ArrayPool<char>.Shared.Return(rented);
+        }
     }
 
     /// <summary>
@@ -478,17 +484,10 @@ public ref struct UaJsonReader
             : rented = ArrayPool<char>.Shared.Rent(_reader.ValueSpan.Length);
         try
         {
-            var count = CopyString(buffer);
-            if (StrictUtf8.GetByteCount(buffer[..count]) > Limits.MaxByteStringLength)
-                throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The JSON string exceeds its UTF8 limit.");
-            _state.Claim((long)count * sizeof(char));
+            var count = CopyValidatedString(buffer);
             var value = new string(buffer[..count]);
             Advance();
             return value;
-        }
-        catch (EncoderFallbackException exception)
-        {
-            throw new UaException(UaStatusCodes.BadDecodingError, "The JSON string contains invalid Unicode.", exception);
         }
         finally
         {
@@ -502,14 +501,27 @@ public ref struct UaJsonReader
     /// </summary>
     public DateTime ReadDateTime()
     {
-        var text = ReadString();
-        if (text == null)
+        if (TryReadNull())
             return default;
-        if (text.Length < 19 || text[10] != 'T' || !DateTimeOffset.TryParseExact(text,
-            DateTimeFormats, CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal, out var value))
-            throw InvalidValue();
-        return value.UtcDateTime;
+        Require(JsonTokenType.String);
+        char[]? rented = null;
+        Span<char> buffer = _reader.ValueSpan.Length <= StackCharacters ? stackalloc char[StackCharacters]
+            : rented = ArrayPool<char>.Shared.Rent(_reader.ValueSpan.Length);
+        try
+        {
+            var text = buffer[..CopyValidatedString(buffer)];
+            Advance();
+            if (text.Length < 19 || text[10] != 'T' || !DateTimeOffset.TryParseExact(text,
+                DateTimeFormats, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal, out var value))
+                throw InvalidValue();
+            return value.UtcDateTime;
+        }
+        finally
+        {
+            if (rented != null)
+                ArrayPool<char>.Shared.Return(rented);
+        }
     }
 
     /// <summary>
@@ -517,8 +529,23 @@ public ref struct UaJsonReader
     /// </summary>
     public Guid ReadGuid()
     {
-        var text = ReadString();
-        return text == null ? default : Guid.TryParseExact(text, "D", out var value) ? value : throw InvalidValue();
+        if (TryReadNull())
+            return default;
+        Require(JsonTokenType.String);
+        char[]? rented = null;
+        Span<char> buffer = _reader.ValueSpan.Length <= StackCharacters ? stackalloc char[StackCharacters]
+            : rented = ArrayPool<char>.Shared.Rent(_reader.ValueSpan.Length);
+        try
+        {
+            var text = buffer[..CopyValidatedString(buffer)];
+            Advance();
+            return Guid.TryParseExact(text, "D", out var value) ? value : throw InvalidValue();
+        }
+        finally
+        {
+            if (rented != null)
+                ArrayPool<char>.Shared.Return(rented);
+        }
     }
 
     /// <summary>
@@ -568,14 +595,26 @@ public ref struct UaJsonReader
     /// </summary>
     public UaNodeId ReadNodeId()
     {
-        var text = ReadString();
+        if (TryReadNull())
+            return default;
+        Require(JsonTokenType.String);
+        char[]? rented = null;
+        Span<char> buffer = _reader.ValueSpan.Length <= StackCharacters ? stackalloc char[StackCharacters]
+            : rented = ArrayPool<char>.Shared.Rent(_reader.ValueSpan.Length);
         try
         {
-            return text == null ? default : _state.Context.ParseNodeId(text);
+            var text = buffer[..CopyValidatedString(buffer)];
+            Advance();
+            return _state.Context.ParseNodeIdText(text);
         }
-        catch (Exception exception) when (exception is ArgumentException or FormatException)
+        catch (Exception exception) when (exception is ArgumentException or FormatException or OverflowException)
         {
             throw new UaException(UaStatusCodes.BadDecodingError, "The JSON node identity is invalid.", exception);
+        }
+        finally
+        {
+            if (rented != null)
+                ArrayPool<char>.Shared.Return(rented);
         }
     }
 
@@ -584,14 +623,26 @@ public ref struct UaJsonReader
     /// </summary>
     public UaExpandedNodeId ReadExpandedNodeId()
     {
-        var text = ReadString();
+        if (TryReadNull())
+            return default;
+        Require(JsonTokenType.String);
+        char[]? rented = null;
+        Span<char> buffer = _reader.ValueSpan.Length <= StackCharacters ? stackalloc char[StackCharacters]
+            : rented = ArrayPool<char>.Shared.Rent(_reader.ValueSpan.Length);
         try
         {
-            return text == null ? default : _state.Context.ParseExpandedNodeId(text);
+            var text = buffer[..CopyValidatedString(buffer)];
+            Advance();
+            return _state.Context.ParseExpandedNodeIdText(text);
         }
-        catch (Exception exception) when (exception is ArgumentException or FormatException)
+        catch (Exception exception) when (exception is ArgumentException or FormatException or OverflowException)
         {
             throw new UaException(UaStatusCodes.BadDecodingError, "The JSON expanded identity is invalid.", exception);
+        }
+        finally
+        {
+            if (rented != null)
+                ArrayPool<char>.Shared.Return(rented);
         }
     }
 
@@ -1039,13 +1090,30 @@ public ref struct UaJsonReader
     /// <summary>
     /// 特殊浮点值仅接受标准三个标记。
     /// </summary>
-    private double ReadSpecialFloat() => ReadString() switch
+    private double ReadSpecialFloat()
     {
-        "NaN" => double.NaN,
-        "Infinity" => double.PositiveInfinity,
-        "-Infinity" => double.NegativeInfinity,
-        _ => throw InvalidValue()
-    };
+        Require(JsonTokenType.String);
+        char[]? rented = null;
+        Span<char> buffer = _reader.ValueSpan.Length <= StackCharacters ? stackalloc char[StackCharacters]
+            : rented = ArrayPool<char>.Shared.Rent(_reader.ValueSpan.Length);
+        try
+        {
+            ReadOnlySpan<char> text = buffer[..CopyValidatedString(buffer)];
+            Advance();
+            return text switch
+            {
+                "NaN" => double.NaN,
+                "Infinity" => double.PositiveInfinity,
+                "-Infinity" => double.NegativeInfinity,
+                _ => throw InvalidValue()
+            };
+        }
+        finally
+        {
+            if (rented != null)
+                ArrayPool<char>.Shared.Return(rented);
+        }
+    }
 
     /// <summary>
     /// 诊断负索引归一为缺失，合法零索引保留。
@@ -1054,6 +1122,25 @@ public ref struct UaJsonReader
     {
         var value = ReadInt32();
         return value >= 0 ? value : null;
+    }
+
+    /// <summary>
+    /// 解转义后验证实际 UTF8 长度，所有文本标量仍按字符数扣除累计预算而不依赖最终存储形态。
+    /// </summary>
+    private int CopyValidatedString(scoped Span<char> buffer)
+    {
+        var count = CopyString(buffer);
+        try
+        {
+            if (StrictUtf8.GetByteCount(buffer[..count]) > Limits.MaxByteStringLength)
+                throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The JSON string exceeds its UTF8 limit.");
+        }
+        catch (EncoderFallbackException exception)
+        {
+            throw new UaException(UaStatusCodes.BadDecodingError, "The JSON string contains invalid Unicode.", exception);
+        }
+        _state.Claim((long)count * sizeof(char));
+        return count;
     }
 
     /// <summary>

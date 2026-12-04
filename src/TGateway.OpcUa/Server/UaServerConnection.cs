@@ -649,12 +649,16 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
                 await writeResponse(body, cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
             }
-            else for (var offset = 0; offset < body.Length;)
+            else
             {
-                var length = Math.Min(capacity, body.Length - offset);
-                var frame = _secure.EncodeChunk(type, offset + length == body.Length ? (byte)'F' : (byte)'C', requestId, body.Span.Slice(offset, length));
-                await _server.SendOwnedFrameAsync(_channel!, frame, cancellationToken).ConfigureAwait(false);
-                offset += length;
+                using var frameBuffer = _secure.IsProtected ? null : UaMessageEncoding.CreateBuffer();
+                for (var offset = 0; offset < body.Length;)
+                {
+                    var length = Math.Min(capacity, body.Length - offset);
+                    var frame = _secure.EncodeChunk(type, offset + length == body.Length ? (byte)'F' : (byte)'C', requestId, body.Span.Slice(offset, length), frameBuffer);
+                    await _server.SendOwnedFrameAsync(_channel!, frame, cancellationToken).ConfigureAwait(false);
+                    offset += length;
+                }
             }
             if (response is CallResponse call) call.DeferredResponse?.Complete(call.Results, serviceStatus == UaStatusCodes.Good);
         }

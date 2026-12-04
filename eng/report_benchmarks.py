@@ -45,13 +45,14 @@ def scenario_order(key):
 
 def scenario_parameters(row):
     """显示列可能截断URI或自定义负载名，身份始终从完整名称还原并交给完整合同核对。"""
-    if row["Type"] == "BuiltInBinaryBenchmarks":
+    if row["Type"] in {"BuiltInBinaryBenchmarks", "BuiltInTextBenchmarks"}:
         marker = "(Input: "
         if marker not in row["FullName"] or not row["FullName"].endswith(")"):
             raise ValueError("The built-in benchmark is missing its complete input identity.")
         value = row["FullName"].rsplit(marker, 1)[1][:-1]
         name = json.loads(value) if value.startswith('"') else value
-        if not isinstance(name, str) or len(name.split(".")) != 2 or any(not part.isascii() or not part.isalnum() for part in name.split(".")):
+        segments = 3 if row["Type"] == "BuiltInTextBenchmarks" else 2
+        if not isinstance(name, str) or len(name.split(".")) != segments or any(not part.isascii() or not part.isalnum() for part in name.split(".")):
             raise ValueError("The built-in benchmark has an invalid semantic input identity.")
         return "Input=" + name
     if row["Type"] not in {"SecurityKeyDerivationBenchmarks", "UserNameValidationBenchmarks", "UserCertificateValidationBenchmarks"} or not row["Parameters"].startswith("PolicyUri="):
@@ -145,7 +146,7 @@ def report():
                             "ratioOfMeans": ratio, "throughputRatio": 1 / ratio, "allocationRatio": allocation_ratio,
                             "meanMeetsB01Target": operation in {"Encode", "Decode"} and ratio <= 0.8,
                             "meanMeetsThroughputTarget": ratio <= 0.8,
-                            "allocationMeetsTarget": new_bytes <= old_bytes * 0.7})
+                            "allocationMeetsTarget": new_bytes < old_bytes * 0.5 if old_bytes else new_bytes == 0})
     output = args.output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     summary = {"evidence": str(evidence), "referenceCommit": manifest["referenceCommit"], "job": manifest["job"],
@@ -188,7 +189,7 @@ def report():
         lines.append("")
     speed = sum(item["meanMeetsThroughputTarget"] for item in comparisons)
     allocation = sum(item["allocationMeetsTarget"] for item in comparisons)
-    lines.extend([f"本轮 {len(comparisons)} 组配对中，观察均值达到 1.25 倍吞吐参照的有 {speed} 组，累计分配达到 0.70 参照的有 {allocation} 组。原语结果不计作 B01/B02 主场景通过；此处未对比值作独立显著性判定，全部主矩阵尚未完成，整体性能与内存需求未通过验收。", "",
+    lines.extend([f"本轮 {len(comparisons)} 组配对中，观察均值达到 1.25 倍吞吐参照的有 {speed} 组，累计分配低于官方 50%（基线为零时双方为零）的有 {allocation} 组。原语结果不计作 B01/B02 主场景通过；此处未对比值作独立显著性判定，全部主矩阵尚未完成，整体性能与内存需求未通过验收。", "",
                   f"证据目录：`{evidence}`。同名 JSON 保存 Median、StdDev、完整置信区间、原始统计样本、GC 与原始报告摘要；完整逐迭代记录保留在该目录的 BDN 原始报告中。", "",
                   "本轮未包含的范围包括生成/动态业务复杂结构、JSON/XML映射、真实TCP、完整安全通道、订阅、历史、恢复和进程常驻/峰值内存；内置Binary与诊断范围仅按上方实际配对表认定。", ""])
     output.write_text("\n".join(lines), encoding="utf-8")

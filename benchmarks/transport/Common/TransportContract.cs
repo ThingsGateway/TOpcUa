@@ -44,6 +44,9 @@ internal static class TransportContract
     /// <summary>两个服务端均安装一千个可读写Double变量，业务图的规模不随请求批量改变。</summary>
     internal const int VariableCount = 1000;
 
+    /// <summary>分页浏览每页一百条，完整一次操作必须消费十页及全部续点。</summary>
+    internal const uint BrowsePageSize = 100;
+
     /// <summary>预热执行完整业务和结果校验，初始编码、证书或连接成本不混入热服务采样。</summary>
     internal const int WarmupOperations = 64;
 
@@ -56,11 +59,11 @@ internal static class TransportContract
     /// <summary>拒绝未实现的负载、非法批量和过小样本，避免静默降级或伪造尾延迟。</summary>
     internal static void Validate(string workload, int batchSize, int operations)
     {
-        if (workload is not ("Read" or "WriteRead" or "Browse" or "Call"))
+        if (workload is not ("Read" or "WriteRead" or "Browse" or "BrowsePaged" or "Translate" or "RegisterRead" or "Call"))
             throw new ArgumentException("The transport workload is not supported.", nameof(workload));
         if (batchSize is not (1 or 100 or VariableCount) || operations < 1000 || operations > 100000)
             throw new ArgumentOutOfRangeException(nameof(batchSize), "Use a declared batch size and between 1000 and 100000 operations.");
-        if ((workload is "Browse" or "Call") && batchSize != 1)
+        if ((workload is "Browse" or "BrowsePaged" or "Call") && batchSize != 1)
             throw new ArgumentException("Browse and Call use one complete service operation per sample.", nameof(batchSize));
     }
 }

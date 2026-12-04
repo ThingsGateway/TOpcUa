@@ -28,6 +28,10 @@ internal static class Program
         {
             return ValidateBuiltIns();
         }
+        if (args.Length == 1 && args[0] == "--validate-text")
+        {
+            return ValidateText();
+        }
 
         var artifacts = Environment.GetEnvironmentVariable("OPCUA_ARTIFACTS")
             ?? throw new InvalidOperationException("Run benchmarks through eng/run_dotnet.py to isolate build outputs.");
@@ -88,6 +92,31 @@ internal static class Program
         VerifyEmptyLocalizedTextBoundary();
         Console.WriteLine($"PASS: {count} built-in Binary input identities; exact independent wire bytes, complete values, dimensions and owned decoded bodies.");
         return 0;
+    }
+
+    /// <summary>
+    /// 完整枚举每种文本模式和内置形状，保留全部失败身份，不以首个异常截断剩余覆盖。
+    /// </summary>
+    private static int ValidateText()
+    {
+        var count = 0;
+        var failed = 0;
+        foreach (var input in new BuiltInTextBenchmarks().Inputs)
+        {
+            count++;
+            try
+            {
+                new BuiltInTextBenchmarks { Input = input }.Setup();
+                Console.WriteLine("TextPreflight: PASS " + input);
+            }
+            catch (Exception exception)
+            {
+                failed++;
+                Console.WriteLine("TextPreflight: FAIL " + input + ": " + exception);
+            }
+        }
+        Console.WriteLine($"TextPreflight: total={count}; passed={count - failed}; failed={failed}");
+        return failed == 0 ? 0 : 1;
     }
 
     /// <summary>

@@ -28,6 +28,9 @@ BUILT_IN_VALUE_TYPES = [
 # 缺失、空、完整字段和嵌套诊断不能用Variant编码场景替代。
 DIAGNOSTIC_SHAPES = ["Absent", "Empty", "Fields", "Nested"]
 
+# 现代JSON模式与XML分别保留身份，不能以Binary结果替代文本分配和解析成本。
+TEXT_FORMATS = ["JsonCompact", "JsonVerbose", "JsonRawData", "Xml"]
+
 
 def fingerprint(path):
     """摘要按实际文件字节计算，不依赖版本标签或文件时间推断被测身份。"""
@@ -54,13 +57,17 @@ def comparison_contract(root, suite):
         if suite in {name, "all"}:
             expected.extend({"type": kind, "parameters": f"{parameter}={size}", "operation": operation}
                             for size in sizes for operation in ["Encode", "Decode"])
-    if suite in {"builtin", "all"}:
+    if suite in {"builtin", "text", "all"}:
         inputs = ["Null.Scalar"]
         inputs.extend(kind + "." + shape for kind in BUILT_IN_VALUE_TYPES
                       for shape in ["Scalar", "NullArray", "EmptyArray", "Array", "Matrix"])
         inputs.extend("Variant." + shape for shape in ["NullArray", "EmptyArray", "Array", "Matrix"])
-        expected.extend({"type": "BuiltInBinaryBenchmarks", "parameters": "Input=" + name, "operation": operation}
-                        for name in inputs for operation in ["Encode", "Decode"])
+        if suite in {"builtin", "all"}:
+            expected.extend({"type": "BuiltInBinaryBenchmarks", "parameters": "Input=" + name, "operation": operation}
+                            for name in inputs for operation in ["Encode", "Decode"])
+        if suite in {"text", "all"}:
+            expected.extend({"type": "BuiltInTextBenchmarks", "parameters": "Input=" + format_name + "." + name, "operation": operation}
+                            for format_name in TEXT_FORMATS for name in inputs for operation in ["Encode", "Decode"])
     if suite in {"diagnostic", "all"}:
         expected.extend({"type": "DiagnosticInfoBenchmarks", "parameters": "Shape=" + shape, "operation": operation}
                         for shape in DIAGNOSTIC_SHAPES for operation in ["Encode", "Decode"])
@@ -113,9 +120,15 @@ def validate_benchmark_cases(output, contract):
 def run_benchmarks():
     """默认只做 Dry 正确性检查；显式 Short/Medium 才生成可解释的测量样本。"""
     parser = argparse.ArgumentParser(description="Run a frozen-source OPC UA benchmark comparison.")
-    parser.add_argument("--suite", choices=["numeric", "datavalue", "builtin", "diagnostic", "security", "identity", "certificate", "all"], default="all")
+    parser.add_argument("--suite", choices=["numeric", "datavalue", "builtin", "text", "diagnostic", "security", "identity", "certificate", "all"], default="all")
     parser.add_argument("--job", choices=["Dry", "Quick", "Short", "Medium"], default="Dry")
+    parser.add_argument("--preflight-only", action="store_true", help="Validate every text input without running a performance job; requires --suite text.")
+    parser.add_argument("--input", action="append", default=[], help="Run an explicitly named builtin/text input; the manifest retains this subset scope.")
     args = parser.parse_args()
+    if args.preflight_only and args.suite != "text":
+        parser.error("--preflight-only requires --suite text")
+    if args.input and (args.suite not in {"builtin", "text"} or args.preflight_only):
+        parser.error("--input requires a builtin/text measurement")
     root = Path(__file__).resolve().parents[1]
     reference = root.parent / "opencode" / "UA-.NETStandard"
     baseline = json.loads((root / "docs" / "baseline" / "protocol-data.json").read_text(encoding="utf-8"))
@@ -134,8 +147,14 @@ def run_benchmarks():
     output.mkdir(parents=True)
     command = [sys.executable, str(root / "eng" / "run_dotnet.py")]
     contract = comparison_contract(root, args.suite)
+    if args.input:
+        known = {item["parameters"].removeprefix("Input=") for item in contract}
+        if len(args.input) != len(set(args.input)) or not set(args.input) <= known:
+            raise ValueError("The explicit input selection is missing, duplicated or unknown.")
+        contract = [item for item in contract if item["parameters"].removeprefix("Input=") in args.input]
     manifest = {"referenceCommit": commit, "job": args.job, "suite": args.suite, "status": "running", "steps": [], "inputs": [],
-                "expectedComparisonCount": len(contract), "expectedComparisons": contract,
+                "expectedComparisonCount": len(contract), "expectedComparisons": contract, "selectedInputs": args.input,
+                "preflightOnly": args.preflight_only,
                 "securityPolicies": ["Basic256Sha256", "Aes128_Sha256_RsaOaep"] if args.suite in {"security", "all"} else []}
     print(f"Benchmark evidence: {output}", flush=True)
     try:
@@ -193,9 +212,19 @@ def run_benchmarks():
             if preflight.count(marker) != 1 or preflight.count("BuiltinBaselineLimitation: LocalizedText.EmptyFields;") != 1:
                 raise ValueError("The complete built-in equivalence and ownership preflight did not finish exactly once.")
             manifest["correctnessPreflight"]["inputCount"] = expected_inputs
+        if args.suite in {"text", "all"}:
+            manifest["textCorrectnessPreflight"] = execute(root, command + ["exec", str(executable), "--validate-text"],
+                                                           output / "text-correctness-preflight.log", 180, environment)
+            text_preflight = (output / "text-correctness-preflight.log").read_text(encoding="utf-8-sig")
+            text_inputs = {item["parameters"].removeprefix("Input=") for item in comparison_contract(root, "text")}
+            passed = [line.removeprefix("TextPreflight: PASS ") for line in text_preflight.splitlines() if line.startswith("TextPreflight: PASS ")]
+            if len(passed) != len(text_inputs) or set(passed) != text_inputs:
+                raise ValueError("The complete text equivalence and ownership preflight has missing or duplicate inputs.")
+            manifest["textCorrectnessPreflight"]["inputCount"] = len(text_inputs)
         filters = {"numeric": "*NumericArrayBenchmarks*", "datavalue": "*DataValueBenchmarks*", "security": "*SecurityKeyDerivationBenchmarks*",
                    "builtin": "*BuiltInBinaryBenchmarks*", "diagnostic": "*DiagnosticInfoBenchmarks*",
-                   "identity": "*UserNameValidationBenchmarks*", "certificate": "*UserCertificateValidationBenchmarks*", "all": "*Benchmarks*"}
+                   "text": "*BuiltInTextBenchmarks*", "identity": "*UserNameValidationBenchmarks*",
+                   "certificate": "*UserCertificateValidationBenchmarks*", "all": "*Benchmarks*"}
         job_arguments = ["--job", "Short" if args.job == "Quick" else args.job]
         if args.job == "Quick":
             job_arguments.extend(["--launchCount", "1", "--warmupCount", "3", "--iterationCount", "5", "--iterationTime", "100"])
@@ -205,10 +234,12 @@ def run_benchmarks():
         benchmark_timeout = max(300, len(contract) * 2 * case_seconds + 180)
         manifest["benchmarkTimeoutSeconds"] = benchmark_timeout
         print(f"Running {args.suite} / {args.job}; reference SHA256={manifest['referenceAssembly']['sha256']}", flush=True)
-        manifest["steps"].append(execute(root, command + ["exec", str(executable), "--filter", filters[args.suite], *job_arguments,
-                                                        "--artifacts", str(output / "bdn"), "--noOverwrite", "--exporters", "json"],
-                                         output / "benchmark.log", benchmark_timeout, environment))
-        manifest["executionValidation"] = validate_benchmark_cases(output, contract)
+        if not args.preflight_only:
+            selected = [filters[args.suite]] if not args.input else [filters[args.suite] + name + "*" for name in args.input]
+            manifest["steps"].append(execute(root, command + ["exec", str(executable), "--filter", *selected, *job_arguments,
+                                                            "--artifacts", str(output / "bdn"), "--noOverwrite", "--exporters", "json"],
+                                             output / "benchmark.log", benchmark_timeout, environment))
+            manifest["executionValidation"] = validate_benchmark_cases(output, contract)
         after = source_inputs(root)
         manifest["sourceStability"] = {"unchanged": after == manifest["inputs"], "inputsAfter": after}
         if not manifest["sourceStability"]["unchanged"]:
@@ -216,7 +247,7 @@ def run_benchmarks():
         if manifest["frozenRuntimeFiles"] != [fingerprint(path) for path in sorted(candidate.parent.rglob("*")) if path.is_file()]:
             raise ValueError("The frozen benchmark runtime changed during execution.")
         manifest["status"] = "passed"
-        manifest["measurement"] = args.job != "Dry"
+        manifest["measurement"] = args.job != "Dry" and not args.preflight_only
         print("PASS: benchmark execution; Dry validates execution only." if args.job == "Dry" else "PASS: measurement completed; inspect every scenario before assessing performance.", flush=True)
     except Exception as error:
         manifest["status"] = "failed"

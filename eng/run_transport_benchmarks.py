@@ -25,6 +25,12 @@ from verify import execute
 # 两套同构栈与两个交叉方向均实际执行，不能拿一个自测方向推断客户端和服务器的独立成本。
 DIRECTIONS = [("candidate", "candidate"), ("official", "official"), ("candidate", "official"), ("official", "candidate")]
 
+# 名称与两套宿主的真实服务分派保持一致，分页、翻译与注册流程不能归入一次普通Read。
+WORKLOADS = ["Read", "WriteRead", "Browse", "BrowsePaged", "Translate", "RegisterRead", "Call"]
+
+# 这些负载每个逻辑操作按指定批量完整消费结果，其余负载规模固定为一次完整业务流程。
+BATCH_WORKLOADS = {"Read", "WriteRead", "Translate", "RegisterRead"}
+
 # Win32只读观测权限分别具名，不申请终止、写内存或创建线程权限。
 PROCESS_QUERY_INFORMATION = 0x0400
 PROCESS_VM_READ = 0x0010
@@ -219,8 +225,8 @@ def reference_inputs(reference):
 def cases(workload, batch):
     """声明全部合法业务单元；浏览和方法各为一个完整服务，不套用读写的变量批量。"""
     result = []
-    for name in ["Read", "WriteRead", "Browse", "Call"] if workload == "all" else [workload]:
-        sizes = [1, 100, 1000] if name in {"Read", "WriteRead"} and batch == "all" else [int(batch)] if name in {"Read", "WriteRead"} else [1]
+    for name in WORKLOADS if workload == "all" else [workload]:
+        sizes = [1, 100, 1000] if name in BATCH_WORKLOADS and batch == "all" else [int(batch)] if name in BATCH_WORKLOADS else [1]
         result.extend({"workload": name, "batchSize": size} for size in sizes)
     return result
 
@@ -328,11 +334,12 @@ def run_case(output, commands, environment, case, operations, repetition, client
 def run():
     """完整固定来源、构建、串行交替计量和收尾核对；执行成功只证明本次声明的负载范围。"""
     parser = argparse.ArgumentParser(description="Compare real OPC UA TCP services and complete process memory on Windows.")
-    parser.add_argument("--workload", choices=["all", "Read", "WriteRead", "Browse", "Call"], default="all")
+    parser.add_argument("--workload", choices=["all", *WORKLOADS], default="all")
     parser.add_argument("--batch", choices=["all", "1", "100", "1000"], default="all")
     parser.add_argument("--operations", type=int, default=1000)
     parser.add_argument("--repetitions", type=int, choices=[1, 3, 5], default=3)
     parser.add_argument("--runtime", choices=["Jit", "Aot"], default="Jit")
+    parser.add_argument("--timeout-minutes", type=int, default=240, help="Budget for the complete declared run, including builds and all repetitions.")
     args = parser.parse_args()
     if os.name != "nt" or not 1000 <= args.operations <= 100000:
         raise ValueError("Use Windows and between 1000 and 100000 complete operations per run.")
@@ -365,7 +372,10 @@ def run():
               "contract": contract, "directions": DIRECTIONS, "steps": [], "runs": [],
               "sourceBefore": source_inputs(root), "referenceBefore": reference_inputs(reference), "commands": {},
               "environment": {name: value for name, value in environment.items() if name.startswith(("DOTNET_", "COMPlus_"))}}
-    budget = time.monotonic() + 3300
+    if args.timeout_minutes <= 0:
+        parser.error("--timeout-minutes must be positive")
+    record["timeoutMinutes"] = args.timeout_minutes
+    budget = time.monotonic() + args.timeout_minutes * 60
     print(f"Transport evidence: {output}", flush=True)
     try:
         record["steps"].append(execute(root, [dotnet, "--info"], output / "dotnet-info.log", 30, environment))
@@ -398,7 +408,7 @@ def run():
             for case in contract:
                 for client, server in directions:
                     if time.monotonic() >= budget:
-                        raise TimeoutError("The complete transport run exceeded its 55 minute budget.")
+                        raise TimeoutError("The complete transport run exceeded its declared budget.")
                     record["runs"].append(run_case(output, record["commands"], environment, case, args.operations,
                                                    repetition, client, server, args.runtime, budget))
         expected = {(item["workload"], item["batchSize"], repetition, client, server)

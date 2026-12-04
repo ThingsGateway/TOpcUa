@@ -45,6 +45,37 @@ public sealed class SecureChunkTests
     }
 
     /// <summary>
+    /// 受保护分块仍使用独占结果，传入临时缓冲不会改变黄金字节或覆盖既有签名及密文。
+    /// </summary>
+    [TestCase("signClient", true, MessageSecurityMode.Sign, TestName = "SecureBuffer_GoldenClientSign")]
+    [TestCase("encryptClient", true, MessageSecurityMode.SignAndEncrypt, TestName = "SecureBuffer_GoldenClientEncrypt")]
+    [TestCase("signServerClose", false, MessageSecurityMode.Sign, TestName = "SecureBuffer_GoldenServerClose")]
+    [TestCase("encryptServer", false, MessageSecurityMode.SignAndEncrypt, TestName = "SecureBuffer_GoldenServerEncrypt")]
+    public void ProtectedChunksPreserveOwnedGoldenBytesWithScratchBuffer(string vector, bool isClient, MessageSecurityMode mode)
+    {
+        using var fixture = new SecureChunkFixture();
+        var sender = fixture.Create(isClient, mode);
+        try
+        {
+            var golden = fixture.Bytes(vector, "frame");
+            var header = UaTcpHeader.Read(golden, int.MaxValue);
+            ReadOnlyMemory<byte> encoded;
+            using (var buffer = UaMessageEncoding.CreateBuffer())
+            {
+                encoded = sender.EncodeChunk(header.Type, header.Chunk, fixture.Data.GetProperty("requestId").GetUInt32(), fixture.Bytes(vector, "body"), buffer);
+                Assert.That(encoded.ToArray(), Is.EqualTo(golden));
+                sender.EncodeChunk(header.Type, header.Chunk, fixture.Data.GetProperty("requestId").GetUInt32(), new byte[] { 7 }, buffer);
+                buffer.TotalMemory.Span.Fill(99);
+            }
+            Assert.That(encoded.ToArray(), Is.EqualTo(golden));
+        }
+        finally
+        {
+            sender.Clear();
+        }
+    }
+
+    /// <summary>
     /// OPN 两种模式均加密；不同签名与接收密钥长度、404 字节扩展填充通过独立明文和签名比较。
     /// </summary>
     [TestCase("openClient", true, MessageSecurityMode.Sign, TestName = "SecureOpen_ClientSign")]

@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Text;
 using System.Globalization;
 
 namespace TGateway.OpcUa;
@@ -90,8 +91,16 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
     /// 复制外部字节串，避免标识作为字典键后被外部修改。
     /// </summary>
     public UaNodeId(ReadOnlySpan<byte> identifier, ushort namespaceIndex = 0)
+        : this(identifier.ToArray(), namespaceIndex)
     {
-        _identifier = identifier.ToArray();
+    }
+
+    /// <summary>
+    /// 接管内部新建的非空独占字节串，空值共享存储；外部输入仍通过公开构造函数复制。
+    /// </summary>
+    private UaNodeId(byte[] identifier, ushort namespaceIndex)
+    {
+        _identifier = identifier.Length == 0 ? Array.Empty<byte>() : identifier;
         NamespaceIndex = namespaceIndex;
         Kind = 3;
     }
@@ -102,7 +111,14 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
     public static UaNodeId Parse(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var value = text.AsSpan();
+        return ParseText(text.AsSpan());
+    }
+
+    /// <summary>
+    /// 同步解析借用文本中的命名空间和标识，让外层前缀解析复用同一规则而无需复制切片。
+    /// </summary>
+    internal static UaNodeId ParseText(ReadOnlySpan<char> value)
+    {
         ushort ns = 0;
         if (value.StartsWith("ns=", StringComparison.Ordinal))
         {
@@ -128,9 +144,24 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
             'i' => new UaNodeId(uint.Parse(value[2..], NumberStyles.None, CultureInfo.InvariantCulture), namespaceIndex),
             's' => new UaNodeId(value[2..].ToString(), namespaceIndex),
             'g' => new UaNodeId(Guid.ParseExact(value[2..], "D"), namespaceIndex),
-            'b' => new UaNodeId(Convert.FromBase64String(value[2..].ToString()).AsSpan(), namespaceIndex),
+            'b' => new UaNodeId(ParseOpaqueIdentifier(value[2..]), namespaceIndex),
             _ => throw new FormatException("Unsupported NodeId identifier kind.")
         };
+    }
+
+    /// <summary>
+    /// 规范文本按实际长度一次分配，非零未用尾位沿用 Convert 合同，最终字节数组由节点独占。
+    /// </summary>
+    private static byte[] ParseOpaqueIdentifier(ReadOnlySpan<char> text)
+    {
+        if (!Base64.IsValid(text, out var length))
+            return Convert.FromBase64String(text.ToString());
+        if (length == 0)
+            return Array.Empty<byte>();
+        var bytes = new byte[length];
+        if (!Convert.TryFromBase64Chars(text, bytes, out var written) || written != length)
+            throw new FormatException("Invalid NodeId Base64 identifier.");
+        return bytes;
     }
 
     /// <summary>

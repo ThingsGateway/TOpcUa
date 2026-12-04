@@ -255,8 +255,16 @@ public sealed class UaTextEncodingContext
     public UaNodeId ParseNodeId(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        return ParseNodeIdText(text.AsSpan());
+    }
+
+    /// <summary>
+    /// 直接消费已解转义的字符缓冲，最终字符串或字节标识仍独占自身存储。
+    /// </summary>
+    internal UaNodeId ParseNodeIdText(ReadOnlySpan<char> text)
+    {
         ValidateText(text);
-        var remaining = text.AsSpan();
+        var remaining = text;
         UaNodeId value;
         if (remaining.StartsWith("nsu=", StringComparison.Ordinal))
         {
@@ -269,7 +277,7 @@ public sealed class UaTextEncodingContext
         }
         else
         {
-            value = UaNodeId.Parse(text);
+            value = UaNodeId.ParseText(text);
         }
         if (value.NamespaceIndex >= NamespaceUris.Count)
         {
@@ -317,8 +325,16 @@ public sealed class UaTextEncodingContext
     public UaExpandedNodeId ParseExpandedNodeId(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        return ParseExpandedNodeIdText(text.AsSpan());
+    }
+
+    /// <summary>
+    /// 在调用方缓冲有效期间解析服务器与命名空间前缀，保留独立上下文配额与最终载荷所有权。
+    /// </summary>
+    internal UaExpandedNodeId ParseExpandedNodeIdText(ReadOnlySpan<char> text)
+    {
         ValidateText(text);
-        var remaining = text.AsSpan();
+        var remaining = text;
         uint server = 0;
         if (remaining.StartsWith("svu=", StringComparison.Ordinal))
         {
@@ -344,7 +360,7 @@ public sealed class UaTextEncodingContext
                 ? new UaExpandedNodeId(UaNodeId.ParseIdentifier(remaining, index), ServerIndex: server)
                 : new UaExpandedNodeId(UaNodeId.ParseIdentifier(remaining, 0), uri, server);
         }
-        var node = UaNodeId.Parse(remaining.ToString());
+        var node = UaNodeId.ParseText(remaining);
         if (server == 0 && node.NamespaceIndex >= NamespaceUris.Count)
         {
             throw new FormatException("Local namespace index is not present in the text encoding context.");
@@ -425,7 +441,7 @@ public sealed class UaTextEncodingContext
         {
             throw new FormatException("QualifiedName namespace index is not present in the text encoding context.");
         }
-        return new UaQualifiedName(index, remaining.ToString());
+        return new UaQualifiedName(index, remaining.Length == text.Length ? text : remaining.ToString());
     }
 
     /// <summary>

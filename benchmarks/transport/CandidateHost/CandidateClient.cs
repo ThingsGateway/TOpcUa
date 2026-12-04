@@ -74,8 +74,12 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
     /// <summary>写后读为两次真实服务；其它负载每样本包含一个完整服务及所有结果校验。</summary>
     public async ValueTask InvokeAsync(int iteration, CancellationToken cancellationToken)
     {
-        if (_workload == "Browse")
+        if (_workload is "Browse" or "BrowsePaged")
             await BrowseAsync(cancellationToken);
+        else if (_workload == "Translate")
+            await TranslateAsync(cancellationToken);
+        else if (_workload == "RegisterRead")
+            await RegisterReadAsync(cancellationToken);
         else if (_workload == "Call")
             await CallAsync(iteration, cancellationToken);
         else
@@ -114,31 +118,112 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
     {
         var response = await _client.BrowseAsync(new BrowseRequest
         {
-            RequestedMaxReferencesPerNode = TransportContract.VariableCount,
+            RequestedMaxReferencesPerNode = _workload == "BrowsePaged" ? TransportContract.BrowsePageSize : TransportContract.VariableCount,
             NodesToBrowse = new[] { new BrowseDescription { NodeId = _values, BrowseDirection = BrowseDirection.Forward,
                 ReferenceTypeId = UaNodeIds.Organizes, IncludeSubtypes = false, NodeClassMask = (uint)NodeClass.Variable,
                 ResultMask = UaBrowseResultMasks.All } }
         }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 }) throw new InvalidOperationException("Browse returned an incomplete result.");
-        var result = response.Results[0];
-        Good(result.StatusCode);
-        if (result.ContinuationPoint is { Length: > 0 } || result.References?.Length != TransportContract.VariableCount)
-            throw new InvalidOperationException("Browse did not return the entire declared graph.");
         var seen = new bool[TransportContract.VariableCount];
-        foreach (var reference in result.References)
+        var result = response.Results[0];
+        var count = 0;
+        var pages = 0;
+        while (true)
         {
-            var name = reference.NodeId.NodeId.StringIdentifier;
-            if (name == null || !name.StartsWith("Value.", StringComparison.Ordinal)
-                || !int.TryParse(name.AsSpan("Value.".Length), NumberStyles.None, CultureInfo.InvariantCulture, out var index)
-                || (uint)index >= TransportContract.VariableCount || seen[index]
-                || reference.NodeId != new UaExpandedNodeId(_nodes[index]) || name != _names[index]
-                || reference.ReferenceTypeId != UaNodeIds.Organizes || !reference.IsForward || reference.NodeClass != NodeClass.Variable
-                || reference.BrowseName != new UaQualifiedName(_values.NamespaceIndex, _names[index])
-                || reference.DisplayName.Text != _names[index] || !string.IsNullOrEmpty(reference.DisplayName.Locale)
-                || reference.TypeDefinition != new UaExpandedNodeId(UaNodeIds.BaseDataVariableType))
-                throw new InvalidOperationException("Browse returned an incorrect or duplicated reference.");
-            seen[index] = true;
+            Good(result.StatusCode);
+            if (result.References is not { Length: > 0 } || ++pages > TransportContract.VariableCount
+                || _workload == "BrowsePaged" && result.References.Length > TransportContract.BrowsePageSize)
+                throw new InvalidOperationException("Browse returned an empty or oversized page.");
+            foreach (var reference in result.References)
+            {
+                var name = reference.NodeId.NodeId.StringIdentifier;
+                if (name == null || !name.StartsWith("Value.", StringComparison.Ordinal)
+                    || !int.TryParse(name.AsSpan("Value.".Length), NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+                    || (uint)index >= TransportContract.VariableCount || seen[index]
+                    || reference.NodeId != new UaExpandedNodeId(_nodes[index]) || name != _names[index]
+                    || reference.ReferenceTypeId != UaNodeIds.Organizes || !reference.IsForward || reference.NodeClass != NodeClass.Variable
+                    || reference.BrowseName != new UaQualifiedName(_values.NamespaceIndex, _names[index])
+                    || reference.DisplayName.Text != _names[index] || !string.IsNullOrEmpty(reference.DisplayName.Locale)
+                    || reference.TypeDefinition != new UaExpandedNodeId(UaNodeIds.BaseDataVariableType))
+                    throw new InvalidOperationException("Browse returned an incorrect or duplicated reference.");
+                seen[index] = true;
+                count++;
+            }
+            if (result.ContinuationPoint is not { Length: > 0 }) break;
+            if (_workload != "BrowsePaged" || count >= TransportContract.VariableCount)
+                throw new InvalidOperationException("Browse retained an unexpected continuation point.");
+            var next = await _client.BrowseNextAsync(new BrowseNextRequest
+            {
+                ContinuationPoints = new[] { result.ContinuationPoint }
+            }, cancellationToken);
+            Good(next.ResponseHeader.ServiceResult);
+            if (next.Results is not { Length: 1 }) throw new InvalidOperationException("BrowseNext returned an incomplete result.");
+            result = next.Results[0];
+        }
+        if (count != TransportContract.VariableCount)
+            throw new InvalidOperationException("Browse did not return the entire declared graph.");
+    }
+
+    /// <summary>批量路径翻译验证每项最终目标与完整路径消费，不能只比较成功状态。</summary>
+    private async ValueTask TranslateAsync(CancellationToken cancellationToken)
+    {
+        var paths = new BrowsePath[_batchSize];
+        for (var index = 0; index < paths.Length; index++)
+            paths[index] = new BrowsePath
+            {
+                StartingNode = _values,
+                RelativePath = new RelativePath { Elements = new[] { new RelativePathElement
+                {
+                    ReferenceTypeId = UaNodeIds.Organizes, TargetName = new UaQualifiedName(_values.NamespaceIndex, _names[index])
+                } } }
+            };
+        var response = await _client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest { BrowsePaths = paths }, cancellationToken);
+        Good(response.ResponseHeader.ServiceResult);
+        if (response.Results?.Length != _batchSize) throw new InvalidOperationException("Translate returned an incomplete batch.");
+        for (var index = 0; index < response.Results.Length; index++)
+        {
+            var result = response.Results[index];
+            Good(result.StatusCode);
+            if (result.Targets is not { Length: 1 } || result.Targets[0].TargetId != new UaExpandedNodeId(_nodes[index])
+                || result.Targets[0].RemainingPathIndex != uint.MaxValue)
+                throw new InvalidOperationException("Translate did not preserve the complete target path.");
+        }
+    }
+
+    /// <summary>注册、通过返回的身份实际读值并注销组成一次操作，避免只测没有消费的别名响应。</summary>
+    private async ValueTask RegisterReadAsync(CancellationToken cancellationToken)
+    {
+        var registered = await _client.RegisterNodesAsync(new RegisterNodesRequest
+        {
+            NodesToRegister = _nodes.AsSpan(0, _batchSize).ToArray()
+        }, cancellationToken);
+        Good(registered.ResponseHeader.ServiceResult);
+        if (registered.RegisteredNodeIds?.Length != _batchSize) throw new InvalidOperationException("RegisterNodes returned an incomplete batch.");
+        try
+        {
+            var reads = new ReadValueId[_batchSize];
+            for (var index = 0; index < reads.Length; index++)
+                reads[index] = new ReadValueId { NodeId = registered.RegisteredNodeIds[index], AttributeId = UaAttributeIds.Value };
+            var response = await _client.ReadAsync(new ReadRequest { NodesToRead = reads, TimestampsToReturn = TimestampsToReturn.Neither }, cancellationToken);
+            Good(response.ResponseHeader.ServiceResult);
+            if (response.Results?.Length != _batchSize) throw new InvalidOperationException("Registered read returned an incomplete batch.");
+            for (var index = 0; index < response.Results.Length; index++)
+            {
+                var value = response.Results[index];
+                Good(value.StatusCode);
+                if (value.Value is not { Type: UaBuiltInType.Double, IsArray: false } variant
+                    || variant.GetDouble() != TransportContract.Value(0, index) || value.SourceTimestamp != null || value.ServerTimestamp != null)
+                    throw new InvalidOperationException("Registered read returned an incorrect value.");
+            }
+        }
+        finally
+        {
+            var response = await _client.UnregisterNodesAsync(new UnregisterNodesRequest
+            {
+                NodesToUnregister = registered.RegisteredNodeIds
+            }, cancellationToken);
+            Good(response.ResponseHeader.ServiceResult);
         }
     }
 

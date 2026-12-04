@@ -1005,6 +1005,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
             if (body.Length > 0 && capacity == 0 || type == UaTcpMessageType.Open && body.Length > capacity)
                 throw new UaException(UaStatusCodes.BadRequestTooLarge, "UA request cannot fit the negotiated chunk buffer.");
             var frameConstructed = false;
+            using var frameBuffer = _secure.IsProtected ? null : UaMessageEncoding.CreateBuffer();
             try
             {
                 for (var offset = 0; offset < body.Length;)
@@ -1012,7 +1013,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                     cancellationToken.ThrowIfCancellationRequested();
                     var length = Math.Min(capacity, body.Length - offset);
                     var chunk = offset + length == body.Length ? (byte)'F' : (byte)'C';
-                    var frame = _secure.EncodeChunk(type, chunk, requestId, body.Span.Slice(offset, length));
+                    var frame = _secure.EncodeChunk(type, chunk, requestId, body.Span.Slice(offset, length), frameBuffer);
                     frameConstructed = true;
                     await SendFrameAsync(channel, frame, cancellationToken).ConfigureAwait(false);
                     offset += length;

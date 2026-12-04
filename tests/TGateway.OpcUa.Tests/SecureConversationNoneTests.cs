@@ -4,6 +4,8 @@ using System.Buffers.Binary;
 
 using NUnit.Framework;
 
+using TouchSocket.Core;
+
 namespace TGateway.OpcUa.Tests;
 
 /// <summary>
@@ -177,6 +179,91 @@ public sealed class SecureConversationNoneTests
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadSequenceNumberInvalid));
         Assert.That(receiver.DecodeChunk(Frame(Wire((byte)'F', 1, new byte[] { 2 }))).Body!.Value.ToArray(), Is.EqualTo(new byte[] { 2 }));
         receiver.Clear();
+    }
+
+    /// <summary>
+    /// 较大续块之后复用为短终块时只发送有效范围，扩容和缩小均保持完整正文与连续序号。
+    /// </summary>
+    [Test]
+    public void NoneBufferedFramesGrowAndShrinkWithoutTrailingBytes()
+    {
+        var sender = Create();
+        var receiver = Create();
+        using var buffer = UaMessageEncoding.CreateBuffer();
+        try
+        {
+            var prefix = new byte[2048];
+            prefix.AsSpan().Fill(42);
+            var first = sender.EncodeChunk(UaTcpMessageType.Message, (byte)'C', Request, prefix, buffer);
+            Assert.That(first.ToArray(), Is.EqualTo(Wire((byte)'C', 1, prefix)));
+            Assert.That(receiver.DecodeChunk(new UaTcpMessage(UaTcpHeader.Read(first.Span, int.MaxValue), first)).Body, Is.Null);
+
+            var suffix = new byte[] { 11, 22 };
+            var final = sender.EncodeChunk(UaTcpMessageType.Message, (byte)'F', Request, suffix, buffer);
+            Assert.That(final.ToArray(), Is.EqualTo(Wire((byte)'F', 2, suffix)));
+            Assert.That(buffer.Length, Is.EqualTo(final.Length));
+            var received = receiver.DecodeChunk(new UaTcpMessage(UaTcpHeader.Read(final.Span, int.MaxValue), final));
+            var expected = new byte[prefix.Length + suffix.Length];
+            prefix.CopyTo(expected, 0);
+            suffix.CopyTo(expected, prefix.Length);
+            Assert.That(received.Body!.Value.ToArray(), Is.EqualTo(expected));
+            Assert.That(received.RequestId, Is.EqualTo(Request));
+        }
+        finally
+        {
+            sender.Clear();
+            receiver.Clear();
+        }
+    }
+
+    /// <summary>
+    /// 自有数组入口不借用后续发送的缓冲，缓冲覆盖及归还之后旧帧仍保持独立字节。
+    /// </summary>
+    [Test]
+    public void NoneOwnedFrameSurvivesScratchBufferReuse()
+    {
+        var sender = Create();
+        try
+        {
+            var body = new byte[] { 1, 2, 3 };
+            var owned = sender.EncodeChunk(UaTcpMessageType.Message, (byte)'F', Request, body);
+            using (var buffer = UaMessageEncoding.CreateBuffer())
+            {
+                var next = sender.EncodeChunk(UaTcpMessageType.Message, (byte)'F', Request + 1, new byte[] { 4, 5 }, buffer);
+                Assert.That(next.ToArray(), Is.EqualTo(Wire((byte)'F', 2, new byte[] { 4, 5 }, Request + 1)));
+                buffer.TotalMemory.Span.Fill(99);
+            }
+            body.AsSpan().Clear();
+            Assert.That(owned, Is.EqualTo(Wire((byte)'F', 1, new byte[] { 1, 2, 3 })));
+        }
+        finally
+        {
+            sender.Clear();
+        }
+    }
+
+    /// <summary>
+    /// 协议拒绝及目标缓冲无法扩容均不消耗序号；下一次正常发送仍使用首序号。
+    /// </summary>
+    [Test]
+    public void NoneBufferedFailurePreservesNextSequence()
+    {
+        var sender = Create();
+        using var buffer = UaMessageEncoding.CreateBuffer();
+        using var fixedBuffer = new ByteBlock(new byte[1]);
+        try
+        {
+            var invalid = Assert.Throws<UaException>(() => sender.EncodeChunk(UaTcpMessageType.Open, (byte)'C', Request, Array.Empty<byte>(), buffer));
+            Assert.That(invalid!.StatusCode, Is.EqualTo(UaStatusCodes.BadTcpMessageTooLarge));
+            Assert.That(() => sender.EncodeChunk(UaTcpMessageType.Message, (byte)'F', Request, new byte[] { 3 }, fixedBuffer),
+                Throws.TypeOf<NotSupportedException>());
+            var result = sender.EncodeChunk(UaTcpMessageType.Message, (byte)'F', Request, new byte[] { 4 }, buffer);
+            Assert.That(result.ToArray(), Is.EqualTo(Wire((byte)'F', 1, new byte[] { 4 })));
+        }
+        finally
+        {
+            sender.Clear();
+        }
     }
 
     /// <summary>

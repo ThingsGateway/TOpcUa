@@ -1,8 +1,11 @@
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
+
+using TouchSocket.Core;
 
 namespace TGateway.OpcUa;
 
@@ -275,9 +278,19 @@ internal sealed class UaSecureConversation
     }
 
     /// <summary>
-    /// 在发送许可内分配连续序号并构造一块；调用方保证按构造顺序发送。
+    /// 返回调用方独占的完整分块，后续编码不会覆盖已交付的数组。
     /// </summary>
     internal byte[] EncodeChunk(UaTcpMessageType type, byte chunk, uint requestId, ReadOnlySpan<byte> body)
+    {
+        var memory = EncodeChunk(type, chunk, requestId, body, null);
+        return MemoryMarshal.TryGetArray(memory, out var frame) && frame.Offset == 0 && frame.Count == frame.Array!.Length
+            ? frame.Array : memory.ToArray();
+    }
+
+    /// <summary>
+    /// 在发送许可内构造连续分块；None 可借用发送者独占的缓冲，发送完成前不得重用或释放。
+    /// </summary>
+    internal ReadOnlyMemory<byte> EncodeChunk(UaTcpMessageType type, byte chunk, uint requestId, ReadOnlySpan<byte> body, ByteBlock? buffer)
     {
         lock (_sendGate)
         {
@@ -298,33 +311,46 @@ internal sealed class UaSecureConversation
                 Volatile.Write(ref _sendingToken, current);
             }
             var tokenId = token?.Id ?? TokenId;
-            byte[] bytes;
+            ReadOnlyMemory<byte> frame;
             if (_protection != null)
             {
-                bytes = _protection.Encode(type, chunk, ChannelId, tokenId, sequence, requestId, body, SendChunkLength,
+                frame = _protection.Encode(type, chunk, ChannelId, tokenId, sequence, requestId, body, SendChunkLength,
                     token?.SendKeys, _hasSentSequence ? _sentSequence : 0);
             }
             else
             {
                 var headerLength = type == UaTcpMessageType.Open ? BaseHeaderLength + NoneHeader.Length : SymmetricHeaderLength;
-                bytes = new byte[headerLength + SequenceHeaderLength + body.Length];
-                new UaTcpHeader(type, chunk, bytes.Length).Write(bytes);
-                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(TcpHeaderLength), ChannelId);
-                if (type == UaTcpMessageType.Open)
+                var length = headerLength + SequenceHeaderLength + body.Length;
+                Memory<byte> memory;
+                if (buffer == null)
                 {
-                    NoneHeader.CopyTo(bytes, BaseHeaderLength);
+                    memory = new byte[length];
                 }
                 else
                 {
-                    BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(BaseHeaderLength), tokenId);
+                    buffer.Reset();
+                    memory = buffer.GetMemory(length)[..length];
                 }
-                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(headerLength), sequence);
-                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(headerLength + sizeof(uint)), requestId);
-                body.CopyTo(bytes.AsSpan(headerLength + SequenceHeaderLength));
+                var bytes = memory.Span;
+                new UaTcpHeader(type, chunk, bytes.Length).Write(bytes);
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes[TcpHeaderLength..], ChannelId);
+                if (type == UaTcpMessageType.Open)
+                {
+                    NoneHeader.CopyTo(bytes[BaseHeaderLength..]);
+                }
+                else
+                {
+                    BinaryPrimitives.WriteUInt32LittleEndian(bytes[BaseHeaderLength..], tokenId);
+                }
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes[headerLength..], sequence);
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes[(headerLength + sizeof(uint))..], requestId);
+                body.CopyTo(bytes[(headerLength + SequenceHeaderLength)..]);
+                buffer?.Advance(length);
+                frame = memory;
             }
             _sentSequence = sequence;
             _hasSentSequence = true;
-            return bytes;
+            return frame;
         }
     }
 

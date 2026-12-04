@@ -409,7 +409,14 @@ public sealed class UaXmlReader : IDisposable
         var present = StartElement(name, namespaceUri);
         var value = present && HasName("Identifier") ? ReadString("Identifier") : null;
         EndElement();
-        return string.IsNullOrEmpty(value) ? default : Context.ParseNodeId(value);
+        try
+        {
+            return string.IsNullOrEmpty(value) ? default : Context.ParseNodeId(value);
+        }
+        catch (Exception exception) when (exception is ArgumentException or FormatException or OverflowException)
+        {
+            throw Error("The XML node identity is invalid.", exception);
+        }
     }
 
     /// <summary>
@@ -420,7 +427,14 @@ public sealed class UaXmlReader : IDisposable
         var present = StartElement(name, namespaceUri);
         var value = present && HasName("Identifier") ? ReadString("Identifier") : null;
         EndElement();
-        return string.IsNullOrEmpty(value) ? default : Context.ParseExpandedNodeId(value);
+        try
+        {
+            return string.IsNullOrEmpty(value) ? default : Context.ParseExpandedNodeId(value);
+        }
+        catch (Exception exception) when (exception is ArgumentException or FormatException or OverflowException)
+        {
+            throw Error("The XML expanded identity is invalid.", exception);
+        }
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Collections.Generic;
 
 using NUnit.Framework;
 
@@ -74,5 +75,52 @@ public sealed class NodeIdCodecTests
         Assert.That(Convert.ToHexString(buffer.WrittenSpan), Is.EqualTo("C0070500000075726E3A7803000000"));
         var reader = new UaBinaryReader(buffer.WrittenSpan);
         Assert.That(reader.ReadExpandedNodeId(), Is.EqualTo(new UaExpandedNodeId(UaNodeIds.UInt32, "urn:x", 3)));
+    }
+
+    /// <summary>
+    /// 两种公开字节入口都复制调用方存储，后续改写不能破坏已插入字典的节点身份。
+    /// </summary>
+    [TestCase(false, TestName = "OpaqueOwnership_ArrayInput")]
+    [TestCase(true, TestName = "OpaqueOwnership_SpanInput")]
+    public void OpaqueInputRemainsIndependentAfterCallerMutation(bool useSpan)
+    {
+        var bytes = new byte[] { 1, 2, 255 };
+        var node = useSpan ? new UaNodeId(bytes.AsSpan(), 3) : new UaNodeId(bytes, 3);
+        var values = new Dictionary<UaNodeId, string> { [node] = "stored" };
+        bytes.AsSpan().Fill(9);
+        var parsed = UaNodeId.Parse("ns=3;b=AQL/");
+        Assert.That(node.OpaqueIdentifier.ToArray(), Is.EqualTo(new byte[] { 1, 2, 255 }));
+        Assert.That(node, Is.EqualTo(parsed));
+        Assert.That(values[parsed], Is.EqualTo("stored"));
+    }
+
+    /// <summary>
+    /// Base64 的空正文、合法 padding 与允许的空白都解码为准确的独占字节和命名空间。
+    /// </summary>
+    [TestCase("", "", TestName = "OpaqueText_Empty")]
+    [TestCase("AQ==", "01", TestName = "OpaqueText_OneByte")]
+    [TestCase("AQI=", "0102", TestName = "OpaqueText_TwoBytes")]
+    [TestCase("AQL/", "0102FF", TestName = "OpaqueText_ThreeBytes")]
+    [TestCase(" A\tQ\r\nI= ", "0102", TestName = "OpaqueText_Whitespace")]
+    public void OpaqueTextFormsPreserveBytes(string body, string hex)
+    {
+        var node = UaNodeId.Parse("ns=3;b=" + body);
+        Assert.That(node.Kind, Is.EqualTo(3));
+        Assert.That(node.NamespaceIndex, Is.EqualTo(3));
+        Assert.That(node.IsNull, Is.False);
+        Assert.That(Convert.ToHexString(node.OpaqueIdentifier.Span), Is.EqualTo(hex));
+        Assert.That(node, Is.EqualTo(UaNodeId.Parse("ns=3;b=" + Convert.ToBase64String(Convert.FromHexString(hex)))));
+    }
+
+    /// <summary>
+    /// 缺失或多余 padding、非法字符及不完整组不能被静默截断成另一节点。
+    /// </summary>
+    [TestCase("AQ", TestName = "OpaqueText_MissingPadding")]
+    [TestCase("AQ===", TestName = "OpaqueText_ExcessPadding")]
+    [TestCase("A?==", TestName = "OpaqueText_InvalidAlphabet")]
+    [TestCase("A", TestName = "OpaqueText_IncompleteGroup")]
+    public void MalformedOpaqueTextIsRejected(string body)
+    {
+        Assert.That(() => UaNodeId.Parse("ns=3;b=" + body), Throws.TypeOf<FormatException>());
     }
 }

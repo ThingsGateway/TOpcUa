@@ -36,7 +36,7 @@ internal static class BuiltInBinaryInputs
     /// <summary>
     /// 每个类型的四值向量同时形成数组和二维矩阵；Null与Variant数组另保留合法独立身份。
     /// </summary>
-    internal static IEnumerable<BuiltInBinaryInput> Create()
+    internal static IEnumerable<BuiltInBinaryInput> Create(bool xmlCompatible = false)
     {
         var result = new List<BuiltInBinaryInput>();
         result.Add(new BuiltInBinaryInput("Null.Scalar", default, default));
@@ -72,8 +72,9 @@ internal static class BuiltInBinaryInputs
         Add(result, UaBuiltInType.Double, new[] { double.NaN, double.NegativeInfinity, double.PositiveInfinity, -0.0 },
             new[] { double.NaN, double.NegativeInfinity, double.PositiveInfinity, -0.0 },
             Opc.Ua.Variant.From, Opc.Ua.Variant.From, Opc.Ua.Variant.From, UaVariant.FromDouble);
-        Add(result, UaBuiltInType.String, new[] { "中文/🙂/%;", null!, string.Empty, "a\0b" },
-            new[] { "中文/🙂/%;", null!, string.Empty, "a\0b" },
+        var lastText = xmlCompatible ? "a<&>\r\nb" : "a\0b";
+        Add(result, UaBuiltInType.String, new[] { "中文/🙂/%;", null!, string.Empty, lastText },
+            new[] { "中文/🙂/%;", null!, string.Empty, lastText },
             Opc.Ua.Variant.From, Opc.Ua.Variant.From, Opc.Ua.Variant.From);
         var times = new[] { DateTime.UnixEpoch, DateTime.UnixEpoch.AddTicks(1), DateTime.UnixEpoch.AddYears(50), DateTime.UnixEpoch.AddTicks(1234567) };
         Add(result, UaBuiltInType.DateTime, times, Array.ConvertAll(times, value => new Opc.Ua.DateTimeUtc(value)),
