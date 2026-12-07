@@ -22,6 +22,8 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
 {
     /// <summary>单会话浏览续点的实际上限，与标准服务器能力属性共用同一预算。</summary>
     internal const int MaximumBrowseContinuationPoints = 256;
+    /// <summary>单次服务准入的操作项上限，同时约束临时读取结果池的最大保留档位。</summary>
+    internal const int MaximumServiceOperations = 10000;
     /// <summary>
     /// 业务地址空间与监听所属服务器。
     /// </summary>
@@ -49,6 +51,9 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     /// 当前实际连接，不能跨会话借用。
     /// </summary>
     private readonly IClientChannel? _channel;
+
+    /// <summary>单连接接收顺序独占短身份缓存，解码后的请求只保留不可变字符串。</summary>
+    private readonly UaNodeIdTextCache? _nodeIdTextCache;
 
     /// <summary>HTTPS请求绑定的逻辑通道，空值表示真实Foundation TCP连接。</summary>
     private readonly UaHttpsServerTransport? _https;
@@ -184,6 +189,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     {
         _server = server;
         _channel = channel;
+        _nodeIdTextCache = new();
         _closed = new();
         _boundSessions = new();
     }
@@ -235,15 +241,24 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             throw new UaException(UaStatusCodes.BadTcpMessageTooLarge, "UA HEL is required before secure channel messages.");
         if (frame.Header.Type == UaTcpMessageType.Open && _secure.ChannelId == 0)
             SelectInitialSecurity(frame);
-        var secure = _secure.DecodeChunk(frame);
-        if (secure.Abort != null || secure.Body == null)
-            return;
-        var request = DecodeRequest(secure.Body.Value.Span);
+        uint requestId;
+        IUaServiceRequest request;
+        using (var buffer = frame.Header.Type != UaTcpMessageType.Open && _secure.UsesEncryptedMessages
+            ? UaMessageEncoding.CreateBuffer() : null)
+        {
+            var secure = buffer == null ? _secure.DecodeChunk(frame, retainSegments: true) : _secure.DecodeChunkToBuffer(frame, buffer);
+            if (secure.Abort != null || secure.Body == null && secure.Segments == null)
+                return;
+            requestId = secure.RequestId;
+            request = secure.Segments is { } segments
+                ? DecodeRequest(segments, cache: _nodeIdTextCache)
+                : DecodeRequest(secure.Body!.Value.Span, cache: _nodeIdTextCache);
+        }
         if (frame.Header.Type == UaTcpMessageType.Open)
         {
             if (request is not OpenSecureChannelRequest open)
                 throw new UaException(UaStatusCodes.BadTcpMessageTooLarge, "Expected OpenSecureChannel request.");
-            await OpenChannelAsync(open, secure.RequestId).ConfigureAwait(false);
+            await OpenChannelAsync(open, requestId).ConfigureAwait(false);
             return;
         }
         if (frame.Header.Type == UaTcpMessageType.Close)
@@ -256,21 +271,34 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
         {
             if (_stopping)
                 throw new UaException(UaStatusCodes.BadSecureChannelClosed, "UA connection is stopping.");
-            if (_requests.Count >= 128 || _requests.ContainsKey(secure.RequestId))
+            if (_requests.Count >= 128 || _requests.ContainsKey(requestId))
                 throw new UaException(UaStatusCodes.BadTooManyOperations, "Too many or duplicate UA service requests.");
             var state = new UaServerRequest(request.RequestHeader.RequestHandle, _closed.Token,
                 request is PublishRequest ? null : request.RequestHeader.TimeoutHint, request.RequestHeader.AuthenticationToken);
-            _requests.Add(secure.RequestId, state);
-            state.Completion = ExecuteRequestAsync(secure.RequestId, request, state);
+            _requests.Add(requestId, state);
+            state.Completion = ExecuteRequestAsync(requestId, request, state);
         }
     }
 
     /// <summary>
     /// 解析服务类型与完整正文，未知或非请求模型不能进入业务分派。
     /// </summary>
-    internal static IUaServiceRequest DecodeRequest(ReadOnlySpan<byte> body, UaEncodingLimits? limits = null)
+    internal static IUaServiceRequest DecodeRequest(ReadOnlySpan<byte> body, UaEncodingLimits? limits = null, UaNodeIdTextCache? cache = null)
     {
-        var reader = new UaBinaryReader(body, limits);
+        var reader = cache == null ? new UaBinaryReader(body, limits) : new UaBinaryReader(body, limits, cache);
+        return DecodeRequest(ref reader);
+    }
+
+    /// <summary>稳定分段只在同步解码期间借用，扩展正文和可变字段立即取得独立存储供异步服务使用。</summary>
+    internal static IUaServiceRequest DecodeRequest(ReadOnlySequence<byte> body, UaEncodingLimits? limits = null, UaNodeIdTextCache? cache = null)
+    {
+        var reader = new UaBinaryReader(body, limits, cache, deferExtensionBodies: false);
+        return DecodeRequest(ref reader);
+    }
+
+    /// <summary>连续和分段请求共用服务类型与尾随数据校验，不让未知模型进入业务分派。</summary>
+    private static IUaServiceRequest DecodeRequest(ref UaBinaryReader reader)
+    {
         var id = reader.ReadNodeId();
         if (id.Kind != 0 || id.NamespaceIndex != 0 || UaProtocolCodec.Decode(id.NumericIdentifier, ref reader) is not IUaServiceRequest request)
             throw new UaException(UaStatusCodes.BadServiceUnsupported, "Unknown UA service request encoding.");
@@ -429,6 +457,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     {
         Exception? transportFailure = null;
         CallResponse? deferredCall = null;
+        UaPooledReadResponse? pooledRead = null;
         UaAuthorizationContext? authorization = null;
         UaTcpSessionlessRuntime? tcpSessionless = null;
         var authenticated = request is not (FindServersRequest or FindServersOnNetworkRequest or GetEndpointsRequest
@@ -477,6 +506,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
                     }
                 }
                 response = await operation.ConfigureAwait(false);
+                pooledRead = response as UaPooledReadResponse;
                 deferredCall = response as CallResponse;
                 try { _server.Diagnostics.SynchronizeSubscriptions(); }
                 catch
@@ -517,6 +547,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
         }
         finally
         {
+            pooledRead?.Dispose();
             deferredCall?.DeferredResponse?.Complete(deferredCall.Results, false);
             state.SessionlessAuthorization?.Retire(); state.SessionlessAuthorization = null; state.SessionlessIdentity = null;
             _currentRequest.Value = null;
@@ -614,7 +645,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             }
             catch (UaException error)
             {
-                buffer?.Dispose();
+                UaMessageEncoding.ReturnEncodingBuffer(buffer);
                 buffer = null;
                 if (httpBody != null)
                 {
@@ -651,11 +682,15 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             }
             else
             {
-                using var frameBuffer = _secure.IsProtected ? null : UaMessageEncoding.CreateBuffer();
-                for (var offset = 0; offset < body.Length;)
+                var bodyLength = body.Length;
+                var reuseBody = buffer != null && bodyLength <= capacity && (type != UaTcpMessageType.Open || !_secure.IsProtected);
+                if (reuseBody) body = default;
+                using var frameBuffer = reuseBody || type == UaTcpMessageType.Open && _secure.IsProtected ? null : UaMessageEncoding.CreateBuffer();
+                for (var offset = 0; offset < bodyLength;)
                 {
-                    var length = Math.Min(capacity, body.Length - offset);
-                    var frame = _secure.EncodeChunk(type, offset + length == body.Length ? (byte)'F' : (byte)'C', requestId, body.Span.Slice(offset, length), frameBuffer);
+                    var length = Math.Min(capacity, bodyLength - offset);
+                    var frame = reuseBody ? _secure.EncodeSingleChunk(type, requestId, buffer!)
+                        : _secure.EncodeBorrowedChunk(type, offset + length == bodyLength ? (byte)'F' : (byte)'C', requestId, body.Span.Slice(offset, length), frameBuffer);
                     await _server.SendOwnedFrameAsync(_channel!, frame, cancellationToken).ConfigureAwait(false);
                     offset += length;
                 }
@@ -664,7 +699,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
         }
         finally
         {
-            buffer?.Dispose();
+            UaMessageEncoding.ReturnEncodingBuffer(buffer);
             if (httpBody != null) httpBody.AsSpan().Clear();
             if (entered) _sendGate.Release();
         }
@@ -1241,32 +1276,42 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             throw new UaException(UaStatusCodes.BadMaxAgeInvalid, "Invalid UA MaxAge.");
         if ((uint)request.TimestampsToReturn > 3)
             throw new UaException(UaStatusCodes.BadTimestampsToReturnInvalid, "Invalid UA timestamp selection.");
-        var result = new UaDataValue[request.NodesToRead!.Length];
-        var now = _server.TimeProvider.GetUtcNow().UtcDateTime;
-        for (var index = 0; index < result.Length; index++)
+        var count = request.NodesToRead!.Length;
+        var pooled = _https == null && _currentRequest.Value != null ? new UaPooledReadResponse(count) : null;
+        var result = pooled?.Buffer ?? new UaDataValue[count];
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var item = request.NodesToRead[index];
-            UaDataValue value;
-            try
+            var now = _server.TimeProvider.GetUtcNow().UtcDateTime;
+            for (var index = 0; index < count; index++)
             {
-                value = !_server.AddressSpace.TryGetNode(item.NodeId, out var node) ? new UaDataValue(null, UaStatusCodes.BadNodeIdUnknown) :
-                    ApplyDataEncoding(node!.ReadAuthorized(item.AttributeId, Authorization, string.IsNullOrEmpty(item.IndexRange) ? null : UaNumericRange.Parse(item.IndexRange)),
-                        item.AttributeId, item.DataEncoding);
-            }
-            catch (UaException exception)
-            {
-                value = new UaDataValue(null, exception.StatusCode);
-            }
+                cancellationToken.ThrowIfCancellationRequested();
+                var item = request.NodesToRead[index];
+                UaDataValue value;
+                try
+                {
+                    value = !_server.AddressSpace.TryGetNode(item.NodeId, out var node) ? new UaDataValue(null, UaStatusCodes.BadNodeIdUnknown) :
+                        ApplyDataEncoding(node!.ReadAuthorized(item.AttributeId, Authorization, string.IsNullOrEmpty(item.IndexRange) ? null : UaNumericRange.Parse(item.IndexRange)),
+                            item.AttributeId, item.DataEncoding);
+                }
+                catch (UaException exception)
+                {
+                    value = new UaDataValue(null, exception.StatusCode);
+                }
 
-            value = value with { ServerTimestamp = now };
-            if (request.TimestampsToReturn is TimestampsToReturn.Server or TimestampsToReturn.Neither)
-                value = value with { SourceTimestamp = null, SourcePicoseconds = 0 };
-            if (request.TimestampsToReturn is TimestampsToReturn.Source or TimestampsToReturn.Neither)
-                value = value with { ServerTimestamp = null, ServerPicoseconds = 0 };
-            result[index] = value;
+                value = value with { ServerTimestamp = now };
+                if (request.TimestampsToReturn is TimestampsToReturn.Server or TimestampsToReturn.Neither)
+                    value = value with { SourceTimestamp = null, SourcePicoseconds = 0 };
+                if (request.TimestampsToReturn is TimestampsToReturn.Source or TimestampsToReturn.Neither)
+                    value = value with { ServerTimestamp = null, ServerPicoseconds = 0 };
+                result[index] = value;
+            }
+            return ValueTask.FromResult<ReadResponse>(pooled ?? new ReadResponse { Results = result });
         }
-        return ValueTask.FromResult(new ReadResponse { Results = result });
+        catch
+        {
+            pooled?.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -1828,7 +1873,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     {
         if (operations == null || operations.Length == 0)
             throw new UaException(UaStatusCodes.BadNothingToDo, "UA service has no operations.");
-        if (operations.Length > 10000)
+        if (operations.Length > MaximumServiceOperations)
             throw new UaException(UaStatusCodes.BadTooManyOperations, "UA service operation limit exceeded.");
     }
 

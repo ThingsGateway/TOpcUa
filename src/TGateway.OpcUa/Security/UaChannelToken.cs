@@ -44,14 +44,14 @@ internal sealed class UaChannelToken : IDisposable
     internal bool IsClient { get; }
 
     /// <summary>
-    /// 当前代独占发送材料，None 模式为空数组。
+    /// 当前代独占发送材料和密码实例，None 模式为空引用。
     /// </summary>
-    internal byte[] SendKeys { get; }
+    internal UaSymmetricKeys? SendKeys { get; }
 
     /// <summary>
-    /// 当前代独占接收材料，与发送方向不共享可变数组。
+    /// 当前代独占接收材料和密码实例，与发送方向分别退场。
     /// </summary>
-    internal byte[] ReceiveKeys { get; }
+    internal UaSymmetricKeys? ReceiveKeys { get; }
 
     /// <summary>
     /// 发送不使用接收宽限，精确截止时刻已过期。
@@ -88,17 +88,21 @@ internal sealed class UaChannelToken : IDisposable
         _lifetimeTicks = lifetime * (timeProvider.TimestampFrequency / 1000.0);
         _created = created;
         _timeProvider = timeProvider;
-        SendKeys = protection != null ? new byte[protection.KeyMaterialLength] : Array.Empty<byte>();
-        ReceiveKeys = protection != null ? new byte[protection.KeyMaterialLength] : Array.Empty<byte>();
         if (protection != null)
         {
+            var send = new byte[protection.KeyMaterialLength];
+            var receive = new byte[protection.KeyMaterialLength];
             try
             {
-                protection.DeriveKeys(clientNonce, serverNonce, isClient ? SendKeys : ReceiveKeys, isClient ? ReceiveKeys : SendKeys, isClient);
+                protection.DeriveKeys(clientNonce, serverNonce, isClient ? send : receive, isClient ? receive : send, isClient);
+                SendKeys = new UaSymmetricKeys(send, protection.SecurityPolicy, protection.Mode, false);
+                ReceiveKeys = new UaSymmetricKeys(receive, protection.SecurityPolicy, protection.Mode, true);
             }
             catch
             {
                 Dispose();
+                CryptographicOperations.ZeroMemory(send);
+                CryptographicOperations.ZeroMemory(receive);
                 throw;
             }
         }
@@ -117,7 +121,7 @@ internal sealed class UaChannelToken : IDisposable
     /// </summary>
     public void Dispose()
     {
-        CryptographicOperations.ZeroMemory(SendKeys);
-        CryptographicOperations.ZeroMemory(ReceiveKeys);
+        SendKeys?.Dispose();
+        ReceiveKeys?.Dispose();
     }
 }

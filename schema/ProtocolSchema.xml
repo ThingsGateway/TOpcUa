@@ -267,7 +267,7 @@
     <NodeValue Name="ClientAndServer" Number="2" />
     <NodeValue Name="DiscoveryServer" Number="3" />
   </Enum>
-  <Type Name="ApplicationDescription" Kind="Type" DataTypeId="308" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="310" XmlId="309">
+  <Type Name="ApplicationDescription" Kind="Type" DataTypeId="308" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="310" XmlId="309" MetadataText="true">
     <Field Name="ApplicationUri" Type="String" Array="false" />
     <Field Name="ProductUri" Type="String" Array="false" />
     <Field Name="ApplicationName" Type="LocalizedText" Array="false" />
@@ -359,14 +359,14 @@
     <NodeValue Name="Certificate" Number="2" />
     <NodeValue Name="IssuedToken" Number="3" />
   </Enum>
-  <Type Name="UserTokenPolicy" Kind="Type" DataTypeId="304" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="306" XmlId="305">
+  <Type Name="UserTokenPolicy" Kind="Type" DataTypeId="304" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="306" XmlId="305" MetadataText="true">
     <Field Name="PolicyId" Type="String" Array="false" />
     <Field Name="TokenType" Type="UserTokenType" Array="false" />
     <Field Name="IssuedTokenType" Type="String" Array="false" />
     <Field Name="IssuerEndpointUrl" Type="String" Array="false" />
     <Field Name="SecurityPolicyUri" Type="String" Array="false" />
   </Type>
-  <Type Name="EndpointDescription" Kind="Type" DataTypeId="312" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="314" XmlId="313">
+  <Type Name="EndpointDescription" Kind="Type" DataTypeId="312" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="314" XmlId="313" MetadataText="true">
     <Field Name="EndpointUrl" Type="String" Array="false" />
     <Field Name="Server" Type="ApplicationDescription" Array="false" />
     <Field Name="ServerCertificate" Type="ApplicationInstanceCertificate" Array="false" />
@@ -1066,7 +1066,7 @@
     <Field Name="TimestampsToReturn" Type="TimestampsToReturn" Array="false" />
     <Field Name="NodesToRead" Type="ReadValueId" Array="true" />
   </Type>
-  <Type Name="ReadResponse" Kind="Response" DataTypeId="632" BinaryId="634" XmlId="633">
+  <Type Name="ReadResponse" Kind="Response" DataTypeId="632" BinaryId="634" XmlId="633" SequenceEncoding="true">
     <Field Name="ResponseHeader" Type="ResponseHeader" Array="false" />
     <Field Name="Results" Type="DataValue" Array="true" />
     <Field Name="DiagnosticInfos" Type="DiagnosticInfo" Array="true" />
@@ -1125,7 +1125,7 @@
   <Type Name="ReadAnnotationDataDetails" Kind="Type" Base="HistoryReadDetails" DataTypeId="23497" BinaryId="23500" XmlId="23506">
     <Field Name="ReqTimes" Type="UtcTime" Array="true" />
   </Type>
-  <Type Name="HistoryData" Kind="Type" DataTypeId="656" BinaryId="658" XmlId="657">
+  <Type Name="HistoryData" Kind="Type" DataTypeId="656" BinaryId="658" XmlId="657" SequenceEncoding="true" SequenceDecoding="true">
     <Field Name="DataValues" Type="DataValue" Array="true" />
   </Type>
   <Type Name="ModificationInfo" Kind="Type" DataTypeId="11216" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="11226" XmlId="11218">
@@ -1133,13 +1133,13 @@
     <Field Name="UpdateType" Type="HistoryUpdateType" Array="false" />
     <Field Name="UserName" Type="String" Array="false" />
   </Type>
-  <Type Name="HistoryModifiedData" Kind="Type" Base="HistoryData" DataTypeId="11217" BinaryId="11227" XmlId="11219">
+  <Type Name="HistoryModifiedData" Kind="Type" Base="HistoryData" DataTypeId="11217" BinaryId="11227" XmlId="11219" SequenceEncoding="true" SequenceDecoding="true">
     <Field Name="ModificationInfos" Type="ModificationInfo" Array="true" />
   </Type>
-  <Type Name="HistoryEvent" Kind="Type" DataTypeId="659" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="661" XmlId="660">
+  <Type Name="HistoryEvent" Kind="Type" DataTypeId="659" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="661" XmlId="660" SequenceEncoding="true" SequenceDecoding="true">
     <Field Name="Events" Type="HistoryEventFieldList" Array="true" />
   </Type>
-  <Type Name="HistoryModifiedEvent" Kind="Type" Base="HistoryEvent" DataTypeId="32824" InAddressSpace="true" Abstract="false" ParentId="659" BinaryId="32825" XmlId="32829">
+  <Type Name="HistoryModifiedEvent" Kind="Type" Base="HistoryEvent" DataTypeId="32824" InAddressSpace="true" Abstract="false" ParentId="659" BinaryId="32825" XmlId="32829" SequenceEncoding="true" SequenceDecoding="true">
     <Field Name="ModificationInfos" Type="ModificationInfo" Array="true" />
   </Type>
   <Type Name="HistoryReadRequest" Kind="Request" DataTypeId="662" BinaryId="664" XmlId="663">

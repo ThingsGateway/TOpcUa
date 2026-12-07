@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
@@ -178,7 +179,6 @@ public sealed class LegacyRsaSecurityTests
         using var key = _fixture.ServerCertificate.GetRSAPrivateKey()!;
         var rsa15 = uri == UaSecurityPolicies.Basic128Rsa15;
         var padding = rsa15 ? RSAEncryptionPadding.Pkcs1 : RSAEncryptionPadding.OaepSHA1;
-        var other = rsa15 ? RSAEncryptionPadding.OaepSHA1 : RSAEncryptionPadding.Pkcs1;
         var plainBlock = RsaBlockLength - (rsa15 ? 11 : 42);
         var body = Enumerable.Range(0, plainBlock * 2 + 1).Select(value => (byte)value).ToArray();
         var cipher = Enumerable.Repeat(Guard, RsaBlockLength * 3 + 2).ToArray();
@@ -194,7 +194,7 @@ public sealed class LegacyRsaSecurityTests
         Assert.That(rejected!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecurityChecksFailed));
         Assert.That(output.AsSpan(1, plainBlock * 2).ToArray(), Is.All.Zero);
         Assert.That(output.AsSpan(1 + plainBlock * 2).ToArray(), Is.All.EqualTo(Guard));
-        rejected = Assert.Throws<UaException>(() => UaRsaSha256.DecryptAsymmetric(key, key.Encrypt(new byte[1], other), output.AsSpan(1, plainBlock * 3), policy));
+        rejected = Assert.Throws<UaException>(() => UaRsaSha256.DecryptAsymmetric(key, InvalidPaddingBlock(key), output.AsSpan(1, plainBlock * 3), policy));
         Assert.That(rejected!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecurityChecksFailed));
         Assert.That(UaRsaSha256.DecryptAsymmetric(key, cipher.AsSpan(1, RsaBlockLength * 3), output.AsSpan(1, plainBlock * 3), policy), Is.EqualTo(body.Length));
         Assert.That(output.AsSpan(1, body.Length).ToArray(), Is.EqualTo(body));
@@ -351,6 +351,24 @@ public sealed class LegacyRsaSecurityTests
         var rejected = Assert.Throws<UaException>(() => receiver.DecodeChunk(Frame(corrupted)));
         Assert.That(rejected!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecurityChecksFailed));
         Assert.That(receiver.DecodeChunk(Frame(wire)).Body!.Value.ToArray(), Is.EqualTo(body));
+    }
+
+    /// <summary>
+    /// 直接构造首字节非法的RSA编码块，公钥运算保留确定输入，避免随机密文偶然符合另一种填充。
+    /// </summary>
+    private static byte[] InvalidPaddingBlock(RSA key)
+    {
+        var parameters = key.ExportParameters(false);
+        var encoded = new byte[parameters.Modulus!.Length];
+        encoded[0] = 1;
+        encoded[^1] = 1;
+        var message = new BigInteger(encoded, isUnsigned: true, isBigEndian: true);
+        var modulus = new BigInteger(parameters.Modulus, isUnsigned: true, isBigEndian: true);
+        var exponent = new BigInteger(parameters.Exponent!, isUnsigned: true, isBigEndian: true);
+        var ciphertext = BigInteger.ModPow(message, exponent, modulus).ToByteArray(isUnsigned: true, isBigEndian: true);
+        var result = new byte[encoded.Length];
+        ciphertext.CopyTo(result, result.Length - ciphertext.Length);
+        return result;
     }
 
     /// <summary>

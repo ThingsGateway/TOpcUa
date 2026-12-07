@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using TGateway.OpcUa.Protocol;
 
@@ -54,7 +55,8 @@ public sealed class UaAddressSpaceUpdate
         {
             return Array.Empty<T>();
         }
-        var result = new List<T>();
+        var capacity = input.TryGetNonEnumeratedCount(out var count) ? Math.Min(count, remaining) : 0;
+        var result = new List<T>(capacity);
         foreach (var item in input)
         {
             if (remaining == 0)
@@ -64,7 +66,7 @@ public sealed class UaAddressSpaceUpdate
             result.Add(item);
             remaining--;
         }
-        return result.AsReadOnly();
+        return result.Count == 0 ? Array.Empty<T>() : result.AsReadOnly();
     }
 }
 

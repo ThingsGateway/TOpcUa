@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 using TGateway.OpcUa.Protocol;
 
@@ -19,21 +20,38 @@ public static class UaMessageEncoding
     private const int InitialBufferCapacity = 1024;
 
     /// <summary>
+    /// 大扩展正文按六十四KiB独占段交付，使常用历史页避免反复分配大对象堆数组。
+    /// </summary>
+    private const int OwnedBodySegmentLength = 64 * 1024;
+
+    /// <summary>
+    /// 仅保留一个已清空的最小正文缓冲，租出时原子摘除；并发编码各自独占缓冲。
+    /// </summary>
+    private static ByteBlock? _cachedBuffer;
+
+    /// <summary>
     /// 编码类型编号及正文，返回自有数组用于跨异步传输。
     /// </summary>
     public static byte[] EncodeMessage(IUaEncodable value, UaEncodingLimits? limits = null)
     {
-        using var buffer = EncodeMessageBuffer(value, limits);
-        return buffer.Span.ToArray();
+        var buffer = EncodeMessageBuffer(value, limits);
+        try
+        {
+            return buffer.Span.ToArray();
+        }
+        finally
+        {
+            ReturnEncodingBuffer(buffer);
+        }
     }
 
     /// <summary>
-    /// 将类型编号和正文完整写入独占缓冲，失败时清空归还，成功时由内部发送者在消费结束后释放。
+    /// 将类型编号和正文完整写入独占缓冲，失败时清空归还，成功时由内部发送者在消费结束后归还。
     /// </summary>
     internal static ByteBlock EncodeMessageBuffer(IUaEncodable value, UaEncodingLimits? limits = null)
     {
         ArgumentNullException.ThrowIfNull(value);
-        var buffer = CreateBuffer();
+        var buffer = RentEncodingBuffer();
         try
         {
             var writer = new UaBinaryWriter(buffer, limits);
@@ -43,7 +61,7 @@ public static class UaMessageEncoding
         }
         catch
         {
-            buffer.Dispose();
+            ReturnEncodingBuffer(buffer);
             throw;
         }
     }
@@ -53,18 +71,25 @@ public static class UaMessageEncoding
     /// </summary>
     public static byte[] EncodeRequest(IUaServiceRequest request, RequestHeader requestHeader, UaEncodingLimits? limits = null)
     {
-        using var buffer = EncodeRequestBuffer(request, requestHeader, limits);
-        return buffer.Span.ToArray();
+        var buffer = EncodeRequestBuffer(request, requestHeader, limits);
+        try
+        {
+            return buffer.Span.ToArray();
+        }
+        finally
+        {
+            ReturnEncodingBuffer(buffer);
+        }
     }
 
     /// <summary>
-    /// 完整编码后转移独占缓冲给内部发送者，失败时清空归还，成功时必须在最后一次消费后释放。
+    /// 完整编码后转移独占缓冲给内部发送者，失败时清空归还，成功时必须在最后一次消费后归还。
     /// </summary>
     internal static ByteBlock EncodeRequestBuffer(IUaServiceRequest request, RequestHeader requestHeader, UaEncodingLimits? limits = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(requestHeader);
-        var buffer = CreateBuffer();
+        var buffer = RentEncodingBuffer();
         try
         {
             var writer = new UaBinaryWriter(buffer, limits);
@@ -74,7 +99,31 @@ public static class UaMessageEncoding
         }
         catch
         {
-            buffer.Dispose();
+            ReturnEncodingBuffer(buffer);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// 标准请求同步借用头快照，外部请求保留原独占模型合同；成功后由发送者归还输出缓冲。
+    /// </summary>
+    internal static ByteBlock EncodeRequestBuffer(IUaServiceRequest request, in UaRequestHeaderSnapshot requestHeader, UaEncodingLimits? limits = null)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var buffer = RentEncodingBuffer();
+        try
+        {
+            var writer = new UaBinaryWriter(buffer, limits);
+            writer.WriteNodeId(new UaNodeId(request.BinaryEncodingId));
+            if (request is IUaBinaryRequest binary)
+                binary.Encode(ref writer, in requestHeader);
+            else
+                request.Encode(ref writer, requestHeader.ToModel());
+            return buffer;
+        }
+        catch
+        {
+            ReturnEncodingBuffer(buffer);
             throw;
         }
     }
@@ -85,16 +134,59 @@ public static class UaMessageEncoding
     public static UaExtensionObject EncodeExtension(IUaEncodable value, UaEncodingLimits? limits = null)
     {
         ArgumentNullException.ThrowIfNull(value);
-        using var buffer = CreateBuffer();
-        var writer = new UaBinaryWriter(buffer, limits);
-        value.Encode(ref writer);
-        return new UaExtensionObject(new UaNodeId(value.BinaryEncodingId), (byte)UaExtensionObjectEncodings.Binary, buffer.Span.ToArray());
+        var buffer = RentEncodingBuffer();
+        try
+        {
+            var writer = new UaBinaryWriter(buffer, limits);
+            value.Encode(ref writer);
+            return new UaExtensionObject(new UaNodeId(value.BinaryEncodingId), (byte)UaExtensionObjectEncodings.Binary, buffer.Span.ToArray());
+        }
+        finally
+        {
+            ReturnEncodingBuffer(buffer);
+        }
+    }
+
+    /// <summary>
+    /// 复制已完成编码的历史正文；各段拥有独立数组，公开Body仅在实际访问时合并为连续快照。
+    /// </summary>
+    internal static UaExtensionObject CopyExtensionBody(uint binaryEncodingId, ReadOnlySpan<byte> body)
+    {
+        var id = new UaNodeId(binaryEncodingId);
+        if (body.Length <= OwnedBodySegmentLength)
+            return new UaExtensionObject(id, (byte)UaExtensionObjectEncodings.Binary, body.ToArray());
+        var first = new UaMessageSegment(body[..OwnedBodySegmentLength].ToArray(), 0);
+        var last = first;
+        for (var offset = OwnedBodySegmentLength; offset < body.Length; offset += OwnedBodySegmentLength)
+            last = last.Append(body.Slice(offset, Math.Min(OwnedBodySegmentLength, body.Length - offset)).ToArray());
+        return UaExtensionObject.FromOwnedBody(id, (byte)UaExtensionObjectEncodings.Binary,
+            new ReadOnlySequence<byte>(first, 0, last, last.Memory.Length));
     }
 
     /// <summary>
     /// 每次编码独占一个可增长租赁缓冲，调用方必须在同步编码或内部发送完成后释放，不向外部交付借用正文。
     /// </summary>
     internal static ByteBlock CreateBuffer() => new(InitialBufferCapacity, RentBuffer, ReturnBuffer);
+
+    /// <summary>
+    /// 正文编码租出缓存或创建新缓冲，直到同步复制或异步发送完成前都由调用方独占。
+    /// </summary>
+    internal static ByteBlock RentEncodingBuffer() => Interlocked.Exchange(ref _cachedBuffer, null) ?? CreateBuffer();
+
+    /// <summary>
+    /// 每份正文租约仅归还一次；清空全部容量后最多缓存一个小缓冲，扩容缓冲及竞争落选者直接释放。
+    /// </summary>
+    internal static void ReturnEncodingBuffer(ByteBlock? buffer)
+    {
+        if (buffer == null) return;
+        if (buffer.Capacity == InitialBufferCapacity)
+        {
+            buffer.Clear();
+            buffer.Reset();
+            if (Interlocked.CompareExchange(ref _cachedBuffer, buffer, null) == null) return;
+        }
+        buffer.Dispose();
+    }
 
     /// <summary>
     /// 临时正文由本次编码或内部发送独占，公共编码接口仍复制为调用方独占的数组。
@@ -115,17 +207,25 @@ public static class UaMessageEncoding
     /// </summary>
     public static IUaEncodable? DecodeExtension(UaExtensionObject value, UaEncodingLimits? limits = null, UaTextEncodingContext? context = null)
     {
-        if (value.EncodingId.Kind != 0 || value.EncodingId.NamespaceIndex != 0 || value.Body == null)
+        if (value.EncodingId.Kind != 0 || value.EncodingId.NamespaceIndex != 0)
             return null;
+        if (value.Encoding == UaExtensionObjectEncodings.Binary && value.DeferredBody is { } deferred && deferred.TryGetSequence(out var sequence))
+        {
+            var segmented = new UaBinaryReader(sequence, limits);
+            var decoded = UaProtocolCodec.Decode(value.EncodingId.NumericIdentifier, ref segmented);
+            if (decoded != null) segmented.EnsureEnd();
+            return decoded;
+        }
+        if (value.EncodedBody is not { } body) return null;
         if (value.Encoding == UaExtensionObjectEncodings.Xml)
         {
-            using var xmlReader = new UaXmlReader(value.Body, context, limits);
+            using var xmlReader = new UaXmlReader(body, context, limits);
             var xmlValue = UaXmlProtocolCodec.ReadExtensionBody(xmlReader, value.EncodingId.NumericIdentifier);
             if (xmlValue != null) xmlReader.EnsureEnd();
             return xmlValue;
         }
         if (value.Encoding != UaExtensionObjectEncodings.Binary) return null;
-        var reader = new UaBinaryReader(value.Body, limits);
+        var reader = new UaBinaryReader(body.Span, limits);
         var result = UaProtocolCodec.Decode(value.EncodingId.NumericIdentifier, ref reader);
         if (result != null)
             reader.EnsureEnd();

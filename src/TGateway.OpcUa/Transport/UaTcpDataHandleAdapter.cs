@@ -33,7 +33,7 @@ internal sealed class UaTcpDataHandleAdapter : DeviceSingleStreamDataHandleAdapt
     }
 
     /// <summary>
-    /// 处理半头、半体与粘包；只在完整帧到达时取得稳定所有权。
+    /// 处理半头、半体与粘包；所有已交付帧都取得独占存储，接收观察器可在回调结束后保留内容。
     /// </summary>
     protected override FilterResult Filter<TReader>(ref TReader byteBlock, bool beCached, ref UaTcpMessage request)
     {
@@ -60,7 +60,7 @@ internal sealed class UaTcpDataHandleAdapter : DeviceSingleStreamDataHandleAdapt
         }
         if (byteBlock.BytesRemaining < header.Length)
             return FilterResult.Cache;
-        var bytes = byteBlock.TotalSequence.Slice(byteBlock.BytesRead, header.Length).ToArray();
+        ReadOnlyMemory<byte> bytes = byteBlock.TotalSequence.Slice(byteBlock.BytesRead, header.Length).ToArray();
         byteBlock.BytesRead += header.Length;
         request = new UaTcpMessage(header, bytes);
         return FilterResult.Success;

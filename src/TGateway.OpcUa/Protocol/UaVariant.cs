@@ -12,6 +12,9 @@ public readonly partial record struct UaVariant
     /// </summary>
     private const ulong ArrayFlag = 1UL << 8;
 
+    /// <summary>仅含文本的本地化标量直接保存字符串，类型和存在状态由独立标志保留。</summary>
+    private const ulong TextOnlyLocalizedTextFlag = 1UL << 9;
+
     /// <summary>
     /// 空 Variant 的存在标记只由 DataValue 使用，不为每个显式空值分配对象。
     /// </summary>
@@ -45,6 +48,13 @@ public readonly partial record struct UaVariant
         _bits = bits;
     }
 
+    /// <summary>编译期已知的文本标量共享普通引用布局，额外元数据只占尚未使用的标记位。</summary>
+    private UaVariant(string? text, ulong metadata)
+    {
+        _storage = text;
+        _bits = metadata;
+    }
+
     /// <summary>
     /// 类型标记不占用数值有效位，完整 UInt64 和浮点特殊值因此都可保留。
     /// </summary>
@@ -59,7 +69,8 @@ public readonly partial record struct UaVariant
     /// </summary>
     public object? Value
     {
-        get => _storage is UaVariantScalarTag ? BoxScalar() : _storage is UaVariantDimensions matrix ? matrix.Value : _storage;
+        get => _storage is UaVariantScalarTag ? BoxScalar() : HasCompactLocalizedText ? GetLocalizedText()
+            : _storage is UaVariantDimensions matrix ? matrix.Value : _storage;
         init => this = new UaVariant(Type, value, IsArray, Dimensions);
     }
 
@@ -85,6 +96,9 @@ public readonly partial record struct UaVariant
     /// 静态工厂产生的标量存储已经与类型对应，业务验证可以跳过 object 物化。
     /// </summary>
     internal bool HasInlineScalar => _storage is UaVariantScalarTag;
+
+    /// <summary>紧凑文本标志只适用于普通引用，数值内联的同一位仍属于原始数值。</summary>
+    internal bool HasCompactLocalizedText => _storage is not UaVariantScalarTag && (_bits & TextOnlyLocalizedTextFlag) != 0;
 
     /// <summary>
     /// 默认位模式为缺失数据值保留，类型不为空的 null 引用仍然属于存在的 Variant。
@@ -117,13 +131,19 @@ public readonly partial record struct UaVariant
             return false;
         }
 
-        return ReferenceEquals(_storage, other._storage) && _bits == other._bits || Equals(Value, other.Value);
+        if (ReferenceEquals(_storage, other._storage) && _bits == other._bits)
+        {
+            return true;
+        }
+
+        return HasInlineScalar && other.HasInlineScalar ? ScalarEquals(other) : Equals(Value, other.Value);
     }
 
     /// <summary>
     /// 相等的对象表示和内联表示使用相同哈希，显式空 Variant 与默认 Variant 也保持一致。
     /// </summary>
-    public override int GetHashCode() => HashCode.Combine(Type, Value, IsArray, Dimensions);
+    public override int GetHashCode() => HasInlineScalar ? ScalarHashCode() : HasCompactLocalizedText
+        ? HashCode.Combine(Type, GetLocalizedText(), IsArray, Dimensions) : HashCode.Combine(Type, Value, IsArray, Dimensions);
 }
 
 /// <summary>

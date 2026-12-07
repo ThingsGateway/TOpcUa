@@ -92,6 +92,20 @@ class TransportProcessTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             process.finish(['closed'], deadline)
 
+    def test_early_exit_cannot_become_a_ready_process(self):
+        """宿主在业务就绪前退出时必须失败，不能把进程零退出码当成业务完成。"""
+        process = self.start('pass')
+        with self.assertRaisesRegex(ValueError, 'Expected transport phase ready'):
+            process.expect('ready', time.monotonic() + 10)
+
+    def test_nonzero_exit_after_complete_phases_is_rejected(self):
+        """宿主报告最后阶段后仍可能关闭失败，阶段齐全不能覆盖非零退出码。"""
+        process = self.start('import sys; print(\'TransportMeasurement: {"kind":"closed"}\', flush=True); sys.exit(7)')
+        deadline = time.monotonic() + 10
+        process.expect('closed', deadline)
+        with self.assertRaisesRegex(ValueError, 'exit=7'):
+            process.finish(['closed'], deadline)
+
 
 if __name__ == '__main__':
     unittest.main()

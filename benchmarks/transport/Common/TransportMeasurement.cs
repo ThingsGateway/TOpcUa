@@ -44,9 +44,9 @@ internal static class TransportMeasurement
     }
 
     /// <summary>服务器保留真实地址空间和连接，begin与end之间不写日志或主动触发回收。</summary>
-    internal static async Task ServeAsync(CancellationToken cancellationToken)
+    internal static async Task ServeAsync(CancellationToken cancellationToken, TransportSecurity? security = null)
     {
-        Write(new TransportMessage("server-ready", Capture()));
+        Write(new TransportMessage("server-ready", Capture(), Security: security ?? TransportSecurity.None));
         while (await Console.In.ReadLineAsync(cancellationToken) is { } command)
         {
             if (command == "begin")
@@ -64,16 +64,16 @@ internal static class TransportMeasurement
         throw new InvalidOperationException("The measurement controller closed before stopping the server.");
     }
 
-    /// <summary>完整预热、全部结果校验和固定次数请求均由同一公开会话完成，控制等待不进入操作计时。</summary>
+    /// <summary>预热与实测沿用连续业务编号和同一会话，保留事件身份唯一性；控制等待不进入操作计时。</summary>
     internal static async Task RunAsync(ITransportBenchmarkClient client, string endpoint, string workload,
-        int batchSize, int operations, CancellationToken cancellationToken)
+        int batchSize, int operations, CancellationToken cancellationToken, TransportSecurity? security = null)
     {
         TransportContract.Validate(workload, batchSize, operations);
         await client.ConnectAsync(endpoint, cancellationToken);
         for (var iteration = 0; iteration < TransportContract.WarmupOperations; iteration++)
             await client.InvokeAsync(iteration, cancellationToken);
         var latencies = new long[operations];
-        Write(new TransportMessage("client-ready", Collect()));
+        Write(new TransportMessage("client-ready", Collect(), Security: security ?? TransportSecurity.None));
         if (await Console.In.ReadLineAsync(cancellationToken) != "go")
             throw new InvalidOperationException("The client measurement was not explicitly started.");
         var before = Capture();
@@ -87,7 +87,7 @@ internal static class TransportMeasurement
             attempted++;
             try
             {
-                await client.InvokeAsync(iteration, cancellationToken);
+                await client.InvokeAsync(iteration + TransportContract.WarmupOperations, cancellationToken);
                 successful++;
             }
             catch (Exception exception)

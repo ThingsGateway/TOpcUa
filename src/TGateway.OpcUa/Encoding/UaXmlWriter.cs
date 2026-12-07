@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -13,6 +14,21 @@ namespace TGateway.OpcUa;
 /// </summary>
 public sealed class UaXmlWriter : IDisposable
 {
+    /// <summary>完整 Base64 编码组使用三字节输入，固定块避免逐值创建词法缓冲。</summary>
+    private const int Base64BytesPerChunk = 768;
+
+    /// <summary>一个完整输入块对应的字符数，末块最多附加两个填充字符。</summary>
+    private const int Base64CharactersPerChunk = Base64BytesPerChunk / 3 * 4;
+
+    /// <summary>所有正文使用相同的只读词法配置，创建写入器时仅借用且不修改该实例。</summary>
+    private static readonly XmlWriterSettings WriterSettings = new()
+    {
+        Encoding = UaXmlSyntaxValidator.Utf8,
+        OmitXmlDeclaration = true,
+        NewLineHandling = NewLineHandling.Entitize,
+        CloseOutput = false
+    };
+
     /// <summary>
     /// 无业务命名空间时共用只读目录，避免逐消息建立相同 URI 索引。
     /// </summary>
@@ -41,13 +57,7 @@ public sealed class UaXmlWriter : IDisposable
         Context = context ?? StandardContext;
         Limits = limits ?? UaEncodingLimits.Default;
         _output = new UaModelExportStream(Limits.MaxMessageLength);
-        _writer = XmlWriter.Create(_output, new XmlWriterSettings
-        {
-            Encoding = UaXmlSyntaxValidator.Utf8,
-            OmitXmlDeclaration = true,
-            NewLineHandling = NewLineHandling.Entitize,
-            CloseOutput = false
-        });
+        _writer = XmlWriter.Create(_output, WriterSettings);
     }
 
     /// <summary>
@@ -198,8 +208,26 @@ public sealed class UaXmlWriter : IDisposable
         StartElement(name, namespaceUri);
         if (value == null)
             WriteNull();
+        else if (value.Length == 0)
+            _writer.WriteString(string.Empty);
         else
-            _writer.WriteBase64(value, 0, value.Length);
+        {
+            var characters = ArrayPool<char>.Shared.Rent(Base64CharactersPerChunk);
+            try
+            {
+                for (var offset = 0; offset < value.Length;)
+                {
+                    var count = Math.Min(Base64BytesPerChunk, value.Length - offset);
+                    var written = Convert.ToBase64CharArray(value, offset, count, characters, 0);
+                    _writer.WriteChars(characters, 0, written);
+                    offset += count;
+                }
+            }
+            finally
+            {
+                ArrayPool<char>.Shared.Return(characters, clearArray: true);
+            }
+        }
         EndElement();
     }
 
@@ -458,7 +486,13 @@ public sealed class UaXmlWriter : IDisposable
     /// </summary>
     public void Dispose()
     {
-        _writer.Dispose();
-        _output.Dispose();
+        try
+        {
+            _writer.Dispose();
+        }
+        finally
+        {
+            _output.Dispose();
+        }
     }
 }

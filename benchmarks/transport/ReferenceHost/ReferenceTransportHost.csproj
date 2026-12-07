@@ -12,5 +12,8 @@
     <Compile Include="..\Common\*.cs" Link="Measurement\%(Filename)%(Extension)" />
     <ProjectReference Include="..\..\..\..\opencode\UA-.NETStandard\src\Opc.Ua.Server\Opc.Ua.Server.csproj" />
     <ProjectReference Include="..\..\..\..\opencode\UA-.NETStandard\src\Opc.Ua.Client\Opc.Ua.Client.csproj" />
+    <!-- 官方依赖采用冻结构建规则，基准生成器继续使用本仓库的编译期工程设置。 -->
+    <ProjectReference Include="..\..\Generators\TGateway.OpcUa.BenchmarkGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <AdditionalFiles Include="..\Common\AggregateBenchmarks.xml" />
   </ItemGroup>
 </Project>

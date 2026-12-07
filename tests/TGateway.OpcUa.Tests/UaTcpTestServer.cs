@@ -275,6 +275,23 @@ internal sealed class UaTcpTestServer : IDisposable
         }
     }
 
+    /// <summary>独立构造当前请求的对称中止帧，验证客户端把原始错误交给对应等待者。</summary>
+    internal async Task AbortResponseAsync(uint requestId, uint status, string reason, CancellationToken cancellationToken)
+    {
+        var payload = new ArrayBufferWriter<byte>();
+        var writer = new UaBinaryWriter(payload);
+        writer.WriteUInt32(ChannelId);
+        writer.WriteUInt32(TokenId);
+        writer.WriteUInt32(++_sentSequence);
+        writer.WriteUInt32(requestId);
+        writer.WriteUInt32(status);
+        writer.WriteString(reason);
+        var frame = new byte[TcpHeaderLength + payload.WrittenCount];
+        new UaTcpHeader(UaTcpMessageType.Message, (byte)'A', frame.Length).Write(frame);
+        payload.WrittenSpan.CopyTo(frame.AsSpan(TcpHeaderLength));
+        await _stream.WriteAsync(frame, cancellationToken);
+    }
+
     /// <summary>
     /// 仅结束当前夹具拥有的连接和监听，不保留后台服务。
     /// </summary>

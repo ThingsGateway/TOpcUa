@@ -409,6 +409,154 @@ public sealed class JsonCodecTests
     }
 
     /// <summary>
+    /// 大正文的每次快照独占数组，后续快照、重复释放和另一编码器的写入不会改变已返回的内容。
+    /// </summary>
+    [TestCase(1)]
+    [TestCase(1024)]
+    [TestCase(65536)]
+    public void WriterSnapshotsOwnTheirBytesAfterGrowthAndDisposal(int length)
+    {
+        var value = new byte[length];
+        for (var index = 0; index < value.Length; index++)
+            value[index] = unchecked((byte)index);
+        using var writer = new UaJsonWriter();
+        writer.WriteByteString(value);
+        var first = writer.GetEncodedBytes();
+        var second = writer.GetEncodedBytes();
+        Assert.That(first, Is.Not.SameAs(second));
+        Assert.That(first, Is.EqualTo(second));
+        Array.Fill(first, byte.MaxValue);
+        Assert.That(writer.GetEncodedBytes(), Is.EqualTo(second));
+        writer.Dispose();
+        writer.Dispose();
+        Array.Fill(value, byte.MaxValue);
+        using (var next = new UaJsonWriter())
+        {
+            next.WriteByteString(value);
+            Assert.That(next.GetEncodedBytes(), Is.Not.EqualTo(second));
+        }
+        using var document = JsonDocument.Parse(second);
+        var decoded = document.RootElement.GetBytesFromBase64();
+        Assert.That(decoded, Has.Length.EqualTo(length));
+        for (var index = 0; index < decoded.Length; index++)
+            Assert.That(decoded[index], Is.EqualTo(unchecked((byte)index)));
+    }
+
+    /// <summary>
+    /// 两个同时存活并交错扩容的编码器保有各自未完成的正文，不会复用对方正在写入的缓冲。
+    /// </summary>
+    [Test]
+    public void InterleavedWritersKeepIndependentGrowingBodies()
+    {
+        const int count = 16384;
+        using var positive = new UaJsonWriter();
+        using var negative = new UaJsonWriter();
+        positive.StartArray(count);
+        negative.StartArray(count);
+        for (var index = 0; index < count; index++)
+        {
+            positive.WriteInt32(index);
+            negative.WriteInt32(-index);
+        }
+        positive.EndArray();
+        negative.EndArray();
+        var positiveBytes = positive.GetEncodedBytes();
+        positive.Dispose();
+        var negativeBytes = negative.GetEncodedBytes();
+        negative.Dispose();
+        using var positiveDocument = JsonDocument.Parse(positiveBytes);
+        using var negativeDocument = JsonDocument.Parse(negativeBytes);
+        Assert.That(positiveDocument.RootElement.GetArrayLength(), Is.EqualTo(count));
+        Assert.That(negativeDocument.RootElement.GetArrayLength(), Is.EqualTo(count));
+        var expectedPositive = 0;
+        foreach (var element in positiveDocument.RootElement.EnumerateArray())
+            Assert.That(element.GetInt32(), Is.EqualTo(expectedPositive++));
+        var expectedNegative = 0;
+        foreach (var element in negativeDocument.RootElement.EnumerateArray())
+            Assert.That(element.GetInt32(), Is.EqualTo(expectedNegative--));
+    }
+
+    /// <summary>
+    /// 已提交和待提交字节共用消息边界，超限失败释放缓冲后下一条消息仍能独立完成。
+    /// </summary>
+    [TestCase(31)]
+    [TestCase(4096)]
+    public void WriterChecksExactMessageBoundaryAfterBufferGrowth(int length)
+    {
+        var value = new string('x', length);
+        var exact = new UaEncodingLimits(length + 2, length);
+        using var successful = new UaJsonWriter(limits: exact);
+        successful.WriteString(value);
+        var expected = successful.GetEncodedBytes();
+        Assert.That(expected, Has.Length.EqualTo(length + 2));
+        using (var limited = new UaJsonWriter(limits: new UaEncodingLimits(length + 1, length)))
+        {
+            Assert.That(Assert.Throws<UaException>(() => limited.WriteString(value))!.StatusCode,
+                Is.EqualTo(UaStatusCodes.BadEncodingLimitsExceeded));
+        }
+        using var recovered = new UaJsonWriter(limits: exact);
+        recovered.WriteString(value);
+        Assert.That(recovered.GetEncodedBytes(), Is.EqualTo(expected));
+    }
+
+    /// <summary>
+    /// 已释放实例再次写入或释放不能触及后来创建的编码器，未完成正文退出也不污染下一条消息。
+    /// </summary>
+    [Test]
+    public void DisposedWriterCannotAffectItsSuccessor()
+    {
+        using var previous = new UaJsonWriter();
+        previous.StartObject();
+        previous.WriteProperty("Abandoned");
+        previous.WriteString("secret");
+        previous.Dispose();
+        using var next = new UaJsonWriter();
+        next.StartObject();
+        next.WriteProperty("Value");
+        Assert.Throws<ObjectDisposedException>(() => previous.WriteInt32(100));
+        Assert.Throws<ObjectDisposedException>(() => previous.GetEncodedBytes());
+        previous.Dispose();
+        next.WriteInt32(7);
+        next.EndObject();
+        Assert.That(next.GetEncodedBytes(), Is.EqualTo("{\"Value\":7}"u8.ToArray()));
+    }
+
+    /// <summary>
+    /// 默认词法器复用不能覆盖显式缩进和深度规则，定制编码失败后默认编码仍使用自身配额。
+    /// </summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void WriterReuseKeepsExplicitFormattingAndDepth(bool indented)
+    {
+        using (var warmup = new UaJsonWriter())
+            warmup.WriteNull();
+        using (var restricted = new UaJsonWriter(limits: new UaEncodingLimits(maxDepth: 2),
+            options: UaJsonEncodingOptions.Compact with { Indented = indented }))
+        {
+            restricted.StartArray(1);
+            restricted.StartArray(1);
+            Assert.That(Assert.Throws<UaException>(() => restricted.StartArray(1))!.StatusCode,
+                Is.EqualTo(UaStatusCodes.BadEncodingLimitsExceeded));
+            restricted.WriteInt32(1);
+            restricted.EndArray();
+            restricted.EndArray();
+            using var document = JsonDocument.Parse(restricted.GetEncodedBytes());
+            Assert.That(document.RootElement[0][0].GetInt32(), Is.EqualTo(1));
+            var text = Encoding.UTF8.GetString(restricted.GetEncodedBytes());
+            Assert.That(text.Contains('\n'), Is.EqualTo(indented));
+        }
+        using var normal = new UaJsonWriter();
+        normal.StartArray(1);
+        normal.StartArray(1);
+        normal.StartArray(1);
+        normal.WriteInt32(2);
+        normal.EndArray();
+        normal.EndArray();
+        normal.EndArray();
+        Assert.That(normal.GetEncodedBytes(), Is.EqualTo("[[[2]]]"u8.ToArray()));
+    }
+
+    /// <summary>
     /// 测试数据显式指定安全名称，原始边界值与Unicode正文只进入数据部分。
     /// </summary>
     private static TestCaseData Scalar(string name, UaBuiltInType type, object? value, string expected) =>

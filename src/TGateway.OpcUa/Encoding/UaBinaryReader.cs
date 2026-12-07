@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -18,9 +19,45 @@ public ref struct UaBinaryReader
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
     /// <summary>
+    /// GUID 在 NodeId Binary 头中的形式编号，与节点值中的种类编号分开维护。
+    /// </summary>
+    private const byte GuidNodeIdEncoding = 4;
+
+    /// <summary>
+    /// 不透明节点的 Binary 编号，正文沿用 ByteString 的长度、配额和独占存储规则。
+    /// </summary>
+    private const byte OpaqueNodeIdEncoding = 5;
+
+    /// <summary>
+    /// 重复文本按固定字符片段比较，栈占用不随协议字段长度增长。
+    /// </summary>
+    private const int TextComparisonCharacterCapacity = 128;
+
+    /// <summary>延后正文至少占当前响应的一半，防止单个小字段长期保留巨大响应数组。</summary>
+    private const int MaximumDeferredBodyRetentionRatio = 2;
+
+    /// <summary>小正文直接复制，避免延后载体及同步成本高于原始短数组。</summary>
+    private const int MinimumDeferredBodyLength = 64;
+
+    /// <summary>
     /// 调用方在当前同步解码期间保持有效的输入。
     /// </summary>
     private readonly ReadOnlySpan<byte> _input;
+
+    /// <summary>仅内部独占响应允许延后复制扩展正文，公开 Span 入口始终立即取得所有权。</summary>
+    private readonly ReadOnlyMemory<byte> _ownedInput;
+
+    /// <summary>分段消息只向前推进，字段读取不重复从序列起点查找。</summary>
+    private ReadOnlySequence<byte> _sequence;
+
+    /// <summary>普通公开 Span 入口使用连续路径，内部稳定消息可以选择分段读取。</summary>
+    private readonly bool _segmentedInput;
+
+    /// <summary>客户端可以延后物化扩展正文，服务器请求保持立即复制到业务模型的所有权。</summary>
+    private readonly bool _deferSegmentedBodies;
+
+    /// <summary>按真实底层数组容量决定延后门槛，安全头或外层切片也属于实际保留内存。</summary>
+    private readonly int _minimumDeferredBodyLength;
 
     /// <summary>
     /// 当前消息共享配额。
@@ -43,7 +80,7 @@ public ref struct UaBinaryReader
     private int _allocationRemaining;
 
     /// <summary>
-    /// 当前读取器最近解码的非空文本，重复 ASCII 名称直接复用，不保留可被调用方改写的输入切片。
+    /// 当前读取器最近解码的非空文本，重复名称直接复用，不保留可被调用方改写的输入切片。
     /// </summary>
     private string? _lastString;
 
@@ -51,6 +88,34 @@ public ref struct UaBinaryReader
     /// 前一个不同的非空文本，覆盖名称与语言标签交替出现的情况，存储始终限制为两个字符串引用。
     /// </summary>
     private string? _previousString;
+
+    /// <summary>当前消息最近出现的语言标签，正文交替读取时不会淘汰该标签。</summary>
+    private string? _lastLocalizedLocale;
+
+    /// <summary>保留前一个不同的语言标签，常见双语言切换只借用不可变字符串。</summary>
+    private string? _previousLocalizedLocale;
+
+    /// <summary>当前消息最近出现的本地化正文，与普通字段和语言标签分别复用。</summary>
+    private string? _lastLocalizedText;
+
+    /// <summary>保留前一个不同的本地化正文，容量固定且不持有接收字节。</summary>
+    private string? _previousLocalizedText;
+
+    /// <summary>
+    /// 当前读取器最近装箱的只读节点身份，重复事件字段复用同一数值或文本载体。
+    /// </summary>
+    private object? _lastNodeId;
+
+    /// <summary>
+    /// 前一个不同的只读节点身份，覆盖事件类型与来源交替出现，缓存大小始终固定。
+    /// </summary>
+    private object? _previousNodeId;
+
+    /// <summary>由连接提供有界身份缓存；客户端启用同步，公开读取器保持请求内所有权。</summary>
+    private readonly UaNodeIdTextCache? _nodeIdTextCache;
+
+    /// <summary>仅客户端生成的端点元数据读取入口使用，普通值与认证文本不进入共享缓存。</summary>
+    private readonly UaMetadataTextCache? _metadataTextCache;
 
     /// <summary>
     /// 在读取字段前限制输入整体大小。
@@ -64,6 +129,43 @@ public ref struct UaBinaryReader
         _allocationRemaining = _limits.MaxMessageLength;
     }
 
+    /// <summary>连接读取器复用短节点身份，但每次命中仍扣除完整逻辑分配配额。</summary>
+    internal UaBinaryReader(ReadOnlySpan<byte> input, UaEncodingLimits? limits, UaNodeIdTextCache cache)
+        : this(input, limits)
+    {
+        _nodeIdTextCache = cache;
+    }
+
+    /// <summary>借用接收者独占的完整响应；只有扩展正文可保存切片，其他可变字段仍立即复制。</summary>
+    internal UaBinaryReader(ReadOnlyMemory<byte> ownedInput, UaEncodingLimits? limits, bool deferExtensionBodies,
+        UaMetadataTextCache? metadataTextCache = null, UaNodeIdTextCache? nodeIdTextCache = null)
+        : this(ownedInput.Span, limits)
+    {
+        _metadataTextCache = metadataTextCache;
+        _nodeIdTextCache = nodeIdTextCache;
+        _ownedInput = deferExtensionBodies ? ownedInput : default;
+        var retainedLength = MemoryMarshal.TryGetArray(_ownedInput, out var buffer) ? buffer.Array?.Length ?? 0 : _ownedInput.Length;
+        _minimumDeferredBodyLength = Math.Max(MinimumDeferredBodyLength,
+            retainedLength / MaximumDeferredBodyRetentionRatio + retainedLength % MaximumDeferredBodyRetentionRatio);
+    }
+
+    /// <summary>借用已经独占的有界消息段，缓存只复用节点文本，扩展正文按调用方所有权要求保存。</summary>
+    internal UaBinaryReader(ReadOnlySequence<byte> ownedInput, UaEncodingLimits? limits = null,
+        UaNodeIdTextCache? cache = null, bool deferExtensionBodies = true, UaMetadataTextCache? metadataTextCache = null)
+        : this(default(ReadOnlySpan<byte>), limits)
+    {
+        if (ownedInput.Length > _limits.MaxMessageLength)
+            throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "UA message exceeds the decoding limit.");
+        _sequence = ownedInput;
+        _segmentedInput = true;
+        _deferSegmentedBodies = deferExtensionBodies;
+        _nodeIdTextCache = cache;
+        _metadataTextCache = metadataTextCache;
+        var retainedLength = UaSegmentedBody.SequenceRetainedBytes(ownedInput);
+        _minimumDeferredBodyLength = (int)Math.Min(int.MaxValue, Math.Max(MinimumDeferredBodyLength,
+            retainedLength / MaximumDeferredBodyRetentionRatio + retainedLength % MaximumDeferredBodyRetentionRatio));
+    }
+
     /// <summary>
     /// 已经消费的字节数。
     /// </summary>
@@ -72,7 +174,7 @@ public ref struct UaBinaryReader
     /// <summary>
     /// 还未消费的字节数。
     /// </summary>
-    public readonly int Remaining => _input.Length - _position;
+    public readonly int Remaining => _segmentedInput ? (int)_sequence.Length : _input.Length - _position;
 
     /// <summary>
     /// 借用一个已检查长度的输入切片。
@@ -81,9 +183,32 @@ public ref struct UaBinaryReader
     {
         if (length < 0 || length > Remaining)
             throw new UaException(UaStatusCodes.BadDecodingError, "Truncated UA binary payload.");
+        if (_segmentedInput)
+        {
+            var portion = _sequence.Slice(0, length);
+            var bytes = portion.IsSingleSegment ? portion.FirstSpan : portion.ToArray();
+            _sequence = _sequence.Slice(length);
+            _position += length;
+            return bytes;
+        }
         var result = _input.Slice(_position, length);
         _position += length;
         return result;
+    }
+
+    /// <summary>直接填满调用方的最终存储，跨段字段不建立等长的中间数组。</summary>
+    private void ReadRawTo(Span<byte> destination)
+    {
+        if (!_segmentedInput)
+        {
+            ReadRaw(destination.Length).CopyTo(destination);
+            return;
+        }
+        if (destination.Length > Remaining)
+            throw new UaException(UaStatusCodes.BadDecodingError, "Truncated UA binary payload.");
+        _sequence.Slice(0, destination.Length).CopyTo(destination);
+        _sequence = _sequence.Slice(destination.Length);
+        _position += destination.Length;
     }
 
     /// <summary>
@@ -223,26 +348,130 @@ public ref struct UaBinaryReader
     /// 保留空引用与空文本，重复名称仍按 UTF-16 最坏成本扣除逻辑预算。
     /// </summary>
     public string? ReadString()
+        => ReadStringCore(false);
+
+    /// <summary>生成的端点描述可以复用有界短文本，每个字段仍独立验证长度并扣除逻辑配额。</summary>
+    internal string? ReadMetadataString()
+        => ReadStringCore(true);
+
+    /// <summary>普通值和元数据共享严格UTF、消费位置及安全预算，仅元数据允许跨响应复用文本。</summary>
+    private string? ReadStringCore(bool metadata)
+        => ReadStringCore(metadata, ref _lastString, ref _previousString);
+
+    /// <summary>调用方指定同一语义字段的两个近期值，每次命中仍检查完整字节并扣除逻辑配额。</summary>
+    private string? ReadStringCore(bool metadata, scoped ref string? lastString, scoped ref string? previousString)
     {
         var length = ReadByteLength();
         if (length < 0)
             return null;
-        var bytes = ReadRaw(length);
         ClaimAllocation(length * 2L);
         if (length == 0)
             return string.Empty;
-        if (_lastString is { } previous && Ascii.Equals(bytes, previous))
-            return previous;
-        if (_previousString is { } earlier && Ascii.Equals(bytes, earlier))
+        if (_segmentedInput && _sequence.FirstSpan.Length < length)
         {
-            _previousString = _lastString;
-            return _lastString = earlier;
+            var sequence = _sequence.Slice(0, length);
+            _sequence = _sequence.Slice(length);
+            _position += length;
+            try
+            {
+                var text = metadata && _metadataTextCache != null ? _metadataTextCache.Read(sequence, Utf8) : Utf8.GetString(sequence);
+                if (text == lastString) return lastString;
+                if (text == previousString)
+                {
+                    previousString = lastString;
+                    return lastString = text;
+                }
+                previousString = lastString;
+                return lastString = text;
+            }
+            catch (DecoderFallbackException exception)
+            {
+                throw new UaException(UaStatusCodes.BadDecodingError, "Invalid UTF-8 in UA string.", exception);
+            }
+        }
+        var bytes = ReadRaw(length);
+        if (lastString is { } previous && MatchesText(bytes, previous))
+            return previous;
+        if (previousString is { } earlier && MatchesText(bytes, earlier))
+        {
+            previousString = lastString;
+            return lastString = earlier;
         }
         try
         {
-            var value = Utf8.GetString(bytes);
+            var value = metadata && _metadataTextCache != null ? _metadataTextCache.Read(bytes, Utf8) : Utf8.GetString(bytes);
+            previousString = lastString;
+            return lastString = value;
+        }
+        catch (DecoderFallbackException exception)
+        {
+            throw new UaException(UaStatusCodes.BadDecodingError, "Invalid UTF-8 in UA string.", exception);
+        }
+    }
+
+    /// <summary>
+    /// ASCII 直接比较；Unicode 名称先按长度和末字符排除不同值，只有可能相等时进入完整比较。
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool MatchesText(ReadOnlySpan<byte> bytes, string text)
+    {
+        if (bytes.Length == text.Length)
+            return Ascii.Equals(bytes, text);
+        if (bytes.Length < text.Length || bytes.Length > (long)text.Length * 3)
+            return false;
+        if (char.IsAscii(text[^1]))
+        {
+            if (bytes[^1] != text[^1])
+                return false;
+        }
+        else if (Rune.DecodeLastFromUtf8(bytes, out var last, out _) != OperationStatus.Done
+            || Rune.DecodeLastFromUtf16(text.AsSpan(), out var expected, out _) != OperationStatus.Done || last != expected)
+            return false;
+        return !Ascii.IsValid(text) && MatchesUnicodeText(bytes, text);
+    }
+
+    /// <summary>
+    /// 固定栈缓冲仅用于 Unicode 命中候选，分段严格解码并完整比较所有字符。
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool MatchesUnicodeText(ReadOnlySpan<byte> bytes, string text)
+    {
+        Span<char> characters = stackalloc char[TextComparisonCharacterCapacity];
+        var remaining = text.AsSpan();
+        while (!bytes.IsEmpty)
+        {
+            var status = System.Text.Unicode.Utf8.ToUtf16(bytes, characters, out var consumed, out var written,
+                replaceInvalidSequences: false);
+            if (status is not (OperationStatus.Done or OperationStatus.DestinationTooSmall)
+                || written > remaining.Length || !characters[..written].SequenceEqual(remaining[..written]))
+                return false;
+            bytes = bytes[consumed..];
+            remaining = remaining[written..];
+        }
+        return remaining.IsEmpty;
+    }
+
+    /// <summary>缓存只接受节点标识文本，严格UTF错误、长度和逻辑配额与普通字符串一致。</summary>
+    private string? ReadNodeIdText()
+    {
+        if (_nodeIdTextCache == null) return ReadString();
+        var length = ReadByteLength();
+        if (length < 0) return null;
+        ClaimAllocation(length * 2L);
+        try
+        {
+            string text;
+            if (!_segmentedInput || _sequence.FirstSpan.Length >= length)
+                text = _nodeIdTextCache.Read(ReadRaw(length), Utf8);
+            else
+            {
+                var sequence = _sequence.Slice(0, length);
+                _sequence = _sequence.Slice(length);
+                _position += length;
+                text = _nodeIdTextCache.Read(sequence, Utf8);
+            }
             _previousString = _lastString;
-            return _lastString = value;
+            return _lastString = text;
         }
         catch (DecoderFallbackException exception)
         {
@@ -258,9 +487,10 @@ public ref struct UaBinaryReader
         var length = ReadByteLength();
         if (length < 0)
             return null;
-        var bytes = ReadRaw(length);
         ClaimAllocation(length);
-        return bytes.ToArray();
+        var bytes = GC.AllocateUninitializedArray<byte>(length);
+        ReadRawTo(bytes);
+        return bytes;
     }
 
     /// <summary>
@@ -289,10 +519,63 @@ public ref struct UaBinaryReader
     /// </summary>
     public UaNodeId ReadNodeId()
     {
+        return ReadNodeIdCore(ReadNodeIdEncoding());
+    }
+
+    /// <summary>
+    /// 普通节点和 Variant 节点共用头字节校验，扩展标志只由 ExpandedNodeId 入口处理。
+    /// </summary>
+    private byte ReadNodeIdEncoding()
+    {
         var encoding = ReadByte();
         if ((encoding & 0xc0) != 0)
             throw new UaException(UaStatusCodes.BadDecodingError, "Expanded flags are not allowed in NodeId.");
-        return ReadNodeIdCore(encoding);
+        return encoding;
+    }
+
+    /// <summary>
+    /// 完整解码节点后仅复用不可变身份的装箱结果，不透明标识仍各自持有独占字节数组。
+    /// </summary>
+    internal UaVariant ReadNodeIdVariant()
+    {
+        var encoding = ReadNodeIdEncoding();
+        UaNodeId node;
+        if (encoding == GuidNodeIdEncoding)
+        {
+            var namespaceIndex = ReadUInt16();
+            var identifier = ReadGuid();
+            if (_lastNodeId is UaNodeId last && last.Kind == UaNodeId.GuidKind
+                && last.NamespaceIndex == namespaceIndex && last.GuidIdentifier == identifier)
+                return new UaVariant(UaBuiltInType.NodeId, _lastNodeId);
+            if (_previousNodeId is UaNodeId previous && previous.Kind == UaNodeId.GuidKind
+                && previous.NamespaceIndex == namespaceIndex && previous.GuidIdentifier == identifier)
+                return PromotePreviousNodeId();
+            node = new UaNodeId(identifier, namespaceIndex);
+        }
+        else
+        {
+            node = ReadNodeIdCore(encoding);
+            if (node.Kind == UaNodeId.OpaqueKind)
+                return new UaVariant(UaBuiltInType.NodeId, node);
+            if (_lastNodeId is UaNodeId last && last == node)
+                return new UaVariant(UaBuiltInType.NodeId, _lastNodeId);
+            if (_previousNodeId is UaNodeId previous && previous == node)
+                return PromotePreviousNodeId();
+        }
+        _previousNodeId = _lastNodeId;
+        _lastNodeId = node;
+        return new UaVariant(UaBuiltInType.NodeId, _lastNodeId);
+    }
+
+    /// <summary>
+    /// 命中前一个身份后交换两个引用，普通节点与 GUID 节点保持相同的近期顺序。
+    /// </summary>
+    private UaVariant PromotePreviousNodeId()
+    {
+        var storage = _previousNodeId;
+        _previousNodeId = _lastNodeId;
+        _lastNodeId = storage;
+        return new UaVariant(UaBuiltInType.NodeId, storage);
     }
 
     /// <summary>
@@ -317,21 +600,17 @@ public ref struct UaBinaryReader
             case 3:
             {
                 var ns = ReadUInt16();
-                return new UaNodeId(ReadString() ?? string.Empty, ns);
+                return new UaNodeId(ReadNodeIdText() ?? string.Empty, ns);
             }
-            case 4:
+            case GuidNodeIdEncoding:
             {
                 var ns = ReadUInt16();
                 return new UaNodeId(ReadGuid(), ns);
             }
-            case 5:
+            case OpaqueNodeIdEncoding:
             {
                 var ns = ReadUInt16();
-                var length = ReadByteLength();
-                if (length < 0)
-                    length = 0;
-                ClaimAllocation(length);
-                return new UaNodeId(ReadRaw(length), ns);
+                return UaNodeId.FromOwnedOpaque(ReadByteString() ?? Array.Empty<byte>(), ns);
             }
             default:
                 throw new UaException(UaStatusCodes.BadDecodingError, "Invalid NodeId encoding byte.");
@@ -362,12 +641,20 @@ public ref struct UaBinaryReader
     /// 校验存在位后读取本地化文本。
     /// </summary>
     public UaLocalizedText ReadLocalizedText()
+        => ReadLocalizedTextCore(false);
+
+    /// <summary>端点应用名称的语言和正文复用有界文本缓存，存在位和逻辑配额仍逐字段校验。</summary>
+    internal UaLocalizedText ReadMetadataLocalizedText()
+        => ReadLocalizedTextCore(true);
+
+    /// <summary>普通值与元数据共用本地化文本格式校验，只由生成字段决定是否复用不可变字符串。</summary>
+    private UaLocalizedText ReadLocalizedTextCore(bool metadata)
     {
         var mask = ReadByte();
         if ((mask & ~3) != 0)
             throw new UaException(UaStatusCodes.BadDecodingError, "Invalid LocalizedText mask.");
-        var locale = (mask & 1) != 0 ? ReadString() : null;
-        var text = (mask & 2) != 0 ? ReadString() : null;
+        var locale = (mask & 1) != 0 ? ReadStringCore(metadata, ref _lastLocalizedLocale, ref _previousLocalizedLocale) : null;
+        var text = (mask & 2) != 0 ? ReadStringCore(metadata, ref _lastLocalizedText, ref _previousLocalizedText) : null;
         return new UaLocalizedText(text, locale);
     }
 
@@ -380,7 +667,28 @@ public ref struct UaBinaryReader
         var encoding = ReadByte();
         if (encoding > 2)
             throw new UaException(UaStatusCodes.BadDecodingError, "Invalid ExtensionObject encoding.");
-        return new UaExtensionObject(id, encoding, encoding == 0 ? null : ReadByteString());
+        if (encoding == 0)
+            return new UaExtensionObject(id, encoding);
+        if (_ownedInput.IsEmpty && !_segmentedInput)
+            return new UaExtensionObject(id, encoding, ReadByteString());
+        var length = ReadByteLength();
+        if (length < 0)
+            return new UaExtensionObject(id, encoding);
+        var offset = _position;
+        ClaimAllocation(length);
+        if (_segmentedInput)
+        {
+            var body = _sequence.Slice(0, length);
+            _sequence = _sequence.Slice(length);
+            _position += length;
+            return _deferSegmentedBodies && length >= _minimumDeferredBodyLength
+                ? UaExtensionObject.FromOwnedBody(id, encoding, body)
+                : new UaExtensionObject(id, encoding, body.ToArray());
+        }
+        var bytes = ReadRaw(length);
+        return length >= _minimumDeferredBodyLength
+            ? UaExtensionObject.FromOwnedBody(id, encoding, _ownedInput.Slice(offset, length))
+            : new UaExtensionObject(id, encoding, bytes.ToArray());
     }
 
     /// <summary>
@@ -417,9 +725,8 @@ public ref struct UaBinaryReader
             return null;
         if (length == 0)
             return Array.Empty<T>();
-        var bytes = ReadRaw(checked(length * Unsafe.SizeOf<T>()));
         var result = GC.AllocateUninitializedArray<T>(length);
-        bytes.CopyTo(MemoryMarshal.AsBytes(result.AsSpan()));
+        ReadRawTo(MemoryMarshal.AsBytes(result.AsSpan()));
         return result;
     }
 

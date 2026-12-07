@@ -1,7 +1,7 @@
 using System;
 using System.Buffers;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -60,9 +60,9 @@ public sealed class UaAddressSpace
     /// </summary>
     private HashSet<UaNodeId>? _singleVersionOwners;
     /// <summary>
-    /// 按协议节点身份索引当前节点。
+    /// 按协议节点身份索引当前节点；不可变树在模型事务之间共享未变化的分支，读取继续使用已发布根。
     /// </summary>
-    private ConcurrentDictionary<UaNodeId, UaNode> _nodes = new();
+    private ImmutableDictionary<UaNodeId, UaNode> _nodes = ImmutableDictionary<UaNodeId, UaNode>.Empty;
 
     /// <summary>
     /// 当前索引中的 View 数量；单节点变更在模型锁内维护，暂存图仅在成功提交后发布自己的数量。
@@ -75,45 +75,36 @@ public sealed class UaAddressSpace
     private readonly object _modelGate = new();
 
     /// <summary>
-    /// 每个节点的正向与反向引用。
+    /// 每个节点的正向与反向引用；模型锁保护构建器，事务共享稳定树根并复用自己的可写分支。
     /// </summary>
-    private Dictionary<UaNodeId, List<UaReference>> _references = new();
+    private ImmutableDictionary<UaNodeId, ImmutableList<UaReference>.Builder>.Builder _references = ImmutableDictionary.CreateBuilder<UaNodeId, ImmutableList<UaReference>.Builder>();
+
+    /// <summary>事务借用原引用树，首次写入分离对应构建器；模型锁保护原图直到提交或回滚结束。</summary>
+    private readonly ImmutableDictionary<UaNodeId, ImmutableList<UaReference>.Builder>.Builder? _sharedReferences;
 
     /// <summary>
     /// 数据类型和对象类型的直接父类，安装引用时检查同类、单亲及无环约束。
     /// </summary>
     private Dictionary<UaNodeId, UaNodeId> _typeParents = new();
 
+    /// <summary>事务借用原类型父链，只有实际改变继承关系时才取得独占索引。</summary>
+    private readonly Dictionary<UaNodeId, UaNodeId>? _sharedTypeParents;
+
     /// <summary>
     /// 自定义 HasEncoding 反向索引，扩展对象的编码节点不能充当数据类型身份。
     /// </summary>
     private Dictionary<UaNodeId, UaNodeId> _encodingTypes = new();
 
+    /// <summary>事务借用原编码映射，普通对象和诊断节点的变更不复制整张类型表。</summary>
+    private readonly Dictionary<UaNodeId, UaNodeId>? _sharedEncodingTypes;
+
     /// <summary>
     /// 标准引用的直接父类与自定义 HasSubtype 关系，沿单一父链查询时不分配临时集合。
     /// </summary>
-    private Dictionary<UaNodeId, UaNodeId> _referenceParents = new()
-    {
-        [UaNodeIds.NonHierarchicalReferences] = UaNodeIds.References,
-        [UaNodeIds.HierarchicalReferences] = UaNodeIds.References,
-        [UaNodeIds.HasChild] = UaNodeIds.HierarchicalReferences,
-        [UaNodeIds.Organizes] = UaNodeIds.HierarchicalReferences,
-        [UaNodeIds.HasEventSource] = UaNodeIds.HierarchicalReferences,
-        [UaNodeIds.HasModellingRule] = UaNodeIds.NonHierarchicalReferences,
-        [UaNodeIds.HasEncoding] = UaNodeIds.NonHierarchicalReferences,
-        [UaNodeIds.HasDescription] = UaNodeIds.NonHierarchicalReferences,
-        [UaNodeIds.HasTypeDefinition] = UaNodeIds.NonHierarchicalReferences,
-        [UaNodeIds.GeneratesEvent] = UaNodeIds.NonHierarchicalReferences,
-        [UaNodeIds.Aggregates] = UaNodeIds.HasChild,
-        [UaNodeIds.HasSubtype] = UaNodeIds.HasChild,
-        [UaNodeIds.HasProperty] = UaNodeIds.Aggregates,
-        [UaNodeIds.HasComponent] = UaNodeIds.Aggregates,
-        [UaNodeIds.HasNotifier] = UaNodeIds.HasEventSource,
-        [UaNodeIds.HasOrderedComponent] = UaNodeIds.HasComponent,
-        [UaNodeIds.HasArgumentDescription] = UaNodeIds.HasComponent,
-        [UaNodeIds.HasOptionalInputArgumentDescription] = UaNodeIds.HasArgumentDescription,
-        [UaNodeIds.HasHistoricalConfiguration] = UaNodeIds.Aggregates
-    };
+    private Dictionary<UaNodeId, UaNodeId> _referenceParents;
+
+    /// <summary>事务借用标准与自定义引用父链，发生引用类型增删时再分离。</summary>
+    private readonly Dictionary<UaNodeId, UaNodeId>? _sharedReferenceParents;
 
     /// <summary>
     /// URI 稳定身份表，索引零固定为标准命名空间。
@@ -140,6 +131,9 @@ public sealed class UaAddressSpace
     /// </summary>
     private Dictionary<UaNodeId, List<UaRemoteReference>>? _remoteReferences;
 
+    /// <summary>事务借用的远程引用列表与本地引用采用相同的首次写入复制规则。</summary>
+    private readonly Dictionary<UaNodeId, List<UaRemoteReference>>? _sharedRemoteReferences;
+
     /// <summary>
     /// 事务在模型锁外按提交顺序发送通知，不让事件订阅锁与地址空间锁形成反向等待。
     /// </summary>
@@ -154,6 +148,9 @@ public sealed class UaAddressSpace
     /// 被移除的实例直到整批提交才退役，失败的暂存删除不影响现有监控项。
     /// </summary>
     private readonly List<UaNode>? _stagedRetirements;
+
+    /// <summary>事务只复查发生过结构写入的节点；最终仍比较提交前后内容，抵消的增删不产生模型通知。</summary>
+    private readonly HashSet<UaNodeId>? _stagedAffected;
 
     /// <summary>
     /// 成功的非空模型事务、单项节点管理和声明更新的版本，普通值写入不推进模型代次。
@@ -190,15 +187,16 @@ public sealed class UaAddressSpace
     internal object ModelUpdateGate => _updateGate;
 
     /// <summary>
-    /// 暂存图只复制结构索引，不复制未改变的节点值；节点写入和监控项继续持有原实例。
+    /// 暂存图共享不可变节点和引用树，更新只复制变化的路径，节点值和监控项继续使用原实例。
     /// </summary>
     private UaAddressSpace(UaAddressSpace source, CancellationToken cancellationToken)
     {
-        _nodes = new(source._nodes);
+        cancellationToken.ThrowIfCancellationRequested();
+        _nodes = source._nodes;
         _viewCount = source._viewCount;
-        _typeParents = new(source._typeParents);
-        _encodingTypes = new(source._encodingTypes);
-        _referenceParents = new(source._referenceParents);
+        _typeParents = _sharedTypeParents = source._typeParents;
+        _encodingTypes = _sharedEncodingTypes = source._encodingTypes;
+        _referenceParents = _sharedReferenceParents = source._referenceParents;
         _namespaces = new(source._namespaces);
         _serverUris = new(source._serverUris);
         _textEncodingContext = source._textEncodingContext;
@@ -207,20 +205,53 @@ public sealed class UaAddressSpace
         _nodeSetCatalog = source._nodeSetCatalog == null ? null : new(source._nodeSetCatalog);
         _stagedTypeDefinitions = new();
         _stagedRetirements = new();
-        foreach (var pair in source._references)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            _references.Add(pair.Key, new(pair.Value));
-        }
+        _stagedAffected = new();
+        cancellationToken.ThrowIfCancellationRequested();
+        _references = source._references.ToImmutable().ToBuilder();
+        _sharedReferences = source._references;
         if (source._remoteReferences != null)
         {
-            _remoteReferences = new();
-            foreach (var pair in source._remoteReferences)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                _remoteReferences.Add(pair.Key, new(pair.Value));
-            }
+            _remoteReferences = new(source._remoteReferences);
+            _sharedRemoteReferences = source._remoteReferences;
         }
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>首次修改时仅分离构建器及变化的树路径，后续写入复用本事务的分支，失败不会改变原图。</summary>
+    private ImmutableList<UaReference>.Builder WritableReferences(UaNodeId id)
+    {
+        var references = _references[id];
+        if (_sharedReferences != null && _sharedReferences.TryGetValue(id, out var shared) && ReferenceEquals(references, shared))
+        {
+            references = references.ToImmutable().ToBuilder();
+            _references[id] = references;
+        }
+        return references;
+    }
+
+    /// <summary>远程列表在已完成引用合法性检查后取得独占副本，失败事务不能修改原图。</summary>
+    private List<UaRemoteReference> WritableRemoteReferences(UaNodeId id)
+    {
+        var references = _remoteReferences![id];
+        if (_sharedRemoteReferences != null && _sharedRemoteReferences.TryGetValue(id, out var shared) && ReferenceEquals(references, shared))
+            _remoteReferences[id] = references = new(references);
+        return references;
+    }
+
+    /// <summary>类型索引首次真实写入前复制；同一事务后续写入继续使用自己的字典。</summary>
+    private static Dictionary<UaNodeId, UaNodeId> WritableTypeIndex(ref Dictionary<UaNodeId, UaNodeId> index,
+        Dictionary<UaNodeId, UaNodeId>? shared)
+    {
+        if (ReferenceEquals(index, shared)) index = new(index);
+        return index;
+    }
+
+    /// <summary>删除不存在的类型身份不构造副本，实际删除保持事务与原图的索引隔离。</summary>
+    private static void RemoveTypeIndex(ref Dictionary<UaNodeId, UaNodeId> index,
+        Dictionary<UaNodeId, UaNodeId>? shared, UaNodeId id)
+    {
+        if (!ReferenceEquals(index, shared)) index.Remove(id);
+        else if (index.ContainsKey(id)) WritableTypeIndex(ref index, shared).Remove(id);
     }
 
     /// <summary>
@@ -243,7 +274,7 @@ public sealed class UaAddressSpace
             foreach (var node in nodes)
                 if (staged.TryGetNode(node.NodeId, out var current) && ReferenceEquals(current, node)) ids.Add(node.NodeId);
             return new UaAddressSpaceUpdate(removedNodes: ids);
-        }, default);
+        }, default, prepareReadOnly: true);
 
     /// <summary>类型化目录的引用更新在模型事务锁内再次核对原节点所有权，不能把旧句柄的关系加到同编号替代实例。</summary>
     internal UaModelChangeSet ApplyOwnedReferences(UaNode source, UaNode target, UaAddressSpaceUpdate update)
@@ -253,7 +284,7 @@ public sealed class UaAddressSpace
                 || !staged.TryGetNode(target.NodeId, out var currentTarget) || !ReferenceEquals(target, currentTarget))
                 throw new UaException(UaStatusCodes.BadNodeIdUnknown, "A reference endpoint has been removed or replaced.");
             return update;
-        }, default);
+        }, default, prepareReadOnly: true);
 
     /// <summary>
     /// 资源目录的增量事务在模型锁内复查全部原实例，检查后到提交之间宿主不能替换同编号节点。
@@ -265,7 +296,7 @@ public sealed class UaAddressSpace
                 if (!staged.TryGetNode(node.NodeId, out var current) || !ReferenceEquals(node, current))
                     throw new UaException(UaStatusCodes.BadNodeIdUnknown, "An owned model node has been removed or replaced.");
             return update;
-        }, default, validateImportedNodes: false);
+        }, default, validateImportedNodes: false, prepareReadOnly: true);
 
     /// <summary>
     /// 内部目录在模型事务内准备更新，并在图发布后、任何外部通知之前提交自己的不可变快照。
@@ -315,24 +346,8 @@ public sealed class UaAddressSpace
                         throw new UaException(status, "An address space reference removal failed.");
                     }
                 }
-                foreach (var id in update.RemovedNodes)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var status = staged.DeleteNode(new DeleteNodesItem { NodeId = id, DeleteTargetReferences = true });
-                    if (status != UaStatusCodes.Good)
-                    {
-                        throw new UaException(status, "An address space node removal failed.");
-                    }
-                }
-                foreach (var node in update.AddedNodes)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (node != null && staged._stagedRetirements!.Contains(node))
-                    {
-                        throw new ArgumentException("A replacement requires a new node instance.", nameof(update));
-                    }
-                    staged.AddNodeCore(node!, true);
-                }
+                staged.RemoveNodes(update.RemovedNodes, cancellationToken);
+                staged.AddNodes(update.AddedNodes, cancellationToken);
                 foreach (var node in update.AddedNodes)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -600,41 +615,43 @@ public sealed class UaAddressSpace
     }
 
     /// <summary>
-    /// 节点身份替换分别报告退役和新建，双向引用只按受影响节点合并动词；高扇出节点使用集合避免平方比较。
+    /// 只比较事务中写过结构的节点，身份替换分别报告退役和新建；双向及远程引用仍按最终差异合并动词。
     /// </summary>
     private List<UaModelChange> ChangesBetween(UaAddressSpace staged, CancellationToken cancellationToken)
     {
-        var changes = new List<UaModelChange>();
-        foreach (var pair in _nodes)
+        var changes = new List<UaModelChange>(staged._stagedAffected!.Count);
+        foreach (var id in staged._stagedAffected!)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var exists = staged._nodes.TryGetValue(pair.Key, out var next);
-            if (!exists || !ReferenceEquals(pair.Value, next))
+            if (!_nodes.TryGetValue(id, out var previous)) continue;
+            var exists = staged._nodes.TryGetValue(id, out var next);
+            if (!exists || !ReferenceEquals(previous, next))
             {
-                changes.Add(new(pair.Key, pair.Value.TypeDefinition, ModelChangeStructureVerbMask.NodeDeleted));
+                changes.Add(new(id, previous.TypeDefinition, ModelChangeStructureVerbMask.NodeDeleted));
             }
             else
             {
-                var before = _references[pair.Key];
-                var after = staged._references[pair.Key];
+                var before = _references[id];
+                var after = staged._references[id];
                 var verb = default(ModelChangeStructureVerbMask);
                 if (HasNewReferences(before, after)) verb |= ModelChangeStructureVerbMask.ReferenceDeleted;
                 if (HasNewReferences(after, before)) verb |= ModelChangeStructureVerbMask.ReferenceAdded;
-                var oldRemote = _remoteReferences != null && _remoteReferences.TryGetValue(pair.Key, out var previousRemote)
+                var oldRemote = _remoteReferences != null && _remoteReferences.TryGetValue(id, out var previousRemote)
                     ? previousRemote : null;
-                var newRemote = staged._remoteReferences != null && staged._remoteReferences.TryGetValue(pair.Key, out var nextRemote)
+                var newRemote = staged._remoteReferences != null && staged._remoteReferences.TryGetValue(id, out var nextRemote)
                     ? nextRemote : null;
                 if (HasNewRemoteReferences(oldRemote, newRemote)) verb |= ModelChangeStructureVerbMask.ReferenceDeleted;
                 if (HasNewRemoteReferences(newRemote, oldRemote)) verb |= ModelChangeStructureVerbMask.ReferenceAdded;
-                if (verb != default) changes.Add(new(pair.Key, staged.TypeDefinitionOf(next!), verb));
+                if (verb != default) changes.Add(new(id, staged.TypeDefinitionOf(next!), verb));
             }
         }
-        foreach (var pair in staged._nodes)
+        foreach (var id in staged._stagedAffected!)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!_nodes.TryGetValue(pair.Key, out var previous) || !ReferenceEquals(pair.Value, previous))
+            if (staged._nodes.TryGetValue(id, out var next)
+                && (!_nodes.TryGetValue(id, out var previous) || !ReferenceEquals(next, previous)))
             {
-                changes.Add(new(pair.Key, staged.TypeDefinitionOf(pair.Value), ModelChangeStructureVerbMask.NodeAdded));
+                changes.Add(new(id, staged.TypeDefinitionOf(next), ModelChangeStructureVerbMask.NodeAdded));
             }
         }
         return changes;
@@ -645,7 +662,7 @@ public sealed class UaAddressSpace
     /// </summary>
     private static bool HasNewRemoteReferences(List<UaRemoteReference>? candidates, List<UaRemoteReference>? previous)
     {
-        if (candidates == null || candidates.Count == 0) return false;
+        if (ReferenceEquals(candidates, previous) || candidates == null || candidates.Count == 0) return false;
         if (previous == null || previous.Count == 0) return true;
         var known = new HashSet<UaRemoteReference>(previous);
         foreach (var reference in candidates)
@@ -656,13 +673,22 @@ public sealed class UaAddressSpace
     /// <summary>
     /// 小节点避免临时集合，大节点将关系差异控制为线性工作量；返回是否存在仅在左侧的关系。
     /// </summary>
-    private static bool HasNewReferences(List<UaReference> left, List<UaReference> right)
+    private static bool HasNewReferences(ImmutableList<UaReference>.Builder left, ImmutableList<UaReference>.Builder right)
     {
-        if (left.Count == 0) return false;
-        HashSet<UaReference>? index = right.Count > 32 ? new(right) : null;
-        foreach (var item in left)
+        if (ReferenceEquals(left, right) || left.Count == 0) return false;
+        using var candidates = left.GetEnumerator();
+        using var previous = right.GetEnumerator();
+        while (candidates.MoveNext())
         {
-            if (!(index?.Contains(item) ?? right.Contains(item))) return true;
+            if (!previous.MoveNext()) return true;
+            if (candidates.Current == previous.Current) continue;
+            HashSet<UaReference>? index = right.Count > 32 ? new(right) : null;
+            do
+            {
+                if (!(index?.Contains(candidates.Current) ?? right.Contains(candidates.Current))) return true;
+            }
+            while (candidates.MoveNext());
+            return false;
         }
         return false;
     }
@@ -687,6 +713,28 @@ public sealed class UaAddressSpace
     /// </summary>
     public UaAddressSpace(string applicationUri)
     {
+        _referenceParents = new()
+        {
+            [UaNodeIds.NonHierarchicalReferences] = UaNodeIds.References,
+            [UaNodeIds.HierarchicalReferences] = UaNodeIds.References,
+            [UaNodeIds.HasChild] = UaNodeIds.HierarchicalReferences,
+            [UaNodeIds.Organizes] = UaNodeIds.HierarchicalReferences,
+            [UaNodeIds.HasEventSource] = UaNodeIds.HierarchicalReferences,
+            [UaNodeIds.HasModellingRule] = UaNodeIds.NonHierarchicalReferences,
+            [UaNodeIds.HasEncoding] = UaNodeIds.NonHierarchicalReferences,
+            [UaNodeIds.HasDescription] = UaNodeIds.NonHierarchicalReferences,
+            [UaNodeIds.HasTypeDefinition] = UaNodeIds.NonHierarchicalReferences,
+            [UaNodeIds.GeneratesEvent] = UaNodeIds.NonHierarchicalReferences,
+            [UaNodeIds.Aggregates] = UaNodeIds.HasChild,
+            [UaNodeIds.HasSubtype] = UaNodeIds.HasChild,
+            [UaNodeIds.HasProperty] = UaNodeIds.Aggregates,
+            [UaNodeIds.HasComponent] = UaNodeIds.Aggregates,
+            [UaNodeIds.HasNotifier] = UaNodeIds.HasEventSource,
+            [UaNodeIds.HasOrderedComponent] = UaNodeIds.HasComponent,
+            [UaNodeIds.HasArgumentDescription] = UaNodeIds.HasComponent,
+            [UaNodeIds.HasOptionalInputArgumentDescription] = UaNodeIds.HasArgumentDescription,
+            [UaNodeIds.HasHistoricalConfiguration] = UaNodeIds.Aggregates
+        };
         RegisterNamespace(applicationUri);
         _serverUris.Add(applicationUri);
         AddCoreDeclarations();
@@ -1058,6 +1106,40 @@ public sealed class UaAddressSpace
     /// </summary>
     private void AddNodeCore(UaNode node, bool allowBoundMethod)
     {
+        lock (_modelGate)
+        {
+            ValidateNodeAddition(node, allowBoundMethod, _nodes);
+            Volatile.Write(ref _nodes, _nodes.Add(node.NodeId, node));
+            if (node.NodeClass == NodeClass.View) Volatile.Write(ref _viewCount, _viewCount + 1);
+            _references.Add(node.NodeId, ImmutableList.CreateBuilder<UaReference>());
+            if (!node.TypeDefinition.IsNull && _nodes.ContainsKey(node.TypeDefinition))
+                AddReference(node.NodeId, UaNodeIds.HasTypeDefinition, node.TypeDefinition);
+            RecordSingleModelChange(node, ModelChangeStructureVerbMask.NodeAdded);
+        }
+    }
+
+    /// <summary>节点和引用索引在批次内各使用同一可写树，全部节点通过校验后再供后续引用阶段读取。</summary>
+    private void AddNodes(IReadOnlyList<UaNode> added, CancellationToken cancellationToken)
+    {
+        if (added.Count == 0) return;
+        var nodes = _nodes.ToBuilder();
+        foreach (var node in added)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (node != null && _stagedRetirements!.Contains(node))
+                throw new ArgumentException("A replacement requires a new node instance.", nameof(added));
+            ValidateNodeAddition(node!, true, nodes);
+            nodes.Add(node!.NodeId, node);
+            if (node.NodeClass == NodeClass.View) _viewCount++;
+            _references.Add(node.NodeId, ImmutableList.CreateBuilder<UaReference>());
+            RecordSingleModelChange(node, ModelChangeStructureVerbMask.NodeAdded);
+        }
+        _nodes = nodes.ToImmutable();
+    }
+
+    /// <summary>单项与批量添加共用身份、命名空间和类型校验；待安装节点只查询本次已接纳的前序节点。</summary>
+    private void ValidateNodeAddition(UaNode node, bool allowBoundMethod, IReadOnlyDictionary<UaNodeId, UaNode> nodes)
+    {
         ArgumentNullException.ThrowIfNull(node);
         if (node.IsDeleted)
         {
@@ -1068,21 +1150,13 @@ public sealed class UaAddressSpace
             throw new ArgumentException("Install bound UA methods with AddMethod and their argument metadata.", nameof(node));
         }
 
-        lock (_modelGate)
-        {
-            if (node.NodeId.NamespaceIndex >= _namespaces.Count)
-                throw new ArgumentException("Node namespace is not registered.", nameof(node));
-            if (!node.TypeDefinition.IsNull && _nodes.TryGetValue(node.TypeDefinition, out var definition)
-                && (!AllowsReference(UaNodeIds.HasTypeDefinition, node.NodeClass, definition.NodeClass) || definition.IsAbstract))
-                throw new UaException(UaStatusCodes.BadTypeDefinitionInvalid, "The type definition cannot be instantiated by this node.");
-            if (!_nodes.TryAdd(node.NodeId, node))
-                throw new UaException(UaStatusCodes.BadNodeIdExists, "UA node identifier already exists.");
-            if (node.NodeClass == NodeClass.View) Volatile.Write(ref _viewCount, _viewCount + 1);
-            _references.Add(node.NodeId, new List<UaReference>());
-            if (!node.TypeDefinition.IsNull && _nodes.ContainsKey(node.TypeDefinition))
-                AddReference(node.NodeId, UaNodeIds.HasTypeDefinition, node.TypeDefinition);
-            RecordSingleModelChange(node, ModelChangeStructureVerbMask.NodeAdded);
-        }
+        if (node.NodeId.NamespaceIndex >= _namespaces.Count)
+            throw new ArgumentException("Node namespace is not registered.", nameof(node));
+        if (!node.TypeDefinition.IsNull && nodes.TryGetValue(node.TypeDefinition, out var definition)
+            && (!AllowsReference(UaNodeIds.HasTypeDefinition, node.NodeClass, definition.NodeClass) || definition.IsAbstract))
+            throw new UaException(UaStatusCodes.BadTypeDefinitionInvalid, "The type definition cannot be instantiated by this node.");
+        if (nodes.ContainsKey(node.NodeId))
+            throw new UaException(UaStatusCodes.BadNodeIdExists, "UA node identifier already exists.");
     }
 
     /// <summary>
@@ -1451,6 +1525,7 @@ public sealed class UaAddressSpace
                         && item.IsForward == request.IsForward && item.TargetId == request.TargetNodeId);
                     if (index < 0)
                         return UaStatusCodes.UncertainReferenceNotDeleted;
+                    remote = WritableRemoteReferences(request.SourceNodeId);
                     remote.RemoveAt(index);
                     if (remote.Count == 0)
                         _remoteReferences.Remove(request.SourceNodeId);
@@ -1460,10 +1535,14 @@ public sealed class UaAddressSpace
                     return UaStatusCodes.Good;
                 }
                 var target = LocalId(request.TargetNodeId, UaStatusCodes.BadTargetNodeIdInvalid);
-                if (!references.Remove(new UaReference(request.ReferenceTypeId, request.IsForward, target)))
+                var reference = new UaReference(request.ReferenceTypeId, request.IsForward, target);
+                if (!references.Contains(reference))
                     return UaStatusCodes.UncertainReferenceNotDeleted;
+                WritableReferences(request.SourceNodeId).Remove(reference);
+                var oppositeReference = new UaReference(request.ReferenceTypeId, !request.IsForward, request.SourceNodeId);
                 var removedOpposite = request.DeleteBidirectional && _references.TryGetValue(target, out var opposite)
-                    && opposite.Remove(new UaReference(request.ReferenceTypeId, !request.IsForward, request.SourceNodeId));
+                    && opposite.Contains(oppositeReference);
+                if (removedOpposite) WritableReferences(target).Remove(oppositeReference);
                 var origin = request.IsForward ? request.SourceNodeId : target;
                 var destination = request.IsForward ? target : request.SourceNodeId;
                 RetireReferenceIndex(origin, request.ReferenceTypeId, destination);
@@ -1506,38 +1585,98 @@ public sealed class UaAddressSpace
     /// </summary>
     private void RemoveNode(UaNodeId id, bool targets)
     {
-        if (!_nodes.TryRemove(id, out var removed))
+        if (!RemoveNodeCore(id)) return;
+        RemoveReferencesTo(id, null, targets);
+    }
+
+    /// <summary>批次先验证原有节点与重复身份，再一次清理全部入边和派生索引，避免每个退役节点都遍历整图。</summary>
+    private void RemoveNodes(IReadOnlyList<UaNodeId> nodes, CancellationToken cancellationToken)
+    {
+        if (nodes.Count == 0) return;
+        if (nodes.Count == 1)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var status = DeleteNode(new DeleteNodesItem { NodeId = nodes[0], DeleteTargetReferences = true });
+            if (status != UaStatusCodes.Good)
+                throw new UaException(status, "An address space node removal failed.");
             return;
+        }
+        var removed = new HashSet<UaNodeId>(nodes.Count);
+        foreach (var id in nodes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!_nodes.ContainsKey(id) || !removed.Add(id))
+                throw new UaException(UaStatusCodes.BadNodeIdUnknown, "An address space node removal failed.");
+            if (id.NamespaceIndex == 0)
+                throw new UaException(UaStatusCodes.BadNoDeleteRights, "An address space node removal failed.");
+        }
+        var index = _nodes.ToBuilder();
+        foreach (var id in nodes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            RemoveNodeCore(id, index);
+        }
+        _nodes = index.ToImmutable();
+        RemoveReferencesTo(default, removed, true);
+    }
+
+    /// <summary>移除节点自身拥有的结构与实例，指向退役节点的关系由本次单项或整批清理统一处理。</summary>
+    private bool RemoveNodeCore(UaNodeId id, ImmutableDictionary<UaNodeId, UaNode>.Builder? index = null)
+    {
+        if (!_nodes.TryGetValue(id, out var removed))
+            return false;
+        if (index == null) Volatile.Write(ref _nodes, _nodes.Remove(id));
+        else index.Remove(id);
         if (removed.NodeClass == NodeClass.View) Volatile.Write(ref _viewCount, _viewCount - 1);
         RecordSingleModelChange(removed, ModelChangeStructureVerbMask.NodeDeleted);
         if (_stagedRetirements == null) removed.MarkDeleted();
         else _stagedRetirements.Add(removed);
         _references.Remove(id);
         _remoteReferences?.Remove(id);
-        foreach (var pair in _references)
+        return true;
+    }
+
+    /// <summary>单节点直接比较身份，批量节点共用目标集合；有序引用树只分离实际删除的路径，保留其它边及顺序。</summary>
+    private void RemoveReferencesTo(UaNodeId id, HashSet<UaNodeId>? removed, bool targets)
+    {
+        if (targets)
         {
-            if (targets && pair.Value.RemoveAll(reference => reference.TargetId == id) != 0)
+            Predicate<UaReference> matches = reference => removed == null ? reference.TargetId == id : removed.Contains(reference.TargetId);
+            foreach (var pair in _references.ToImmutable())
             {
+                var references = pair.Value;
+                if (!references.Exists(matches)) continue;
+                WritableReferences(pair.Key).RemoveAll(matches);
                 AdvanceNodeVersion(pair.Key);
                 RecordSingleModelChange(_nodes[pair.Key], ModelChangeStructureVerbMask.ReferenceDeleted);
             }
         }
-        _typeParents.Remove(id);
-        _referenceParents.Remove(id);
-        _encodingTypes.Remove(id);
-        foreach (var child in new List<UaNodeId>(_typeParents.Keys))
-            if (_typeParents[child] == id)
-                _typeParents.Remove(child);
-        foreach (var child in new List<UaNodeId>(_referenceParents.Keys))
-            if (_referenceParents[child] == id)
-                _referenceParents.Remove(child);
-        foreach (var encoding in new List<UaNodeId>(_encodingTypes.Keys))
-            if (_encodingTypes[encoding] == id)
-                _encodingTypes.Remove(encoding);
+        if (removed == null)
+        {
+            RemoveTypeIndex(ref _typeParents, _sharedTypeParents, id);
+            RemoveTypeIndex(ref _referenceParents, _sharedReferenceParents, id);
+            RemoveTypeIndex(ref _encodingTypes, _sharedEncodingTypes, id);
+        }
+        else
+            foreach (var removedId in removed)
+            {
+                RemoveTypeIndex(ref _typeParents, _sharedTypeParents, removedId);
+                RemoveTypeIndex(ref _referenceParents, _sharedReferenceParents, removedId);
+                RemoveTypeIndex(ref _encodingTypes, _sharedEncodingTypes, removedId);
+            }
+        foreach (var child in _typeParents)
+            if (removed == null ? child.Value == id : removed.Contains(child.Value))
+                RemoveTypeIndex(ref _typeParents, _sharedTypeParents, child.Key);
+        foreach (var child in _referenceParents)
+            if (removed == null ? child.Value == id : removed.Contains(child.Value))
+                RemoveTypeIndex(ref _referenceParents, _sharedReferenceParents, child.Key);
+        foreach (var encoding in _encodingTypes)
+            if (removed == null ? encoding.Value == id : removed.Contains(encoding.Value))
+                RemoveTypeIndex(ref _encodingTypes, _sharedEncodingTypes, encoding.Key);
         if (targets)
-            foreach (var node in _nodes.Values)
-                if (TypeDefinitionOf(node) == id)
-                    SetTypeDefinition(node, default);
+            foreach (var pair in _nodes)
+                if (removed == null ? TypeDefinitionOf(pair.Value) == id : removed.Contains(TypeDefinitionOf(pair.Value)))
+                    SetTypeDefinition(pair.Value, default);
     }
 
     /// <summary>
@@ -1551,12 +1690,12 @@ public sealed class UaAddressSpace
         if (reference == UaNodeIds.HasSubtype)
         {
             if (_typeParents.TryGetValue(target, out var parent) && parent == source)
-                _typeParents.Remove(target);
+                RemoveTypeIndex(ref _typeParents, _sharedTypeParents, target);
             if (_referenceParents.TryGetValue(target, out parent) && parent == source)
-                _referenceParents.Remove(target);
+                RemoveTypeIndex(ref _referenceParents, _sharedReferenceParents, target);
         }
         if (reference == UaNodeIds.HasEncoding && _encodingTypes.TryGetValue(target, out var type) && type == source)
-            _encodingTypes.Remove(target);
+            RemoveTypeIndex(ref _encodingTypes, _sharedEncodingTypes, target);
         if (reference == UaNodeIds.HasTypeDefinition && _nodes.TryGetValue(source, out var node) && TypeDefinitionOf(node) == target)
             SetTypeDefinition(node, default);
     }
@@ -1590,7 +1729,9 @@ public sealed class UaAddressSpace
         }
         if (references.Exists(value => value.ReferenceTypeId == request.ReferenceTypeId && value.IsForward && value.TargetId == target))
             return UaStatusCodes.BadDuplicateReferenceNotAllowed;
+        references = WritableRemoteReferences(request.SourceNodeId);
         references.Add(new(request.ReferenceTypeId, true, target, NodeClass.Unspecified));
+        RecordSingleModelChange(source, ModelChangeStructureVerbMask.ReferenceAdded);
         return UaStatusCodes.Good;
     }
 
@@ -1635,6 +1776,7 @@ public sealed class UaAddressSpace
         }
         if (references.Exists(item => item.ReferenceTypeId == request.ReferenceTypeId && item.IsForward == request.IsForward && item.TargetId == target))
             return UaStatusCodes.BadDuplicateReferenceNotAllowed;
+        references = WritableRemoteReferences(request.SourceNodeId);
         references.Add(new UaRemoteReference(request.ReferenceTypeId, request.IsForward, target, request.TargetNodeClass));
         AdvanceNodeVersion(request.SourceNodeId);
         RecordSingleModelChange(_nodes[request.SourceNodeId], ModelChangeStructureVerbMask.ReferenceAdded);
@@ -1699,8 +1841,8 @@ public sealed class UaAddressSpace
 
             foreach (var node in nodes)
             {
-                _nodes.TryAdd(node.NodeId, node);
-                _references.Add(node.NodeId, new List<UaReference>());
+                Volatile.Write(ref _nodes, _nodes.Add(node.NodeId, node));
+                _references.Add(node.NodeId, ImmutableList.CreateBuilder<UaReference>());
             }
 
             AddReference(objectId, UaNodeIds.HasComponent, methodNode.NodeId);
@@ -1894,6 +2036,7 @@ public sealed class UaAddressSpace
     private void RecordSingleModelChange(UaNode node, ModelChangeStructureVerbMask verb)
     {
         Interlocked.Increment(ref _modelMutationStamp);
+        _stagedAffected?.Add(node.NodeId);
         if (!_singleChangeActive || _singleChangeOverflow) return;
         _singleChanges ??= new();
         if (_singleChanges.TryGetValue(node.NodeId, out var previous))
@@ -2267,7 +2410,7 @@ public sealed class UaAddressSpace
                     || MatchesReference(source, target, true)
                     || _referenceParents.TryGetValue(target, out var parent) && parent != source)
                     throw new UaException(UaStatusCodes.BadReferenceNotAllowed, "Invalid reference type inheritance.");
-                _referenceParents[target] = source;
+                WritableTypeIndex(ref _referenceParents, _sharedReferenceParents)[target] = source;
             }
 
             if (referenceType == UaNodeIds.HasSubtype
@@ -2279,7 +2422,7 @@ public sealed class UaAddressSpace
                     throw new UaException(UaStatusCodes.BadReferenceNotAllowed, "Invalid UA type inheritance.");
                 }
 
-                _typeParents[target] = source;
+                WritableTypeIndex(ref _typeParents, _sharedTypeParents)[target] = source;
             }
 
             if (referenceType == UaNodeIds.HasEncoding && _nodes[source].NodeClass == NodeClass.DataType)
@@ -2290,11 +2433,13 @@ public sealed class UaAddressSpace
                     throw new UaException(UaStatusCodes.BadReferenceNotAllowed, "UA encoding belongs to another data type.");
                 }
 
-                _encodingTypes[target] = source;
+                WritableTypeIndex(ref _encodingTypes, _sharedEncodingTypes)[target] = source;
             }
 
             var addForward = !forward.Contains(reference);
             var addReverse = !reverse.Contains(opposite);
+            if (addForward || source == target && addReverse) forward = WritableReferences(source);
+            if (addReverse) reverse = source == target ? forward : WritableReferences(target);
             if (addForward)
                 forward.Add(reference);
             if (addReverse)

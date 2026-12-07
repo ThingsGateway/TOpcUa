@@ -831,7 +831,7 @@ public sealed class UaServer : UaTcpDevice
         }
         try
         {
-            manager.ReportEvent(CreateModelChangeEvent(changes));
+            manager.ReportEvent(() => CreateModelChangeEvent(changes));
         }
         catch (ObjectDisposedException)
         {
@@ -840,7 +840,7 @@ public sealed class UaServer : UaTcpDevice
         {
             try
             {
-                manager.ReportEvent(CreateModelChangeEvent(null));
+                manager.ReportEvent(() => CreateModelChangeEvent(null));
             }
             catch (ObjectDisposedException)
             {

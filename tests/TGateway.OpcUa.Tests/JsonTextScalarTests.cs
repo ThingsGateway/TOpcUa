@@ -75,7 +75,7 @@ public sealed class JsonTextScalarTests
         Assert.That(ReadFailure(Encoding.UTF8.GetBytes(json), type), Is.EqualTo(UaStatusCodes.BadDecodingError));
     }
 
-    /// <summary>即使不再物化临时字符串，每个标量仍按原解码字符数扣除同一消息的累计预算。</summary>
+    /// <summary>标量字符成本逐项扣除消息预算，第二个值不能重新获得额度。</summary>
     [TestCase(UaBuiltInType.DateTime, "2026-12-04T03:02:01Z")]
     [TestCase(UaBuiltInType.Guid, "00112233-4455-6677-8899-aabbccddeeff")]
     [TestCase(UaBuiltInType.NodeId, "ns=1;i=4294967295")]

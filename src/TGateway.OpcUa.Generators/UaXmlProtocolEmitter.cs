@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace TGateway.OpcUa.Generators;
 
@@ -9,6 +12,46 @@ namespace TGateway.OpcUa.Generators;
 /// </summary>
 internal static class UaXmlProtocolEmitter
 {
+    /// <summary>
+    /// 标准名称由现有声明图直接生成字符匹配，外来名称仍交给每条消息的词法目录。
+    /// </summary>
+    internal static string EmitKnownNames(ProtocolModel model)
+    {
+        var names = new SortedSet<string>(StringComparer.Ordinal)
+        {
+            string.Empty, "xml", "xmlns", "xsi", "nil", "type", "Body", "Code", "Identifier",
+            "NamespaceIndex", "Name", "Locale", "Text", "Matrix", "Dimensions", "Elements", "Value", "TypeId",
+            "SourceTimestamp", "ServerTimestamp", "SourcePicoseconds", "ServerPicoseconds", "EncodingMask", "SwitchField",
+            "SymbolicId", "NamespaceUri", "AdditionalInfo", "InnerStatusCode", "InnerDiagnosticInfo"
+        };
+        foreach (var name in UaProtocolGenerator.BuiltIns.Keys)
+        {
+            names.Add(name);
+            names.Add("ListOf" + name);
+        }
+        if (model.DataTypeIds.ContainsKey("Decimal")) names.Add("Decimal");
+        foreach (var type in model.Types)
+        {
+            names.Add(type.Name);
+            foreach (var field in model.Fields(type)) names.Add(field.Name);
+        }
+        var builder = new StringBuilder("#nullable enable\nusing System;\n\nnamespace TGateway.OpcUa;\n\n")
+            .Append("/// <summary>\n/// 当前协议声明的固定 XML 名称，不驻留消息中的未知内容。\n/// </summary>\n")
+            .Append("internal static class UaXmlKnownNames\n{\n")
+            .Append("    /// <summary>\n    /// 直接匹配词法器字符片段，返回标准文本的共享只读身份。\n    /// </summary>\n")
+            .Append("    internal static string? Get(ReadOnlySpan<char> name) => name switch\n    {\n")
+            .Append("        UaXmlNames.TypesNamespace => UaXmlNames.TypesNamespace,\n")
+            .Append("        UaXmlNames.SchemaInstanceNamespace => UaXmlNames.SchemaInstanceNamespace,\n")
+            .Append("        \"http://www.w3.org/XML/1998/namespace\" => \"http://www.w3.org/XML/1998/namespace\",\n")
+            .Append("        \"http://www.w3.org/2000/xmlns/\" => \"http://www.w3.org/2000/xmlns/\",\n");
+        foreach (var name in names)
+        {
+            var literal = SymbolDisplay.FormatLiteral(name, true);
+            builder.Append("        ").Append(literal).Append(" => ").Append(literal).Append(",\n");
+        }
+        return builder.Append("        _ => null\n    };\n}\n").ToString();
+    }
+
     /// <summary>
     /// 默认 XML 编码节点以具名常量发布，业务调用不需要在代码中填写标准编号。
     /// </summary>

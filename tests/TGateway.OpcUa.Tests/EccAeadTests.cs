@@ -82,16 +82,18 @@ public sealed class EccAeadTests
         using var protection = policy.CreateProtection(mode, local, peer, default, default);
         var keys = Enumerable.Range(1, keyLength + NonceLength).Select(value => (byte)value).ToArray();
         var keysBefore = keys.ToArray();
+        using var sendKeys = new UaSymmetricKeys(keys.ToArray(), policy, mode, false);
+        using var receiveKeys = new UaSymmetricKeys(keys.ToArray(), policy, mode, true);
         foreach (var length in new[] { 0, 1, 15, 16, 17, 255, 4097 })
         {
             var body = RandomNumberGenerator.GetBytes(length);
             var expected = IndependentFrame(uri, mode, keys, keyLength, body);
             var encoded = protection.Encode(UaTcpMessageType.Message, (byte)'F', ChannelId, TokenId,
-                PreviousSequence + 1, RequestId, body, expected.Length, keys, PreviousSequence);
+                PreviousSequence + 1, RequestId, body, expected.Length, sendKeys, PreviousSequence);
             Assert.That(encoded, Is.EqualTo(expected));
             Assert.That(protection.PayloadCapacity(UaTcpMessageType.Message, expected.Length), Is.EqualTo(length));
             Assert.That(Assert.Throws<UaException>(() => protection.Encode(UaTcpMessageType.Message, (byte)'F', ChannelId,
-                TokenId, PreviousSequence + 1, RequestId, body, expected.Length - 1, keys, PreviousSequence))!.StatusCode,
+                TokenId, PreviousSequence + 1, RequestId, body, expected.Length - 1, sendKeys, PreviousSequence))!.StatusCode,
                 Is.EqualTo(UaStatusCodes.BadTcpMessageTooLarge));
             foreach (var offset in new[] { UaSecureConversation.TcpHeaderLength, UaSecureConversation.BaseHeaderLength,
                 UaSecureConversation.SymmetricHeaderLength, expected.Length - 1 })
@@ -99,13 +101,24 @@ public sealed class EccAeadTests
                 var changed = expected.ToArray();
                 changed[offset] ^= 1;
                 var original = changed.ToArray();
-                Assert.That(Assert.Throws<UaException>(() => protection.Decode(Frame(changed), keys, PreviousSequence))!.StatusCode,
+                Assert.That(Assert.Throws<UaException>(() => protection.Decode(Frame(changed), receiveKeys, PreviousSequence))!.StatusCode,
                     Is.EqualTo(UaStatusCodes.BadSecurityChecksFailed));
+                using var rejected = UaMessageEncoding.CreateBuffer();
+                rejected.GetMemory(length + UaSecureConversation.SequenceHeaderLength);
+                rejected.TotalMemory.Span.Fill(byte.MaxValue);
+                Assert.That(Assert.Throws<UaException>(() => protection.DecodeToBuffer(Frame(changed), rejected, receiveKeys, PreviousSequence))!.StatusCode,
+                    Is.EqualTo(UaStatusCodes.BadSecurityChecksFailed));
+                var decryptedLength = mode == MessageSecurityMode.SignAndEncrypt ? length + UaSecureConversation.SequenceHeaderLength : 0;
+                Assert.That(rejected.TotalMemory.Span[..decryptedLength].IndexOfAnyExcept((byte)0), Is.EqualTo(-1));
+                Assert.That(rejected.TotalMemory.Span[decryptedLength..].IndexOfAnyExcept(byte.MaxValue), Is.EqualTo(-1));
+                var returned = rejected.TotalMemory;
+                rejected.Dispose();
+                Assert.That(returned.Span.IndexOfAnyExcept((byte)0), Is.EqualTo(-1));
                 Assert.That(changed, Is.EqualTo(original));
             }
-            Assert.That(Assert.Throws<UaException>(() => protection.Decode(Frame(expected), keys, PreviousSequence + 1))!.StatusCode,
+            Assert.That(Assert.Throws<UaException>(() => protection.Decode(Frame(expected), receiveKeys, PreviousSequence + 1))!.StatusCode,
                 Is.EqualTo(UaStatusCodes.BadSecurityChecksFailed));
-            var decoded = protection.Decode(Frame(expected), keys, PreviousSequence);
+            var decoded = protection.Decode(Frame(expected), receiveKeys, PreviousSequence);
             try
             {
                 Assert.That(BinaryPrimitives.ReadUInt32LittleEndian(decoded.Content.Span), Is.EqualTo(PreviousSequence + 1));
@@ -118,6 +131,20 @@ public sealed class EccAeadTests
                 if (decoded.Plaintext != null)
                     CryptographicOperations.ZeroMemory(decoded.Plaintext);
             }
+            using var buffer = UaMessageEncoding.CreateBuffer();
+            buffer.Write(body);
+            buffer.SeekToEnd();
+            buffer.GetMemory(expected.Length - body.Length);
+            var borrowed = protection.EncodeToBuffer(UaTcpMessageType.Message, (byte)'F', ChannelId, TokenId,
+                PreviousSequence + 1, RequestId, buffer.Span, expected.Length, buffer, sendKeys, PreviousSequence);
+            Assert.That(borrowed.ToArray(), Is.EqualTo(expected));
+            Assert.That(borrowed.Span.Overlaps(buffer.TotalMemory.Span), Is.True);
+            Assert.That(buffer.Length, Is.EqualTo(expected.Length));
+            using var receiveBuffer = UaMessageEncoding.CreateBuffer();
+            var received = protection.DecodeToBuffer(Frame(expected), receiveBuffer, receiveKeys, PreviousSequence);
+            Assert.That(received.Content.Span[UaSecureConversation.SequenceHeaderLength..].ToArray(), Is.EqualTo(body));
+            Assert.That(received.Content.Span.Overlaps(receiveBuffer.TotalMemory.Span), Is.EqualTo(mode == MessageSecurityMode.SignAndEncrypt));
+            Assert.That(received.Plaintext, Is.Null);
             Assert.That(expected, Is.EqualTo(encoded));
             Assert.That(keys, Is.EqualTo(keysBefore));
         }

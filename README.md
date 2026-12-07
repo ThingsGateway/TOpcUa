@@ -53,6 +53,8 @@ python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Rele
 | 告警与状态机 | [条件与告警](docs/conditions.md)、[状态机](docs/state-machines.md)、[Programs](docs/programs.md) |
 | 文件与标准对象 | [文件系统](docs/file-system.md)、[临时传输](docs/temporary-files.md)、[服务器模型](docs/server-model.md)、[诊断](docs/server-diagnostics.md) |
 
+历史读取支持完整模型与源生成的逐项消费入口。只遍历值、事件或修改记录时，可直接处理当前页，避免创建整页结果数组；用法见[历史读取](docs/history.md)。
+
 ## 在独立宿主中使用
 
 通过项目引用使用运行时库：
@@ -106,5 +108,9 @@ HTTPS 与 WSS 宿主可通过 `UaServerConfigurationOptions.HttpsCertificate` �
 ## 源生成与 NativeAOT
 
 标准模型、Binary/JSON/XML 编解码、服务代理、分派和类型注册使用 Roslyn 增量生成器。标准 NodeId、状态码和属性由具名目录提供。未知复杂类型通过描述器与 `UaStructureValue` 发现和编解码。
+
+已知标量类型可使用生成的 `UaVariant.From...` / `Get...` 入口，避免通用对象访问带来的装箱；本地化消息示例见[读取本地化文本](docs/node-values.md#读取本地化文本)。
+
+发送标准结构或服务详情时，`UaExtensionObject.FromModel(model)` 可以将源生成模型直接写入发送缓冲，调用方须在本次发送完成前保持模型及其字段稳定。需要立即取得独占二进制快照时使用 `UaMessageEncoding.EncodeExtension(model)`；两种入口的生命周期与用法见[标准类型](docs/standard-types.md#发送标准模型)。
 
 NativeAOT 发布需要目标平台的原生编译工具链。安全、历史、配置和 HTTPS 的宿主用法分别见上方指南；性能测量工具见[基准说明](benchmarks/README.md)。

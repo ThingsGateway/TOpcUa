@@ -226,6 +226,114 @@ public sealed class HistoryTransportTests
     }
 
     /// <summary>
+    /// 内建直接编码与外部provider独占页均须保留范围、逐值错误、皮秒和修改元数据的真实TCP合同。
+    /// </summary>
+    [TestCase(false, TimestampsToReturn.Source)]
+    [TestCase(false, TimestampsToReturn.Server)]
+    [TestCase(false, TimestampsToReturn.Both)]
+    [TestCase(true, TimestampsToReturn.Source)]
+    [TestCase(true, TimestampsToReturn.Server)]
+    [TestCase(true, TimestampsToReturn.Both)]
+    public async Task DataPageEncodingPreservesReadOptions(bool modified, TimestampsToReturn timestamps)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var store = new UaMemoryHistoryStore();
+        var values = Enumerable.Range(1, 3).Select(static index => HistoryStoreTests.Value(index, index) with
+        {
+            Value = new UaVariant(UaBuiltInType.Int32, new[] { index * 10, index * 10 + 1, index * 10 + 2 }, true),
+            SourcePicoseconds = (ushort)(index + 1), ServerPicoseconds = (ushort)(index + 2)
+        }).ToArray();
+        await HistoryStoreTests.Update(store, PerformUpdateType.Insert, values);
+        if (modified) await HistoryStoreTests.Update(store, PerformUpdateType.Replace, values);
+        foreach (var external in new[] { false, true })
+        {
+            IUaHistoryStore provider = external ? new HistoryProviderProbe(store) : store;
+            await using var server = new UaServer { HistoryStore = provider, HistoryOptions = new UaHistoryOptions { PageSize = 2 } };
+            server.AddressSpace.AddNode(new UaNode(HistoryStoreTests.NodeId, NodeClass.Variable, new UaQualifiedName(1, "HistoryArray"),
+                new UaLocalizedText("HistoryArray"), UaNodeIds.Int32, values[0], valueRank: UaValueRanks.OneDimension,
+                options: new UaNodeOptions { AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead, Historizing = true }));
+            var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+            await server.StartAsync(endpoint, timeout.Token);
+            await using var client = await OpenClient(endpoint, timeout.Token);
+            var request = ReadRequest(HistoryStoreTests.Range(0, 4, modified: modified));
+            request.TimestampsToReturn = timestamps;
+            request.NodesToRead = new[]
+            {
+                new HistoryReadValueId { NodeId = HistoryStoreTests.NodeId, IndexRange = "1:2" },
+                new HistoryReadValueId { NodeId = HistoryStoreTests.NodeId, IndexRange = "9" },
+                new HistoryReadValueId { NodeId = HistoryStoreTests.NodeId, DataEncoding = new UaQualifiedName(1, "Unsupported") }
+            };
+            var response = await client.HistoryReadAsync(request, timeout.Token);
+            var results = response.Results!;
+            Assert.That(results.Select(static result => result.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
+            var first = Decode(results[0]);
+            Assert.That(first.DataValues, Has.Length.EqualTo(2));
+            Assert.That((int[])first.DataValues![0].Value!.Value.Value!, Is.EqualTo(new[] { 11, 12 }));
+            Assert.That((int[])first.DataValues[1].Value!.Value.Value!, Is.EqualTo(new[] { 21, 22 }));
+            Assert.That(first.DataValues[0].SourceTimestamp, Is.EqualTo(timestamps == TimestampsToReturn.Server ? null : values[0].SourceTimestamp));
+            Assert.That(first.DataValues[0].ServerTimestamp, Is.EqualTo(timestamps == TimestampsToReturn.Source ? null : values[0].ServerTimestamp));
+            Assert.That(first.DataValues[0].SourcePicoseconds, Is.EqualTo(timestamps == TimestampsToReturn.Server ? 0 : values[0].SourcePicoseconds));
+            Assert.That(first.DataValues[0].ServerPicoseconds, Is.EqualTo(timestamps == TimestampsToReturn.Source ? 0 : values[0].ServerPicoseconds));
+            Assert.That(Decode(results[1]).DataValues!.Select(static value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.BadIndexRangeNoData));
+            Assert.That(Decode(results[2]).DataValues!.Select(static value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.BadDataEncodingUnsupported));
+            var next = ReadRequest(HistoryStoreTests.Range(0, 4, modified: modified), results[0].ContinuationPoint);
+            next.TimestampsToReturn = timestamps;
+            next.NodesToRead![0].IndexRange = "1:2";
+            var last = (await client.HistoryReadAsync(next, timeout.Token)).Results![0];
+            Assert.That((int[])Decode(last).DataValues!.Single().Value!.Value.Value!, Is.EqualTo(new[] { 31, 32 }));
+            Assert.That(last.ContinuationPoint, Is.Null.Or.Empty);
+            Assert.That((int[])first.DataValues[0].Value!.Value.Value!, Is.EqualTo(new[] { 11, 12 }));
+            if (modified)
+            {
+                var changes = ((HistoryModifiedData)first).ModificationInfos!;
+                Assert.That(changes.Select(static change => change.UserName), Is.All.EqualTo(HistoryStoreTests.Context.UserName));
+                Assert.That(changes.Select(static change => change.ModificationTime), Is.All.EqualTo(HistoryStoreTests.Context.ModificationTime));
+                Assert.That(changes.Select(static change => change.UpdateType), Is.All.EqualTo(HistoryUpdateType.Replace));
+            }
+        }
+    }
+
+    /// <summary>
+    /// 超过单段的大历史页通过真实TCP传输后，关闭连接和后续存储更新均不能覆盖已交付字节串。
+    /// </summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task LargeHistoryPagesRemainOwnedAfterConnectionCloses(bool modified)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var store = new UaMemoryHistoryStore();
+        const int payloadLength = 48 * 1024;
+        var values = Enumerable.Range(1, 4).Select(static index => HistoryStoreTests.Value(index, index) with
+            { Value = new UaVariant(UaBuiltInType.ByteString, Enumerable.Repeat((byte)index, payloadLength).ToArray()) }).ToArray();
+        await HistoryStoreTests.Update(store, PerformUpdateType.Insert, values);
+        if (modified) await HistoryStoreTests.Update(store, PerformUpdateType.Replace, values);
+        await using var server = new UaServer { HistoryStore = store, HistoryOptions = new UaHistoryOptions { PageSize = 2 } };
+        server.AddressSpace.AddNode(new UaNode(HistoryStoreTests.NodeId, NodeClass.Variable, new UaQualifiedName(1, "HistoryBytes"),
+            new UaLocalizedText("HistoryBytes"), UaNodeIds.ByteString, values[0],
+            options: new UaNodeOptions { AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead, Historizing = true }));
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, timeout.Token);
+        UaDataValue[] retained;
+        await using (var client = await OpenClient(endpoint, timeout.Token))
+        {
+            var first = (await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 5, modified: modified)), timeout.Token)).Results![0];
+            retained = Decode(first).DataValues!;
+            var last = (await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 5, modified: modified), first.ContinuationPoint), timeout.Token)).Results![0];
+            Assert.That(Decode(last).DataValues, Has.Length.EqualTo(2));
+            Assert.That(last.ContinuationPoint, Is.Null.Or.Empty);
+        }
+        await HistoryStoreTests.Update(store, PerformUpdateType.Replace, values.Select(static value => value with
+            { Value = new UaVariant(UaBuiltInType.ByteString, new byte[payloadLength]) }).ToArray());
+        Assert.That(retained, Has.Length.EqualTo(2));
+        for (var index = 0; index < retained.Length; index++)
+        {
+            var bytes = (byte[])retained[index].Value!.Value.Value!;
+            Assert.That(bytes, Has.Length.EqualTo(payloadLength));
+            Assert.That(bytes, Is.All.EqualTo((byte)(index + 1)));
+        }
+    }
+
+    /// <summary>
     /// 建立真实业务节点并显式启用历史位；当前值访问能力与归档能力分别配置。
     /// </summary>
     private static UaServer CreateServer(IUaHistoryStore store, UaHistoryOptions options, TimeProvider? timeProvider = null)

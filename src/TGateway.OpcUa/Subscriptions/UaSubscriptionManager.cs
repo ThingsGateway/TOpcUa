@@ -1156,6 +1156,16 @@ internal sealed class UaSubscriptionManager : IDisposable
         _diagnostics?.SynchronizeSubscriptions();
     }
 
+    /// <summary>内部模型通知只在存在事件监控项时创建正文，检查与投递共用状态锁，新增或删除监听者不会穿过采样边界。</summary>
+    internal int ReportEvent(Func<UaEvent> create)
+    {
+        lock (_gate)
+        {
+            ThrowIfDisposed();
+            return _eventItems.Count == 0 ? 0 : ReportEvent(create());
+        }
+    }
+
     /// <summary>
     /// 来源和事件类型在入队前检查，同一事件在菱形或循环来源图上对每个监控项只投递一次。
     /// </summary>

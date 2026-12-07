@@ -36,7 +36,7 @@ internal static class BuiltInBinaryInputs
     /// <summary>
     /// 每个类型的四值向量同时形成数组和二维矩阵；Null与Variant数组另保留合法独立身份。
     /// </summary>
-    internal static IEnumerable<BuiltInBinaryInput> Create(bool xmlCompatible = false)
+    internal static IEnumerable<BuiltInBinaryInput> Create(bool xmlCompatible = false, bool textCompatible = false)
     {
         var result = new List<BuiltInBinaryInput>();
         result.Add(new BuiltInBinaryInput("Null.Scalar", default, default));
@@ -86,7 +86,8 @@ internal static class BuiltInBinaryInputs
         var bytes = new[] { new byte[] { byte.MinValue, byte.MaxValue, 1, 127 }, Array.Empty<byte>(), null!, new byte[] { 3, 2, 1 } };
         Add(result, UaBuiltInType.ByteString, bytes, Array.ConvertAll(bytes, value => value == null ? default : new Opc.Ua.ByteString(value)),
             Opc.Ua.Variant.From, Opc.Ua.Variant.From, Opc.Ua.Variant.From);
-        var xml = new[] { XmlValue, null!, "<empty />", "<value>🙂</value>" };
+        var xml = new[] { XmlValue, null!, xmlCompatible ? "<empty xmlns=\"urn:TGateway.OpcUa:Benchmark\" />" : "<empty />",
+            xmlCompatible ? "<value xmlns=\"urn:TGateway.OpcUa:Benchmark\">🙂</value>" : "<value>🙂</value>" };
         Add(result, UaBuiltInType.XmlElement, xml, Array.ConvertAll(xml, value => Opc.Ua.XmlElement.From(value)),
             Opc.Ua.Variant.From, Opc.Ua.Variant.From, Opc.Ua.Variant.From);
         var nodes = new[] { UaNodeIds.Server, new UaNodeId("Pump;中文", BusinessNamespaceIndex),
@@ -104,7 +105,7 @@ internal static class BuiltInBinaryInputs
         var statuses = new[] { UaStatusCodes.Good, UaStatusCodes.Uncertain, UaStatusCodes.BadTypeMismatch, UaStatusCodes.BadNodeIdUnknown };
         Add(result, UaBuiltInType.StatusCode, statuses, Array.ConvertAll(statuses, value => new Opc.Ua.StatusCode(value)),
             Opc.Ua.Variant.From, Opc.Ua.Variant.From, Opc.Ua.Variant.From);
-        var names = new[] { new UaQualifiedName(BusinessNamespaceIndex, "中文/🙂"), new UaQualifiedName(BusinessNamespaceIndex, null),
+        var names = new[] { new UaQualifiedName(BusinessNamespaceIndex, "中文/🙂"), new UaQualifiedName(textCompatible ? (ushort)0 : BusinessNamespaceIndex, null),
             new UaQualifiedName(BusinessNamespaceIndex, string.Empty), new UaQualifiedName(0, "Standard") };
         Add(result, UaBuiltInType.QualifiedName, names, Array.ConvertAll(names, value => new Opc.Ua.QualifiedName(value.Name!, value.NamespaceIndex)),
             Opc.Ua.Variant.From, Opc.Ua.Variant.From, Opc.Ua.Variant.From);
@@ -122,12 +123,17 @@ internal static class BuiltInBinaryInputs
             new Opc.Ua.ExtensionObject(new Opc.Ua.NodeId("Vendor.Xml", BusinessNamespaceIndex), Opc.Ua.XmlElement.From(XmlValue)) };
         Add(result, UaBuiltInType.ExtensionObject, extensions, officialExtensions, Opc.Ua.Variant.From, Opc.Ua.Variant.From, Opc.Ua.Variant.From);
         var data = new[] { new UaDataValue(UaVariant.FromUInt64(ulong.MaxValue), UaStatusCodes.Uncertain, times[0], times[1], 123, 456),
-            new UaDataValue(null), new UaDataValue(UaVariant.FromDouble(double.NaN)),
-            new UaDataValue(new UaVariant(UaBuiltInType.String, "中文"), UaStatusCodes.BadTypeMismatch) };
+            textCompatible ? new UaDataValue(UaVariant.FromInt32(0), UaStatusCodes.Good, times[2], times[3]) : new UaDataValue(null),
+            new UaDataValue(UaVariant.FromDouble(double.NaN), UaStatusCodes.Good, textCompatible ? times[1] : null, textCompatible ? times[2] : null),
+            new UaDataValue(new UaVariant(UaBuiltInType.String, "中文"), UaStatusCodes.BadTypeMismatch,
+                textCompatible ? times[0] : null, textCompatible ? times[3] : null) };
         var officialData = new[] { new Opc.Ua.DataValue(Opc.Ua.Variant.From(ulong.MaxValue), Opc.Ua.StatusCodes.Uncertain,
                 new Opc.Ua.DateTimeUtc(times[0]), new Opc.Ua.DateTimeUtc(times[1]), 123, 456),
-            new Opc.Ua.DataValue(), new Opc.Ua.DataValue(Opc.Ua.Variant.From(double.NaN)),
-            new Opc.Ua.DataValue(Opc.Ua.Variant.From("中文"), Opc.Ua.StatusCodes.BadTypeMismatch) };
+            textCompatible ? new Opc.Ua.DataValue(Opc.Ua.Variant.From(0), Opc.Ua.StatusCodes.Good, new Opc.Ua.DateTimeUtc(times[2]), new Opc.Ua.DateTimeUtc(times[3])) : new Opc.Ua.DataValue(),
+            new Opc.Ua.DataValue(Opc.Ua.Variant.From(double.NaN), Opc.Ua.StatusCodes.Good,
+                textCompatible ? new Opc.Ua.DateTimeUtc(times[1]) : default, textCompatible ? new Opc.Ua.DateTimeUtc(times[2]) : default),
+            new Opc.Ua.DataValue(Opc.Ua.Variant.From("中文"), Opc.Ua.StatusCodes.BadTypeMismatch,
+                textCompatible ? new Opc.Ua.DateTimeUtc(times[0]) : default, textCompatible ? new Opc.Ua.DateTimeUtc(times[3]) : default) };
         Add(result, UaBuiltInType.DataValue, data, officialData, Opc.Ua.Variant.From, Opc.Ua.Variant.From, Opc.Ua.Variant.From);
         var variants = new[] { UaVariant.FromUInt64(ulong.MaxValue), new UaVariant(UaBuiltInType.String, "中文"),
             new UaVariant(UaBuiltInType.ByteString, bytes[0]), default };
@@ -151,7 +157,7 @@ internal static class BuiltInBinaryInputs
     }
 
     /// <summary>
-    /// null数组、空数组、四值数组和二维矩阵分别配对，矩阵维度与正文都属于独占解码结果。
+    /// null、空和1/4/1024/16384项数组与二维矩阵分别配对，维度和正文都属于独占解码结果。
     /// </summary>
     private static void AddArrays<TCandidate, TOfficial>(List<BuiltInBinaryInput> result, UaBuiltInType type,
         TCandidate[] candidate, TOfficial[] official, Func<Opc.Ua.ArrayOf<TOfficial>, Opc.Ua.Variant> array,
@@ -167,5 +173,22 @@ internal static class BuiltInBinaryInputs
         result.Add(new BuiltInBinaryInput(type + ".Array", new UaVariant(type, candidate, true), array(new Opc.Ua.ArrayOf<TOfficial>(official))));
         result.Add(new BuiltInBinaryInput(type + ".Matrix", new UaVariant(type, candidate, true, new[] { 2, 2 }),
             matrix(new Opc.Ua.ArrayOf<TOfficial>(official).ToMatrix(new[] { 2, 2 }))));
+        foreach (var count in new[] { 1, 1024, 16384 })
+        {
+            var candidateValues = new TCandidate[count];
+            var officialValues = new TOfficial[count];
+            for (var index = 0; index < count; index++)
+            {
+                candidateValues[index] = candidate[index % candidate.Length];
+                officialValues[index] = official[index % official.Length];
+            }
+            result.Add(new BuiltInBinaryInput(type + ".Array" + count,
+                new UaVariant(type, candidateValues, true), array(new Opc.Ua.ArrayOf<TOfficial>(officialValues))));
+            if (count == 1) continue;
+            var side = count == 1024 ? 32 : 128;
+            result.Add(new BuiltInBinaryInput(type + ".Matrix" + count,
+                new UaVariant(type, candidateValues, true, new[] { side, side }),
+                matrix(new Opc.Ua.ArrayOf<TOfficial>(officialValues).ToMatrix(new[] { side, side }))));
+        }
     }
 }

@@ -20,16 +20,28 @@ public sealed class UaEvent
     /// </summary>
     private const int EventIdSize = 16;
     /// <summary>
+    /// 每个事件固定保存的标准字段数，与检查点的最小字段数量共用。
+    /// </summary>
+    private const int StandardFieldCount = 8;
+    /// <summary>
     /// 每个事件允许的业务字段数，防止单次报告构造无界字段目录。
     /// </summary>
     internal const int MaximumFields = 256;
-    /// <summary>标准条件分支与保留字段的完整键只初始化一次，逐事件跟踪不重复分词和拼接。</summary>
-    private static readonly string BranchKey = FieldKey(new[] { new UaQualifiedName(0, "BranchId") }, UaAttributeIds.Value),
+    /// <summary>标准字段的限定路径固定，构造、检查点和条件跟踪共用这些不可变键。</summary>
+    private static readonly string EventIdKey = FieldKey(new[] { new UaQualifiedName(0, "EventId") }, UaAttributeIds.Value),
+        EventTypeKey = FieldKey(new[] { new UaQualifiedName(0, "EventType") }, UaAttributeIds.Value),
+        SourceNodeKey = FieldKey(new[] { new UaQualifiedName(0, "SourceNode") }, UaAttributeIds.Value),
+        SourceNameKey = FieldKey(new[] { new UaQualifiedName(0, "SourceName") }, UaAttributeIds.Value),
+        TimeKey = FieldKey(new[] { new UaQualifiedName(0, "Time") }, UaAttributeIds.Value),
+        ReceiveTimeKey = FieldKey(new[] { new UaQualifiedName(0, "ReceiveTime") }, UaAttributeIds.Value),
+        MessageKey = FieldKey(new[] { new UaQualifiedName(0, "Message") }, UaAttributeIds.Value),
+        SeverityKey = FieldKey(new[] { new UaQualifiedName(0, "Severity") }, UaAttributeIds.Value),
+        BranchKey = FieldKey(new[] { new UaQualifiedName(0, "BranchId") }, UaAttributeIds.Value),
         RetainKey = FieldKey(new[] { new UaQualifiedName(0, "Retain") }, UaAttributeIds.Value);
     /// <summary>
     /// 只在构造时写入的独占字段，不向外暴露可变值。
     /// </summary>
-    private readonly Dictionary<string, UaVariant> _fields = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, UaVariant> _fields;
 
     /// <summary>
     /// 实际事件类型必须属于服务器的 BaseEventType 层级。
@@ -61,17 +73,18 @@ public sealed class UaEvent
             throw new ArgumentOutOfRangeException(nameof(severity), "Invalid event severity.");
         if (fields.Length > MaximumFields)
             throw new ArgumentOutOfRangeException(nameof(fields), "The event field count limit was exceeded.");
+        _fields = new(StandardFieldCount + fields.Length, StringComparer.Ordinal);
         EventType = eventType;
         SourceNode = sourceNode;
         InstanceId = instanceId;
-        Add("EventId", new UaVariant(UaBuiltInType.ByteString, eventId.IsEmpty ? RandomNumberGenerator.GetBytes(EventIdSize) : eventId.ToArray()));
-        Add("EventType", new UaVariant(UaBuiltInType.NodeId, eventType));
-        Add("SourceNode", new UaVariant(UaBuiltInType.NodeId, sourceNode));
-        Add("SourceName", new UaVariant(UaBuiltInType.String, sourceName));
-        Add("Time", UaVariant.FromDateTime(time));
-        Add("ReceiveTime", UaVariant.FromDateTime(receiveTime ?? time));
-        Add("Message", new UaVariant(UaBuiltInType.LocalizedText, message));
-        Add("Severity", UaVariant.FromUInt16(severity));
+        _fields.Add(EventIdKey, new UaVariant(UaBuiltInType.ByteString, eventId.IsEmpty ? RandomNumberGenerator.GetBytes(EventIdSize) : eventId.ToArray()));
+        _fields.Add(EventTypeKey, new UaVariant(UaBuiltInType.NodeId, eventType));
+        _fields.Add(SourceNodeKey, new UaVariant(UaBuiltInType.NodeId, sourceNode));
+        _fields.Add(SourceNameKey, new UaVariant(UaBuiltInType.String, sourceName));
+        _fields.Add(TimeKey, UaVariant.FromDateTime(time));
+        _fields.Add(ReceiveTimeKey, UaVariant.FromDateTime(receiveTime ?? time));
+        _fields.Add(MessageKey, new UaVariant(UaBuiltInType.LocalizedText, message));
+        _fields.Add(SeverityKey, UaVariant.FromUInt16(severity));
         foreach (var field in fields)
         {
             if (field.BrowsePath == null || field.BrowsePath.Length == 0)
@@ -94,6 +107,7 @@ public sealed class UaEvent
     internal UaEvent WithConfigurationFields(ReadOnlySpan<UaEventField> fields)
     {
         var result = new UaEvent(EventType, SourceNode, InstanceId, InstanceAccess);
+        result._fields.EnsureCapacity(_fields.Count);
         foreach (var pair in _fields) result._fields.Add(pair.Key, pair.Value);
         foreach (var field in fields)
         {
@@ -125,18 +139,17 @@ public sealed class UaEvent
     }
 
     /// <summary>
-    /// 标准字段与客户端限定名使用同一无歧义路径编码。
-    /// </summary>
-    private void Add(string name, UaVariant value)
-    {
-        _fields.Add(FieldKey(new[] { new UaQualifiedName(0, name) }, UaAttributeIds.Value), value);
-    }
-
-    /// <summary>
     /// 长度前缀保留名称中的分隔符，属性和 namespace 均参与身份；仅在计划或事件构造时分配。
     /// </summary>
     internal static string FieldKey(ReadOnlySpan<UaQualifiedName> path, uint attribute)
     {
+        if (path.Length == 1)
+        {
+            var name = path[0];
+            if (string.IsNullOrEmpty(name.Name))
+                throw new ArgumentException("Qualified event field names cannot be empty.", nameof(path));
+            return string.Create(CultureInfo.InvariantCulture, $"{attribute}/{(int)name.NamespaceIndex}:{name.Name.Length}:{name.Name}");
+        }
         var text = new StringBuilder().Append(attribute.ToString(CultureInfo.InvariantCulture));
         foreach (var name in path)
         {
@@ -172,6 +185,7 @@ public sealed class UaEvent
     internal UaEvent WithFilteredRetain()
     {
         var result = new UaEvent(EventType, SourceNode, InstanceId, InstanceAccess);
+        result._fields.EnsureCapacity(_fields.Count);
         foreach (var field in _fields) result._fields.Add(field.Key, field.Value);
         result._fields[RetainKey] = UaVariant.FromBoolean(false);
         return result;
@@ -182,10 +196,21 @@ public sealed class UaEvent
     /// </summary>
     private UaEvent(UaNodeId eventType, UaNodeId sourceNode, UaNodeId instanceId, UaNotificationAccess? access)
     {
+        _fields = new(StringComparer.Ordinal);
         EventType = eventType;
         SourceNode = sourceNode;
         InstanceId = instanceId;
         InstanceAccess = access;
+    }
+
+    /// <summary>
+    /// 接管已校验归档独占解码的完整字段目录，过滤与投影只读借用，交付结果仍由选择器独立复制。
+    /// </summary>
+    internal UaEvent(UaNodeId eventType, UaNodeId sourceNode, Dictionary<string, UaVariant> fields)
+    {
+        EventType = eventType;
+        SourceNode = sourceNode;
+        _fields = fields;
     }
 
     /// <summary>
@@ -220,27 +245,27 @@ public sealed class UaEvent
         if (access is { } entry && (entry.Node.NodeId != instance || entry.Permission != Protocol.PermissionType.ReceiveEvents
             || entry.Events != default)) throw UaSubscriptionSnapshot.Invalid();
         var result = new UaEvent(type, source, instance, access);
-        const int standardFields = 8;
-        var count = UaSubscriptionSnapshot.ReadCount(ref reader, MaximumFields + standardFields);
-        if (count < standardFields) throw UaSubscriptionSnapshot.Invalid();
+        var count = UaSubscriptionSnapshot.ReadCount(ref reader, MaximumFields + StandardFieldCount);
+        if (count < StandardFieldCount) throw UaSubscriptionSnapshot.Invalid();
+        result._fields.EnsureCapacity(count);
         for (var index = 0; index < count; index++)
         {
             var key = reader.ReadString();
             var value = reader.ReadVariant();
             if (string.IsNullOrEmpty(key) || !result._fields.TryAdd(key, value)) throw UaSubscriptionSnapshot.Invalid();
         }
-        if (result.Standard("EventId", UaBuiltInType.ByteString).Value is not byte[] { Length: > 0 }
-            || result.Standard("EventType", UaBuiltInType.NodeId).Value is not UaNodeId actualType || actualType != type
-            || result.Standard("SourceNode", UaBuiltInType.NodeId).Value is not UaNodeId actualSource || actualSource != source
-            || result.Standard("SourceName", UaBuiltInType.String).Value is not string
-            || result.Standard("Message", UaBuiltInType.LocalizedText).Value is not UaLocalizedText
-            || result.Standard("Severity", UaBuiltInType.UInt16).GetUInt16() is < MinimumSeverity or > MaximumSeverity)
+        if (result.Standard(EventIdKey, UaBuiltInType.ByteString).Value is not byte[] { Length: > 0 }
+            || result.Standard(EventTypeKey, UaBuiltInType.NodeId).Value is not UaNodeId actualType || actualType != type
+            || result.Standard(SourceNodeKey, UaBuiltInType.NodeId).Value is not UaNodeId actualSource || actualSource != source
+            || result.Standard(SourceNameKey, UaBuiltInType.String).Value is not string
+            || result.Standard(MessageKey, UaBuiltInType.LocalizedText).Value is not UaLocalizedText
+            || result.Standard(SeverityKey, UaBuiltInType.UInt16).GetUInt16() is < MinimumSeverity or > MaximumSeverity)
             throw UaSubscriptionSnapshot.Invalid();
-        _ = result.Standard("Time", UaBuiltInType.DateTime).GetDateTime();
-        _ = result.Standard("ReceiveTime", UaBuiltInType.DateTime).GetDateTime();
+        _ = result.Standard(TimeKey, UaBuiltInType.DateTime).GetDateTime();
+        _ = result.Standard(ReceiveTimeKey, UaBuiltInType.DateTime).GetDateTime();
         if (access is { CompletedRemoval: true } completed)
         {
-            var condition = space.IsSubtypeOf(type, UaNodeIds.ConditionType) && !result.Standard("Retain", UaBuiltInType.Boolean).GetBoolean()
+            var condition = space.IsSubtypeOf(type, UaNodeIds.ConditionType) && !result.Standard(RetainKey, UaBuiltInType.Boolean).GetBoolean()
                 && !result.Read(FieldKey(new[] { new UaQualifiedName(0, "EnabledState"), new UaQualifiedName(0, "Id") }, UaAttributeIds.Value)).GetBoolean();
             var program = space.IsSubtypeOf(completed.Node.TypeDefinition, UaNodeIds.ProgramStateMachineType) && source == instance
                 && (space.IsSubtypeOf(type, UaNodeIds.ProgramTransitionEventType) || space.IsSubtypeOf(type, UaNodeIds.AuditProgramTransitionEventType));
@@ -252,9 +277,9 @@ public sealed class UaEvent
     /// <summary>
     /// 标准事件字段不得缺失、变为数组或借用业务命名空间同名字段冒充身份。
     /// </summary>
-    private UaVariant Standard(string name, UaBuiltInType type)
+    private UaVariant Standard(string key, UaBuiltInType type)
     {
-        var value = Read(FieldKey(new[] { new UaQualifiedName(0, name) }, UaAttributeIds.Value));
+        var value = Read(key);
         if (value.Type != type || value.IsArray || value.Dimensions != null || value.Value == null)
             throw UaSubscriptionSnapshot.Invalid();
         return value;

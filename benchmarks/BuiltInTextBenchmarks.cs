@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Xml;
 
 using BenchmarkDotNet.Attributes;
@@ -56,14 +57,14 @@ public class BuiltInTextBenchmarks
     [ParamsSource(nameof(Inputs))]
     public TextEncodingInput Input { get; set; } = null!;
 
-    /// <summary>枚举四种模式的全部 120 种合法形状，XML 使用含转义与换行的合法字符串。</summary>
+    /// <summary>枚举四种模式的全部 240 种合法类型与规模，XML 使用含转义与换行的合法字符串。</summary>
     public IEnumerable<TextEncodingInput> Inputs
     {
         get
         {
             foreach (var format in new[] { "JsonCompact", "JsonVerbose", "JsonRawData", "Xml" })
             {
-                var values = BuiltInBinaryInputs.Create(format == "Xml").ToArray();
+                var values = BuiltInBinaryInputs.Create(format == "Xml", true).ToArray();
                 var named = values.ToDictionary(static value => value.Name, StringComparer.Ordinal);
                 foreach (var value in values)
                 {
@@ -103,6 +104,14 @@ public class BuiltInTextBenchmarks
         };
         var official = OfficialEncode();
         var candidate = FoundationEncode();
+        if (Input.RequiresMetadata)
+        {
+            using var first = JsonDocument.Parse(official);
+            using var second = JsonDocument.Parse(candidate);
+            if (!JsonElement.DeepEquals(first.RootElement, second.RootElement))
+                throw new InvalidOperationException("RawData encoders did not produce the same complete metadata-dependent payload: " + Input);
+            return;
+        }
         foreach (var body in new[] { official, candidate })
         {
             _encoded = body;
@@ -118,31 +127,46 @@ public class BuiltInTextBenchmarks
     /// <summary>两方值分别与独立声明的完整预期比较，不把彼此一致但都错误当作通过。</summary>
     private void Validate(Opc.Ua.Variant official, UaVariant candidate)
     {
-        if (!official.Equals(Input.Expected.Official) || !UaValueOperations.ContentEquals(candidate, Input.Expected.Candidate))
+        if (!Binary(official).AsSpan().SequenceEqual(Binary(Input.Expected.Official))
+            || !Binary(candidate).AsSpan().SequenceEqual(Binary(Input.Expected.Candidate)))
             throw new InvalidOperationException("Text benchmark values, dimensions or ownership differ: " + Input
                 + "; official=" + Describe(official) + "; expectedOfficial=" + Describe(Input.Expected.Official)
                 + "; candidate=" + Describe(candidate) + "; expectedCandidate=" + Describe(Input.Expected.Candidate));
     }
 
-    /// <summary>错误路径最多输出两千个十六进制字符，保留实际类型及字段而不淹没大数组诊断。</summary>
-    private string Describe(Opc.Ua.Variant value)
+    /// <summary>以完整Binary正文核对官方类型和值，等价的URI映射不因包装对象的Equals实现不同而误判。</summary>
+    private byte[] Binary(Opc.Ua.Variant value)
     {
         var output = new ArrayBufferWriter<byte>();
         using var writer = new Opc.Ua.BinaryEncoder(output, _context);
         writer.WriteVariant(null, value);
-        return Convert.ToHexString(output.WrittenSpan[..Math.Min(output.WrittenCount, 1024)]);
+        return output.WrittenSpan.ToArray();
     }
 
-    /// <summary>新库诊断使用相同Binary字段顺序，仅在正确性失败后执行，不进入计量路径。</summary>
-    private string Describe(UaVariant value)
+    /// <summary>新库独立生成完整Binary字段序列，来源破坏前后的检查都不进入性能计量。</summary>
+    private byte[] Binary(UaVariant value)
     {
         var output = new ArrayBufferWriter<byte>();
         var writer = new UaBinaryWriter(output, _limits);
         writer.WriteVariant(value);
-        return Convert.ToHexString(output.WrittenSpan[..Math.Min(output.WrittenCount, 1024)]);
+        return output.WrittenSpan.ToArray();
     }
 
-    /// <summary>官方以公开流式入口直接生成 UTF-8，最终复制与新库保持相同独占数组合同。</summary>
+    /// <summary>异常只展示完整Binary正文的有限前缀，实际相等判断始终覆盖全部字节。</summary>
+    private string Describe(Opc.Ua.Variant value)
+    {
+        var bytes = Binary(value);
+        return Convert.ToHexString(bytes.AsSpan(0, Math.Min(bytes.Length, 1024)));
+    }
+
+    /// <summary>候选异常诊断限制输出长度，不裁剪实际字段校验或基准负载。</summary>
+    private string Describe(UaVariant value)
+    {
+        var bytes = Binary(value);
+        return Convert.ToHexString(bytes.AsSpan(0, Math.Min(bytes.Length, 1024)));
+    }
+
+    /// <summary>官方以公开池化入口直接生成 UTF-8，最终复制与新库保持相同独占数组合同。</summary>
     [Benchmark(Baseline = true)]
     [BenchmarkCategory("Encode")]
     public byte[] OfficialEncode()
@@ -159,10 +183,10 @@ public class BuiltInTextBenchmarks
             writer.Close();
             return output.ToArray();
         }
-        var buffer = new ArrayBufferWriter<byte>();
+        using var buffer = new Opc.Ua.PooledBufferWriter();
         using (var writer = new Opc.Ua.JsonEncoder(buffer, _context, _officialOptions))
             writer.WriteVariant(ValueField, Input.Value.Official);
-        return buffer.WrittenSpan.ToArray();
+        return buffer.WrittenMemory.ToArray();
     }
 
     /// <summary>新库保留根包装、完整字段检查、词法写入器和最终独占副本的全部成本。</summary>

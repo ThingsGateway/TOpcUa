@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AggregateBenchmarks>
+  <!-- 六点输入为 (0秒,0)、(2秒,2) 到 (10秒,10)，窗口为左闭右开的十秒。 -->
+  <Case Name="Interpolative" Type="Int32" Value="0" Milliseconds="0" Status="Good" />
+  <Case Name="Average" Type="Double" Value="4" Milliseconds="0" Status="Calculated" />
+  <Case Name="TimeAverage" Type="Double" Value="5" Milliseconds="0" Status="Calculated" />
+  <Case Name="TimeAverage2" Type="Double" Value="5" Milliseconds="0" Status="Calculated" />
+  <Case Name="Total" Type="Double" Value="50" Milliseconds="0" Status="Calculated" />
+  <Case Name="Total2" Type="Double" Value="50" Milliseconds="0" Status="Calculated" />
+  <Case Name="Minimum" Type="Int32" Value="0" Milliseconds="0" Status="Good" />
+  <Case Name="Maximum" Type="Int32" Value="8" Milliseconds="0" Status="Calculated" />
+  <Case Name="MinimumActualTime" Type="Int32" Value="0" Milliseconds="0" Status="Good" />
+  <Case Name="MaximumActualTime" Type="Int32" Value="8" Milliseconds="8000" Status="Good" />
+  <Case Name="Range" Type="Int32" Value="8" Milliseconds="0" Status="Calculated" />
+  <Case Name="Minimum2" Type="Int32" Value="0" Milliseconds="0" Status="Good" />
+  <Case Name="Maximum2" Type="Int32" Value="10" Milliseconds="0" Status="Calculated" />
+  <Case Name="MinimumActualTime2" Type="Int32" Value="0" Milliseconds="0" Status="Good" />
+  <Case Name="MaximumActualTime2" Type="Int32" Value="10" Milliseconds="9999" Status="Interpolated" />
+  <Case Name="Range2" Type="Int32" Value="10" Milliseconds="0" Status="Calculated" />
+  <Case Name="AnnotationCount" Type="Int32" Value="0" Milliseconds="0" Status="Calculated" />
+  <Case Name="Count" Type="Int32" Value="5" Milliseconds="0" Status="Calculated" />
+  <Case Name="DurationInStateZero" Type="Double" Value="2000" Milliseconds="0" Status="Calculated" />
+  <Case Name="DurationInStateNonZero" Type="Double" Value="8000" Milliseconds="0" Status="Calculated" />
+  <Case Name="NumberOfTransitions" Type="Int32" Value="5" Milliseconds="0" Status="Calculated" />
+  <Case Name="Start" Type="Int32" Value="0" Milliseconds="0" Status="Good" />
+  <Case Name="End" Type="Int32" Value="8" Milliseconds="8000" Status="Good" />
+  <Case Name="Delta" Type="Int32" Value="8" Milliseconds="0" Status="Calculated" />
+  <Case Name="StartBound" Type="Int32" Value="0" Milliseconds="0" Status="Good" />
+  <Case Name="EndBound" Type="Int32" Value="10" Milliseconds="0" Status="Calculated" />
+  <Case Name="DeltaBounds" Type="Int32" Value="10" Milliseconds="0" Status="Calculated" />
+  <Case Name="DurationGood" Type="Double" Value="10000" Milliseconds="0" Status="Calculated" />
+  <Case Name="DurationBad" Type="Double" Value="0" Milliseconds="0" Status="Calculated" />
+  <Case Name="PercentGood" Type="Double" Value="100" Milliseconds="0" Status="Calculated" />
+  <Case Name="PercentBad" Type="Double" Value="0" Milliseconds="0" Status="Calculated" />
+  <Case Name="WorstQuality" Type="StatusCode" Value="0" Milliseconds="0" Status="Multiple" />
+  <Case Name="WorstQuality2" Type="StatusCode" Value="0" Milliseconds="0" Status="Multiple" />
+  <Case Name="StandardDeviationPopulation" Type="Double" Value="2.8284271247461903" Milliseconds="0" Status="Calculated" />
+  <Case Name="StandardDeviationSample" Type="Double" Value="3.1622776601683795" Milliseconds="0" Status="Calculated" />
+  <Case Name="VariancePopulation" Type="Double" Value="8" Milliseconds="0" Status="Calculated" />
+  <Case Name="VarianceSample" Type="Double" Value="10" Milliseconds="0" Status="Calculated" />
+</AggregateBenchmarks>

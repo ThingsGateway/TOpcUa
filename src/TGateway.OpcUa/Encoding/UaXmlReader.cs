@@ -1,12 +1,17 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Xml;
 
 using TGateway.OpcUa.Protocol;
+
+using TouchSocket.Core;
 
 namespace TGateway.OpcUa;
 
@@ -15,6 +20,26 @@ namespace TGateway.OpcUa;
 /// </summary>
 public sealed class UaXmlReader : IDisposable
 {
+    /// <summary>
+    /// 常见数值及其符号、边界空白可在同一小型字符租约内解析。
+    /// </summary>
+    private const int ScalarCharacterCapacity = 64;
+
+    /// <summary>
+    /// 无符号整数沿 XML 转换器的规则只接受首尾空白，不接受正负号前缀。
+    /// </summary>
+    private const NumberStyles UnsignedIntegerStyle = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite;
+
+    /// <summary>
+    /// 小数组复用暂存空间，大数组使用独占存储，避免池长期保留大对象数组。
+    /// </summary>
+    private const int MaximumPooledArrayBytes = 64 * 1024;
+
+    /// <summary>
+    /// 共享数组池的最小桶为十六项，较宽元素也必须在申请前满足字节上限。
+    /// </summary>
+    private const int MinimumPooledArrayLength = 16;
+
     /// <summary>
     /// 标准目录可跨无业务模型的同步读取共用。
     /// </summary>
@@ -34,6 +59,11 @@ public sealed class UaXmlReader : IDisposable
     /// 模型、字符串、数组增长和最终副本共同扣减，不随嵌套重置。
     /// </summary>
     private long _remaining;
+
+    /// <summary>
+    /// 同一消息的数值复用字符租约，解析结果不持有该缓冲，读取器退场时清空归还。
+    /// </summary>
+    private char[]? _scalarCharacters;
 
     /// <summary>
     /// 只在当前读取器生命周期借用输入数组，非数组 Memory 在预算内取得本地副本。
@@ -102,7 +132,7 @@ public sealed class UaXmlReader : IDisposable
     public bool StartElement(string name, string namespaceUri = UaXmlNames.TypesNamespace)
     {
         if (!HasName(name, namespaceUri)) throw Error("The XML element does not match its expected qualified name.");
-        var nil = _reader.GetAttribute("nil", UaXmlNames.SchemaInstanceNamespace);
+        var nil = _reader.AttributeCount == 0 ? null : _reader.GetAttribute("nil", UaXmlNames.SchemaInstanceNamespace);
         bool isNull;
         try { isNull = nil != null && XmlConvert.ToBoolean(nil); }
         catch (FormatException exception) { throw Error("The XML nil attribute is invalid.", exception); }
@@ -212,7 +242,7 @@ public sealed class UaXmlReader : IDisposable
     /// <summary>
     /// 读取字符内容并区分 nil 与空，CDATA 分片和实体还原后的文本共用 UTF-8 与累计预算。
     /// </summary>
-    private string? ReadText(string name, string namespaceUri, bool checkStringLimit = true)
+    private string? ReadText(string name, string namespaceUri)
     {
         var nonNull = StartElement(name, namespaceUri);
         if (!nonNull) { EndElement(); return null; }
@@ -225,7 +255,7 @@ public sealed class UaXmlReader : IDisposable
                 throw Error("The XML scalar contains nested or invalid content.");
             var part = _reader.Value;
             bytes += UaXmlSyntaxValidator.Utf8.GetByteCount(part);
-            if (checkStringLimit && bytes > Limits.MaxByteStringLength)
+            if (bytes > Limits.MaxByteStringLength)
                 throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The XML string exceeds its byte limit.");
             ClaimAllocation(24L + part.Length * 2L);
             if (first == null) first = part;
@@ -248,13 +278,89 @@ public sealed class UaXmlReader : IDisposable
     }
 
     /// <summary>
-    /// 数值空元素沿标准默认值恢复，非法词法和溢出均在准确宽度解析时拒绝。
+    /// 数值字段借用读取器的字符缓冲，片段与合并长度按原文本语义共同扣减配额。
     /// </summary>
-    private T ReadNumber<T>(string name, Func<string, T> parse, T defaultValue, string namespaceUri)
+    private ReadOnlySpan<char> ReadScalarCharacters(string name, string namespaceUri)
     {
-        var text = ReadText(name, namespaceUri);
-        if (string.IsNullOrEmpty(text)) return defaultValue;
-        try { return parse(text); }
+        var present = StartElement(name, namespaceUri);
+        if (!present) { EndElement(); return ReadOnlySpan<char>.Empty; }
+        var length = 0;
+        var parts = 0;
+        var firstLength = 0;
+        long bytes = 0;
+        try
+        {
+            while (!_scopes[^1].Empty && _reader.NodeType != XmlNodeType.EndElement)
+            {
+                if (_reader.NodeType is not (XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace))
+                    throw Error("The XML scalar contains nested or invalid content.");
+                ClaimAllocation(24);
+                var partStart = length;
+                var characters = _scalarCharacters ??= ArrayPool<char>.Shared.Rent(ScalarCharacterCapacity);
+                while (true)
+                {
+                    if (characters.Length - length < 2)
+                    {
+                        var capacity = (int)Math.Min((long)characters.Length * 2, Array.MaxLength);
+                        if (capacity == characters.Length)
+                            throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The XML scalar exceeds its character capacity.");
+                        var expanded = ArrayPool<char>.Shared.Rent(capacity);
+                        characters.AsSpan(0, length).CopyTo(expanded);
+                        _scalarCharacters = expanded;
+                        ArrayPool<char>.Shared.Return(characters, clearArray: true);
+                        characters = expanded;
+                    }
+                    var read = _reader.ReadValueChunk(characters, length, characters.Length - length);
+                    if (read == 0) break;
+                    bytes += UaXmlSyntaxValidator.Utf8.GetByteCount(characters.AsSpan(length, read));
+                    if (bytes > Limits.MaxByteStringLength)
+                        throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The XML string exceeds its byte limit.");
+                    ClaimAllocation(2L * read);
+                    length += read;
+                }
+                if (parts == 0) firstLength = length - partStart;
+                else
+                {
+                    if (parts == 1) ClaimAllocation(48L + firstLength * 2L);
+                    ClaimAllocation(24L + length * 2L);
+                }
+                parts++;
+                MoveNext();
+            }
+            EndElement();
+            if (parts > 1) ClaimAllocation(24L + length * 2L);
+            return _scalarCharacters.AsSpan(0, length);
+        }
+        catch (XmlException exception) { throw Error("The XML input is not well formed.", exception); }
+    }
+
+    /// <summary>
+    /// 整数直接解析连续字符视图，准确宽度、符号和空白规则由标准解析器校验。
+    /// </summary>
+    private T ReadInteger<T>(string name, string namespaceUri, NumberStyles style = NumberStyles.Integer) where T : IBinaryInteger<T>
+    {
+        var value = ReadScalarCharacters(name, namespaceUri);
+        if (value.IsEmpty) return T.Zero;
+        try { return T.Parse(value, style, CultureInfo.InvariantCulture); }
+        catch (Exception exception) when (exception is FormatException or OverflowException or ArgumentException)
+        { throw Error("The XML scalar has invalid lexical content or exceeds its declared width.", exception); }
+    }
+
+    /// <summary>
+    /// 浮点解析保留 XML 无穷标记、负零及各精度原有空白规则，结果不持有字符租约。
+    /// </summary>
+    private T ReadFloatingPoint<T>(string name, string namespaceUri, NumberStyles style) where T : IFloatingPointIeee754<T>
+    {
+        var value = ReadScalarCharacters(name, namespaceUri);
+        if (value.IsEmpty) return T.Zero;
+        value = value.Trim(" \t\r\n");
+        if (value.SequenceEqual("INF")) return T.PositiveInfinity;
+        if (value.SequenceEqual("-INF")) return T.NegativeInfinity;
+        try
+        {
+            var result = T.Parse(value, style, CultureInfo.InvariantCulture);
+            return result == T.Zero && value[0] == '-' ? T.NegativeZero : result;
+        }
         catch (Exception exception) when (exception is FormatException or OverflowException or ArgumentException)
         { throw Error("The XML scalar has invalid lexical content or exceeds its declared width.", exception); }
     }
@@ -262,57 +368,70 @@ public sealed class UaXmlReader : IDisposable
     /// <summary>
     /// 布尔仅接受 XML Schema 的 true/false/1/0。
     /// </summary>
-    public bool ReadBoolean(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadNumber(name, XmlConvert.ToBoolean, false, namespaceUri);
+    public bool ReadBoolean(string name, string namespaceUri = UaXmlNames.TypesNamespace)
+    {
+        var value = ReadScalarCharacters(name, namespaceUri);
+        if (value.IsEmpty) return false;
+        return value.Trim(" \t\r\n") switch
+        {
+            "true" or "1" => true,
+            "false" or "0" => false,
+            _ => throw Error("The XML scalar has invalid lexical content or exceeds its declared width.",
+                new FormatException("The XML Boolean value is invalid."))
+        };
+    }
 
     /// <summary>
     /// 有符号八位值按声明范围解析。
     /// </summary>
-    public sbyte ReadSByte(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadNumber(name, XmlConvert.ToSByte, (sbyte)0, namespaceUri);
+    public sbyte ReadSByte(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadInteger<sbyte>(name, namespaceUri);
 
     /// <summary>
     /// 无符号八位值拒绝负数与超界输入。
     /// </summary>
-    public byte ReadByte(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadNumber(name, XmlConvert.ToByte, (byte)0, namespaceUri);
+    public byte ReadByte(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadInteger<byte>(name, namespaceUri, UnsignedIntegerStyle);
 
     /// <summary>
     /// 有符号十六位值不经过更宽浮点中间表示。
     /// </summary>
-    public short ReadInt16(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadNumber(name, XmlConvert.ToInt16, (short)0, namespaceUri);
+    public short ReadInt16(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadInteger<short>(name, namespaceUri);
 
     /// <summary>
     /// 无符号十六位值保留最大边界。
     /// </summary>
-    public ushort ReadUInt16(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadNumber(name, XmlConvert.ToUInt16, (ushort)0, namespaceUri);
+    public ushort ReadUInt16(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadInteger<ushort>(name, namespaceUri, UnsignedIntegerStyle);
 
     /// <summary>
     /// 有符号三十二位值使用准确整数词法。
     /// </summary>
-    public int ReadInt32(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadNumber(name, XmlConvert.ToInt32, 0, namespaceUri);
+    public int ReadInt32(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadInteger<int>(name, namespaceUri);
 
     /// <summary>
     /// 无符号三十二位值不发生带符号窄化。
     /// </summary>
-    public uint ReadUInt32(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadNumber(name, XmlConvert.ToUInt32, 0u, namespaceUri);
+    public uint ReadUInt32(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadInteger<uint>(name, namespaceUri, UnsignedIntegerStyle);
 
     /// <summary>
     /// 有符号六十四位边界直接恢复为 long。
     /// </summary>
-    public long ReadInt64(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadNumber(name, XmlConvert.ToInt64, 0L, namespaceUri);
+    public long ReadInt64(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadInteger<long>(name, namespaceUri);
 
     /// <summary>
     /// 无符号六十四位最高位与最大值均不经过 double。
     /// </summary>
-    public ulong ReadUInt64(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadNumber(name, XmlConvert.ToUInt64, 0UL, namespaceUri);
+    public ulong ReadUInt64(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadInteger<ulong>(name, namespaceUri, UnsignedIntegerStyle);
 
     /// <summary>
     /// 单精度使用 XML Schema 特殊值和可往返词法。
     /// </summary>
-    public float ReadFloat(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadNumber(name, XmlConvert.ToSingle, 0f, namespaceUri);
+    public float ReadFloat(string name, string namespaceUri = UaXmlNames.TypesNamespace) =>
+        ReadFloatingPoint<float>(name, namespaceUri, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent);
 
     /// <summary>
     /// 双精度保留 INF、-INF、NaN 与负零。
     /// </summary>
-    public double ReadDouble(string name, string namespaceUri = UaXmlNames.TypesNamespace) => ReadNumber(name, XmlConvert.ToDouble, 0d, namespaceUri);
+    public double ReadDouble(string name, string namespaceUri = UaXmlNames.TypesNamespace) =>
+        ReadFloatingPoint<double>(name, namespaceUri, NumberStyles.Float);
 
     /// <summary>
     /// 字符串 null、空及内部空白按 XML 字符内容分别恢复。
@@ -322,8 +441,14 @@ public sealed class UaXmlReader : IDisposable
     /// <summary>
     /// 日期恢复 UTC，百纳秒精度不依赖当前文化和本地时区。
     /// </summary>
-    public DateTime ReadDateTime(string name, string namespaceUri = UaXmlNames.TypesNamespace) =>
-        ReadNumber(name, static text => XmlConvert.ToDateTime(text, XmlDateTimeSerializationMode.Utc), DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc), namespaceUri);
+    public DateTime ReadDateTime(string name, string namespaceUri = UaXmlNames.TypesNamespace)
+    {
+        var text = ReadText(name, namespaceUri);
+        if (string.IsNullOrEmpty(text)) return DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc);
+        try { return XmlConvert.ToDateTime(text, XmlDateTimeSerializationMode.Utc); }
+        catch (Exception exception) when (exception is FormatException or OverflowException or ArgumentException)
+        { throw Error("The XML scalar has invalid lexical content or exceeds its declared width.", exception); }
+    }
 
     /// <summary>
     /// Guid 只消费标准 String 子字段，重复或多余内容不会被吞掉。
@@ -342,28 +467,67 @@ public sealed class UaXmlReader : IDisposable
     }
 
     /// <summary>
-    /// Base64 在分配目标数组前按非空白字符和末尾填充精确计算原始字节数。
+    /// Base64 分块读取并直接解码到独占临时缓冲，最终结果不保留词法字符串或池化数组。
     /// </summary>
     public byte[]? ReadByteString(string name, string namespaceUri = UaXmlNames.TypesNamespace)
     {
-        var text = ReadText(name, namespaceUri, false);
-        if (text == null) return null;
-        var count = 0;
+        var present = StartElement(name, namespaceUri);
+        if (!present) { EndElement(); return null; }
+        char[]? characters = null;
+        ByteBlock? output = null;
+        var pending = 0;
         var padding = 0;
-        foreach (var character in text)
+        try
         {
-            if (character is ' ' or '\t' or '\r' or '\n') continue;
-            count++;
-            if (character == '=') padding++;
-            else if (padding != 0) throw Error("The XML base64 padding is invalid.");
+            while (!_scopes[^1].Empty && _reader.NodeType != XmlNodeType.EndElement)
+            {
+                if (_reader.NodeType is not (XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace))
+                    throw Error("The XML scalar contains nested or invalid content.");
+                characters ??= ArrayPool<char>.Shared.Rent(1024);
+                ClaimAllocation(24);
+                int read;
+                while ((read = _reader.ReadValueChunk(characters, pending, characters.Length - pending)) != 0)
+                {
+                    ClaimAllocation(2L * read);
+                    var length = pending;
+                    for (var index = pending; index < pending + read; index++)
+                    {
+                        var character = characters[index];
+                        if (character is ' ' or '\t' or '\r' or '\n') continue;
+                        if (character == '=')
+                        {
+                            if (++padding > 2) throw Error("The XML base64 padding is invalid.");
+                        }
+                        else if (padding != 0) throw Error("The XML base64 padding is invalid.");
+                        characters[length++] = character;
+                    }
+                    var complete = length & ~3;
+                    if (complete != 0)
+                    {
+                        var decodedLength = complete / 4 * 3 - (complete == length ? padding : 0);
+                        if (decodedLength > Limits.MaxByteStringLength - (output?.Length ?? 0))
+                            throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The XML byte string exceeds its limit.");
+                        output ??= UaMessageEncoding.RentEncodingBuffer();
+                        if (!Convert.TryFromBase64Chars(characters.AsSpan(0, complete), output.GetSpan(decodedLength), out var written))
+                            throw Error("The XML byte string is not valid base64.");
+                        output.Advance(written);
+                    }
+                    pending = length - complete;
+                    characters.AsSpan(complete, pending).CopyTo(characters);
+                }
+                MoveNext();
+            }
+            EndElement();
+            if (pending != 0) throw Error("The XML base64 length is invalid.");
+            ClaimAllocation(24L + (output?.Length ?? 0));
+            return output == null ? Array.Empty<byte>() : output.Span.ToArray();
         }
-        if (count % 4 != 0 || padding > 2) throw Error("The XML base64 length is invalid.");
-        var length = (long)count / 4 * 3 - padding;
-        if (length > Limits.MaxByteStringLength)
-            throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The XML byte string exceeds its limit.");
-        ClaimAllocation(24 + length);
-        try { return Convert.FromBase64String(text); }
-        catch (FormatException exception) { throw Error("The XML byte string is not valid base64.", exception); }
+        catch (XmlException exception) { throw Error("The XML input is not well formed.", exception); }
+        finally
+        {
+            if (characters != null) ArrayPool<char>.Shared.Return(characters, clearArray: true);
+            UaMessageEncoding.ReturnEncodingBuffer(output);
+        }
     }
 
     /// <summary>
@@ -530,28 +694,53 @@ public sealed class UaXmlReader : IDisposable
     }
 
     /// <summary>
-    /// 已进入数组包装后的读取入口同时用于 Matrix.Elements，不能从首项推断后忽略后续元素类型。
+    /// 数组和矩阵共用有界暂存空间；配额沿用逻辑扩容曲线，交付的数组始终独占。
     /// </summary>
     internal T[] ReadArrayContents<T>(Func<UaXmlReader, T> readElement)
     {
         ArgumentNullException.ThrowIfNull(readElement);
         if (!HasElement) return Array.Empty<T>();
         ClaimAllocation(32);
-        var values = new List<T>();
-        while (HasElement)
+        T[]? values = null;
+        var pooled = false;
+        var count = 0;
+        var capacity = 0;
+        var itemSize = Unsafe.SizeOf<T>();
+        var maximumPooledLength = MaximumPooledArrayBytes / itemSize;
+        maximumPooledLength = maximumPooledLength < MinimumPooledArrayLength ? 0
+            : 1 << BitOperations.Log2((uint)maximumPooledLength);
+        try
         {
-            if (values.Count >= Limits.MaxArrayLength)
-                throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The XML array exceeds its element limit.");
-            if (values.Count == values.Capacity)
+            while (HasElement)
             {
-                var capacity = Math.Min(Limits.MaxArrayLength, values.Capacity == 0 ? 4 : (int)Math.Min((long)values.Capacity * 2, int.MaxValue));
-                ClaimAllocation(24L + (long)capacity * Unsafe.SizeOf<T>());
-                values.Capacity = capacity;
+                if (count >= Limits.MaxArrayLength)
+                    throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The XML array exceeds its element limit.");
+                if (count == capacity)
+                {
+                    capacity = Math.Min(Limits.MaxArrayLength, capacity == 0 ? 4 : (int)Math.Min((long)capacity * 2, int.MaxValue));
+                    ClaimAllocation(24L + (long)capacity * itemSize);
+                    if (values == null || capacity > values.Length)
+                    {
+                        var rent = capacity <= maximumPooledLength;
+                        var expanded = rent ? ArrayPool<T>.Shared.Rent(capacity) : new T[capacity];
+                        if (values != null)
+                        {
+                            values.AsSpan(0, count).CopyTo(expanded);
+                            if (pooled) ArrayPool<T>.Shared.Return(values, RuntimeHelpers.IsReferenceOrContainsReferences<T>());
+                        }
+                        values = expanded;
+                        pooled = rent;
+                    }
+                }
+                values![count++] = readElement(this);
             }
-            values.Add(readElement(this));
+            ClaimAllocation(24L + (long)count * itemSize);
+            return !pooled && count == values!.Length ? values : values.AsSpan(0, count).ToArray();
         }
-        ClaimAllocation(24L + (long)values.Count * Unsafe.SizeOf<T>());
-        return values.ToArray();
+        finally
+        {
+            if (pooled) ArrayPool<T>.Shared.Return(values!, RuntimeHelpers.IsReferenceOrContainsReferences<T>());
+        }
     }
 
     /// <summary>
@@ -707,9 +896,18 @@ public sealed class UaXmlReader : IDisposable
     private static UaException Error(string message, Exception? inner = null) => new(UaStatusCodes.BadDecodingError, message, inner);
 
     /// <summary>
-    /// 释放词法器及其输入流，已经返回的字符串与数组均不借用该流。
+    /// 释放词法器及其输入流并清空归还数值缓冲，已经返回的字符串与数组拥有独立存储。
     /// </summary>
-    public void Dispose() => _reader.Dispose();
+    public void Dispose()
+    {
+        try { _reader.Dispose(); }
+        finally
+        {
+            var characters = _scalarCharacters;
+            _scalarCharacters = null;
+            if (characters != null) ArrayPool<char>.Shared.Return(characters, clearArray: true);
+        }
+    }
 }
 
 /// <summary>

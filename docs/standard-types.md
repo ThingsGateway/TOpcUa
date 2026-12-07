@@ -25,6 +25,25 @@ var json = UaJsonEncoding.EncodeMessage(trustList);
 var xml = UaXmlEncoding.EncodeMessage(trustList);
 ```
 
+## 发送标准模型
+
+`UaExtensionObject.FromModel` 保存实现 `IUaEncodable` 的标准源生成模型，Binary 编码时直接写入发送缓冲。调用方须在发送完成前保持模型、嵌套模型和数组内容稳定：
+
+```csharp
+var argument = new Argument
+{
+    Name = "Setpoint",
+    DataType = UaNodeIds.Double,
+    ValueRank = UaValueRanks.Scalar
+};
+var extension = UaExtensionObject.FromModel(argument);
+var value = new UaVariant(UaBuiltInType.ExtensionObject, extension);
+```
+
+将 `value` 用于 Write 或其它服务请求时，等待该次客户端调用完成后再修改 `argument`。未读取正文时，同一个扩展值每次编码都会读取模型的当前内容。首次访问 `extension.Body` 会创建并固定独占二进制快照，随后模型修改不再影响此扩展值；浅复制共享该数组，修改公开数组会影响后续编码。相等性、哈希、文本编码、复制和存活配额统计需要正文时也可能触发快照。
+
+需要在构造时就与原模型分离，或需要显式指定快照编码配额时，使用 `UaMessageEncoding.EncodeExtension(argument, limits)`。`FromModel` 的发送由当前编码器配额约束；直接读取 `Body` 使用缺省编码配额。动态或业务命名空间模型继续通过其绑定模型和注册表入口编码。
+
 `LogRecord` 的可选字段由 `HasEventType`、`HasSourceNode`、`HasSourceName`、`HasTraceContext` 和 `HasAdditionalData` 独立控制。标记为 false 时忽略属性中的残留内容；标记为 true 时保留默认值、null 或空数组，不能通过值是否为 null 推断存在位：
 
 ```csharp

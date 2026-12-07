@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 
 namespace TGateway.OpcUa;
@@ -46,7 +47,13 @@ internal sealed class UaChunkReassembler
     /// 返回完整消息正文；中间块返回空引用，空正文仍以有效 Memory 表示。
     /// </summary>
     internal ReadOnlyMemory<byte>? Append(UaTcpMessageType type, byte chunk, uint requestId, ReadOnlyMemory<byte> payload)
+        => Append(type, chunk, requestId, payload, false, out _);
+
+    /// <summary>仅稳定独占明文允许保留分段；普通入口仍复制前缀并交付连续独占正文。</summary>
+    internal ReadOnlyMemory<byte>? Append(UaTcpMessageType type, byte chunk, uint requestId, ReadOnlyMemory<byte> payload,
+        bool retainSegments, out ReadOnlySequence<byte>? segments)
     {
+        segments = null;
         if (!_partial.TryGetValue(requestId, out var pending))
         {
             if (payload.Length > _maximumBytes)
@@ -57,19 +64,26 @@ internal sealed class UaChunkReassembler
                 throw new UaException(UaStatusCodes.BadTcpMessageTooLarge, "UA chunk sequence exceeds the reassembly limits.");
             if (_partial.Count >= MaximumIncompleteMessages)
                 throw new UaException(UaStatusCodes.BadOutOfMemory, "Too many incomplete UA messages.");
-            pending = new UaPartialMessage(type);
+            pending = new UaPartialMessage(type, retainSegments);
         }
-        if (pending.Type != type || pending.Chunks >= MaximumChunks || payload.Length > _maximumBytes - _bytes)
+        if (pending.Type != type || pending.RetainsSegments != retainSegments || pending.Chunks >= MaximumChunks || payload.Length > _maximumBytes - _bytes)
             throw new UaException(UaStatusCodes.BadTcpMessageTooLarge, "UA chunk sequence exceeds the reassembly limits.");
         if (chunk == 'F')
         {
+            if (retainSegments)
+            {
+                segments = pending.CompleteSegments(payload);
+                Discard(requestId);
+                return null;
+            }
             var completed = pending.Complete(payload.Span);
             Discard(requestId);
             return completed;
         }
         try
         {
-            pending.Append(payload.Span);
+            if (retainSegments) pending.AppendSegment(payload);
+            else pending.Append(payload.Span);
             if (pending.Chunks == 0)
                 _partial.Add(requestId, pending);
             pending.Chunks++;

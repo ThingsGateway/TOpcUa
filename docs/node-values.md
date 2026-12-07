@@ -79,6 +79,18 @@ values.UpdateValue(JsonNode.Parse("[23.5]"), temperatures);
 
 矩阵使用 `{"Array":[1,2,3,4],"Dimensions":[2,2]}` 并固定 ValueRank，形状与元素数必须一致；null 保留声明秩，空矩阵保留零维度。NodeId、QualifiedName、ByteString、DateTime、LocalizedText、StatusCode 等采用既有[JSON协议表示](json-encoding.md)，例如 StatusCode 为 `{"Code":...}`，输出各自的实际 UA 存储。
 
+## 读取本地化文本
+
+事件消息等 `LocalizedText` 标量可以使用源生成的工厂和强类型读取入口：
+
+```csharp
+var message = UaVariant.FromLocalizedText(new UaLocalizedText("设备运行中"));
+UaLocalizedText text = message.GetLocalizedText();
+Console.WriteLine(text.Text);
+```
+
+无语言标签的标量直接保存文本引用，`GetLocalizedText()` 读取时不装箱。指定语言时保留文本和语言两项；缺失文本、空文本与空语言标签仍分别保留。`Value` 继续返回 `UaLocalizedText` 对象表示，适合通用处理；频繁读取已知类型时优先使用强类型入口。
+
 ## 更新和模型边界
 
 转换完整成功后才发布。失败保留原值；提交时在节点锁内复核节点未退役、DataType 和 ValueRank。同 NodeId 的后继实例不会接收旧实例的迟到更新。已有 `UpdateValue(UaDataValue)` 仍保留其显式宿主入口合同。

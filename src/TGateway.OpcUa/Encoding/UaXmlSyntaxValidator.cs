@@ -25,6 +25,7 @@ internal static class UaXmlSyntaxValidator
         MaxCharactersInDocument = limits.MaxMessageLength,
         IgnoreComments = true,
         IgnoreProcessingInstructions = true,
+        NameTable = new UaXmlNameTable(),
         CloseInput = true
     };
 

@@ -20,6 +20,9 @@ public sealed class AddressSpaceUpdateTests
     /// </summary>
     private static readonly UaNodeId ValueId = new("Value", 1), OtherId = new("Other", 1), TypeId = new("Type", 1);
 
+    /// <summary>一次稀疏引用增删包含节点、事务和变更通知，分配预算不随稳定父节点的扇出线性增长。</summary>
+    private const int MaximumSparseReferenceAllocation = 128 * 1024;
+
     /// <summary>
     /// 变量先于其类型出现仍可完整安装，提交一次版本并保留准确类型、引用和事件字段身份。
     /// </summary>
@@ -104,6 +107,34 @@ public sealed class AddressSpaceUpdateTests
         Assert.Throws<ArgumentException>(() => space.AddNode(original));
         Assert.That(space.TryGetNode(ValueId, out current), Is.True);
         Assert.That(current, Is.SameAs(replacement));
+    }
+
+    /// <summary>同批删除后恢复原引用只改变暂存过程，最终图、节点实例和模型版本均应保持，后继真实删除仍正常提交。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ReaddingRemovedReferencePreservesVersionWhenTheGraphIsUnchanged(bool selfReference)
+    {
+        var space = new UaAddressSpace("urn:unchanged-reference");
+        var first = new UaNode(ValueId, NodeClass.Object, new(1, "Value"), default);
+        var second = new UaNode(OtherId, NodeClass.Object, new(1, "Other"), default);
+        var reference = new UaModelReference(ValueId, UaNodeIds.HasComponent, selfReference ? ValueId : OtherId);
+        var initial = space.ApplyUpdate(new UaAddressSpaceUpdate(new[] { first, second }, addedReferences: new[] { reference }));
+        var browse = new BrowseDescription { NodeId = ValueId, BrowseDirection = BrowseDirection.Both };
+        var before = space.Browse(browse).Select(static item => (item.ReferenceTypeId, item.IsForward, item.NodeId)).ToArray();
+
+        var restored = space.ApplyUpdate(new UaAddressSpaceUpdate(addedReferences: new[] { reference }, removedReferences: new[] { reference }));
+
+        Assert.That(restored.Changes, Is.Empty);
+        Assert.That(restored.Version, Is.EqualTo(initial.Version));
+        Assert.That(space.ModelVersion, Is.EqualTo(initial.Version));
+        Assert.That(space.TryGetNode(ValueId, out var retained), Is.True);
+        Assert.That(retained, Is.SameAs(first));
+        Assert.That(space.Browse(browse).Select(static item => (item.ReferenceTypeId, item.IsForward, item.NodeId)), Is.EquivalentTo(before));
+        var removed = space.ApplyUpdate(new UaAddressSpaceUpdate(removedReferences: new[] { reference }));
+        Assert.That(removed.Version, Is.EqualTo(initial.Version + 1));
+        Assert.That(removed.Changes.Count, Is.EqualTo(selfReference ? 1 : 2));
+        Assert.That(removed.Changes.All(static change => change.Verb == ModelChangeStructureVerbMask.ReferenceDeleted), Is.True);
+        Assert.That(space.Browse(browse), Is.Empty);
     }
 
     /// <summary>
@@ -244,6 +275,160 @@ public sealed class AddressSpaceUpdateTests
         Assert.That(removed.Changes.Single().Verb, Is.EqualTo(ModelChangeStructureVerbMask.ReferenceDeleted));
         Assert.That(space.Browse(new BrowseDescription { NodeId = UaNodeIds.ObjectsFolder, BrowseDirection = BrowseDirection.Forward,
             ReferenceTypeId = UaNodeIds.Organizes }).All(item => item.NodeId.ServerIndex == 0), Is.True);
+    }
+
+    /// <summary>已经存在的本地、远程和自引用列表在失败事务中保持原样，后继合法事务仍能修改同一批节点。</summary>
+    [TestCase("local-add")]
+    [TestCase("local-remove")]
+    [TestCase("self-remove")]
+    [TestCase("remote-add")]
+    [TestCase("remote-remove")]
+    [TestCase("node-remove")]
+    public void FailedReferenceEditsPreserveCommittedLists(string operation)
+    {
+        var space = new UaAddressSpace("urn:reference-rollback");
+        var first = new UaNode(ValueId, NodeClass.Object, new(1, "Value"), default);
+        var second = new UaNode(OtherId, NodeClass.Object, new(1, "Other"), default);
+        var local = new UaModelReference(ValueId, UaNodeIds.HasComponent, OtherId);
+        var self = new UaModelReference(ValueId, UaNodeIds.HasComponent, ValueId);
+        var remote = new UaModelReference(ValueId, UaNodeIds.Organizes, new UaNodeId("Remote"))
+            { TargetServerUri = "urn:remote", TargetNamespaceUri = "urn:remote:model" };
+        space.ApplyUpdate(new UaAddressSpaceUpdate(new[] { first, second }, addedReferences: new[] { local, self, remote }));
+        var firstBrowse = new BrowseDescription { NodeId = ValueId, BrowseDirection = BrowseDirection.Both };
+        var secondBrowse = new BrowseDescription { NodeId = OtherId, BrowseDirection = BrowseDirection.Both };
+        var beforeFirst = space.Browse(firstBrowse).Select(static item => (item.ReferenceTypeId, item.IsForward, item.NodeId)).ToArray();
+        var beforeSecond = space.Browse(secondBrowse).Select(static item => (item.ReferenceTypeId, item.IsForward, item.NodeId)).ToArray();
+        var added = operation switch
+        {
+            "local-add" => new[] { new UaModelReference(OtherId, UaNodeIds.HasComponent, OtherId) },
+            "remote-add" => new[] { remote with { Target = new UaNodeId("AnotherRemote") } },
+            _ => Array.Empty<UaModelReference>()
+        };
+        var removed = operation switch
+        {
+            "local-remove" => new[] { local },
+            "self-remove" => new[] { self },
+            "remote-remove" => new[] { remote with { TargetServerUri = null, TargetServerIndex = 1 } },
+            _ => Array.Empty<UaModelReference>()
+        };
+        var removedNodes = operation == "node-remove" ? new[] { OtherId } : Array.Empty<UaNodeId>();
+        var invalid = new UaModelReference(ValueId, UaNodeIds.HasComponent, new UaNodeId("Missing", 1));
+        var rejected = new UaAddressSpaceUpdate(removedNodes: removedNodes, addedReferences: added.Append(invalid), removedReferences: removed);
+        Assert.That(Assert.Throws<UaException>(() => space.ApplyUpdate(rejected))!.StatusCode, Is.EqualTo(UaStatusCodes.BadTargetNodeIdInvalid));
+        Assert.That(space.ModelVersion, Is.EqualTo(1));
+        Assert.That(space.Browse(firstBrowse).Select(static item => (item.ReferenceTypeId, item.IsForward, item.NodeId)), Is.EqualTo(beforeFirst));
+        Assert.That(space.Browse(secondBrowse).Select(static item => (item.ReferenceTypeId, item.IsForward, item.NodeId)), Is.EqualTo(beforeSecond));
+        Assert.That(space.TryGetNode(OtherId, out var retained), Is.True);
+        Assert.That(retained, Is.SameAs(second));
+        var accepted = space.ApplyUpdate(new UaAddressSpaceUpdate(removedNodes: removedNodes, addedReferences: added, removedReferences: removed));
+        Assert.That(accepted.Version, Is.EqualTo(2));
+        Assert.That(accepted.Changes, Is.Not.Empty);
+        Assert.That(space.TryGetNode(ValueId, out retained), Is.True);
+        Assert.That(retained, Is.SameAs(first));
+    }
+
+    /// <summary>批量退役包含共同入边、继承类型和远程边；失败保留原图，成功仅清理本批目标并退役原实例。</summary>
+    [TestCase(2)]
+    [TestCase(48)]
+    public void BulkRemovalPreservesUntouchedReferencesAndRollsBackFailedBatch(int count)
+    {
+        var space = new UaAddressSpace("urn:batch-removal");
+        var type = new UaNode(TypeId, NodeClass.ObjectType, new(1, "Type"), default);
+        var childType = new UaNode(new UaNodeId("ChildType", 1), NodeClass.ObjectType, new(1, "ChildType"), default);
+        var retained = new UaNode(ValueId, NodeClass.Object, new(1, "Value"), default, typeDefinition: TypeId);
+        var untouched = new UaNode(OtherId, NodeClass.Object, new(1, "Other"), default);
+        var nodes = Enumerable.Range(0, count).Select(index => Variable(new UaNodeId("Removed" + index, 1), (uint)index)).ToArray();
+        var survivors = Enumerable.Range(0, count).Select(index => Variable(new UaNodeId("Retained" + index, 1), (uint)index)).ToArray();
+        var references = nodes.SelectMany((node, index) => new[] { new UaModelReference(ValueId, UaNodeIds.HasComponent, node.NodeId),
+            new UaModelReference(ValueId, UaNodeIds.HasComponent, survivors[index].NodeId) }).Concat(new[]
+        {
+            new UaModelReference(UaNodeIds.BaseObjectType, UaNodeIds.HasSubtype, TypeId),
+            new UaModelReference(TypeId, UaNodeIds.HasSubtype, childType.NodeId),
+            new UaModelReference(ValueId, UaNodeIds.HasComponent, OtherId),
+            new UaModelReference(ValueId, UaNodeIds.HasComponent, ValueId),
+            new UaModelReference(ValueId, UaNodeIds.Organizes, new UaNodeId("Remote"))
+                { TargetServerUri = "urn:batch:remote", TargetNamespaceUri = "urn:batch:remote:model" }
+        });
+        space.ApplyUpdate(new UaAddressSpaceUpdate(nodes.Concat(survivors).Concat(new[] { type, childType, retained, untouched }), addedReferences: references));
+        var browse = new BrowseDescription { NodeId = ValueId, BrowseDirection = BrowseDirection.Both };
+        var before = space.Browse(browse).Select(static item => (item.ReferenceTypeId, item.IsForward, item.NodeId)).ToArray();
+        var removed = nodes.Select(static node => node.NodeId).Append(TypeId).Append(childType.NodeId).ToArray();
+        var invalid = new UaModelReference(ValueId, UaNodeIds.HasComponent, new UaNodeId("Missing", 1));
+        Assert.That(Assert.Throws<UaException>(() => space.ApplyUpdate(new UaAddressSpaceUpdate(removedNodes: removed,
+            addedReferences: new[] { invalid })))!.StatusCode, Is.EqualTo(UaStatusCodes.BadTargetNodeIdInvalid));
+        Assert.That(space.ModelVersion, Is.EqualTo(1));
+        Assert.That(retained.TypeDefinition, Is.EqualTo(TypeId));
+        Assert.That(space.Browse(browse).Select(static item => (item.ReferenceTypeId, item.IsForward, item.NodeId)), Is.EqualTo(before));
+        foreach (var node in nodes)
+        {
+            Assert.That(space.TryGetNode(node.NodeId, out var current), Is.True);
+            Assert.That(current, Is.SameAs(node));
+            Assert.That(node.Read(UaAttributeIds.Value).StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        }
+        var result = space.ApplyUpdate(new UaAddressSpaceUpdate(removedNodes: removed));
+        Assert.That(result.Version, Is.EqualTo(2));
+        Assert.That(retained.TypeDefinition.IsNull, Is.True);
+        var removedSet = new HashSet<UaNodeId>(removed);
+        Assert.That(space.Browse(browse).Select(static item => (item.ReferenceTypeId, item.IsForward, item.NodeId)),
+            Is.EqualTo(before.Where(item => !removedSet.Contains(item.NodeId.NodeId))));
+        Assert.That(result.Changes.Count(change => change.Verb == ModelChangeStructureVerbMask.NodeDeleted), Is.EqualTo(removed.Length));
+        Assert.That(space.TryGetNode(OtherId, out var kept), Is.True);
+        Assert.That(kept, Is.SameAs(untouched));
+        foreach (var node in nodes)
+        {
+            Assert.That(space.TryGetNode(node.NodeId, out _), Is.False);
+            Assert.That(node.Read(UaAttributeIds.Value).StatusCode, Is.EqualTo(UaStatusCodes.BadNodeIdUnknown));
+        }
+        foreach (var node in survivors)
+        {
+            Assert.That(space.TryGetNode(node.NodeId, out var current), Is.True);
+            Assert.That(current, Is.SameAs(node));
+            Assert.That(node.Read(UaAttributeIds.Value).StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        }
+    }
+
+    /// <summary>在大小父节点上反复增删单个子节点，保留原有浏览顺序、实例和事务版本，限制稀疏更新的完整分配。</summary>
+    [TestCase(32)]
+    [TestCase(4096)]
+    [NonParallelizable]
+    public void SparseReferenceTransactionsKeepStableBranchesWithinAllocationBudget(int count)
+    {
+        var space = new UaAddressSpace("urn:sparse-references");
+        var parent = new UaNode(ValueId, NodeClass.Object, new(1, "Parent"), default);
+        var children = Enumerable.Range(0, count).Select(index => new UaNode(new UaNodeId("Child" + index, 1),
+            NodeClass.Object, new UaQualifiedName(1, "Child" + index), default)).ToArray();
+        space.ApplyUpdate(new UaAddressSpaceUpdate(children.Append(parent), addedReferences: children.Select(node =>
+            new UaModelReference(ValueId, UaNodeIds.HasComponent, node.NodeId))));
+        var browse = new BrowseDescription { NodeId = ValueId, BrowseDirection = BrowseDirection.Both };
+        var expected = space.Browse(browse).Select(static value => (value.ReferenceTypeId, value.IsForward, value.NodeId)).ToArray();
+        for (var iteration = 0; iteration < 4; iteration++) AddAndRemoveTemporaryChild(space);
+        var version = space.ModelVersion;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var iteration = 0; iteration < 16; iteration++) AddAndRemoveTemporaryChild(space);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.That(allocated, Is.LessThan(MaximumSparseReferenceAllocation * 16L));
+        Assert.That(space.ModelVersion, Is.EqualTo(version + 32));
+        Assert.That(space.TryGetNode(OtherId, out _), Is.False);
+        Assert.That(space.TryGetNode(ValueId, out var retained), Is.True);
+        Assert.That(retained, Is.SameAs(parent));
+        Assert.That(space.Browse(browse).Select(static value => (value.ReferenceTypeId, value.IsForward, value.NodeId)), Is.EqualTo(expected));
+        foreach (var child in children)
+        {
+            Assert.That(space.TryGetNode(child.NodeId, out retained), Is.True);
+            Assert.That(retained, Is.SameAs(child));
+        }
+    }
+
+    /// <summary>每次使用全新实例完成真实增删事务，退役对象不得复用，也不在计量内创建浏览结果。</summary>
+    private static void AddAndRemoveTemporaryChild(UaAddressSpace space)
+    {
+        var node = new UaNode(OtherId, NodeClass.Object, new(1, "Temporary"), default);
+        space.ApplyUpdate(new UaAddressSpaceUpdate(new[] { node }, addedReferences: new[]
+        {
+            new UaModelReference(ValueId, UaNodeIds.HasComponent, OtherId)
+        }));
+        space.ApplyUpdate(new UaAddressSpaceUpdate(removedNodes: new[] { OtherId }));
     }
 
     /// <summary>

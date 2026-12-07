@@ -59,6 +59,29 @@ public sealed class EventSubscriptionTests
     [TearDown]
     public void ReleaseState() => _manager.Dispose();
 
+    /// <summary>模型事件在真实监听存在时只创建一次，删掉最后一个监听后停止构造，发布内容仍走原队列。</summary>
+    [Test]
+    public async Task DeferredEventCreationTracksLiveListenersAndPreservesPublishedFields()
+    {
+        var created = 0;
+        Func<UaEvent> create = () => { created++; return Event(700); };
+        Assert.That(_manager.ReportEvent(create), Is.Zero);
+        Assert.That(created, Is.Zero);
+        var listener = Create(UaNodeIds.Server, 17);
+        Assert.That(_manager.ReportEvent(create), Is.EqualTo(1));
+        Assert.That(created, Is.EqualTo(1));
+        var published = Events(await Publish()).Single();
+        Assert.That(published.ClientHandle, Is.EqualTo(17));
+        Assert.That(published.EventFields![1].GetUInt16(), Is.EqualTo(700));
+        var removed = _manager.DeleteItems(new DeleteMonitoredItemsRequest
+        {
+            RequestHeader = Header(), SubscriptionId = _subscription, MonitoredItemIds = new[] { listener.MonitoredItemId }
+        });
+        Assert.That(removed.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Assert.That(_manager.ReportEvent(create), Is.Zero);
+        Assert.That(created, Is.EqualTo(1));
+    }
+
     /// <summary>
     /// 菱形和循环引用不会重复投递，隔离来源不接收事件，删项与删订阅立即归还来源索引。
     /// </summary>

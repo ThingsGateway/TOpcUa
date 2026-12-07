@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -73,6 +74,99 @@ public sealed class SecureChunkTests
         {
             sender.Clear();
         }
+    }
+
+    /// <summary>
+    /// 借用输出必须与独立黄金帧一致，正文先移动再写安全头，发送者持有缓冲直至消费结束。
+    /// </summary>
+    [TestCase("signClient", true, MessageSecurityMode.Sign)]
+    [TestCase("encryptClient", true, MessageSecurityMode.SignAndEncrypt)]
+    [TestCase("signServerClose", false, MessageSecurityMode.Sign)]
+    [TestCase("encryptServer", false, MessageSecurityMode.SignAndEncrypt)]
+    public void BorrowedProtectedChunksMatchIndependentWireBytes(string vector, bool isClient, MessageSecurityMode mode)
+    {
+        using var fixture = new SecureChunkFixture();
+        var sender = fixture.Create(isClient, mode);
+        var golden = fixture.Bytes(vector, "frame");
+        var header = UaTcpHeader.Read(golden, int.MaxValue);
+        using var buffer = UaMessageEncoding.CreateBuffer();
+        var frame = sender.EncodeBorrowedChunk(header.Type, header.Chunk, fixture.Data.GetProperty("requestId").GetUInt32(),
+            fixture.Bytes(vector, "body"), buffer);
+        Assert.That(frame.ToArray(), Is.EqualTo(golden));
+        Assert.That(frame.Span.Overlaps(buffer.TotalMemory.Span, out var offset), Is.True);
+        Assert.That(offset, Is.Zero);
+        Assert.That(buffer.Length, Is.EqualTo(golden.Length));
+    }
+
+    /// <summary>
+    /// 双方向和三种现代RSA计划都经过同一原位封装入口，长度跨越租赁容量及CBC填充边界。
+    /// </summary>
+    public static IEnumerable<TestCaseData> BufferedRsaPolicies()
+    {
+        foreach (var uri in new[] { UaSecurityPolicies.Basic256Sha256, UaSecurityPolicies.Aes128_Sha256_RsaOaep,
+            UaSecurityPolicies.Aes256_Sha256_RsaPss })
+            foreach (var mode in new[] { MessageSecurityMode.Sign, MessageSecurityMode.SignAndEncrypt })
+                foreach (var client in new[] { true, false })
+                    yield return new TestCaseData(uri, mode, client).SetName("ProtectedSingleBuffer_"
+                        + uri[(uri.IndexOf('#') + 1)..] + "_" + mode + (client ? "_Client" : "_Server"));
+    }
+
+    /// <summary>
+    /// 原位缓冲扩容后重新取得正文视图，输出与独占入口一致且后继解码不受缓冲覆盖影响。
+    /// </summary>
+    [TestCaseSource(nameof(BufferedRsaPolicies))]
+    public void ProtectedSingleChunkPreservesBodyAcrossGrowth(string uri, MessageSecurityMode mode, bool isClient)
+    {
+        using var fixture = new SecureChunkFixture();
+        var policy = UaRsaSecurityPolicy.Resolve(uri);
+        var sender = fixture.Create(isClient, mode, policy: policy);
+        var ownedSender = fixture.Create(isClient, mode, policy: policy);
+        var receiver = fixture.Create(!isClient, mode, policy: policy);
+        const uint requestId = 17;
+        const byte marker = 71;
+        foreach (var length in new[] { 0, 1, 7, 15, 16, 17, 976, 1024, 2049 })
+        {
+            var body = new byte[length];
+            body.AsSpan().Fill(marker);
+            using var buffer = UaMessageEncoding.CreateBuffer();
+            buffer.Write(body);
+            var frame = sender.EncodeSingleChunk(UaTcpMessageType.Message, requestId, buffer);
+            var owned = ownedSender.EncodeChunk(UaTcpMessageType.Message, (byte)'F', requestId, body);
+            Assert.That(frame.ToArray(), Is.EqualTo(owned));
+            Assert.That(frame.Span.Overlaps(buffer.TotalMemory.Span, out var offset), Is.True);
+            Assert.That(offset, Is.Zero);
+            Assert.That(buffer.Length, Is.EqualTo(frame.Length));
+            Assert.That(buffer.Position, Is.EqualTo(frame.Length));
+            var received = receiver.DecodeChunk(new UaTcpMessage(UaTcpHeader.Read(frame.Span, int.MaxValue), frame));
+            Assert.That(received.Body!.Value.ToArray(), Is.EqualTo(body));
+        }
+    }
+
+    /// <summary>
+    /// 长续块与短终块复用同一发送缓冲，重组正文、有效帧长与连续序号保持正确。
+    /// </summary>
+    [TestCase(MessageSecurityMode.Sign)]
+    [TestCase(MessageSecurityMode.SignAndEncrypt)]
+    public void ProtectedBorrowedChunksGrowAndShrinkWithoutTrailingBytes(MessageSecurityMode mode)
+    {
+        using var fixture = new SecureChunkFixture();
+        var sender = fixture.Create(true, mode);
+        var receiver = fixture.Create(false, mode);
+        using var buffer = UaMessageEncoding.CreateBuffer();
+        const uint requestId = 23;
+        var prefix = new byte[2048];
+        prefix.AsSpan().Fill(42);
+        var first = sender.EncodeBorrowedChunk(UaTcpMessageType.Message, (byte)'C', requestId, prefix, buffer);
+        Assert.That(receiver.DecodeChunk(new UaTcpMessage(UaTcpHeader.Read(first.Span, int.MaxValue), first)).Body, Is.Null);
+        var suffix = new byte[] { 11, 22 };
+        var final = sender.EncodeBorrowedChunk(UaTcpMessageType.Message, (byte)'F', requestId, suffix, buffer);
+        Assert.That(final.Length, Is.LessThan(first.Length));
+        Assert.That(buffer.Length, Is.EqualTo(final.Length));
+        var received = receiver.DecodeChunk(new UaTcpMessage(UaTcpHeader.Read(final.Span, int.MaxValue), final));
+        var expected = new byte[prefix.Length + suffix.Length];
+        prefix.CopyTo(expected, 0);
+        suffix.CopyTo(expected, prefix.Length);
+        Assert.That(received.Body!.Value.ToArray(), Is.EqualTo(expected));
     }
 
     /// <summary>

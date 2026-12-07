@@ -58,7 +58,12 @@ internal sealed class UaEventFilterPlan
     internal uint Status { get; }
 
     /// <summary>
-    /// 逐项诊断先构造完整计划，只有验证成功的实例才进入事件队列。
+    /// 已编译选择子句的固定数量，供同步编码者建立一行独占工作区。
+    /// </summary>
+    internal int SelectedFieldCount => _select.Length;
+
+    /// <summary>
+    /// 成功时只保留执行计划，失败时按原字段和元素位置补全诊断，只有验证成功的实例才进入事件队列。
     /// </summary>
     internal UaEventFilterPlan(EventFilter filter, UaAddressSpace space)
     {
@@ -67,13 +72,13 @@ internal sealed class UaEventFilterPlan
         var elements = filter.WhereClause?.Elements ?? Array.Empty<ContentFilterElement>();
         if (clauses.Length > UaEvent.MaximumFields || elements.Length > MaximumElements)
             throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The event filter exceeds the field or element limit.");
-        _select = new UaEventOperand[clauses.Length];
-        _elements = new UaEventFilterElement[elements.Length];
-        _reachable = new bool[elements.Length];
-        _values = new UaVariant[elements.Length];
+        _select = clauses.Length == 0 ? Array.Empty<UaEventOperand>() : new UaEventOperand[clauses.Length];
+        _elements = elements.Length == 0 ? Array.Empty<UaEventFilterElement>() : new UaEventFilterElement[elements.Length];
+        _reachable = elements.Length == 0 ? Array.Empty<bool>() : new bool[elements.Length];
+        _values = elements.Length == 0 ? Array.Empty<UaVariant>() : new UaVariant[elements.Length];
         var maximumArguments = 0;
-        var selectResults = new uint[clauses.Length];
-        var elementResults = new ContentFilterElementResult[elements.Length];
+        uint[]? selectResults = null;
+        ContentFilterElementResult[]? elementResults = null;
         var valid = 0;
         for (var index = 0; index < clauses.Length; index++)
         {
@@ -85,10 +90,9 @@ internal sealed class UaEventFilterPlan
             catch (UaException exception)
             {
                 _select[index] = new UaEventOperand(Element: -1);
-                selectResults[index] = exception.StatusCode;
+                (selectResults ??= new uint[clauses.Length])[index] = exception.StatusCode;
             }
         }
-        var badWhere = false;
         var needsGraph = false;
         for (var index = 0; index < elements.Length; index++)
         {
@@ -97,14 +101,14 @@ internal sealed class UaEventFilterPlan
             maximumArguments = Math.Max(maximumArguments, operands.Length);
             if (operands.Length > MaximumOperands)
                 throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The event filter operand limit was exceeded.");
-            var result = new ContentFilterElementResult { OperandStatusCodes = new uint[operands.Length] };
-            elementResults[index] = result;
+            var status = UaStatusCodes.Good;
+            uint[]? operandResults = null;
             var operation = source?.FilterOperator ?? (FilterOperator)(-1);
             var count = OperandCount(operation);
             if (count == 0)
-                result.StatusCode = UaStatusCodes.BadFilterOperatorInvalid;
+                status = UaStatusCodes.BadFilterOperatorInvalid;
             else if (count > 0 ? operands.Length != count : operands.Length < 2)
-                result.StatusCode = UaStatusCodes.BadFilterOperandCountMismatch;
+                status = UaStatusCodes.BadFilterOperandCountMismatch;
             needsGraph |= operation is FilterOperator.InView or FilterOperator.RelatedTo;
             var compiled = new UaEventOperand[operands.Length];
             for (var operandIndex = 0; operandIndex < operands.Length; operandIndex++)
@@ -126,9 +130,9 @@ internal sealed class UaEventFilterPlan
                 }
                 catch (UaException exception)
                 {
-                    result.OperandStatusCodes[operandIndex] = exception.StatusCode;
-                    if (result.StatusCode == UaStatusCodes.Good)
-                        result.StatusCode = UaStatusCodes.BadFilterOperandInvalid;
+                    (operandResults ??= new uint[operands.Length])[operandIndex] = exception.StatusCode;
+                    if (status == UaStatusCodes.Good)
+                        status = UaStatusCodes.BadFilterOperandInvalid;
                 }
             }
             UaLikePattern? pattern = null;
@@ -138,19 +142,36 @@ internal sealed class UaEventFilterPlan
                 var budget = MaximumLikeSteps;
                 if (!UaLikePattern.TryCompile(expression, ref budget, out pattern))
                 {
-                    result.OperandStatusCodes![1] = UaStatusCodes.BadFilterOperandInvalid;
-                    result.StatusCode = UaStatusCodes.BadFilterOperandInvalid;
+                    (operandResults ??= new uint[operands.Length])[1] = UaStatusCodes.BadFilterOperandInvalid;
+                    status = UaStatusCodes.BadFilterOperandInvalid;
                 }
             }
             _elements[index] = new UaEventFilterElement(operation, compiled, pattern);
-            badWhere |= result.StatusCode != UaStatusCodes.Good;
+            if (status != UaStatusCodes.Good)
+            {
+                (elementResults ??= new ContentFilterElementResult[elements.Length])[index] = new ContentFilterElementResult
+                {
+                    StatusCode = status,
+                    OperandStatusCodes = operandResults ?? (operands.Length == 0 ? Array.Empty<uint>() : new uint[operands.Length])
+                };
+            }
         }
-        Status = valid == 0 || badWhere ? UaStatusCodes.BadEventFilterInvalid : UaStatusCodes.Good;
-        _arguments = new UaVariant[maximumArguments];
+        if (elementResults != null)
+        {
+            for (var index = 0; index < elementResults.Length; index++)
+            {
+                elementResults[index] ??= new ContentFilterElementResult
+                {
+                    OperandStatusCodes = _elements[index].Operands.Length == 0 ? Array.Empty<uint>() : new uint[_elements[index].Operands.Length]
+                };
+            }
+        }
+        Status = valid == 0 || elementResults != null ? UaStatusCodes.BadEventFilterInvalid : UaStatusCodes.Good;
+        _arguments = maximumArguments == 0 ? Array.Empty<UaVariant>() : new UaVariant[maximumArguments];
         _graph = needsGraph ? new UaEventGraphEvaluator(this, space) : null;
         if (_reachable.Length != 0)
             _reachable[0] = true;
-        if (!badWhere)
+        if (elementResults == null)
             for (var index = 0; index < _elements.Length; index++)
                 if (_reachable[index])
                     foreach (var operand in _elements[index].Operands)
@@ -158,8 +179,8 @@ internal sealed class UaEventFilterPlan
                             _reachable[operand.Element] = true;
         Result = new EventFilterResult
         {
-            SelectClauseResults = valid == clauses.Length ? Array.Empty<uint>() : selectResults,
-            WhereClauseResult = new ContentFilterResult { ElementResults = badWhere ? elementResults : Array.Empty<ContentFilterElementResult>() }
+            SelectClauseResults = selectResults ?? Array.Empty<uint>(),
+            WhereClauseResult = new ContentFilterResult { ElementResults = elementResults ?? Array.Empty<ContentFilterElementResult>() }
         };
     }
 
@@ -313,6 +334,16 @@ internal sealed class UaEventFilterPlan
         for (var index = 0; index < result.Length; index++)
             result[index] = UaValueOperations.Clone(Read(_select[index], value, ref budget));
         return result;
+    }
+
+    /// <summary>
+    /// 同步编码期间借用事件字段；调用方必须在复用工作区前消费完毕，不得交付或保留其中的可变值。
+    /// </summary>
+    internal void SelectBorrowed(UaEvent value, Span<UaVariant> fields)
+    {
+        var budget = MaximumGraphSteps;
+        for (var index = 0; index < _select.Length; index++)
+            fields[index] = Read(_select[index], value, ref budget);
     }
 
     /// <summary>

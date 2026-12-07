@@ -18,6 +18,12 @@ public sealed class SecureConversationNoneTests
     /// </summary>
     private const uint Channel = 5001, Token = 6001, Request = 77;
 
+    /// <summary>覆盖最小租赁数组的边界，帧头需要在已编码正文之前留出完整空间。</summary>
+    private const int InitialBodyCapacity = 1024;
+
+    /// <summary>None服务帧包含对称安全头以及序号、请求号。</summary>
+    private const int MessageHeaderLength = UaSecureConversation.SymmetricHeaderLength + UaSecureConversation.SequenceHeaderLength;
+
     /// <summary>
     /// 请求号被截断时不能提交已经读出的序号，否则重发的完整首块会被误判为重放。
     /// </summary>
@@ -235,6 +241,97 @@ public sealed class SecureConversationNoneTests
             }
             body.AsSpan().Clear();
             Assert.That(owned, Is.EqualTo(Wire((byte)'F', 1, new byte[] { 1, 2, 3 })));
+        }
+        finally
+        {
+            sender.Clear();
+        }
+    }
+
+    /// <summary>原地封装先移动正文再写头，跨容量边界时必须取得扩容后的视图并保持全部字节。</summary>
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(InitialBodyCapacity - MessageHeaderLength)]
+    [TestCase(InitialBodyCapacity - MessageHeaderLength + 1)]
+    [TestCase(InitialBodyCapacity)]
+    [TestCase(2 * InitialBodyCapacity + 1)]
+    public void NoneSingleChunkRetainsBodyAcrossGrowth(int length)
+    {
+        var sender = Create();
+        using var buffer = UaMessageEncoding.CreateBuffer();
+        try
+        {
+            var body = new byte[length];
+            const byte marker = 71;
+            body.AsSpan().Fill(marker);
+            buffer.Write(body);
+            var frame = sender.EncodeSingleChunk(UaTcpMessageType.Message, Request, buffer);
+            Assert.That(frame.ToArray(), Is.EqualTo(Wire((byte)'F', 1, body)));
+            Assert.That(buffer.Length, Is.EqualTo(length + MessageHeaderLength));
+            Assert.That(buffer.Position, Is.EqualTo(buffer.Length));
+            Assert.That(frame.Span.Overlaps(buffer.TotalMemory.Span, out var offset), Is.True);
+            Assert.That(offset, Is.Zero);
+        }
+        finally
+        {
+            sender.Clear();
+        }
+    }
+
+    /// <summary>打开通道使用更长的非对称安全头，原地移动后仍须保留策略、空证书和完整正文。</summary>
+    [TestCase(1)]
+    [TestCase(InitialBodyCapacity)]
+    public void NoneSingleOpenChunkPreservesSecurityHeaderAndBody(int length)
+    {
+        var sender = Create();
+        using var buffer = UaMessageEncoding.CreateBuffer();
+        try
+        {
+            var body = new byte[length];
+            const byte marker = 73;
+            body.AsSpan().Fill(marker);
+            buffer.Write(body);
+            var frame = sender.EncodeSingleChunk(UaTcpMessageType.Open, Request, buffer);
+            var header = UaTcpHeader.Read(frame.Span, int.MaxValue);
+            Assert.That(header.Type, Is.EqualTo(UaTcpMessageType.Open));
+            Assert.That(header.Chunk, Is.EqualTo((byte)'F'));
+            Assert.That(header.Length, Is.EqualTo(frame.Length));
+            var reader = new UaBinaryReader(frame.Span[UaSecureConversation.TcpHeaderLength..]);
+            Assert.That(reader.ReadUInt32(), Is.EqualTo(Channel));
+            Assert.That(reader.ReadString(), Is.EqualTo(UaSecurityPolicies.None));
+            Assert.That(reader.ReadByteString(), Is.Null);
+            Assert.That(reader.ReadByteString(), Is.Null);
+            Assert.That(reader.ReadUInt32(), Is.EqualTo(1));
+            Assert.That(reader.ReadUInt32(), Is.EqualTo(Request));
+            Assert.That(frame.Span[^length..].SequenceEqual(body), Is.True);
+        }
+        finally
+        {
+            sender.Clear();
+        }
+    }
+
+    /// <summary>无法容纳帧头或超出协商容量时保留原正文和发送序号，随后合法帧仍使用首序号。</summary>
+    [Test]
+    public void NoneSingleChunkFailurePreservesBodyAndSequence()
+    {
+        var sender = Create();
+        var body = new byte[] { 11, 22 };
+        using var fixedBuffer = new ByteBlock(body);
+        using var buffer = UaMessageEncoding.CreateBuffer();
+        try
+        {
+            Assert.That(() => sender.EncodeSingleChunk(UaTcpMessageType.Message, Request, fixedBuffer),
+                Throws.TypeOf<NotSupportedException>());
+            Assert.That(fixedBuffer.Memory.ToArray(), Is.EqualTo(body));
+            sender.SendChunkLength = MessageHeaderLength + 1;
+            buffer.Write(body);
+            Assert.That(() => sender.EncodeSingleChunk(UaTcpMessageType.Message, Request, buffer),
+                Throws.TypeOf<UaException>().With.Property(nameof(UaException.StatusCode)).EqualTo(UaStatusCodes.BadTcpMessageTooLarge));
+            Assert.That(buffer.Memory.ToArray(), Is.EqualTo(body));
+            sender.SendChunkLength = UaTcpDevice.DefaultMaximumChunkLength;
+            var frame = sender.EncodeSingleChunk(UaTcpMessageType.Message, Request, buffer);
+            Assert.That(frame.ToArray(), Is.EqualTo(Wire((byte)'F', 1, body)));
         }
         finally
         {

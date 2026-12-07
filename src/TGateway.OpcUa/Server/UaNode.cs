@@ -57,7 +57,7 @@ public sealed class UaNode
     private readonly UaExtensionObject _dataTypeDefinition;
 
     /// <summary>
-    /// 可选元数据的独占快照，属性写入在节点锁内替换，默认节点保持空引用。
+    /// 可选元数据使用不可变配置，数组独占复制；属性写入在节点锁内替换，默认节点保持空引用。
     /// </summary>
     private UaNodeOptions? _metadata;
 
@@ -150,8 +150,9 @@ public sealed class UaNode
         if (options?.ModelAccessRestrictions is { } modelRestrictions) UaAuthorizationPolicy.ValidateRestrictions(modelRestrictions);
         _rolePermissions = options?.RolePermissions == null ? null : new UaRolePermissions(options.RolePermissions);
         UserRolePermissions = options?.UserRolePermissions == null ? null : new UaRolePermissions(options.UserRolePermissions);
-        _metadata = options == null ? null : options with { ArrayDimensions = options.ArrayDimensions?.AsSpan().ToArray(),
-            RolePermissions = null, UserRolePermissions = null };
+        _metadata = options == null || options.ArrayDimensions == null && options.RolePermissions == null && options.UserRolePermissions == null
+            ? options : options with { ArrayDimensions = options.ArrayDimensions?.AsSpan().ToArray(),
+                RolePermissions = null, UserRolePermissions = null };
         _dataTypeDefinition = dataTypeDefinition == null ? default : UaMessageEncoding.EncodeExtension(dataTypeDefinition);
     }
 

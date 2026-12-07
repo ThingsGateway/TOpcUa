@@ -10,6 +10,16 @@ namespace TGateway.OpcUa;
 public readonly struct UaNodeId : IEquatable<UaNodeId>
 {
     /// <summary>
+    /// GUID 标识在节点值中的形式编号，供解码器识别可安全共享的不可变身份。
+    /// </summary>
+    internal const byte GuidKind = 2;
+
+    /// <summary>
+    /// 不透明标识在节点值中的形式编号，区别于 Binary 头字节中的编码编号。
+    /// </summary>
+    internal const byte OpaqueKind = 3;
+
+    /// <summary>
     /// 非数值形式的稳定标识，GUID 仅在构造时装箱一次。
     /// </summary>
     private readonly object? _identifier;
@@ -84,7 +94,7 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
     {
         _identifier = identifier;
         NamespaceIndex = namespaceIndex;
-        Kind = 2;
+        Kind = GuidKind;
     }
 
     /// <summary>
@@ -102,8 +112,14 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
     {
         _identifier = identifier.Length == 0 ? Array.Empty<byte>() : identifier;
         NamespaceIndex = namespaceIndex;
-        Kind = 3;
+        Kind = OpaqueKind;
     }
+
+    /// <summary>
+    /// 接管解码器或文本解析器新建的独占数组；调用方不得再修改或归还该存储。
+    /// </summary>
+    internal static UaNodeId FromOwnedOpaque(byte[] identifier, ushort namespaceIndex)
+        => new(identifier, namespaceIndex);
 
     /// <summary>
     /// 解析标准 ns=N;i/s/g/b= 格式；字符串正文中的分号原样保留。
@@ -144,7 +160,7 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
             'i' => new UaNodeId(uint.Parse(value[2..], NumberStyles.None, CultureInfo.InvariantCulture), namespaceIndex),
             's' => new UaNodeId(value[2..].ToString(), namespaceIndex),
             'g' => new UaNodeId(Guid.ParseExact(value[2..], "D"), namespaceIndex),
-            'b' => new UaNodeId(ParseOpaqueIdentifier(value[2..]), namespaceIndex),
+            'b' => FromOwnedOpaque(ParseOpaqueIdentifier(value[2..]), namespaceIndex),
             _ => throw new FormatException("Unsupported NodeId identifier kind.")
         };
     }
@@ -194,7 +210,7 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
         var hash = new HashCode();
         hash.Add(NamespaceIndex);
         hash.Add(Kind);
-        if (Kind == 3)
+        if (Kind == OpaqueKind)
             hash.AddBytes(OpaqueIdentifier.Span);
         else if (Kind == 0)
             hash.Add(NumericIdentifier);
@@ -208,8 +224,15 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
     /// </summary>
     public override string ToString()
     {
-        var prefix = NamespaceIndex == 0 ? string.Empty : $"ns={NamespaceIndex.ToString(CultureInfo.InvariantCulture)};";
-        return prefix + FormatIdentifier();
+        if (NamespaceIndex == 0)
+            return FormatIdentifier();
+        return Kind switch
+        {
+            0 => FormatNumericIdentifier(true),
+            1 => FormatTextIdentifier("s=", StringIdentifier, true),
+            2 => FormatGuidIdentifier(true),
+            _ => FormatOpaqueIdentifier(true)
+        };
     }
 
     /// <summary>
@@ -219,11 +242,83 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
     {
         return Kind switch
         {
-            0 => "i=" + NumericIdentifier.ToString(CultureInfo.InvariantCulture),
+            0 => FormatNumericIdentifier(false),
             1 => "s=" + StringIdentifier,
-            2 => "g=" + GuidIdentifier.ToString("D"),
-            _ => "b=" + Convert.ToBase64String(OpaqueIdentifier.Span)
+            2 => FormatGuidIdentifier(false),
+            _ => FormatOpaqueIdentifier(false)
         };
+    }
+
+    /// <summary>
+    /// UInt32 使用最大十位的固定栈缓冲，数值直接进入最终文本的拼接。
+    /// </summary>
+    private string FormatNumericIdentifier(bool includeNamespace)
+    {
+        const int numericCharacterCapacity = 10;
+        Span<char> identifier = stackalloc char[numericCharacterCapacity];
+        NumericIdentifier.TryFormat(identifier, out var identifierLength, provider: CultureInfo.InvariantCulture);
+        return FormatTextIdentifier("i=", identifier[..identifierLength], includeNamespace);
+    }
+
+    /// <summary>
+    /// GUID 的 D 格式固定为三十六个字符，直接写入最终拼接前的有界字符区。
+    /// </summary>
+    private string FormatGuidIdentifier(bool includeNamespace)
+    {
+        const int guidCharacterLength = 36;
+        Span<char> identifier = stackalloc char[guidCharacterLength];
+        GuidIdentifier.TryFormat(identifier, out _, "D");
+        return FormatTextIdentifier("g=", identifier, includeNamespace);
+    }
+
+    /// <summary>
+    /// 命名空间前缀和标识正文只拼接一次，UInt16 最多五位，不经过插值处理器的对象分支。
+    /// </summary>
+    private string FormatTextIdentifier(ReadOnlySpan<char> kind, ReadOnlySpan<char> identifier, bool includeNamespace)
+    {
+        if (!includeNamespace || NamespaceIndex == 0)
+            return string.Concat(kind, identifier);
+        const string namespacePrefix = "ns=";
+        const int namespaceCharacterCapacity = 5;
+        Span<char> prefix = stackalloc char[namespacePrefix.Length + namespaceCharacterCapacity + 1];
+        namespacePrefix.AsSpan().CopyTo(prefix);
+        NamespaceIndex.TryFormat(prefix[namespacePrefix.Length..], out var written, provider: CultureInfo.InvariantCulture);
+        var length = namespacePrefix.Length + written;
+        prefix[length++] = ';';
+        return string.Concat(prefix[..length], kind, identifier);
+    }
+
+    /// <summary>
+    /// 命名空间前缀与 Base64 直接写入同一结果，长度规划只使用固定宽度的数字缓冲。
+    /// </summary>
+    private string FormatOpaqueIdentifier(bool includeNamespace)
+    {
+        var bytes = OpaqueIdentifier;
+        var namespaceIndex = includeNamespace ? NamespaceIndex : (ushort)0;
+        if (bytes.IsEmpty)
+            return namespaceIndex == 0 ? "b=" : FormatTextIdentifier("b=", ReadOnlySpan<char>.Empty, true);
+        const string namespacePrefix = "ns=";
+        const int namespaceCharacterCapacity = 5;
+        var prefixLength = 2;
+        if (namespaceIndex != 0)
+        {
+            Span<char> characters = stackalloc char[namespaceCharacterCapacity];
+            namespaceIndex.TryFormat(characters, out var written, provider: CultureInfo.InvariantCulture);
+            prefixLength += namespacePrefix.Length + written + 1;
+        }
+        return string.Create(checked(prefixLength + Base64.GetMaxEncodedToUtf8Length(bytes.Length)),
+            (NamespaceIndex: namespaceIndex, PrefixLength: prefixLength, Bytes: bytes), static (destination, state) =>
+            {
+                if (state.NamespaceIndex != 0)
+                {
+                    namespacePrefix.AsSpan().CopyTo(destination);
+                    state.NamespaceIndex.TryFormat(destination[namespacePrefix.Length..], out var written,
+                        provider: CultureInfo.InvariantCulture);
+                    destination[namespacePrefix.Length + written] = ';';
+                }
+                "b=".AsSpan().CopyTo(destination[(state.PrefixLength - 2)..]);
+                Convert.TryToBase64Chars(state.Bytes.Span, destination[state.PrefixLength..], out _);
+            });
     }
 
     /// <summary>

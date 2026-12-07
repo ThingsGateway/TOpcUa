@@ -2,7 +2,7 @@
 
 `UaJsonEncoding`、`UaJsonWriter` 与 `UaJsonReader` 实现 Part 6 v105 的 Compact、Verbose、RawData 内置值、标准协议结构和业务模型。标准类型和服务从 `ProtocolSchema.xml` 生成专用 codec、DataType 分派及 Binary 身份映射；NodeSet2/BSD/C# 共用业务语义图生成直接字段 JSON codec，动态模型使用固定代次的描述器目录。运行时不扫描程序集、不调用反射序列化器。
 
-当前范围包含全部合法 Variant 标量/数组、扁平矩阵、DataValue、DiagnosticInfo、标准结构继承、标准服务消息及 ExtensionObject，以及生成和动态业务结构的字段编解码。三模式选项和显式元数据读取已实现，双框架定向421项及网络示例通过。当前 TCP 继续使用 UA Binary；HTTP/WSS 接入另行实现。
+当前范围包含全部合法 Variant 标量/数组、扁平矩阵、DataValue、DiagnosticInfo、标准结构继承、标准服务消息及 ExtensionObject，以及生成和动态业务结构的字段编解码。支持三种编码模式及显式元数据读取。TCP 使用 UA Binary；JSON 网络传输见 [HTTPS Compact JSON](https-json.md) 和 [WebSocket](websocket.md)。
 
 ## 使用
 
@@ -15,7 +15,9 @@ byte[] bytes = UaJsonEncoding.EncodeVariant(matrix, context);
 UaVariant restored = UaJsonEncoding.DecodeVariant(bytes, context);
 ```
 
-正文使用 `UaType` / `Value` / `Dimensions`。Int64/UInt64 采用十进制字符串，避免浮点精度损失。NodeId、ExpandedNodeId 和 QualifiedName 使用当前固定 URI 目录，详。Variant 的 null 数组编码成空数组；标准与业务结构的普通 null 数组按 Compact 省略，显式空数组保留 `[]`。业务可选字段和 Union 分支的 null 数组、空数组分别保留，见下文。空 LocalizedText 字段按 JSON 规则归一，不承诺 Binary 存在位的逐位保真。
+正文使用 `UaType` / `Value` / `Dimensions`。Int64/UInt64 采用十进制字符串，避免浮点精度损失。NodeId、ExpandedNodeId 和 QualifiedName 使用当前固定 URI 目录。Variant 的 null 数组编码成空数组；标准与业务结构的普通 null 数组按 Compact 省略，显式空数组保留 `[]`。业务可选字段和 Union 分支的 null 数组、空数组分别保留，见下文。空 LocalizedText 字段按 JSON 规则归一，不承诺 Binary 存在位的逐位保真。
+
+`UaJsonWriter` 应通过 `using` 释放；释放会清零并归还临时缓冲。`GetEncodedBytes()` 每次返回独占的完整数组，调用方可以修改或长期保留，后续编码和释放 writer 均不影响已返回的结果。
 
 ## 编码模式与元数据
 

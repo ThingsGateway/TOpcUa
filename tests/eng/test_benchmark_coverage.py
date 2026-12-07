@@ -1,0 +1,440 @@
+"""核对性能执行入口的真实参数集合、报告身份和完整流程，不以场景总数替代必要边界。"""
+
+from pathlib import Path
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+# 复用正式运行器的可执行合同，测试本身不运行计时或启动官方服务器。
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "eng"))
+
+from run_benchmarks import comparison_contract, freeze_package_references, freeze_runtime, validate_benchmark_cases
+from run_dotnet import task_root
+from report_benchmarks import report, scenario_parameters
+from run_transport_benchmarks import cases, run_case, security_cases, validate_security
+from report_transport_benchmarks import comparison
+from verify import source_inputs as verification_inputs
+
+
+class BenchmarkCoverageTests(unittest.TestCase):
+    """明确验证容易被场景计数掩盖的类型、形状、元数据和多轮内存判定。"""
+
+    def test_protected_measurements_reject_policy_or_mode_downgrade(self):
+        """六种 RSA 组合均保留完整身份，进程漏传或回退 None 必须在采样前失败。"""
+        protected = security_cases("all", "all")
+        self.assertEqual(len(protected), 6)
+        self.assertEqual(len({(row["policy"], row["mode"]) for row in protected}), 6)
+        for security in protected:
+            validate_security({"security": security}, security)
+            for actual in ({}, {"security": security_cases("None", "None")[0]},
+                           {"security": {**security, "mode": "None"}}, {"security": {**security, "identity": "UserName"}}):
+                with self.subTest(expected=security, actual=actual), self.assertRaisesRegex(ValueError, "security"):
+                    validate_security(actual, security)
+        for policy, mode in (("None", "Sign"), ("Basic256Sha256", "None"), ("all", "None"), ("unknown", "Sign")):
+            with self.subTest(policy=policy, mode=mode), self.assertRaises(ValueError):
+                security_cases(policy, mode)
+
+    def test_comparison_rejects_mixed_security_in_one_performance_pair(self):
+        """重复轮次不能覆盖另一安全组合，错误配对在读取性能字段前即被拒绝。"""
+        rows = [{"client": owner, "server": "official", "repetition": 1,
+                 "security": security_cases("Basic256Sha256", mode)[0]}
+                for owner in ("candidate", "official") for mode in ("Sign", "SignAndEncrypt")]
+        with self.assertRaisesRegex(ValueError, "security identity"):
+            comparison(rows, "client", ("official", "official"), ("candidate", "official"), ["client"])
+
+    def test_verification_snapshot_includes_linked_benchmark_sources(self):
+        """直接编入的计量器、两方客户端和聚合生成器变化必须使原验证快照失效。"""
+        with tempfile.TemporaryDirectory(dir=task_root(), prefix="linked-verification-") as directory:
+            root = Path(directory)
+            (root / "TGateway.OpcUa.slnx").write_text("<Solution />", encoding="utf-8")
+            sources = [root / "benchmarks/transport/Common/TransportMeasurement.cs",
+                       root / "benchmarks/transport/CandidateHost/CandidateClient.cs",
+                       root / "benchmarks/transport/ReferenceHost/ReferenceClient.cs",
+                       root / "benchmarks/Generators/UaBenchmarkAggregateGenerator.cs"]
+            for source in sources:
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_text("original", encoding="utf-8")
+            baseline = {row["path"]: row["sha256"] for row in verification_inputs(root)}
+            self.assertTrue(all(str(source) in baseline for source in sources))
+            for source in sources:
+                with self.subTest(source=source.name):
+                    source.write_text("changed", encoding="utf-8")
+                    current = {row["path"]: row["sha256"] for row in verification_inputs(root)}
+                    self.assertEqual(set(current), set(baseline))
+                    self.assertEqual([name for name in baseline if baseline[name] != current[name]], [str(source)])
+                    source.write_text("original", encoding="utf-8")
+            sources[-1].unlink()
+            self.assertNotIn(str(sources[-1]), {row["path"] for row in verification_inputs(root)})
+
+    def test_runtime_snapshot_keeps_assets_without_prior_benchmark_builds(self):
+        """连续执行保留真实原生与本地化依赖，但不能把 BDN 临时工程缓存复制进运行包。"""
+        with tempfile.TemporaryDirectory(dir=task_root(), prefix="runtime-snapshot-") as directory:
+            root = Path(directory)
+            source = root / "source"
+            files = {"driver.dll": b"driver", "driver.deps.json": b"{}",
+                     "runtimes/win-x64/native/provider.dll": b"native", "zh-CN/messages.dll": b"localized",
+                     "driver-extra/content.json": b"content"}
+            for name, content in files.items():
+                path = source / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+            temporary = source / "driver-1"
+            (temporary / "obj").mkdir(parents=True)
+            (temporary / "BenchmarkDotNet.Autogenerated.csproj").write_text("<Project />", encoding="utf-8")
+            (temporary / "obj/stale.cache").write_bytes(b"old build")
+            destination = root / "runtime"
+            self.assertEqual(freeze_runtime(source, destination), ["driver-1"])
+            actual = {path.relative_to(destination).as_posix(): path.read_bytes() for path in destination.rglob("*") if path.is_file()}
+            self.assertEqual(actual, files)
+            (source / "driver.dll").write_bytes(b"later build")
+            self.assertEqual((destination / "driver.dll").read_bytes(), b"driver")
+
+    def test_microbenchmark_report_keeps_zero_baseline_separate_from_target(self):
+        """执行真实报告入口，零分配等价和恰好一半都不能算作严格低于官方一半。"""
+        for old_bytes, new_bytes, target, zero in [(0, 0, False, True), (0, 1, False, False),
+                                                    (10, 4, True, False), (10, 5, False, False)]:
+            with self.subTest(official=old_bytes, candidate=new_bytes), tempfile.TemporaryDirectory(
+                    dir=task_root(), prefix="zero-allocation-report-") as directory:
+                root = Path(directory)
+                (root / "bdn").mkdir()
+                rows = [{"Type": "ZeroBaselineBenchmarks", "Parameters": "Count=1", "FullName": owner + "Decode",
+                         "Method": owner + "Decode", "Statistics": {"Mean": 1, "ConfidenceInterval": {"Margin": 0}},
+                         "Memory": {"BytesAllocatedPerOperation": count}, "Metrics": [],
+                         "Measurements": [{"IterationMode": "Workload", "IterationStage": "Actual", "Operations": 1, "LaunchIndex": 1}]}
+                        for owner, count in [("Official", old_bytes), ("Foundation", new_bytes)]]
+                (root / "bdn/zero-report-full-compressed.json").write_text(
+                    json.dumps({"HostEnvironmentInfo": {}, "Benchmarks": rows}), encoding="utf-8")
+                (root / "manifest.json").write_text(json.dumps({"status": "passed", "job": "Quick", "measurement": True,
+                    "referenceAssembly": {"sha256": "same"}, "loadedReferenceAssembly": {"sha256": "same"},
+                    "referenceCommit": "fixture", "inputs": [], "expectedComparisonCount": 1,
+                    "expectedComparisons": [{"type": "ZeroBaselineBenchmarks", "parameters": "Count=1", "operation": "Decode"}]}), encoding="utf-8")
+                output = root / "report.md"
+                with patch.object(sys, "argv", ["report_benchmarks.py", str(root), "--output", str(output)]), contextlib.redirect_stdout(io.StringIO()):
+                    report()
+                result = json.loads(output.with_suffix(".json").read_text(encoding="utf-8"))["comparisons"][0]
+                self.assertEqual(result["allocationMeetsTarget"], target)
+                self.assertEqual(result["zeroAllocationEquivalent"], zero)
+                self.assertEqual(result["allocationRatio"], new_bytes / old_bytes if old_bytes else None)
+                self.assertIn("零分配等价不计入", output.read_text(encoding="utf-8"))
+
+    def test_text_identity_suites_are_fully_included_in_all(self):
+        """新增格式化和重复文本场景必须进入完整入口，保留各种身份与缓存未命中负载。"""
+        all_rows = comparison_contract(ROOT, "all")
+        for suite, kind, operation, shapes in [
+            ("nodeid", "NodeIdFormattingBenchmarks", "Format", ["Numeric0", "NumericNs", "String0", "StringNs",
+             "Guid0", "GuidNs", "Opaque0", "OpaqueNs", "Opaque1024_0", "Opaque1024_Ns"]),
+            ("strings", "UnicodeDecodingBenchmarks", "Decode", ["AsciiRepeat", "AsciiUnique", "CjkRepeat",
+             "UnicodeAlternating", "EmojiRepeat", "LongUnicodeRepeat", "UnicodeUnique", "MixedUnicode"])
+        ]:
+            with self.subTest(suite=suite):
+                expected = [{"type": kind, "parameters": "Shape=" + shape, "operation": operation} for shape in shapes]
+                self.assertEqual(comparison_contract(ROOT, suite), expected)
+                self.assertEqual([row for row in all_rows if row["type"] == kind], expected)
+
+    def test_node_decoding_suite_preserves_every_identity_and_size(self):
+        """首次创建、批量命中和批量未命中都必须进入全部入口，不能仅保留有利的 GUID 输入。"""
+        expected = [{"type": "NodeIdentityDecodingBenchmarks", "parameters": f"Count={count}&Shape={shape}", "operation": "Decode"}
+                    for count in [1, 256] for shape in ["NumericRepeat", "StringRepeat", "UnicodeRepeat", "GuidRepeat",
+                        "GuidAlternating", "GuidNamespace", "GuidUnique", "OpaqueRepeat"]]
+        self.assertEqual(comparison_contract(ROOT, "node-decode"), expected)
+        self.assertEqual([row for row in comparison_contract(ROOT, "all") if row["type"] == "NodeIdentityDecodingBenchmarks"], expected)
+
+    def test_localized_and_event_suites_keep_cold_unique_and_alternating_inputs(self):
+        """完整入口必须包含单值冷路径与缓存未命中，不能只计入重复消息收益。"""
+        all_rows = comparison_contract(ROOT, "all")
+        for suite, kind, parameter, shapes in [
+            ("localized", "LocalizedTextDecodingBenchmarks", "Shape", ["Empty", "TextRepeat", "LocaleRepeat",
+                "TextAndLocaleRepeat", "Alternating", "CyclingThree", "UniqueText", "UniqueBoth", "UnicodeRepeat"]),
+            ("event-fields", "EventFieldDecodingBenchmarks", "MessageShape", ["Repeat", "Alternating", "Unique"])
+        ]:
+            with self.subTest(suite=suite):
+                expected = [{"type": kind, "parameters": f"Count={count}&{parameter}={shape}", "operation": "Decode"}
+                            for count in [1, 256] for shape in shapes]
+                self.assertEqual(comparison_contract(ROOT, suite), expected)
+                self.assertEqual([row for row in all_rows if row["type"] == kind], expected)
+
+    def test_opaque_decoding_keeps_sizes_and_segment_boundaries(self):
+        """完整入口保留连续、前缀、正文与尾字节跨段，防止用小连续字段掩盖大字段复制回归。"""
+        expected = [{"type": "OpaqueNodeIdDecodingBenchmarks", "parameters": f"Length={length}&Shape={shape}", "operation": "Decode"}
+                    for length in [1024, 65536, 262144] for shape in ["Contiguous", "PrefixSplit", "BodySplit", "TailSplit"]]
+        self.assertEqual(comparison_contract(ROOT, "opaque-decode"), expected)
+        self.assertEqual([row for row in comparison_contract(ROOT, "all") if row["type"] == "OpaqueNodeIdDecodingBenchmarks"], expected)
+
+    def test_union_suite_keeps_all_value_operations_and_field_counts(self):
+        """实例、分支操作、编解码、复制和比较必须覆盖小模型到字段上限并进入完整入口。"""
+        expected = [{"type": "UnionValueBenchmarks", "parameters": f"FieldCount={count}", "operation": operation}
+                    for count in [2, 128, 10000] for operation in ["CreateEmpty", "CreateSelected", "ReplaceBranch",
+                        "SwitchBranches", "Encode", "Decode", "Clone", "ContentEquals"]]
+        self.assertEqual(comparison_contract(ROOT, "union"), expected)
+        self.assertEqual([row for row in comparison_contract(ROOT, "all") if row["type"] == "UnionValueBenchmarks"], expected)
+
+    def test_decoding_measurements_require_every_implementation_and_shape(self):
+        """实际报告缺少一方或重复一项时必须失败，不能用总项数补齐掩盖缺失身份。"""
+        for suite in ["strings", "node-decode", "opaque-decode", "localized", "event-fields", "union"]:
+            with self.subTest(suite=suite), tempfile.TemporaryDirectory(dir=task_root(), prefix="decoding-identity-") as directory:
+                contract = comparison_contract(ROOT, suite)
+                rows = [{"Type": item["type"], "Parameters": item["parameters"],
+                         "Method": owner + item["operation"], "Statistics": {"N": 5}} for item in contract
+                        for owner in ["Official", "Foundation"]]
+                output = Path(directory)
+                (output / "bdn").mkdir()
+                path = output / "bdn/decoding-report-full-compressed.json"
+                path.write_text(json.dumps({"Benchmarks": rows}), encoding="utf-8")
+                self.assertEqual(validate_benchmark_cases(output, contract)["uniqueCases"], len(rows))
+                path.write_text(json.dumps({"Benchmarks": rows[:-1] + [rows[0]]}), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "complete parameter"):
+                    validate_benchmark_cases(output, contract)
+
+    def test_failed_direction_is_retained_only_after_its_owned_process_is_closed(self):
+        """继续收集开关仍保留失败，关闭自有进程后才能返回下一方向；默认执行继续抛出错误。"""
+        for collect in [False, True]:
+            with self.subTest(continue_on_failure=collect), tempfile.TemporaryDirectory(
+                    dir=task_root(), prefix="failed-direction-") as directory, patch(
+                    "run_transport_benchmarks.BenchmarkProcess") as process:
+                root = Path(directory)
+                process.return_value.expect.side_effect = ValueError("Server initialization failed.")
+                arguments = (root, {"candidate": ["unused-host"]}, {}, {"workload": "Read", "batchSize": 1},
+                             1000, 1, "candidate", "candidate", "Jit", time.monotonic() + 60)
+                if collect:
+                    result = run_case(*arguments, continue_on_failure=True)
+                    self.assertEqual(result["status"], "failed")
+                    self.assertEqual(result["error"], "Server initialization failed.")
+                else:
+                    with self.assertRaisesRegex(ValueError, "Server initialization failed"):
+                        run_case(*arguments)
+                process.return_value.close.assert_called_once_with()
+                saved = json.loads(next(root.glob("*/result.json")).read_text(encoding="utf-8"))
+                self.assertEqual(saved["status"], "failed")
+                self.assertEqual(saved["identity"], "Read-1-r1-candidate-client-candidate-server")
+
+    def test_fixed_certificate_fixture_is_copied_into_each_owned_run(self):
+        """每轮证书目录独占，宿主修改副本不得污染模板或其他轮次。"""
+        with tempfile.TemporaryDirectory(dir=task_root(), prefix="certificate-fixture-") as directory:
+            root = Path(directory)
+            template = root / "template"
+            certificate = template / "own/private/server.pfx"
+            certificate.parent.mkdir(parents=True)
+            certificate.write_bytes(b"owned certificate fixture")
+            copies = []
+            for repetition in (1, 2):
+                with patch("run_transport_benchmarks.BenchmarkProcess") as process:
+                    process.return_value.expect.side_effect = ValueError("Stop after preparation.")
+                    result = run_case(root, {"official": ["unused-host"]}, {},
+                                      {"workload": "Read", "batchSize": 1}, 1000, repetition,
+                                      "candidate", "official", "Jit", time.monotonic() + 60,
+                                      continue_on_failure=True, pki_template=template)
+                    copied = root / result["artifactDirectory"] / "pki"
+                    self.assertEqual(result["pkiTemplate"], str(template))
+                    self.assertEqual(process.call_args.args[0][-1], str(copied))
+                    self.assertEqual((copied / "own/private/server.pfx").read_bytes(), certificate.read_bytes())
+                    process.return_value.close.assert_called_once_with()
+                    copies.append(copied)
+            (copies[0] / "own/private/server.pfx").write_bytes(b"changed run copy")
+            self.assertEqual(certificate.read_bytes(), b"owned certificate fixture")
+            self.assertEqual((copies[1] / "own/private/server.pfx").read_bytes(), certificate.read_bytes())
+
+    def test_long_scenario_keeps_full_identity_with_short_certificate_path(self):
+        """长历史场景仍保留完整配对身份，真实证书副本使用短目录且可定位原始结果。"""
+        with tempfile.TemporaryDirectory(dir=task_root(), prefix="long-scenario-") as directory:
+            root = Path(directory)
+            template = root / "template"
+            certificate = template / "private" / ("TransportBenchmark [BrainpoolP384r1] [" + "A" * 40 + "].pfx")
+            certificate.parent.mkdir(parents=True)
+            certificate.write_bytes(b"certificate fixture")
+            with patch("run_transport_benchmarks.BenchmarkProcess") as process:
+                process.return_value.expect.side_effect = ValueError("Stop after preparation.")
+                result = run_case(root, {"official": ["unused-host"]}, {},
+                    {"workload": "HistoryDeleteAtTimeConsumeLifecycle", "batchSize": 1000}, 1000, 5,
+                    "official", "official", "Jit", time.monotonic() + 60, continue_on_failure=True, pki_template=template)
+            self.assertEqual(result["identity"], "HistoryDeleteAtTimeConsumeLifecycle-1000-r5-official-client-official-server")
+            folder = root / result["artifactDirectory"]
+            self.assertLessEqual(len(folder.name), 20)
+            self.assertEqual((folder / "pki/private" / certificate.name).read_bytes(), certificate.read_bytes())
+            self.assertEqual(json.loads((folder / "result.json").read_text(encoding="utf-8")), result)
+
+    def test_failed_cleanup_prevents_continuing_to_another_direction(self):
+        """资源清理失败必须中止批次，不能在前一方向仍存活时开始下一次内存测量。"""
+        with tempfile.TemporaryDirectory(dir=task_root(), prefix="failed-cleanup-") as directory, patch(
+                "run_transport_benchmarks.BenchmarkProcess") as process:
+            root = Path(directory)
+            process.return_value.expect.side_effect = ValueError("Server initialization failed.")
+            process.return_value.close.side_effect = RuntimeError("Process cleanup failed.")
+            with self.assertRaisesRegex(RuntimeError, "could not be cleaned up"):
+                run_case(root, {"candidate": ["unused-host"]}, {}, {"workload": "Read", "batchSize": 1},
+                         1000, 1, "candidate", "candidate", "Jit", time.monotonic() + 60, continue_on_failure=True)
+            saved = json.loads(next(root.glob("*/result.json")).read_text(encoding="utf-8"))
+            self.assertEqual(saved["status"], "failed")
+            self.assertEqual(saved["cleanupErrors"], ["Process cleanup failed."])
+
+    def test_every_text_mode_keeps_null_and_large_matrix_identities(self):
+        """完整模式均包含空值与较大矩阵，单独Binary或四元素数组不能抵消缺项。"""
+        rows = comparison_contract(ROOT, "text")
+        identities = {(row["parameters"], row["operation"]) for row in rows}
+        self.assertEqual(len(rows), len(identities))
+        for mode in ["JsonCompact", "JsonVerbose", "JsonRawData", "Xml"]:
+            for name in ["Null.Scalar", "UInt64.NullArray", "String.Array16384", "Variant.Matrix1024", "ExtensionObject.Matrix16384"]:
+                for operation in ["Encode", "Decode"]:
+                    self.assertIn((f"Input={mode}.{name}", operation), identities)
+
+    def test_raw_data_requires_metadata_only_for_nonempty_data_value_decoding(self):
+        """元数据缺口只影响相应解码；完整编码与空数组均须继续执行，不能整类跳过。"""
+        rows = comparison_contract(ROOT, "text")
+        identities = {(row["parameters"], row["operation"]) for row in rows}
+        self.assertIn(("Input=JsonRawData.DataValue.Array16384", "Encode"), identities)
+        self.assertNotIn(("Input=JsonRawData.DataValue.Array16384", "Decode"), identities)
+        self.assertIn(("Input=JsonRawData.DataValue.EmptyArray", "Decode"), identities)
+        self.assertEqual(len(rows), 1912)
+
+    def test_full_report_identity_is_not_the_truncated_display_column(self):
+        """同一显示截断前缀不能合并不同模式或大规模矩阵。"""
+        for name in ["Xml.ExtensionObject.Matrix16384", "JsonVerbose.ExtensionObject.Matrix16384"]:
+            row = {"Type": "BuiltInTextBenchmarks", "Parameters": "Input=truncated",
+                   "FullName": f'TGateway.OpcUa.Benchmarks.BuiltInTextBenchmarks.FoundationDecode(Input: "{name}")'}
+            self.assertEqual(scenario_parameters(row), "Input=" + name)
+
+    def test_transport_all_includes_pagination_translation_and_registered_reads(self):
+        """完整传输入口实际展开新增服务流程及每种批量，不能只扩充命令行名称。"""
+        actual = {(row["workload"], row["batchSize"]) for row in cases("all", "all")}
+        for size in [1, 100, 1000]:
+            self.assertIn(("Translate", size), actual)
+            self.assertIn(("RegisterRead", size), actual)
+        self.assertIn(("BrowsePaged", 1), actual)
+        for name in ["MonitoredItemLifecycle", "DataChange", "DataChangeRepublish", "NodeLifecycle", "Events", "EventsRepeat", "EventsAlternating", "EventsFiltered", "EventsRepublish"]:
+            for size in [1, 100, 1000]:
+                self.assertIn((name, size), actual)
+        for name in ["FindServers", "GetEndpoints", "SessionLifecycle", "SubscriptionLifecycle"]:
+            self.assertIn((name, 1), actual)
+        for name in ["HistoryRaw", "HistoryPaged", "HistoryReverse", "HistoryAtTime", "HistoryPagedReverse",
+                     "HistoryBounds", "HistoryBoundsReverse", "HistoryAtTimeExact", "HistoryAtTimeMixed",
+                     "HistoryModified", "HistoryModifiedPaged", "HistoryModifiedReverse", "HistoryModifiedPagedReverse", "HistoryRelease", "HistoryReuse",
+                     "HistoryInsertLifecycle", "HistoryReplaceLifecycle", "HistoryUpsertLifecycle", "HistoryDeleteAtTimeLifecycle",
+                     "HistoryDeleteRangeLifecycle", "HistoryDeleteModifiedLifecycle", "HistoryEvents", "HistoryEventsPaged",
+                     "HistoryInsertConsumeLifecycle", "HistoryReplaceConsumeLifecycle", "HistoryUpsertConsumeLifecycle",
+                     "HistoryDeleteAtTimeConsumeLifecycle", "HistoryDeleteRangeConsumeLifecycle", "HistoryDeleteModifiedConsumeLifecycle",
+                     "HistoryEventsReverse", "HistoryEventsPagedReverse", "HistoryEventsFiltered", "HistoryEventsFilteredPaged",
+                     "HistoryEventsFilteredReverse", "HistoryEventsFilteredPagedReverse", "HistoryEventsConsume", "HistoryEventsConsumePaged"]:
+            for size in [1, 100, 1000]:
+                self.assertIn((name, size), actual)
+        aggregates = {name for name, _ in actual if name.startswith("Aggregate.")}
+        self.assertEqual(len(aggregates), 37)
+        self.assertTrue(all((name, 1) in actual for name in aggregates))
+        self.assertEqual(len(actual), 206)
+
+    def test_service_errors_keep_mixed_results_and_every_batch(self):
+        """混合错误服务的三档规模必须进入全量入口，不能被正常成功负载或单项规模替代。"""
+        expected = [(name, size) for name in ["ReadMixed", "WriteMixed"] for size in [1, 100, 1000]]
+        self.assertEqual([(row["workload"], row["batchSize"]) for row in cases("service-errors", "all")], expected)
+        self.assertTrue(set(expected).issubset((row["workload"], row["batchSize"]) for row in cases("all", "all")))
+        for size in [1, 100, 1000]:
+            self.assertEqual([(row["workload"], row["batchSize"]) for row in cases("service-errors", str(size))],
+                             [("ReadMixed", size), ("WriteMixed", size)])
+
+    def test_live_event_selector_keeps_every_publication_flow_and_batch(self):
+        """实时事件保留不同消息分布、过滤和重传的完整链路及全部规模，历史查询不能代替事件发布覆盖。"""
+        names = ["Events", "EventsRepeat", "EventsAlternating", "EventsFiltered", "EventsRepublish"]
+        expected = [(name, size) for name in names for size in [1, 100, 1000]]
+        self.assertEqual([(row["workload"], row["batchSize"]) for row in cases("events", "all")], expected)
+        self.assertTrue(set(expected).issubset((row["workload"], row["batchSize"]) for row in cases("all", "all")))
+        for size in [1, 100, 1000]:
+            self.assertEqual([(row["workload"], row["batchSize"]) for row in cases("events", str(size))],
+                             [(name, size) for name in names])
+
+    def test_concurrent_reads_preserve_each_concurrency_and_batch_identity(self):
+        """并发分组必须保留两种并发度和全部批量，不能只运行某个单项后声称覆盖全部。"""
+        expected = {(name, size) for name in ["ReadConcurrent4", "ReadConcurrent16"] for size in [1, 100, 1000]}
+        selected = [(row["workload"], row["batchSize"]) for row in cases("concurrent-read", "all")]
+        self.assertEqual(set(selected), expected)
+        self.assertEqual(len(selected), len(expected))
+        self.assertTrue(expected.issubset((row["workload"], row["batchSize"]) for row in cases("all", "all")))
+        for size in [1, 100, 1000]:
+            self.assertEqual([(row["workload"], row["batchSize"]) for row in cases("concurrent-read", str(size))],
+                             [("ReadConcurrent4", size), ("ReadConcurrent16", size)])
+
+    def test_snapshot_references_keep_the_actual_local_foundation_dependency_graph(self):
+        """本地 Foundation 的 MQTT 依赖必须写入子构建，不能回退到同版本发布包的旧依赖。"""
+        with tempfile.TemporaryDirectory(dir=task_root(), prefix="package-snapshot-test-") as directory:
+            root = Path(directory)
+            dependencies = root / "host.deps.json"
+            dependencies.write_text(json.dumps({"libraries": {
+                "TouchSocket.Mqtt/4.3.11": {"type": "package"},
+                "TGateway.Foundation/2.4.5": {"type": "project"}}}), encoding="utf-8")
+            result = freeze_package_references(dependencies, root / "packages.props")
+            self.assertEqual(result["packages"], [{"name": "TouchSocket.Mqtt", "version": "4.3.11"}])
+            self.assertIn('Include="TouchSocket.Mqtt" Version="4.3.11"', (root / "packages.props").read_text(encoding="utf-8"))
+            self.assertNotIn('Include="TGateway.Foundation"', (root / "packages.props").read_text(encoding="utf-8"))
+
+    def test_history_selector_contains_every_history_case_without_unrelated_services(self):
+        """历史批次必须保留全部聚合和三档读取规模，不能选择分组后漏掉全量合同中的子项。"""
+        all_cases = {(row["workload"], row["batchSize"]) for row in cases("all", "all")}
+        expected = {(name, size) for name, size in all_cases if name.startswith(("History", "Aggregate."))}
+        actual = [(row["workload"], row["batchSize"]) for row in cases("history", "all")]
+        self.assertEqual(set(actual), expected)
+        self.assertEqual(len(actual), len(expected))
+        aggregates = {(row["workload"], row["batchSize"]) for row in cases("aggregates", "all")}
+        self.assertEqual(aggregates, {(name, size) for name, size in expected if name.startswith("Aggregate.")})
+        updates = {(row["workload"], row["batchSize"]) for row in cases("history-updates", "all")}
+        self.assertEqual(updates, {(name, size) for name, size in expected if name.endswith("Lifecycle")})
+        self.assertEqual(len(updates), 36)
+        events = {(row["workload"], row["batchSize"]) for row in cases("history-events", "all")}
+        self.assertEqual(events, {(name, size) for name, size in expected if name.startswith("HistoryEvents")})
+        self.assertEqual(len(events), 30)
+        edges = [(row["workload"], row["batchSize"]) for row in cases("history-edges", "all")]
+        self.assertEqual(set(edges), {(name, size) for name, size in expected
+                                    if name not in {"HistoryRaw", "HistoryPaged", "HistoryReverse", "HistoryAtTime"}
+                                    and not name.startswith(("Aggregate.", "HistoryEvents")) and not name.endswith("Lifecycle")})
+        self.assertEqual(len(edges), 33)
+
+    def test_one_repetition_at_or_above_half_fails_each_memory_target(self):
+        """中位数低于一半不能掩盖第三轮退化，恰好50%也不满足严格低于目标。"""
+        metrics = ["managedAfterCollectionBytes", "privateAfterCollectionBytes", "workingSetAfterCollectionBytes",
+                   "sampledWindowPeakPrivateBytes", "sampledWindowPeakWorkingSetBytes"]
+        rows = []
+        for repetition, ratio in enumerate([0.2, 0.3, 0.5], 1):
+            for owner in ["official", "candidate"]:
+                cost = 100 if owner == "official" else ratio * 100
+                values = {name: cost for name in ["allocatedBytesPerOperation", *metrics]}
+                rows.append({"repetition": repetition, "identity": f"{owner}-{repetition}", "client": owner, "server": "official",
+                             "operationsPerSecond": 100, "p99Milliseconds": 1, "clientProcess": values})
+        result = comparison(rows, "client", ("official", "official"), ("candidate", "official"), ["client"])
+        self.assertEqual(result["median"]["allocatedBytesRatio"], 0.3)
+        self.assertTrue(result["memoryBelowHalfEveryRepetition"])
+        self.assertTrue(all(not value for value in result["memoryBelowHalfEveryRepetition"].values()))
+        self.assertTrue(all(value == "target-not-met" for value in result["memoryAcceptance"].values()))
+
+    def test_zero_allocation_baseline_cannot_claim_strictly_below_half(self):
+        """双方都零分配没有低于关系，不能把未定义比例判成成功。"""
+        values = {name: 100 for name in ["managedAfterCollectionBytes", "privateAfterCollectionBytes", "workingSetAfterCollectionBytes",
+                  "sampledWindowPeakPrivateBytes", "sampledWindowPeakWorkingSetBytes"]}
+        values["allocatedBytesPerOperation"] = 0
+        rows = [{"repetition": 1, "identity": owner, "client": owner, "server": "official",
+                 "operationsPerSecond": 100, "p99Milliseconds": 1, "clientProcess": values}
+                for owner in ["official", "candidate"]]
+        result = comparison(rows, "client", ("official", "official"), ("candidate", "official"), ["client"])
+        self.assertIsNone(result["median"]["allocatedBytesRatio"])
+        self.assertFalse(result["memoryBelowHalfEveryRepetition"]["allocatedBytesRatio"])
+        self.assertEqual(result["memoryAcceptance"]["allocatedBytesRatio"], "target-not-met")
+
+    def test_low_memory_single_run_still_requires_final_repetitions(self):
+        """同一低比值仅在五轮都有效时满足最终门槛，单轮测量保持重复不足。"""
+        names = ["allocatedBytesPerOperation", "managedAfterCollectionBytes", "privateAfterCollectionBytes", "workingSetAfterCollectionBytes",
+                 "sampledWindowPeakPrivateBytes", "sampledWindowPeakWorkingSetBytes"]
+        for repetitions, expected in [(1, "insufficient-repetitions"), (5, "met")]:
+            with self.subTest(repetitions=repetitions):
+                rows = [{"repetition": repetition, "identity": f"{owner}-{repetition}", "client": owner, "server": "official",
+                         "operationsPerSecond": 100, "p99Milliseconds": 1,
+                         "clientProcess": {name: 100 if owner == "official" else 30 for name in names}}
+                        for repetition in range(1, repetitions + 1) for owner in ["official", "candidate"]]
+                result = comparison(rows, "client", ("official", "official"), ("candidate", "official"), ["client"])
+                self.assertEqual(result["observedRepetitions"], repetitions)
+                self.assertTrue(all(value == expected for value in result["memoryAcceptance"].values()))
+
+
+if __name__ == "__main__":
+    unittest.main()

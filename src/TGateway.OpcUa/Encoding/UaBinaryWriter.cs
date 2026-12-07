@@ -6,6 +6,8 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
+using TouchSocket.Core;
+
 namespace TGateway.OpcUa;
 
 /// <summary>
@@ -16,7 +18,7 @@ public ref struct UaBinaryWriter
     /// <summary>
     /// 严格 UTF-8 编码器，拒绝无法表示的孤立代理项。
     /// </summary>
-    private static readonly UTF8Encoding Utf8 = new(false, true);
+    private static readonly UTF8Encoding Utf8 = UaBinaryFieldValidation.Utf8;
 
     /// <summary>
     /// 协议日期纪元对应的 .NET tick 数，用于写出一六〇一年起的时间差。
@@ -53,6 +55,12 @@ public ref struct UaBinaryWriter
     /// </summary>
     private const byte DataValueServerPicosecondsFlag = 32;
 
+    /// <summary>本地化文本携带语言标签时设置此位。</summary>
+    private const byte LocalizedTextLocaleFlag = 1;
+
+    /// <summary>本地化文本携带正文时设置此位，空串仍有正文。</summary>
+    private const byte LocalizedTextTextFlag = 2;
+
     /// <summary>
     /// 扩展节点头声明后续绝对命名空间 URI，同时要求线上命名空间索引归零。
     /// </summary>
@@ -62,6 +70,38 @@ public ref struct UaBinaryWriter
     /// 扩展节点头声明后续远端服务器索引。
     /// </summary>
     private const byte ExpandedNodeIdServerIndexFlag = 64;
+
+    /// <summary>
+    /// 小变长数组沿用单遍写入，大数组才预留已验证的连续输出容量。
+    /// </summary>
+    private const int VariableArrayPreallocationThreshold = 32;
+
+    /// <summary>数值节点标识的形式编号，与节点值的缺省形式一致。</summary>
+    private const byte NumericIdentifierKind = 0;
+
+    /// <summary>字符串节点标识的形式编号。</summary>
+    private const byte StringIdentifierKind = 1;
+
+    /// <summary>零命名空间和单字节数值使用双字节节点编码。</summary>
+    private const byte TwoByteNodeIdEncoding = 0;
+
+    /// <summary>单字节命名空间和双字节数值使用四字节节点编码。</summary>
+    private const byte FourByteNodeIdEncoding = 1;
+
+    /// <summary>完整命名空间和数值使用七字节节点编码。</summary>
+    private const byte NumericNodeIdEncoding = 2;
+
+    /// <summary>字符串节点编码包含完整命名空间和带长度的 UTF-8 正文。</summary>
+    private const byte StringNodeIdEncoding = 3;
+
+    /// <summary>GUID 节点编码保留完整命名空间和十六字节标识。</summary>
+    private const byte GuidNodeIdEncoding = 4;
+
+    /// <summary>不透明节点编码包含完整命名空间和带长度的字节正文。</summary>
+    private const byte OpaqueNodeIdEncoding = 5;
+
+    /// <summary>未知形式只交给实际编码入口报告，不让容量预检提前改变失败位置。</summary>
+    private const byte InvalidNodeIdEncoding = byte.MaxValue;
 
     /// <summary>
     /// 外部输出及不可变配额，不持有可跨挂起点使用的 Span。
@@ -78,6 +118,9 @@ public ref struct UaBinaryWriter
     /// </summary>
     private int _written;
 
+    /// <summary>嵌套模型正文同时受外层消息和本层字节串预算限制，离开本层后恢复外层上限。</summary>
+    private int _maximumWritten;
+
     /// <summary>
     /// 当前递归深度，所有生成结构共用此计数。
     /// </summary>
@@ -91,6 +134,7 @@ public ref struct UaBinaryWriter
         ArgumentNullException.ThrowIfNull(output);
         _output = output;
         _limits = limits ?? UaEncodingLimits.Default;
+        _maximumWritten = _limits.MaxMessageLength;
     }
 
     /// <summary>
@@ -103,7 +147,7 @@ public ref struct UaBinaryWriter
     /// </summary>
     private Span<byte> Reserve(int length)
     {
-        if (length < 0 || length > _limits.MaxMessageLength - _written)
+        if (length < 0 || length > _maximumWritten - _written)
             throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "UA message exceeds the encoding limit.");
         var span = _output.GetSpan(length)[..length];
         return span;
@@ -272,6 +316,39 @@ public ref struct UaBinaryWriter
     }
 
     /// <summary>
+    /// 字符串数组先提交原有长度字段，再为大数组预留连续空间，元素仍按原规则逐项校验和提交。
+    /// </summary>
+    internal void WriteStringArray(string?[]? values)
+    {
+        WriteArrayLength(values?.Length ?? -1);
+        if (values == null)
+            return;
+        ReserveStringArray(values);
+        foreach (var value in values)
+            WriteString(value);
+    }
+
+    /// <summary>
+    /// 只为框架连续数组缓冲消除扩容副本；其他输出保留各自的容量申请和失败前缀。
+    /// </summary>
+    private void ReserveStringArray(string?[] values)
+    {
+        if (values.Length < VariableArrayPreallocationThreshold || _output is not ArrayBufferWriter<byte>)
+            return;
+        var available = _maximumWritten - _written;
+        long length = 0;
+        foreach (var value in values)
+        {
+            if (!UaBinaryFieldValidation.TryGetStringLength(value, _limits, out var contentLength))
+                return;
+            length += sizeof(int) + (long)contentLength;
+            if (length > available)
+                return;
+        }
+        _output.GetSpan((int)length);
+    }
+
+    /// <summary>
     /// 字节串保持 null 与空数组的区别。
     /// </summary>
     public void WriteByteString(byte[]? value)
@@ -281,6 +358,46 @@ public ref struct UaBinaryWriter
             WriteInt32(-1);
             return;
         }
+        WriteByteString(value.AsSpan());
+    }
+
+    /// <summary>
+    /// 字节串数组逐项保留空引用和空正文，较大连续输出先预留完整容量。
+    /// </summary>
+    internal void WriteByteStringArray(byte[]?[]? values)
+    {
+        WriteArrayLength(values?.Length ?? -1);
+        if (values == null)
+            return;
+        ReserveByteStringArray(values);
+        foreach (var value in values)
+            WriteByteString(value);
+    }
+
+    /// <summary>
+    /// 容量预检只读取已有正文长度，字段超限或消息预算不足时保留原逐项失败位置。
+    /// </summary>
+    private void ReserveByteStringArray(byte[]?[] values)
+    {
+        if (values.Length < VariableArrayPreallocationThreshold || _output is not ArrayBufferWriter<byte>)
+            return;
+        var available = _maximumWritten - _written;
+        long length = 0;
+        foreach (var value in values)
+        {
+            var contentLength = value?.Length ?? 0;
+            if (contentLength > _limits.MaxByteStringLength)
+                return;
+            length += sizeof(int) + (long)contentLength;
+            if (length > available)
+                return;
+        }
+        _output.GetSpan((int)length);
+    }
+
+    /// <summary>已存在的字节串直接写入最终目标，数组和稳定正文切片共用长度与配额校验。</summary>
+    private void WriteByteString(scoped ReadOnlySpan<byte> value)
+    {
         CheckByteLength(value.Length);
         WriteInt32(value.Length);
         WriteRaw(value);
@@ -314,6 +431,24 @@ public ref struct UaBinaryWriter
     }
 
     /// <summary>
+    /// GUID 数组保留逐项混合字节序编码，仅对连续缓冲预留足额空间以避免重复扩容。
+    /// </summary>
+    internal void WriteGuidArray(Guid[]? values)
+    {
+        WriteArrayLength(values?.Length ?? -1);
+        if (values == null)
+            return;
+        if (values.Length >= VariableArrayPreallocationThreshold && _output is ArrayBufferWriter<byte>)
+        {
+            var length = (long)values.Length * Unsafe.SizeOf<Guid>();
+            if (length <= _maximumWritten - _written)
+                _output.GetSpan((int)length);
+        }
+        foreach (var value in values)
+            WriteGuid(value);
+    }
+
+    /// <summary>
     /// 为数值节点选择最短允许编码，其他形式保留完整内容。
     /// </summary>
     public void WriteNodeId(UaNodeId value)
@@ -322,39 +457,72 @@ public ref struct UaBinaryWriter
     }
 
     /// <summary>
+    /// 节点数组共享原标量编码和身份所有权，仅为较大连续输出预留所需空间。
+    /// </summary>
+    internal void WriteNodeIdArray(UaNodeId[]? values)
+    {
+        WriteArrayLength(values?.Length ?? -1);
+        if (values == null)
+            return;
+        ReserveNodeIdArray(values);
+        foreach (var value in values)
+            WriteNodeId(value);
+    }
+
+    /// <summary>
+    /// 普通节点沿相同宽度规则预估连续容量，异常字段仍由原逐项编码报告。
+    /// </summary>
+    private void ReserveNodeIdArray(UaNodeId[] values)
+    {
+        if (values.Length < VariableArrayPreallocationThreshold || _output is not ArrayBufferWriter<byte>)
+            return;
+        var available = _maximumWritten - _written;
+        long length = 0;
+        foreach (var value in values)
+        {
+            if (!TryGetNodeIdLength(value, 0, out var elementLength))
+                return;
+            length += elementLength;
+            if (length > available)
+                return;
+        }
+        _output.GetSpan((int)length);
+    }
+
+    /// <summary>
     /// 合并扩展节点存在位，仅覆盖线上命名空间索引，不重建或复制调用方标识。
     /// </summary>
     private void WriteNodeIdCore(UaNodeId value, byte flags)
     {
         var namespaceIndex = (flags & ExpandedNodeIdNamespaceUriFlag) != 0 ? (ushort)0 : value.NamespaceIndex;
-        switch (value.Kind)
+        switch (GetNodeIdEncoding(value, flags))
         {
-            case 0 when namespaceIndex == 0 && value.NumericIdentifier <= byte.MaxValue:
+            case TwoByteNodeIdEncoding:
                 WriteByte(flags);
                 WriteByte((byte)value.NumericIdentifier);
                 break;
-            case 0 when namespaceIndex <= byte.MaxValue && value.NumericIdentifier <= ushort.MaxValue:
-                WriteByte((byte)(flags | 1));
+            case FourByteNodeIdEncoding:
+                WriteByte((byte)(flags | FourByteNodeIdEncoding));
                 WriteByte((byte)namespaceIndex);
                 WriteUInt16((ushort)value.NumericIdentifier);
                 break;
-            case 0:
-                WriteByte((byte)(flags | 2));
+            case NumericNodeIdEncoding:
+                WriteByte((byte)(flags | NumericNodeIdEncoding));
                 WriteUInt16(namespaceIndex);
                 WriteUInt32(value.NumericIdentifier);
                 break;
-            case 1:
-                WriteByte((byte)(flags | 3));
+            case StringNodeIdEncoding:
+                WriteByte((byte)(flags | StringNodeIdEncoding));
                 WriteUInt16(namespaceIndex);
                 WriteString(value.StringIdentifier);
                 break;
-            case 2:
-                WriteByte((byte)(flags | 4));
+            case GuidNodeIdEncoding:
+                WriteByte((byte)(flags | GuidNodeIdEncoding));
                 WriteUInt16(namespaceIndex);
                 WriteGuid(value.GuidIdentifier);
                 break;
-            case 3:
-                WriteByte((byte)(flags | 5));
+            case OpaqueNodeIdEncoding:
+                WriteByte((byte)(flags | OpaqueNodeIdEncoding));
                 WriteUInt16(namespaceIndex);
                 CheckByteLength(value.OpaqueIdentifier.Length);
                 WriteInt32(value.OpaqueIdentifier.Length);
@@ -363,6 +531,24 @@ public ref struct UaBinaryWriter
             default:
                 throw new UaException(UaStatusCodes.BadEncodingError, "Invalid NodeId identifier kind.");
         }
+    }
+
+    /// <summary>
+    /// 实际编码和容量预检共用节点宽度选择，URI 标志只覆盖线上的命名空间索引。
+    /// </summary>
+    private static byte GetNodeIdEncoding(UaNodeId value, byte flags)
+    {
+        var namespaceIndex = (flags & ExpandedNodeIdNamespaceUriFlag) != 0 ? (ushort)0 : value.NamespaceIndex;
+        return value.Kind switch
+        {
+            NumericIdentifierKind when namespaceIndex == 0 && value.NumericIdentifier <= byte.MaxValue => TwoByteNodeIdEncoding,
+            NumericIdentifierKind when namespaceIndex <= byte.MaxValue && value.NumericIdentifier <= ushort.MaxValue => FourByteNodeIdEncoding,
+            NumericIdentifierKind => NumericNodeIdEncoding,
+            StringIdentifierKind => StringNodeIdEncoding,
+            UaNodeId.GuidKind => GuidNodeIdEncoding,
+            UaNodeId.OpaqueKind => OpaqueNodeIdEncoding,
+            _ => InvalidNodeIdEncoding
+        };
     }
 
     /// <summary>
@@ -379,6 +565,95 @@ public ref struct UaBinaryWriter
     }
 
     /// <summary>
+    /// 扩展节点数组仍逐项提交完整字段，大数组只提前预留满足当前正文预算的连续空间。
+    /// </summary>
+    internal void WriteExpandedNodeIdArray(UaExpandedNodeId[]? values)
+    {
+        WriteArrayLength(values?.Length ?? -1);
+        if (values == null)
+            return;
+        ReserveExpandedNodeIdArray(values);
+        foreach (var value in values)
+            WriteExpandedNodeId(value);
+    }
+
+    /// <summary>
+    /// 仅预留可增长框架缓冲，任一字段非法或预算不足时保留逐项编码的原失败前缀。
+    /// </summary>
+    private void ReserveExpandedNodeIdArray(UaExpandedNodeId[] values)
+    {
+        if (values.Length < VariableArrayPreallocationThreshold || _output is not ArrayBufferWriter<byte>)
+            return;
+        var available = _maximumWritten - _written;
+        long length = 0;
+        foreach (var value in values)
+        {
+            if (!TryGetExpandedNodeIdLength(value, out var elementLength))
+                return;
+            length += elementLength;
+            if (length > available)
+                return;
+        }
+        _output.GetSpan((int)length);
+    }
+
+    /// <summary>
+    /// 根据实际节点编码计算线长度，URI 的存在性和远端服务器字段分别计入。
+    /// </summary>
+    private readonly bool TryGetExpandedNodeIdLength(UaExpandedNodeId value, out long length)
+    {
+        var flags = value.NamespaceUri != null ? ExpandedNodeIdNamespaceUriFlag : (byte)0;
+        if (!TryGetNodeIdLength(value.NodeId, flags, out length))
+            return false;
+        if (value.NamespaceUri != null)
+        {
+            if (!UaBinaryFieldValidation.TryGetStringLength(value.NamespaceUri, _limits, out var uriLength))
+                return false;
+            length += sizeof(int) + (long)uriLength;
+        }
+        if (value.ServerIndex != 0)
+            length += sizeof(uint);
+        return true;
+    }
+
+    /// <summary>
+    /// 普通和扩展节点共用线长度事实，数值宽度由实际编码入口的选择方法决定。
+    /// </summary>
+    private readonly bool TryGetNodeIdLength(UaNodeId node, byte flags, out long length)
+    {
+        length = 0;
+        switch (GetNodeIdEncoding(node, flags))
+        {
+            case TwoByteNodeIdEncoding:
+                length = sizeof(byte) + sizeof(byte);
+                break;
+            case FourByteNodeIdEncoding:
+                length = sizeof(byte) + sizeof(byte) + sizeof(ushort);
+                break;
+            case NumericNodeIdEncoding:
+                length = sizeof(byte) + sizeof(ushort) + sizeof(uint);
+                break;
+            case StringNodeIdEncoding:
+                if (!UaBinaryFieldValidation.TryGetStringLength(node.StringIdentifier, _limits, out var stringLength))
+                    return false;
+                length = sizeof(byte) + sizeof(ushort) + sizeof(int) + (long)stringLength;
+                break;
+            case GuidNodeIdEncoding:
+                length = sizeof(byte) + sizeof(ushort) + Unsafe.SizeOf<Guid>();
+                break;
+            case OpaqueNodeIdEncoding:
+                var opaqueLength = node.OpaqueIdentifier.Length;
+                if (opaqueLength > _limits.MaxByteStringLength)
+                    return false;
+                length = sizeof(byte) + sizeof(ushort) + sizeof(int) + (long)opaqueLength;
+                break;
+            default:
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>
     /// 编码命名空间索引及可空名称。
     /// </summary>
     public void WriteQualifiedName(UaQualifiedName value)
@@ -388,11 +663,44 @@ public ref struct UaBinaryWriter
     }
 
     /// <summary>
+    /// 限定名称数组按协议顺序写入；大数组预留 UTF-8 正文和命名空间索引的连续空间。
+    /// </summary>
+    internal void WriteQualifiedNameArray(UaQualifiedName[]? values)
+    {
+        WriteArrayLength(values?.Length ?? -1);
+        if (values == null)
+            return;
+        ReserveQualifiedNameArray(values);
+        foreach (var value in values)
+            WriteQualifiedName(value);
+    }
+
+    /// <summary>
+    /// 容量预估不提交字节，遇到字段或当前正文预算不足仍由逐项编码保留原失败位置。
+    /// </summary>
+    private void ReserveQualifiedNameArray(UaQualifiedName[] values)
+    {
+        if (values.Length < VariableArrayPreallocationThreshold || _output is not ArrayBufferWriter<byte>)
+            return;
+        var available = _maximumWritten - _written;
+        long length = 0;
+        foreach (var value in values)
+        {
+            if (!UaBinaryFieldValidation.TryGetStringLength(value.Name, _limits, out var contentLength))
+                return;
+            length += sizeof(ushort) + sizeof(int) + (long)contentLength;
+            if (length > available)
+                return;
+        }
+        _output.GetSpan((int)length);
+    }
+
+    /// <summary>
     /// 按各字段存在位编码本地化文本。
     /// </summary>
     public void WriteLocalizedText(UaLocalizedText value)
     {
-        WriteByte((byte)((value.Locale != null ? 1 : 0) | (value.Text != null ? 2 : 0)));
+        WriteByte((byte)((value.Locale != null ? LocalizedTextLocaleFlag : 0) | (value.Text != null ? LocalizedTextTextFlag : 0)));
         if (value.Locale != null)
             WriteString(value.Locale);
         if (value.Text != null)
@@ -400,16 +708,145 @@ public ref struct UaBinaryWriter
     }
 
     /// <summary>
-    /// 原样写出扩展正文，不进行运行时类型扫描。
+    /// 本地化文本数组保留缺省与空串差异，较大数组在原顺序编码前预留输出容量。
+    /// </summary>
+    internal void WriteLocalizedTextArray(UaLocalizedText[]? values)
+    {
+        WriteArrayLength(values?.Length ?? -1);
+        if (values == null)
+            return;
+        ReserveLocalizedTextArray(values);
+        foreach (var value in values)
+            WriteLocalizedText(value);
+    }
+
+    /// <summary>
+    /// 只为连续数组缓冲预估语言标签及正文；不合法字段和不足预算仍交给逐项编码报告。
+    /// </summary>
+    private void ReserveLocalizedTextArray(UaLocalizedText[] values)
+    {
+        if (values.Length < VariableArrayPreallocationThreshold || _output is not ArrayBufferWriter<byte>)
+            return;
+        var available = _maximumWritten - _written;
+        long length = 0;
+        foreach (var value in values)
+        {
+            if (!UaBinaryFieldValidation.TryGetStringLength(value.Locale, _limits, out var localeLength)
+                || !UaBinaryFieldValidation.TryGetStringLength(value.Text, _limits, out var textLength))
+                return;
+            length += sizeof(byte) + (value.Locale != null ? sizeof(int) + (long)localeLength : 0)
+                + (value.Text != null ? sizeof(int) + (long)textLength : 0);
+            if (length > available)
+                return;
+        }
+        _output.GetSpan((int)length);
+    }
+
+    /// <summary>
+    /// 原样写出连续或分段扩展正文，分段先检查整体配额再逐段写入，避免合并临时数组。
     /// </summary>
     public void WriteExtensionObject(UaExtensionObject value)
     {
-        if (value.Encoding > 2 || value.Encoding == 0 && value.Body != null)
+        if (value.Encoding > UaExtensionObjectEncodings.Xml)
+            throw new UaException(UaStatusCodes.BadEncodingError, "Invalid ExtensionObject encoding.");
+        if (value.Encoding == UaExtensionObjectEncodings.Binary && value.DeferredBody is { } deferred
+            && deferred.TryWriteModel(ref this, value.EncodingId)) return;
+        if (value.Encoding == UaExtensionObjectEncodings.Binary && value.DeferredBody is { } segmented
+            && segmented.TryGetSequence(out var sequence))
+        {
+            var length = sequence.Length;
+            WriteNodeId(value.EncodingId);
+            WriteByte(value.Encoding);
+            CheckByteLength(length);
+            WriteInt32((int)length);
+            if (length > _maximumWritten - _written)
+                throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "UA message exceeds the encoding limit.");
+            foreach (var memory in sequence) WriteRaw(memory.Span);
+            return;
+        }
+        var body = value.EncodedBody;
+        if (value.Encoding == UaExtensionObjectEncodings.None && body.HasValue)
             throw new UaException(UaStatusCodes.BadEncodingError, "Invalid ExtensionObject encoding.");
         WriteNodeId(value.EncodingId);
         WriteByte(value.Encoding);
-        if (value.Encoding != 0)
-            WriteByteString(value.Body);
+        if (value.Encoding != UaExtensionObjectEncodings.None)
+        {
+            if (body.HasValue) WriteByteString(body.Value.Span);
+            else WriteInt32(-1);
+        }
+    }
+
+    /// <summary>
+    /// 扩展数组保留逐项编码；只有原始正文组成的大数组才预留完整连续输出容量。
+    /// </summary>
+    internal void WriteExtensionObjectArray(UaExtensionObject[]? values)
+    {
+        WriteArrayLength(values?.Length ?? -1);
+        if (values == null)
+            return;
+        ReserveExtensionObjectArray(values);
+        foreach (var value in values)
+            WriteExtensionObject(value);
+    }
+
+    /// <summary>
+    /// 长度检查不物化延后正文或执行业务模型，遇到此类元素继续沿原单遍编码路径处理。
+    /// </summary>
+    private void ReserveExtensionObjectArray(UaExtensionObject[] values)
+    {
+        if (values.Length < VariableArrayPreallocationThreshold || _output is not ArrayBufferWriter<byte>)
+            return;
+        var available = _maximumWritten - _written;
+        long length = 0;
+        foreach (var value in values)
+        {
+            if (value.Encoding > UaExtensionObjectEncodings.Xml || value.DeferredBody != null
+                || !TryGetNodeIdLength(value.EncodingId, 0, out var identifierLength))
+                return;
+            var body = value.EncodedBody;
+            if (value.Encoding == UaExtensionObjectEncodings.None && body.HasValue
+                || body.HasValue && body.Value.Length > _limits.MaxByteStringLength)
+                return;
+            length += identifierLength + sizeof(byte);
+            if (value.Encoding != UaExtensionObjectEncodings.None)
+                length += sizeof(int) + (long)(body?.Length ?? 0);
+            if (length > available)
+                return;
+        }
+        _output.GetSpan((int)length);
+    }
+
+    /// <summary>
+    /// 可回填的发送缓冲直接编码一次并写回长度；其他输出先使用有界临时缓冲，均继承当前递归与消息预算。
+    /// </summary>
+    internal void WriteModelBody(IUaEncodable model)
+    {
+        if (_output is not ByteBlock buffer)
+        {
+            using var temporary = UaMessageEncoding.CreateBuffer();
+            var nested = new UaBinaryWriter(temporary, _limits)
+            {
+                _depth = _depth,
+                _maximumWritten = Math.Min(_limits.MaxByteStringLength, Math.Max(0, _maximumWritten - _written - sizeof(int)))
+            };
+            model.Encode(ref nested);
+            WriteByteString(temporary.Span);
+            return;
+        }
+        var lengthOffset = buffer.Position;
+        WriteInt32(0);
+        var start = _written;
+        var outerMaximum = _maximumWritten;
+        _maximumWritten = start + Math.Min(_limits.MaxByteStringLength, outerMaximum - start);
+        try
+        {
+            model.Encode(ref this);
+            BinaryPrimitives.WriteInt32LittleEndian(buffer.TotalMemory.Span.Slice(lengthOffset, sizeof(int)), _written - start);
+        }
+        finally
+        {
+            _maximumWritten = outerMaximum;
+        }
     }
 
     /// <summary>
@@ -520,7 +957,7 @@ public ref struct UaBinaryWriter
             + (serverPicoseconds != 0 ? sizeof(ushort) : 0);
         if (length == 0)
             return;
-        if (length > _limits.MaxMessageLength - _written)
+        if (length > _maximumWritten - _written)
         {
             if (status != UaStatusCodes.Good)
                 WriteUInt32(status);
@@ -601,7 +1038,7 @@ public ref struct UaBinaryWriter
     /// <summary>
     /// 限制变长字段的字节数，避免单个字段吞掉无界内存。
     /// </summary>
-    private readonly void CheckByteLength(int length)
+    private readonly void CheckByteLength(long length)
     {
         if (length > _limits.MaxByteStringLength)
             throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "UA string length exceeds the encoding limit.");

@@ -108,6 +108,36 @@ public sealed class FoundationTransportTests
         Assert.That(results.Select(response => (int)response.Results![0].Value!.Value.Value!), Is.EqualTo(Enumerable.Range(0, 32)));
     }
 
+    /// <summary>多轮反序回复重复使用等待源，每个并发分支仍必须取得自己的完整响应。</summary>
+    [TestCase(4)]
+    [TestCase(16)]
+    public async Task RepeatedConcurrentRepliesKeepTheirRequestIdentity(int concurrency)
+    {
+        const int rounds = 128;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        using var peer = new UaTcpTestServer();
+        await using var client = new UaClient();
+        await peer.ConnectAsync(client, timeout.Token);
+        var pending = new Task<GetEndpointsResponse>[concurrency];
+        var incoming = new UaTestRequest[concurrency];
+        for (var round = 0; round < rounds; round++)
+        {
+            for (var lane = 0; lane < concurrency; lane++)
+                pending[lane] = client.GetEndpointsAsync(new GetEndpointsRequest { EndpointUrl = $"urn:reply:{round}:{lane}" }, timeout.Token).AsTask();
+            for (var lane = 0; lane < concurrency; lane++)
+                incoming[lane] = await peer.ReadRequestAsync(timeout.Token);
+            for (var lane = concurrency - 1; lane >= 0; lane--)
+                await peer.ReplyEndpointsAsync(incoming[lane], timeout.Token);
+            var responses = await Task.WhenAll(pending);
+            for (var lane = 0; lane < concurrency; lane++)
+            {
+                Assert.That(responses[lane].ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
+                Assert.That(responses[lane].Endpoints, Has.Length.EqualTo(1));
+                Assert.That(responses[lane].Endpoints![0].EndpointUrl, Is.EqualTo($"urn:reply:{round}:{lane}"));
+            }
+        }
+    }
+
     /// <summary>
     /// 复用同一请求时每次调用独占线上的关联头，调用方的认证、句柄和审计配置均保持原值。
     /// </summary>

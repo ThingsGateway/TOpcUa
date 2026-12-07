@@ -8,14 +8,14 @@ namespace TGateway.OpcUa;
 public sealed class UaStructureValue
 {
     /// <summary>
-    /// 字段值归本容器持有，缺省值不代表字段被省略。
+    /// 普通结构保留有类型的字段数组，Union 用 null 标识单分支存储。
     /// </summary>
-    private readonly object?[] _values;
+    private readonly object?[]? _values;
 
     /// <summary>
-    /// 显式存在位可区分缺少字段与存在但值为 null。
+    /// 普通结构持有 bool[] 存在位，Union 持有当前分支值；固定存储形态由构造函数确定。
     /// </summary>
-    private readonly bool[] _present;
+    private object? _state;
 
     /// <summary>
     /// 绑定不可变描述计划，必填字段初始化为存在状态。
@@ -28,10 +28,13 @@ public sealed class UaStructureValue
         if (descriptor.Kind is UaTypeKind.Enumeration or UaTypeKind.ScalarAlias or UaTypeKind.IntegerOptionSet)
             throw new ArgumentException("Scalar values use their declared numeric storage.", nameof(descriptor));
         Descriptor = descriptor;
+        if (descriptor.Kind == UaTypeKind.Union)
+            return;
         _values = new object?[descriptor.Fields.Count];
-        _present = new bool[descriptor.Fields.Count];
-        for (var index = 0; index < _present.Length; index++)
-            _present[index] = descriptor.Kind != UaTypeKind.Union && !descriptor.Fields[index].IsOptional;
+        var present = new bool[_values.Length];
+        _state = present;
+        for (var index = 0; index < present.Length; index++)
+            present[index] = !descriptor.Fields[index].IsOptional;
     }
 
     /// <summary>
@@ -45,23 +48,29 @@ public sealed class UaStructureValue
     public uint UnionSwitch { get; private set; }
 
     /// <summary>
-    /// 按索引访问字段；先校验索引，再清除 Union 旧分支的强引用。
+    /// 普通结构直接访问字段数组；Union 只替换当前值，非法索引保留当前分支。
     /// </summary>
     public object? this[int index]
     {
-        get => _values[index];
+        get
+        {
+            if (_values is { } values) return values[index];
+            if ((uint)index >= (uint)Descriptor.Fields.Count) throw new IndexOutOfRangeException();
+            return UnionSwitch == (uint)index + 1 ? _state : null;
+        }
         set
         {
             ArgumentOutOfRangeException.ThrowIfNegative(index);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _values.Length);
-            if (Descriptor.Kind == UaTypeKind.Union)
+            if (_values is { } values)
             {
-                Array.Clear(_values);
-                Array.Clear(_present);
-                UnionSwitch = checked((uint)index + 1);
+                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, values.Length);
+                values[index] = value;
+                ((bool[])_state!)[index] = true;
+                return;
             }
-            _values[index] = value;
-            _present[index] = true;
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Descriptor.Fields.Count);
+            _state = value;
+            UnionSwitch = checked((uint)index + 1);
         }
     }
 
@@ -77,7 +86,12 @@ public sealed class UaStructureValue
     /// <summary>
     /// 查询字段是否参与编码，显式 null 仍可返回存在。
     /// </summary>
-    public bool IsPresent(int index) => _present[index];
+    public bool IsPresent(int index)
+    {
+        if (_values != null) return ((bool[])_state!)[index];
+        if ((uint)index >= (uint)Descriptor.Fields.Count) throw new IndexOutOfRangeException();
+        return UnionSwitch == (uint)index + 1;
+    }
 
     /// <summary>
     /// 省略可选字段或清空选中的 Union 分支；必填字段不可省略。
@@ -85,11 +99,18 @@ public sealed class UaStructureValue
     public void Unset(string name)
     {
         var index = Descriptor.GetFieldIndex(name);
-        if (Descriptor.Kind != UaTypeKind.Union && !Descriptor.Fields[index].IsOptional)
-            throw new InvalidOperationException("Required complex type field cannot be omitted.");
-        _values[index] = null;
-        _present[index] = false;
-        if (Descriptor.Kind == UaTypeKind.Union && UnionSwitch == index + 1)
+        if (_values is { } values)
+        {
+            if (!Descriptor.Fields[index].IsOptional)
+                throw new InvalidOperationException("Required complex type field cannot be omitted.");
+            values[index] = null;
+            ((bool[])_state!)[index] = false;
+            return;
+        }
+        if (UnionSwitch == (uint)index + 1)
+        {
+            _state = null;
             UnionSwitch = 0;
+        }
     }
 }

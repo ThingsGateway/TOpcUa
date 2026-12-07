@@ -341,8 +341,6 @@ public sealed class UaServerDiagnostics
             ContextValueReader = context => ReadSubscription(manager, subscription, context, null) };
         nodes.Add(new UaNode(id, NodeClass.Variable, new(0, "SubscriptionDiagnostics"), new("SubscriptionDiagnostics"), UaNodeIds.SubscriptionDiagnosticsDataType,
             typeDefinition: UaNodeIds.SubscriptionDiagnosticsType, options: options));
-        references.Add(new(UaNodeIds.SubscriptionDiagnosticsArray, UaNodeIds.HasComponent, id));
-        if (parent != null) references.Add(new(parent.NodeId, UaNodeIds.HasComponent, id));
         foreach (var field in UaConditionDeclarations.Fields)
         {
             if (field.Owner != UaNodeIds.SubscriptionDiagnosticsType) continue;
@@ -350,8 +348,12 @@ public sealed class UaServerDiagnostics
             var fieldId = new UaNodeId(prefix + "/" + name, 1);
             nodes.Add(new UaNode(fieldId, NodeClass.Variable, new(0, name), new(name), field.DataType, typeDefinition: field.TypeDefinition,
                 options: options with { ContextValueReader = context => ReadSubscription(manager, subscription, context, name) }));
-            references.Add(new(id, UaNodeIds.HasComponent, fieldId));
         }
+        references.EnsureCapacity(references.Count + nodes.Count + (parent != null ? 1 : 0));
+        references.Add(new(UaNodeIds.SubscriptionDiagnosticsArray, UaNodeIds.HasComponent, id));
+        if (parent != null) references.Add(new(parent.NodeId, UaNodeIds.HasComponent, id));
+        for (var index = 1; index < nodes.Count; index++)
+            references.Add(new(id, UaNodeIds.HasComponent, nodes[index].NodeId));
         return nodes;
     }
 

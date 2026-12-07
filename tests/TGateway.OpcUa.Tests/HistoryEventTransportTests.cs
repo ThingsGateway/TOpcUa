@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -94,6 +95,109 @@ public sealed class HistoryEventTransportTests
         Assert.That((await client.HistoryReadAsync(continuation, timeout.Token)).Results![0].StatusCode, Is.EqualTo(UaStatusCodes.BadContinuationPointInvalid));
         var fresh = (await client.HistoryReadAsync(Request(HistoryEventTests.Details()), timeout.Token)).Results![0];
         Assert.That(HistoryEventTests.Message(((HistoryEvent)UaMessageEncoding.DecodeExtension(fresh.HistoryData)!).Events!.Single()), Is.EqualTo("one"));
+    }
+
+    /// <summary>
+    /// 事件游标预算覆盖独占字段快照，拒绝后原会话仍能读取无需历史快照的当前值。
+    /// </summary>
+    [Test]
+    public async Task EventSnapshotBudgetRejectsBeforeDeliveryAndKeepsTheSessionUsable()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var store = new UaMemoryHistoryStore();
+        await using var model = HistoryEventTests.Server(store);
+        await HistoryEventTests.Update(store, model, PerformUpdateType.Insert, HistoryEventTests.Row(1, 1, 500, "one"));
+        using var snapshot = await store.OpenEventReaderAsync(HistoryEventTests.NotifierId, HistoryEventTests.Details(), model.AddressSpace);
+        await using var server = HistoryEventTests.Server(store, new UaHistoryOptions { MaximumRetainedBytesPerSession = snapshot.RetainedBytes - 1 });
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, timeout.Token);
+        await using var client = await OpenClient(endpoint, timeout.Token);
+        var rejected = (await client.HistoryReadAsync(Request(HistoryEventTests.Details()), timeout.Token)).Results![0];
+        Assert.That(rejected.StatusCode, Is.EqualTo(UaStatusCodes.BadNoContinuationPoints));
+        Assert.That(rejected.ContinuationPoint, Is.Null.Or.Empty);
+        var current = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = HistoryEventTests.NotifierId, AttributeId = UaAttributeIds.EventNotifier } }
+        }, timeout.Token);
+        Assert.That(current.Results, Has.Length.EqualTo(1));
+        Assert.That(current.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(current.Results[0].Value!.Value.GetByte(), Is.EqualTo((byte)(EventNotifierType.HistoryRead | EventNotifierType.HistoryWrite)));
+    }
+
+    /// <summary>
+    /// 修改事件的大页跨越正文分段和TCP帧后，事件字段、平行修改信息及续点快照均保持独立有效。
+    /// </summary>
+    [TestCase(2)]
+    [TestCase(4)]
+    public async Task LargeModifiedEventPagesPreserveSnapshotAfterClose(int pageSize)
+    {
+        const int count = 4;
+        const int messageLength = 40 * 1024;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var store = new UaMemoryHistoryStore();
+        await using var server = HistoryEventTests.Server(store, new UaHistoryOptions { PageSize = pageSize });
+        var messages = Enumerable.Range(0, count).Select(static index => new string((char)('a' + index), messageLength)).ToArray();
+        var originals = Enumerable.Range(0, count).Select(index => HistoryEventTests.Row((byte)(index + 1), index + 1,
+            (ushort)(500 + index), messages[index])).ToArray();
+        var inserted = await HistoryEventTests.Update(store, server, PerformUpdateType.Insert, originals);
+        Assert.That(inserted.OperationResults, Is.All.EqualTo(UaStatusCodes.GoodEntryInserted));
+        var replacements = Enumerable.Range(0, count).Select(static index => HistoryEventTests.Row((byte)(index + 1), index + 1,
+            (ushort)(600 + index), "replaced")).ToArray();
+        var replaced = await HistoryEventTests.Update(store, server, PerformUpdateType.Replace, replacements);
+        Assert.That(replaced.OperationResults, Is.All.EqualTo(UaStatusCodes.GoodEntryReplaced));
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, timeout.Token);
+        var retained = new List<UaExtensionObject>();
+        await using (var client = await OpenClient(endpoint, timeout.Token))
+        {
+            var request = Request(new ReadEventDetails2
+            {
+                StartTime = HistoryStoreTests.Origin,
+                EndTime = HistoryStoreTests.Origin.AddSeconds(20),
+                Filter = HistoryEventTests.Filter(),
+                ReadModified = true
+            });
+            var received = 0;
+            while (true)
+            {
+                var result = (await client.HistoryReadAsync(request, timeout.Token)).Results!.Single();
+                Assert.That(result.StatusCode, Is.EqualTo(UaStatusCodes.Good));
+                Assert.That(result.HistoryData.EncodingId, Is.EqualTo(new UaNodeId(UaBinaryEncodingIds.HistoryModifiedEvent)));
+                retained.Add(result.HistoryData);
+                received += pageSize;
+                if (received == count)
+                {
+                    Assert.That(result.ContinuationPoint, Is.Null.Or.Empty);
+                    break;
+                }
+                Assert.That(received, Is.LessThan(count));
+                Assert.That(result.ContinuationPoint, Has.Length.EqualTo(16));
+                request.NodesToRead![0].ContinuationPoint = result.ContinuationPoint;
+                var newer = await HistoryEventTests.Update(store, server, PerformUpdateType.Replace, replacements);
+                Assert.That(newer.OperationResults, Is.All.EqualTo(UaStatusCodes.GoodEntryReplaced));
+            }
+        }
+        var decoded = retained.Select(static body => (HistoryModifiedEvent)UaMessageEncoding.DecodeExtension(body)!).ToArray();
+        Assert.That(decoded, Has.Length.EqualTo(count / pageSize));
+        foreach (var page in decoded)
+        {
+            Assert.That(page.Events, Has.Length.EqualTo(pageSize));
+            Assert.That(page.ModificationInfos, Has.Length.EqualTo(pageSize));
+        }
+        var rows = decoded.SelectMany(static page => page.Events!).ToArray();
+        var changes = decoded.SelectMany(static page => page.ModificationInfos!).ToArray();
+        Assert.That(rows, Has.Length.EqualTo(count));
+        for (var index = 0; index < count; index++)
+        {
+            Assert.That(HistoryEventTests.Message(rows[index]), Is.EqualTo(messages[index]));
+            Assert.That(rows[index].EventFields![0].Value, Is.EqualTo(new[] { (byte)(index + 1) }));
+            Assert.That(rows[index].EventFields![1].GetDateTime(), Is.EqualTo(HistoryStoreTests.Origin.AddSeconds(index + 1)));
+            Assert.That(rows[index].EventFields![2].GetUInt16(), Is.EqualTo((ushort)(500 + index)));
+            Assert.That(changes[index].UserName, Is.EqualTo(HistoryStoreTests.Context.UserName));
+            Assert.That(changes[index].ModificationTime, Is.EqualTo(HistoryStoreTests.Context.ModificationTime));
+            Assert.That(changes[index].UpdateType, Is.EqualTo(HistoryUpdateType.Replace));
+        }
     }
 
     /// <summary>

@@ -30,9 +30,9 @@ def fingerprint(path):
 
 
 def source_inputs(root):
-    """枚举源码、模型、夹具、运行器和可用的冻结 XSD，结束时重新枚举以识别新增和删除。"""
+    """枚举源码、模型、夹具和传输宿主，结束时重新枚举以识别新增和删除。"""
     paths = {root / "TGateway.OpcUa.slnx", *root.glob("*.props"), *root.glob("*.targets")}
-    for directory in ["src", "schema", "tests", "samples", "eng"]:
+    for directory in ["src", "schema", "tests", "samples", "eng", "benchmarks/transport", "benchmarks/Generators"]:
         for path in (root / directory).rglob("*"):
             if path.suffix.lower() in {".cs", ".csproj", ".props", ".targets", ".xml", ".bsd", ".py", ".config", ".json"} and not {"obj", "bin", "__pycache__"}.intersection(path.parts):
                 paths.add(path)

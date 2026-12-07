@@ -26,6 +26,99 @@ public sealed class ValueOperationsTests
     }
 
     /// <summary>
+    /// 动态字段不能声明空数据类型，其他内置存储均从同一行为夹具进入公开注册器。
+    /// </summary>
+    public static IEnumerable<TestCaseData> DynamicFieldCases()
+    {
+        foreach (var type in Enum.GetValues<UaBuiltInType>())
+        {
+            if (type != UaBuiltInType.Null)
+                yield return new TestCaseData(type).SetName("DynamicFieldClone_" + type);
+        }
+    }
+
+    /// <summary>
+    /// 直接字段分派保留所有标量和数组的类型、独占副本及错误存储拒绝，不仅验证成功的同值比较。
+    /// </summary>
+    [TestCaseSource(nameof(DynamicFieldCases))]
+    public void DynamicFieldsPreserveEveryBuiltInAndOwnedArrays(UaBuiltInType type)
+    {
+        var dataType = type == UaBuiltInType.Variant ? UaNodeIds.BaseDataType : new UaNodeId((uint)type);
+        var descriptor = new UaTypeDescriptor(new UaNodeId("DynamicFields", 1), new UaNodeId("DynamicFields.Binary", 1),
+            "DynamicFields", UaTypeKind.Structure, new[] { new UaFieldDescriptor("Scalar", dataType),
+                new UaFieldDescriptor("Array", dataType, IsArray: true) });
+        var registry = new UaComplexTypeRegistry();
+        registry.Register(new[] { descriptor });
+        var example = Example(type);
+        var value = new UaStructureValue(descriptor) { ["Scalar"] = example.Value, ["Array"] = example.Array };
+        var encoded = registry.Encode(value);
+        var copied = registry.DeepClone(value);
+        Assert.That(copied, Is.Not.SameAs(value));
+        Assert.That(copied["Array"], Is.Not.SameAs(example.Array));
+        Assert.That(registry.Encode(copied).Body, Is.EqualTo(encoded.Body));
+        Assert.That(registry.ContentEquals(value, registry.Decode(encoded)), Is.True);
+        copied["Scalar"] = example.Different;
+        Assert.That(registry.ContentEquals(value, copied), Is.False);
+        copied["Scalar"] = example.Value;
+        copied["Array"] = example.ChangedArray;
+        Assert.That(registry.ContentEquals(value, copied), Is.False);
+        copied = registry.DeepClone(value);
+        Array.Copy(example.ChangedArray, example.Array, example.Array.Length);
+        Assert.That(registry.Encode(copied).Body, Is.EqualTo(encoded.Body));
+        Assert.That(registry.ContentEquals(value, copied), Is.False);
+        foreach (var name in new[] { "Scalar", "Array" })
+        {
+            var valid = value[name];
+            value[name] = new object();
+            Assert.That(Assert.Throws<UaException>(() => registry.DeepClone(value))!.StatusCode,
+                Is.EqualTo(UaStatusCodes.BadTypeMismatch));
+            Assert.That(Assert.Throws<UaException>(() => registry.ContentEquals(value, value))!.StatusCode,
+                Is.EqualTo(UaStatusCodes.BadTypeMismatch));
+            value[name] = valid;
+        }
+        Assert.That(registry.ContentEquals(value, registry.DeepClone(value)), Is.True);
+    }
+
+    /// <summary>
+    /// 先完成左侧存储与配额验证再检查右侧，合法异长数组提前返回，等长数组继续消费共享字节预算。
+    /// </summary>
+    [Test]
+    public void DynamicArrayComparisonPreservesLimitOrderAndNullBehavior()
+    {
+        var descriptor = new UaTypeDescriptor(new UaNodeId("BoundedField", 1), new UaNodeId("BoundedField.Binary", 1),
+            "BoundedField", UaTypeKind.Structure, new[] { new UaFieldDescriptor("Numbers", UaNodeIds.Int32, IsArray: true) });
+        var registry = new UaComplexTypeRegistry();
+        registry.Register(new[] { descriptor });
+        var left = new UaStructureValue(descriptor) { [0] = new[] { 1, 2 } };
+        var right = new UaStructureValue(descriptor) { [0] = new[] { 1, 2, 3 } };
+        var limit = new UaEncodingLimits(maxArrayLength: 2);
+        Assert.That(Assert.Throws<UaException>(() => registry.ContentEquals(left, right, limit))!.StatusCode,
+            Is.EqualTo(UaStatusCodes.BadEncodingLimitsExceeded));
+        left[0] = new[] { 1, 2, 3 };
+        right[0] = new object();
+        Assert.That(Assert.Throws<UaException>(() => registry.ContentEquals(left, right, limit))!.StatusCode,
+            Is.EqualTo(UaStatusCodes.BadEncodingLimitsExceeded));
+        left[0] = new object();
+        right[0] = new[] { 1, 2, 3 };
+        Assert.That(Assert.Throws<UaException>(() => registry.ContentEquals(left, right, limit))!.StatusCode,
+            Is.EqualTo(UaStatusCodes.BadTypeMismatch));
+        left[0] = new[] { 1, 2 };
+        right[0] = new[] { 1 };
+        Assert.That(registry.ContentEquals(left, right, limit), Is.False);
+        right[0] = new[] { 1, 2 };
+        var budget = new UaEncodingLimits(maxMessageLength: 100, maxByteStringLength: 100);
+        Assert.That(Assert.Throws<UaException>(() => registry.DeepClone(left, budget))!.StatusCode,
+            Is.EqualTo(UaStatusCodes.BadEncodingLimitsExceeded));
+        Assert.That(Assert.Throws<UaException>(() => registry.ContentEquals(left, right, budget))!.StatusCode,
+            Is.EqualTo(UaStatusCodes.BadEncodingLimitsExceeded));
+        left[0] = null;
+        right[0] = new object();
+        Assert.That(registry.ContentEquals(left, right), Is.False);
+        right[0] = null;
+        Assert.That(registry.ContentEquals(left, registry.DeepClone(right)), Is.True);
+    }
+
+    /// <summary>
     /// 同值独立解码必须相等，改变任一实际值必须不等；复制后的线字节与原值逐字节相同。
     /// </summary>
     [TestCaseSource(nameof(BuiltInCases))]
@@ -36,6 +129,7 @@ public sealed class ValueOperationsTests
             var empty = UaValueOperations.Clone(default(UaVariant));
             Assert.That(Encode(empty), Is.EqualTo(new byte[] { 0 }));
             Assert.That(UaValueOperations.ContentEquals(empty, default(UaVariant)), Is.True);
+            AssertRetainedEstimate(empty);
             return;
         }
         var example = Example(type);
@@ -50,6 +144,66 @@ public sealed class ValueOperationsTests
         Assert.That(Encode(arrayClone), Is.EqualTo(Encode(array)));
         Assert.That(UaValueOperations.ContentEquals(array, Decode(Encode(array))), Is.True);
         Assert.That(UaValueOperations.ContentEquals(array, new UaVariant(type, example.ChangedArray, true)), Is.False);
+        AssertRetainedEstimate(scalar);
+        AssertRetainedEstimate(array);
+    }
+
+    /// <summary>
+    /// 紧凑空值数组、矩阵、完整诊断链和各类节点身份不能被编码长度倍数低估为较小的保留对象图。
+    /// </summary>
+    [Test]
+    public void RetainedBudgetCoversCompactNestedArraysAndOpaqueIdentities()
+    {
+        var nested = new[]
+        {
+            new UaVariant(UaBuiltInType.DataValue, new UaDataValue[1024], true),
+            new UaVariant(UaBuiltInType.Variant, new UaVariant[1024], true),
+            new UaVariant(UaBuiltInType.Int32, new[] { 1, 2, 3, 4 }, true, new[] { 2, 2 }),
+            new UaVariant(UaBuiltInType.NodeId, new[] { new UaNodeId(Guid.NewGuid()), new UaNodeId(new byte[] { 1, 2, 3 }), new UaNodeId("中文身份") }, true),
+            new UaVariant(UaBuiltInType.DiagnosticInfo, Diagnostic(string.Empty)),
+            new UaVariant(UaBuiltInType.String, new string?[] { null, string.Empty, "相同", "相同" }, true),
+            new UaVariant(UaBuiltInType.ByteString, new byte[]?[] { null, Array.Empty<byte>(), new byte[] { 1 } }, true)
+        };
+        foreach (var value in nested) AssertRetainedEstimate(value);
+        AssertRetainedEstimate(new UaVariant(UaBuiltInType.Variant, nested, true));
+        AssertRetainedEstimate(new UaVariant(UaBuiltInType.DataValue, new UaDataValue(new UaVariant(UaBuiltInType.Variant, nested, true))));
+    }
+
+    /// <summary>
+    /// 先预热同一线格式，再以真实解码分配校验保守预算；输入与断言不进入分配窗口。
+    /// </summary>
+    private static void AssertRetainedEstimate(UaVariant value)
+    {
+        var bytes = Encode(value);
+        _ = Decode(bytes);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var decoded = Decode(bytes);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(UaValueOperations.RetainedBytes(decoded), Is.GreaterThanOrEqualTo(allocated));
+        GC.KeepAlive(decoded);
+    }
+
+    /// <summary>
+    /// 事件高频标量的快照验证只检查数组时读取对象存储，防止 DateTime 和 UInt16 被逐次装箱。
+    /// </summary>
+    [Test]
+    public void InlineEventScalarsKeepSnapshotValidationWithinAllocationBudget()
+    {
+        const int iterations = 1024, allocationBudget = 8192;
+        var time = UaVariant.FromDateTime(DateTime.UnixEpoch.AddTicks(123));
+        var severity = UaVariant.FromUInt16(500);
+        var copiedTime = UaValueOperations.Clone(time);
+        var copiedSeverity = UaValueOperations.Clone(severity);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var index = 0; index < iterations; index++)
+        {
+            copiedTime = UaValueOperations.Clone(time);
+            copiedSeverity = UaValueOperations.Clone(severity);
+        }
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(copiedTime.GetDateTime(), Is.EqualTo(time.GetDateTime()));
+        Assert.That(copiedSeverity.GetUInt16(), Is.EqualTo(severity.GetUInt16()));
+        Assert.That(allocated, Is.LessThanOrEqualTo(allocationBudget));
     }
 
     /// <summary>

@@ -15,12 +15,14 @@ internal sealed class UaTcpSendMessage : SendMessage
     private ReadOnlyMemory<byte> _frame;
 
     /// <summary>
-    /// 绑定本次发送负载。
+    /// Foundation发送池通过无参构造创建空闲载体，负载在借出后单独绑定。
     /// </summary>
-    internal UaTcpSendMessage(ReadOnlyMemory<byte> frame)
+    public UaTcpSendMessage()
     {
-        _frame = frame;
     }
+
+    /// <summary>仅在本次独占租期内绑定稳定帧，归还时由Reset清除正文引用。</summary>
+    internal void SetFrame(ReadOnlyMemory<byte> frame) => _frame = frame;
 
     /// <summary>
     /// Foundation 为构包预留的字节数。

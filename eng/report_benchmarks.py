@@ -141,12 +141,13 @@ def report():
         ratio = candidate["statistics"]["Mean"] / official["statistics"]["Mean"]
         old_bytes = official["memory"]["BytesAllocatedPerOperation"]
         new_bytes = candidate["memory"]["BytesAllocatedPerOperation"]
-        allocation_ratio = new_bytes / old_bytes if old_bytes else (0 if new_bytes == 0 else None)
+        allocation_ratio = new_bytes / old_bytes if old_bytes else None
         comparisons.append({"type": kind, "parameters": parameters, "operation": operation, **pair,
                             "ratioOfMeans": ratio, "throughputRatio": 1 / ratio, "allocationRatio": allocation_ratio,
                             "meanMeetsB01Target": operation in {"Encode", "Decode"} and ratio <= 0.8,
                             "meanMeetsThroughputTarget": ratio <= 0.8,
-                            "allocationMeetsTarget": new_bytes < old_bytes * 0.5 if old_bytes else new_bytes == 0})
+                            "zeroAllocationEquivalent": old_bytes == 0 and new_bytes == 0,
+                            "allocationMeetsTarget": old_bytes > 0 and new_bytes < old_bytes * 0.5})
     output = args.output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     summary = {"evidence": str(evidence), "referenceCommit": manifest["referenceCommit"], "job": manifest["job"],
@@ -183,13 +184,14 @@ def report():
                 continue
             old = row["official"]
             new = row["candidate"]
-            allocation = "无基线" if row["allocationRatio"] is None else f"{row['allocationRatio']:.3f}"
+            allocation = "零分配等价" if row["zeroAllocationEquivalent"] else "无基线" if row["allocationRatio"] is None else f"{row['allocationRatio']:.3f}"
             scale = row["parameters"].split("=", 1)[1] if "=" in row["parameters"] else "双方各 80 B"
             lines.append(f"| {row['operation']} | {scale} | {duration(old['statistics'])} | {duration(new['statistics'])} | {row['ratioOfMeans']:.3f} | {old['memory']['BytesAllocatedPerOperation']:.3f} / {new['memory']['BytesAllocatedPerOperation']:.3f} B | {allocation} |")
         lines.append("")
     speed = sum(item["meanMeetsThroughputTarget"] for item in comparisons)
     allocation = sum(item["allocationMeetsTarget"] for item in comparisons)
-    lines.extend([f"本轮 {len(comparisons)} 组配对中，观察均值达到 1.25 倍吞吐参照的有 {speed} 组，累计分配低于官方 50%（基线为零时双方为零）的有 {allocation} 组。原语结果不计作 B01/B02 主场景通过；此处未对比值作独立显著性判定，全部主矩阵尚未完成，整体性能与内存需求未通过验收。", "",
+    zero_allocation = sum(item["zeroAllocationEquivalent"] for item in comparisons)
+    lines.extend([f"本轮 {len(comparisons)} 组配对中，观察均值达到 1.25 倍吞吐参照的有 {speed} 组，累计分配严格低于官方 50%的有 {allocation} 组，双方零分配等价的有 {zero_allocation} 组。零基线的比例未定义，零分配等价不计入低于50%的达标数量。原语结果不计作 B01/B02 主场景通过；此处未对比值作独立显著性判定，全部主矩阵尚未完成，整体性能与内存需求未通过验收。", "",
                   f"证据目录：`{evidence}`。同名 JSON 保存 Median、StdDev、完整置信区间、原始统计样本、GC 与原始报告摘要；完整逐迭代记录保留在该目录的 BDN 原始报告中。", "",
                   "本轮未包含的范围包括生成/动态业务复杂结构、JSON/XML映射、真实TCP、完整安全通道、订阅、历史、恢复和进程常驻/峰值内存；内置Binary与诊断范围仅按上方实际配对表认定。", ""])
     output.write_text("\n".join(lines), encoding="utf-8")

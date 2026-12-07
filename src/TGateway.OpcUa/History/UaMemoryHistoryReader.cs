@@ -49,11 +49,8 @@ internal sealed class UaMemoryHistoryReader : IUaHistoryReader
     /// </summary>
     public ValueTask<UaHistoryPage> ReadAsync(int maximumValues, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_records == null, this);
-        ArgumentOutOfRangeException.ThrowIfLessThan(maximumValues, 1);
-        cancellationToken.ThrowIfCancellationRequested();
+        var count = PageCount(maximumValues, cancellationToken);
         var records = _records!;
-        var count = Math.Min(maximumValues, records.Length - _offset);
         var values = new UaDataValue[count];
         var modifications = _modified ? new ModificationInfo[count] : null;
         for (var index = 0; index < count; index++)
@@ -63,13 +60,70 @@ internal sealed class UaMemoryHistoryReader : IUaHistoryReader
             values[index] = record.Decode();
             if (modifications != null)
             {
-                var context = record.Modification!.Value;
-                modifications[index] = new ModificationInfo { ModificationTime = context.ModificationTime,
-                    UpdateType = record.UpdateType, UserName = context.UserName };
+                modifications[index] = new ModificationInfo();
+                SetModification(modifications[index], record);
             }
         }
+        cancellationToken.ThrowIfCancellationRequested();
         _offset += count;
         return ValueTask.FromResult(new UaHistoryPage(values, modifications, _offset < records.Length));
+    }
+
+    /// <summary>
+    /// 网络页逐值应用读取选项并同步编码，修改元数据只借用一个对象；完整正文成功后才推进游标。
+    /// </summary>
+    internal (UaExtensionObject Body, int Count, bool HasMore) ReadEncoded(int maximumValues,
+        Func<UaDataValue, UaDataValue> prepare, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(prepare);
+        var count = PageCount(maximumValues, cancellationToken);
+        var records = _records!;
+        Func<int, UaDataValue> read = index =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return prepare(records[_offset + index].Decode());
+        };
+        using var buffer = UaMessageEncoding.CreateBuffer();
+        var writer = new UaBinaryWriter(buffer);
+        if (_modified)
+        {
+            var change = new ModificationInfo();
+            UaProtocolCodec.WriteHistoryModifiedDataSequence(ref writer, count, read, count, index =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                SetModification(change, records[_offset + index]);
+                return change;
+            });
+        }
+        else
+            UaProtocolCodec.WriteHistoryDataSequence(ref writer, count, read);
+        var body = UaMessageEncoding.CopyExtensionBody(
+            _modified ? UaBinaryEncodingIds.HistoryModifiedData : UaBinaryEncodingIds.HistoryData, buffer.Span);
+        cancellationToken.ThrowIfCancellationRequested();
+        _offset += count;
+        return (body, count, _offset < records.Length);
+    }
+
+    /// <summary>
+    /// 两种交付方式共用页边界和准入检查，不在读取正文前改变当前位置。
+    /// </summary>
+    private int PageCount(int maximumValues, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_records == null, this);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maximumValues, 1);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Math.Min(maximumValues, _records!.Length - _offset);
+    }
+
+    /// <summary>
+    /// 独占页和同步编码使用同一条记录的作者、修改时间及操作种类。
+    /// </summary>
+    private static void SetModification(ModificationInfo target, UaHistoryRecord record)
+    {
+        var context = record.Modification!.Value;
+        target.ModificationTime = context.ModificationTime;
+        target.UpdateType = record.UpdateType;
+        target.UserName = context.UserName;
     }
 
     /// <summary>

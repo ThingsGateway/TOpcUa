@@ -236,7 +236,7 @@ public sealed class HistoryEventTests
     }
 
     /// <summary>
-    /// 自定义数组字段部分替换保持未选元素，排序精确保留UInt64相邻最高位，不经Double缩窄。
+    /// 自定义数组部分替换保持未选元素和交付所有权，排序精确保留UInt64相邻最高位，不经Double缩窄。
     /// </summary>
     [Test]
     public async Task QualifiedArrayReplacementAndUInt64SortingPreserveFullFieldContracts()
@@ -278,7 +278,151 @@ public sealed class HistoryEventTests
         Assert.That(records[0].EventFields![7].GetUInt64(), Is.EqualTo(ulong.MaxValue - 1));
         Assert.That(records[1].EventFields![7].GetUInt64(), Is.EqualTo(ulong.MaxValue));
         Assert.That((int[])records[1].EventFields![6].Value!, Is.EqualTo(new[] { 1, 99, 3 }));
+        ((int[])records[1].EventFields![6].Value!)[0] = -1;
+        ((byte[])records[1].EventFields![0].Value!)[0] = byte.MaxValue;
+        using var fresh = await store.OpenEventReaderAsync(NotifierId, new ReadEventDetails
+        {
+            StartTime = HistoryStoreTests.Origin,
+            EndTime = HistoryStoreTests.Origin.AddSeconds(10),
+            Filter = filter
+        }, server.AddressSpace);
+        var original = (await fresh.ReadAsync(10)).Events![0];
+        Assert.That((int[])original.EventFields![6].Value!, Is.EqualTo(new[] { 1, 99, 3 }));
+        Assert.That((byte[])original.EventFields[0].Value!, Is.EqualTo(new byte[] { 1 }));
     }
+
+    /// <summary>
+    /// 未选择的紧凑嵌套字段仍由归档快照保留，预算必须覆盖真实 CLR 元素宽度并交付正确基础字段。
+    /// </summary>
+    [Test]
+    public async Task RetainedBudgetIncludesUnselectedCompactArrayPayloads()
+    {
+        const int elementCount = 1024;
+        using var store = new UaMemoryHistoryStore();
+        await using var server = Server(store);
+        var type = new UaNodeId("HistoryBudgetEvent", 1);
+        server.AddressSpace.AddNode(new UaNode(type, NodeClass.ObjectType, new UaQualifiedName(1, "HistoryBudgetEvent"), new UaLocalizedText("HistoryBudgetEvent")));
+        server.AddressSpace.AddReference(UaNodeIds.BaseEventType, UaNodeIds.HasSubtype, type);
+        var filter = Filter();
+        foreach (var name in new[] { "Values", "Variants" })
+        {
+            var id = new UaNodeId("HistoryBudgetEvent." + name, 1);
+            server.AddressSpace.AddNode(new UaNode(id, NodeClass.Variable, new UaQualifiedName(1, name), new UaLocalizedText(name),
+                UaNodeIds.BaseDataType, valueRank: UaValueRanks.OneDimension, typeDefinition: UaNodeIds.PropertyType));
+            server.AddressSpace.AddReference(type, UaNodeIds.HasProperty, id);
+            filter.SelectClauses = filter.SelectClauses!.Append(new SimpleAttributeOperand { TypeDefinitionId = type,
+                BrowsePath = new[] { new UaQualifiedName(1, name) }, AttributeId = UaAttributeIds.Value }).ToArray();
+        }
+        var row = Row(1, 1, 500, "compact");
+        row.EventFields![5] = new UaVariant(UaBuiltInType.NodeId, type);
+        row.EventFields = row.EventFields.Concat(new[] { new UaVariant(UaBuiltInType.DataValue, new UaDataValue[elementCount], true),
+            new UaVariant(UaBuiltInType.Variant, new UaVariant[elementCount], true) }).ToArray();
+        var inserted = await store.UpdateEventsAsync(new UpdateEventDetails { NodeId = NotifierId, PerformInsertReplace = PerformUpdateType.Insert,
+            Filter = filter, EventData = new[] { row } }, HistoryStoreTests.Context, server.AddressSpace);
+        Assert.That(inserted.OperationResults, Is.EqualTo(new[] { UaStatusCodes.GoodEntryInserted }));
+        using var reader = await store.OpenEventReaderAsync(NotifierId, Details(), server.AddressSpace);
+        Assert.That(reader.RetainedBytes, Is.GreaterThanOrEqualTo((long)elementCount *
+            (System.Runtime.CompilerServices.Unsafe.SizeOf<UaDataValue>() + System.Runtime.CompilerServices.Unsafe.SizeOf<UaVariant>())));
+        var page = await reader.ReadAsync(1);
+        Assert.That(page.Events, Has.Length.EqualTo(1));
+        Assert.That(page.Events![0].EventFields, Has.Length.EqualTo(Filter().SelectClauses!.Length));
+        Assert.That(Message(page.Events[0]), Is.EqualTo("compact"));
+        Assert.That(page.HasMore, Is.False);
+    }
+
+    /// <summary>
+    /// 两种交付方式必须产生相同正文和续页边界，覆盖修改档案、排序、反向、过滤、范围字段及空尾。
+    /// </summary>
+    [Test, Combinatorial]
+    public async Task EncodedHistoryMatchesOwnedPages(
+        [Values("Current", "Modified", "Sorted")] string mode,
+        [Values(false, true)] bool reverse, [Values(false, true)] bool filtered, [Values(1, 2, 10)] int pageSize)
+    {
+        using var store = new UaMemoryHistoryStore();
+        await using var server = Server(store);
+        await Update(store, server, PerformUpdateType.Insert, Row(1, 1, 500, "first"), Row(2, 2, 700, "second"),
+            Row(3, 3, 600, "third"), Row(4, 4, 800, "fourth"), Row(5, 5, 100, "tail"));
+        await Update(store, server, PerformUpdateType.Replace, Row(1, 1, 900, "changed"), Row(3, 3, 400, "revised"));
+        ReadEventDetails details = mode switch
+        {
+            "Modified" => new ReadEventDetails2 { ReadModified = true },
+            "Sorted" => new ReadEventDetailsSorted { SortClause = new[]
+            {
+                new SortRuleElement { EventField = Field("Severity"), SortOrder = SortOrderType.Descending },
+                new SortRuleElement { EventField = Field("Time"), SortOrder = SortOrderType.Ascending }
+            } },
+            _ => new ReadEventDetails()
+        };
+        details.StartTime = HistoryStoreTests.Origin.AddSeconds(-1);
+        details.EndTime = HistoryStoreTests.Origin.AddSeconds(20);
+        if (reverse) (details.StartTime, details.EndTime) = (details.EndTime, details.StartTime);
+        details.Filter = Filter();
+        var range = Field("EventId");
+        range.IndexRange = "0:0";
+        details.Filter.SelectClauses = details.Filter.SelectClauses!.Append(range).ToArray();
+        if (filtered)
+            details.Filter.WhereClause = new ContentFilter { Elements = new[] { new ContentFilterElement
+            {
+                FilterOperator = FilterOperator.GreaterThanOrEqual, FilterOperands = new[]
+                {
+                    UaMessageEncoding.EncodeExtension(Field("Severity")),
+                    UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(500) })
+                }
+            } } };
+        using var owned = await store.OpenEventReaderAsync(NotifierId, details, server.AddressSpace);
+        using var streamed = (UaEventHistoryReader)await store.OpenEventReaderAsync(NotifierId, details, server.AddressSpace);
+        var pageCount = 0;
+        var reachedEnd = false;
+        while (true)
+        {
+            Assert.That(++pageCount, Is.LessThanOrEqualTo(6));
+            var page = await owned.ReadAsync(pageSize);
+            var expected = EncodeHistoryPage(page);
+            var actual = streamed.ReadEncoded(pageSize);
+            Assert.That(actual.Count, Is.EqualTo(page.Events!.Length));
+            Assert.That(actual.HasMore, Is.EqualTo(page.HasMore));
+            Assert.That(actual.Body.EncodingId, Is.EqualTo(expected.EncodingId));
+            Assert.That(actual.Body.Encoding, Is.EqualTo(expected.Encoding));
+            Assert.That(actual.Body.Body, Is.EqualTo(expected.Body));
+            if (reachedEnd)
+            {
+                Assert.That(actual.Count, Is.Zero);
+                Assert.That(actual.HasMore, Is.False);
+                break;
+            }
+            reachedEnd = !page.HasMore;
+        }
+    }
+
+    /// <summary>
+    /// 已取消的编码不能消费首条记录，随后可混合使用独占页和编码页继续同一游标。
+    /// </summary>
+    [Test]
+    public async Task CancelledEncodedPageLeavesTheCursorAtItsOriginalPosition()
+    {
+        using var store = new UaMemoryHistoryStore();
+        await using var server = Server(store);
+        await Update(store, server, PerformUpdateType.Insert, Row(1, 1, 500, "first"), Row(2, 2, 700, "second"));
+        using var reader = (UaEventHistoryReader)await store.OpenEventReaderAsync(NotifierId, Details(), server.AddressSpace);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => reader.ReadEncoded(1, cancelled.Token));
+        var first = await reader.ReadAsync(1);
+        Assert.That(Message(first.Events!.Single()), Is.EqualTo("first"));
+        Assert.That(first.HasMore, Is.True);
+        var second = reader.ReadEncoded(1);
+        var decoded = (HistoryEvent)UaMessageEncoding.DecodeExtension(second.Body)!;
+        Assert.That(Message(decoded.Events!.Single()), Is.EqualTo("second"));
+        Assert.That(second.HasMore, Is.False);
+    }
+
+    /// <summary>
+    /// 使用普通模型编码作为逐行编码的独立线格式参照，修改信息与事件字段的顺序由协议声明决定。
+    /// </summary>
+    private static UaExtensionObject EncodeHistoryPage(UaHistoryPage page)
+        => UaMessageEncoding.EncodeExtension(page.ModificationInfos == null
+            ? new HistoryEvent { Events = page.Events }
+            : new HistoryModifiedEvent { Events = page.Events, ModificationInfos = page.ModificationInfos });
 
     /// <summary>
     /// 排序键乘积和编码正文分别有预算，拒绝查询或提交后仍可消费原始正确事件。
@@ -302,9 +446,9 @@ public sealed class HistoryEventTests
     /// <summary>
     /// 安装真实可历史读写的通知对象，全部字段声明复用标准BaseEventType。
     /// </summary>
-    internal static UaServer Server(IUaHistoryStore store)
+    internal static UaServer Server(IUaHistoryStore store, UaHistoryOptions? options = null)
     {
-        var server = new UaServer { HistoryStore = store, HistoryOptions = new UaHistoryOptions { PageSize = 1 } };
+        var server = new UaServer { HistoryStore = store, HistoryOptions = options ?? new UaHistoryOptions { PageSize = 1 } };
         server.AddressSpace.AddNode(new UaNode(NotifierId, NodeClass.Object, new UaQualifiedName(1, "HistoryEvents"),
             new UaLocalizedText("HistoryEvents"), eventNotifier: EventNotifierType.HistoryRead | EventNotifierType.HistoryWrite));
         return server;

@@ -6,19 +6,35 @@ using TGateway.OpcUa.Protocol;
 namespace TGateway.OpcUa;
 
 /// <summary>
-/// 使用标准源生成UpdateEventDetails保存事件独占快照，当前索引只保留编码正文和必要身份。
+/// 标准源生成正文用于持久化，独占事件用于重复查询；两种快照在提交前完成且不向调用方暴露。
 /// </summary>
 internal sealed class UaHistoryEventRecord
 {
+    /// <summary>
+    /// 固定预算覆盖事件、字典和数组头；逐字段预算覆盖字典备用容量、键对象头及对齐。
+    /// </summary>
+    private const int CachedFieldBytes = 128, CachedEventBytes = 256;
+
     /// <summary>
     /// 标准基础字段的路径键在进程内只构造一次，业务命名空间同名字段仍保持独立。
     /// </summary>
     private static readonly Dictionary<string, string> BaseKeys = CreateBaseKeys();
 
     /// <summary>
+    /// 标准缺省类型与空消息均不可变，批量归档时共用固定值，避免逐行构造相同装箱对象。
+    /// </summary>
+    private static readonly UaVariant DefaultEventType = new(UaBuiltInType.NodeId, UaNodeIds.BaseEventType),
+        DefaultMessage = new(UaBuiltInType.LocalizedText, new UaLocalizedText(string.Empty));
+
+    /// <summary>
     /// 已规范化的完整事件正文，后继日志、页与修改版本均借用此不可变快照。
     /// </summary>
     private readonly UaExtensionObject _body;
+
+    /// <summary>
+    /// 已校验正文只解码一次，过滤器只读借用；选择结果仍由过滤计划复制后交付。
+    /// </summary>
+    private readonly UaEvent _event;
 
     /// <summary>
     /// 时间和完整EventId共同构成有序索引，EventId本身是修改和删除的唯一身份。
@@ -36,6 +52,11 @@ internal sealed class UaHistoryEventRecord
     internal long EncodedBytes => _body.Body!.LongLength + IdKey.Length * sizeof(char) + 64;
 
     /// <summary>
+    /// 游标同时保留编码正文及事件对象图，数组按实际元素宽度和嵌套引用计入预算。
+    /// </summary>
+    internal long RetainedBytes { get; }
+
+    /// <summary>
     /// 被替换或删除的旧事件附带作者和操作；当前事件没有修改记录。
     /// </summary>
     internal UaHistoryUpdateContext? Modification { get; }
@@ -51,10 +72,12 @@ internal sealed class UaHistoryEventRecord
     internal UaHistoryEventRecord(UaNodeId notifier, UaHistoryEventSchema schema, HistoryEventFieldList incoming, byte[] eventId, string idKey,
         UaHistoryEventRecord? previous, UaHistoryUpdateContext context, UaAddressSpace? addressSpace)
     {
-        var fields = new Dictionary<string, UaHistoryEventField>(StringComparer.Ordinal);
-        if (previous != null)
+        var prior = previous?.Decode();
+        var capacity = Math.Max(schema.Keys.Length, BaseKeys.Count);
+        if (prior != null) capacity = Math.Max(capacity, prior.Filter.SelectClauses!.Length);
+        var fields = new Dictionary<string, UaHistoryEventField>(capacity, StringComparer.Ordinal);
+        if (prior != null)
         {
-            var prior = previous.Decode();
             for (var index = 0; index < prior.Filter.SelectClauses!.Length; index++)
             {
                 var clause = prior.Filter.SelectClauses[index];
@@ -76,12 +99,12 @@ internal sealed class UaHistoryEventRecord
                 BrowsePath = clause.BrowsePath, AttributeId = clause.AttributeId }, value);
         }
         Set(fields, "EventId", new UaVariant(UaBuiltInType.ByteString, eventId));
-        var eventType = Standard(fields, "EventType", new UaVariant(UaBuiltInType.NodeId, UaNodeIds.BaseEventType));
+        var eventType = Standard(fields, "EventType", DefaultEventType);
         var time = Standard(fields, "Time", UaVariant.FromDateTime(context.ModificationTime));
         var source = Standard(fields, "SourceNode", new UaVariant(UaBuiltInType.NodeId, notifier));
         Standard(fields, "SourceName", new UaVariant(UaBuiltInType.String, string.Empty));
         Standard(fields, "ReceiveTime", time);
-        Standard(fields, "Message", new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText(string.Empty)));
+        Standard(fields, "Message", DefaultMessage);
         var severity = Standard(fields, "Severity", UaVariant.FromUInt16(UaEvent.MinimumSeverity));
         if (fields.Count > UaEvent.MaximumFields)
             throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The complete historical event exceeds its field limit.");
@@ -112,6 +135,8 @@ internal sealed class UaHistoryEventRecord
         _body = UaMessageEncoding.EncodeExtension(new UpdateEventDetails { NodeId = notifier, PerformInsertReplace = PerformUpdateType.Insert,
             Filter = new EventFilter { SelectClauses = clauses }, EventData = new[] { new HistoryEventFieldList { EventFields = values } } });
         IdKey = idKey;
+        _event = DecodeEvent(out var fieldBytes);
+        RetainedBytes = checked(EncodedBytes + fieldBytes + CachedEventBytes);
     }
 
     /// <summary>
@@ -120,8 +145,10 @@ internal sealed class UaHistoryEventRecord
     internal UaHistoryEventRecord(UaHistoryEventRecord record, UaHistoryUpdateContext context, HistoryUpdateType updateType)
     {
         _body = record._body;
+        _event = record._event;
         Timestamp = record.Timestamp;
         IdKey = record.IdKey;
+        RetainedBytes = record.RetainedBytes;
         Modification = context;
         UpdateType = updateType;
     }
@@ -132,24 +159,31 @@ internal sealed class UaHistoryEventRecord
     internal UpdateEventDetails Decode() => (UpdateEventDetails)UaMessageEncoding.DecodeExtension(_body)!;
 
     /// <summary>
-    /// 只在实际过滤或交付时解码，生成的Variant操作保留业务数组与扩展正文的完整形状。
+    /// 返回只供内部过滤读取的不可变事件，多个查询不重复构造字段图。
     /// </summary>
-    internal UaEvent ToEvent()
+    internal UaEvent ToEvent() => _event;
+
+    /// <summary>
+    /// 首次独占解码直接交接完整字段，Time 沿用索引时刻，标准路径复用固定键且不重复克隆值。
+    /// </summary>
+    private UaEvent DecodeEvent(out long retainedBytes)
     {
         var details = Decode();
-        var standard = new Dictionary<string, UaVariant>(StringComparer.Ordinal);
-        var extra = new List<UaEventField>();
-        for (var index = 0; index < details.Filter.SelectClauses!.Length; index++)
+        var clauses = details.Filter.SelectClauses!;
+        var fields = new Dictionary<string, UaVariant>(clauses.Length, StringComparer.Ordinal);
+        retainedBytes = 0;
+        for (var index = 0; index < clauses.Length; index++)
         {
-            var clause = details.Filter.SelectClauses[index];
+            var clause = clauses[index];
             var value = details.EventData![0].EventFields![index];
-            if (clause.BrowsePath is { Length: 1 } path && path[0].NamespaceIndex == 0 && BaseKeys.ContainsKey(path[0].Name!))
-                standard.Add(path[0].Name!, value);
-            else extra.Add(new UaEventField(clause.BrowsePath!, value, clause.AttributeId));
+            var key = clause.AttributeId == UaAttributeIds.Value && clause.BrowsePath is { Length: 1 } path
+                && path[0].NamespaceIndex == 0 && BaseKeys.TryGetValue(path[0].Name!, out var standardKey)
+                    ? standardKey : UaEvent.FieldKey(clause.BrowsePath!, clause.AttributeId);
+            fields.Add(key, value);
+            retainedBytes = checked(retainedBytes + CachedFieldBytes + (long)key.Length * sizeof(char) + UaValueOperations.RetainedBytes(value));
         }
-        return new UaEvent((UaNodeId)standard["EventType"].Value!, (UaNodeId)standard["SourceNode"].Value!,
-            (string)standard["SourceName"].Value!, Timestamp, (UaLocalizedText)standard["Message"].Value!, standard["Severity"].GetUInt16(),
-            extra.ToArray(), receiveTime: standard["ReceiveTime"].GetDateTime(), eventId: (byte[])standard["EventId"].Value!);
+        fields[BaseKeys["Time"]] = UaVariant.FromDateTime(Timestamp);
+        return new UaEvent((UaNodeId)fields[BaseKeys["EventType"]].Value!, (UaNodeId)fields[BaseKeys["SourceNode"]].Value!, fields);
     }
 
     /// <summary>
@@ -178,7 +212,7 @@ internal sealed class UaHistoryEventRecord
     }
 
     /// <summary>
-    /// 有限的基础字段键共享于规范化与懒解码，调用时不反复构造标准路径字符串。
+    /// 有限的基础字段键共享于规范化与快照构造，调用时不反复构造标准路径字符串。
     /// </summary>
     private static Dictionary<string, string> CreateBaseKeys()
     {

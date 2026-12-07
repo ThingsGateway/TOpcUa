@@ -8,6 +8,7 @@
   <ItemGroup>
     <!-- 进程级网络负载各自拥有独立入口与依赖图，不编入微基准宿主。 -->
     <Compile Remove="transport\**\*.cs" />
+    <Compile Remove="Generators\**\*.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\TGateway.OpcUa\TGateway.OpcUa.csproj" Condition="'$(UaBenchmarkRuntimeDll)' == ''" />
@@ -16,9 +17,7 @@
       <HintPath>$(UaBenchmarkRuntimeDll)</HintPath>
       <Private>true</Private>
     </Reference>
-    <!-- 包声明提供完整传递依赖，直接引用将基础库及工具库固定为本轮已验证的实际快照。 -->
-    <PackageReference Include="TGateway.Foundation" Version="$(TGatewayFoundationVersion)"
-                      Condition="'$(UaBenchmarkRuntimeDll)' != ''" />
+    <!-- 快照的包闭包由运行器从真实 deps.json 固定，避免本地 Foundation 与同版本发布包依赖不一致。 -->
     <Reference Include="TGateway.Foundation" Condition="'$(UaBenchmarkRuntimeDll)' != ''">
       <HintPath>$(UaBenchmarkRuntimeDirectory)\TGateway.Foundation.dll</HintPath>
       <Private>true</Private>
@@ -52,6 +51,8 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+    <!-- 官方 Core 的缓存依赖必须进入运行清单，BDN 子宿主按同一冻结版本加载。 -->
+    <PackageReference Include="BitFaster.Caching" Version="2.6.1" />
     <!-- 冻结 Core 的 Utils 初始化会创建日志器，直接 DLL 引用不会携带其包依赖；版本与冻结源码保持一致。 -->
     <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.Telemetry" Version="11.0.0" />

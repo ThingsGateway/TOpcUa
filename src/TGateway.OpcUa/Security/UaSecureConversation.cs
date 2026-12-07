@@ -89,6 +89,9 @@ internal sealed class UaSecureConversation
     /// </summary>
     internal bool IsProtected => _protection != null;
 
+    /// <summary>对称消息需要独立解密存储；仅签名及None直接借用原始独占帧。</summary>
+    internal bool UsesEncryptedMessages => _protection?.Mode == Protocol.MessageSecurityMode.SignAndEncrypt;
+
     /// <summary>
     /// 会话绑定只借用本物理连接首次认证的OPN回应签名，续期不改变该身份。
     /// </summary>
@@ -288,9 +291,39 @@ internal sealed class UaSecureConversation
     }
 
     /// <summary>
+    /// 单块消息复用独占正文缓冲；扩容先保留正文，原位封装前预留完整安全头、填充和认证码。
+    /// </summary>
+    internal ReadOnlyMemory<byte> EncodeSingleChunk(UaTcpMessageType type, uint requestId, ByteBlock buffer)
+    {
+        var capacity = PayloadCapacity(type);
+        if (buffer.Length > capacity)
+            throw new UaException(UaStatusCodes.BadTcpMessageTooLarge, "UA chunk exceeds the negotiated send buffer.");
+        if (_protection != null && type == UaTcpMessageType.Open)
+            return EncodeChunk(type, (byte)'F', requestId, buffer.Span, null);
+        var frameLength = _protection?.SymmetricFrameLength(buffer.Length) ?? buffer.Length + SendChunkLength - capacity;
+        buffer.SeekToEnd();
+        buffer.GetMemory(frameLength - buffer.Length);
+        return EncodeChunkCore(type, (byte)'F', requestId, buffer.Span, buffer, true);
+    }
+
+    /// <summary>
     /// 在发送许可内构造连续分块；None 可借用发送者独占的缓冲，发送完成前不得重用或释放。
     /// </summary>
     internal ReadOnlyMemory<byte> EncodeChunk(UaTcpMessageType type, byte chunk, uint requestId, ReadOnlySpan<byte> body, ByteBlock? buffer)
+        => EncodeChunkCore(type, chunk, requestId, body, buffer, false);
+
+    /// <summary>
+    /// 服务发送显式借用独立输出缓冲，各块须在发送完成后再复用；没有缓冲时保持独占输出。
+    /// </summary>
+    internal ReadOnlyMemory<byte> EncodeBorrowedChunk(UaTcpMessageType type, byte chunk, uint requestId,
+        ReadOnlySpan<byte> body, ByteBlock? buffer)
+        => EncodeChunkCore(type, chunk, requestId, body, buffer, true);
+
+    /// <summary>
+    /// 独占和借用输出共用序号、Token及配额校验，只有完整构包成功后才提交发送状态。
+    /// </summary>
+    private ReadOnlyMemory<byte> EncodeChunkCore(UaTcpMessageType type, byte chunk, uint requestId,
+        ReadOnlySpan<byte> body, ByteBlock? buffer, bool borrowProtected)
     {
         lock (_sendGate)
         {
@@ -314,8 +347,11 @@ internal sealed class UaSecureConversation
             ReadOnlyMemory<byte> frame;
             if (_protection != null)
             {
-                frame = _protection.Encode(type, chunk, ChannelId, tokenId, sequence, requestId, body, SendChunkLength,
-                    token?.SendKeys, _hasSentSequence ? _sentSequence : 0);
+                frame = borrowProtected && buffer != null
+                    ? _protection.EncodeToBuffer(type, chunk, ChannelId, tokenId, sequence, requestId, body, SendChunkLength,
+                        buffer, token?.SendKeys, _hasSentSequence ? _sentSequence : 0)
+                    : _protection.Encode(type, chunk, ChannelId, tokenId, sequence, requestId, body, SendChunkLength,
+                        token?.SendKeys, _hasSentSequence ? _sentSequence : 0);
             }
             else
             {
@@ -332,6 +368,7 @@ internal sealed class UaSecureConversation
                     memory = buffer.GetMemory(length)[..length];
                 }
                 var bytes = memory.Span;
+                body.CopyTo(bytes[(headerLength + SequenceHeaderLength)..]);
                 new UaTcpHeader(type, chunk, bytes.Length).Write(bytes);
                 BinaryPrimitives.WriteUInt32LittleEndian(bytes[TcpHeaderLength..], ChannelId);
                 if (type == UaTcpMessageType.Open)
@@ -344,7 +381,6 @@ internal sealed class UaSecureConversation
                 }
                 BinaryPrimitives.WriteUInt32LittleEndian(bytes[headerLength..], sequence);
                 BinaryPrimitives.WriteUInt32LittleEndian(bytes[(headerLength + sizeof(uint))..], requestId);
-                body.CopyTo(bytes[(headerLength + SequenceHeaderLength)..]);
                 buffer?.Advance(length);
                 frame = memory;
             }
@@ -357,7 +393,17 @@ internal sealed class UaSecureConversation
     /// <summary>
     /// 校验安全头、通道与序号后重组正文，完整单块路径不增加正文复制。
     /// </summary>
-    internal UaSecureMessage DecodeChunk(UaTcpMessage frame)
+    internal UaSecureMessage DecodeChunk(UaTcpMessage frame, bool retainSegments = false)
+        => DecodeChunkCore(frame, retainSegments, null);
+
+    /// <summary>
+    /// 对称明文只借用调用方缓冲到同步解码结束；多块正文在当前调用内复制，原始帧始终保持完整。
+    /// </summary>
+    internal UaSecureMessage DecodeChunkToBuffer(UaTcpMessage frame, ByteBlock buffer)
+        => DecodeChunkCore(frame, true, buffer);
+
+    /// <summary>两种明文所有权共用认证、序号和重组提交，借用存储由外层接收者管理租期。</summary>
+    private UaSecureMessage DecodeChunkCore(UaTcpMessage frame, bool retainSegments, ByteBlock? buffer)
     {
         lock (_receiveGate)
         {
@@ -387,7 +433,9 @@ internal sealed class UaSecureConversation
                 }
                 if (_protection != null)
                 {
-                    decoded = _protection.Decode(frame, token?.ReceiveKeys, _hasReceivedSequence ? _receivedSequence : 0);
+                    decoded = buffer == null
+                        ? _protection.Decode(frame, token?.ReceiveKeys, _hasReceivedSequence ? _receivedSequence : 0)
+                        : _protection.DecodeToBuffer(frame, buffer, token?.ReceiveKeys, _hasReceivedSequence ? _receivedSequence : 0);
                 }
                 else
                 {
@@ -433,7 +481,8 @@ internal sealed class UaSecureConversation
                     }
                     return new UaSecureMessage(channelId, requestId, null, new UaException(status, reason ?? "UA message aborted."));
                 }
-                var completed = _reassembly.Append(frame.Header.Type, frame.Header.Chunk, requestId, payload);
+                var completed = _reassembly.Append(frame.Header.Type, frame.Header.Chunk, requestId, payload,
+                    retainSegments && _protection == null && frame.Header.Type == UaTcpMessageType.Message, out var segments);
                 if (frame.Header.Type == UaTcpMessageType.Open)
                     _protection?.AcceptOpeningSignature(decoded.OpeningSignature);
                 _receivedSequence = sequence;
@@ -447,7 +496,7 @@ internal sealed class UaSecureConversation
                 {
                     decoded = default;
                 }
-                return new UaSecureMessage(channelId, requestId, completed, null);
+                return new UaSecureMessage(channelId, requestId, completed, null, segments);
             }
             catch (UaException exception) when (_protection != null && exception.StatusCode == UaStatusCodes.BadDecodingError)
             {
@@ -514,4 +563,5 @@ internal sealed class UaSecureConversation
 /// <summary>
 /// 安全分块处理结果，正文为空引用表示仍在等待后续块。
 /// </summary>
-internal readonly record struct UaSecureMessage(uint ChannelId, uint RequestId, ReadOnlyMemory<byte>? Body, UaException? Abort);
+internal readonly record struct UaSecureMessage(uint ChannelId, uint RequestId, ReadOnlyMemory<byte>? Body, UaException? Abort,
+    ReadOnlySequence<byte>? Segments = null);

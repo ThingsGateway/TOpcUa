@@ -2,6 +2,9 @@ using System;
 using System.Buffers;
 using System.Globalization;
 using System.Text.Json;
+using System.Threading;
+
+using TouchSocket.Core;
 
 using TGateway.OpcUa.Protocol;
 
@@ -18,14 +21,29 @@ public sealed class UaJsonWriter : IDisposable
     private static readonly UaTextEncodingContext StandardContext = new(new[] { UaBinarySchema.UaNamespaceUri });
 
     /// <summary>
-    /// 输出由本编码器拥有，失败时不会向外暴露部分正文。
+    /// 缓存的词法器仅引用这个空目标，归还时断开正文租约且不创建流式中间缓冲。
     /// </summary>
-    private readonly ArrayBufferWriter<byte> _output = new();
+    private static readonly ArrayBufferWriter<byte> DetachedOutput = new();
+
+    /// <summary>
+    /// 仅保留一个默认格式和默认深度的词法器，归还前解除对原正文缓冲的引用。
+    /// </summary>
+    private static Utf8JsonWriter? _cachedWriter;
+
+    /// <summary>
+    /// 临时正文由本编码器独占租用，扩容和释放均清零归还，只有最终副本交付调用方。
+    /// </summary>
+    private ByteBlock? _output;
 
     /// <summary>
     /// 仅执行JSON词法写入，不调用反射序列化器。
     /// </summary>
-    private readonly Utf8JsonWriter _writer;
+    private Utf8JsonWriter? _writer;
+
+    /// <summary>
+    /// 已释放实例拒绝访问已转交的词法器，避免旧调用污染后续独立编码。
+    /// </summary>
+    private Utf8JsonWriter Writer => _writer ?? throw new ObjectDisposedException(nameof(UaJsonWriter));
 
     /// <summary>
     /// 绑定当前会话URI目录和不可变配额，不借用可变namespace表。
@@ -35,7 +53,17 @@ public sealed class UaJsonWriter : IDisposable
         Context = context ?? StandardContext;
         Limits = limits ?? UaEncodingLimits.Default;
         Options = options ?? UaJsonEncodingOptions.Compact;
-        _writer = new Utf8JsonWriter(_output, new JsonWriterOptions { MaxDepth = Limits.MaxDepth, Indented = Options.Indented });
+        var writerOptions = new JsonWriterOptions { MaxDepth = Limits.MaxDepth, Indented = Options.Indented };
+        _output = UaMessageEncoding.RentEncodingBuffer();
+        var reusable = !Options.Indented && Limits.MaxDepth == UaEncodingLimits.Default.MaxDepth
+            ? Interlocked.Exchange(ref _cachedWriter, null) : null;
+        if (reusable == null)
+            _writer = new Utf8JsonWriter(_output, writerOptions);
+        else
+        {
+            reusable.Reset(_output);
+            _writer = reusable;
+        }
     }
 
     /// <summary>
@@ -58,11 +86,11 @@ public sealed class UaJsonWriter : IDisposable
     /// </summary>
     public byte[] GetEncodedBytes()
     {
-        _writer.Flush();
+        Writer.Flush();
         CheckWritten();
-        if (_writer.CurrentDepth != 0 || _output.WrittenCount == 0)
+        if (Writer.CurrentDepth != 0 || _output!.Length == 0)
             throw new UaException(UaStatusCodes.BadEncodingError, "The JSON value is incomplete.");
-        return _output.WrittenSpan.ToArray();
+        return _output!.Span.ToArray();
     }
 
     /// <summary>
@@ -71,7 +99,7 @@ public sealed class UaJsonWriter : IDisposable
     public void StartObject()
     {
         CheckDepth();
-        _writer.WriteStartObject();
+        Writer.WriteStartObject();
         CheckWritten();
     }
 
@@ -80,7 +108,7 @@ public sealed class UaJsonWriter : IDisposable
     /// </summary>
     public void EndObject()
     {
-        _writer.WriteEndObject();
+        Writer.WriteEndObject();
         CheckWritten();
     }
 
@@ -92,7 +120,7 @@ public sealed class UaJsonWriter : IDisposable
         if (length < 0 || length > Limits.MaxArrayLength)
             throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The JSON array exceeds its element limit.");
         CheckDepth();
-        _writer.WriteStartArray();
+        Writer.WriteStartArray();
         CheckWritten();
     }
 
@@ -101,7 +129,7 @@ public sealed class UaJsonWriter : IDisposable
     /// </summary>
     public void EndArray()
     {
-        _writer.WriteEndArray();
+        Writer.WriteEndArray();
         CheckWritten();
     }
 
@@ -131,7 +159,7 @@ public sealed class UaJsonWriter : IDisposable
     {
         ArgumentNullException.ThrowIfNull(name);
         CheckText(name);
-        _writer.WritePropertyName(name);
+        Writer.WritePropertyName(name);
         CheckWritten();
     }
 
@@ -140,7 +168,7 @@ public sealed class UaJsonWriter : IDisposable
     /// </summary>
     public void WriteNull()
     {
-        _writer.WriteNullValue();
+        Writer.WriteNullValue();
         CheckWritten();
     }
 
@@ -149,7 +177,7 @@ public sealed class UaJsonWriter : IDisposable
     /// </summary>
     public void WriteBoolean(bool value)
     {
-        _writer.WriteBooleanValue(value);
+        Writer.WriteBooleanValue(value);
         CheckWritten();
     }
 
@@ -178,7 +206,7 @@ public sealed class UaJsonWriter : IDisposable
     /// </summary>
     public void WriteInt32(int value)
     {
-        _writer.WriteNumberValue(value);
+        Writer.WriteNumberValue(value);
         CheckWritten();
     }
 
@@ -187,7 +215,7 @@ public sealed class UaJsonWriter : IDisposable
     /// </summary>
     public void WriteUInt32(uint value)
     {
-        _writer.WriteNumberValue(value);
+        Writer.WriteNumberValue(value);
         CheckWritten();
     }
 
@@ -215,7 +243,7 @@ public sealed class UaJsonWriter : IDisposable
             WriteInt64(value);
         else
         {
-            _writer.WriteNumberValue(value);
+            Writer.WriteNumberValue(value);
             CheckWritten();
         }
     }
@@ -234,7 +262,7 @@ public sealed class UaJsonWriter : IDisposable
             WriteUInt64(value);
         else
         {
-            _writer.WriteNumberValue(value);
+            Writer.WriteNumberValue(value);
             CheckWritten();
         }
     }
@@ -245,9 +273,9 @@ public sealed class UaJsonWriter : IDisposable
     public void WriteFloat(float value)
     {
         if (float.IsFinite(value))
-            _writer.WriteNumberValue(value);
+            Writer.WriteNumberValue(value);
         else
-            _writer.WriteStringValue(float.IsNaN(value) ? "NaN" : value > 0 ? "Infinity" : "-Infinity");
+            Writer.WriteStringValue(float.IsNaN(value) ? "NaN" : value > 0 ? "Infinity" : "-Infinity");
         CheckWritten();
     }
 
@@ -257,9 +285,9 @@ public sealed class UaJsonWriter : IDisposable
     public void WriteDouble(double value)
     {
         if (double.IsFinite(value))
-            _writer.WriteNumberValue(value);
+            Writer.WriteNumberValue(value);
         else
-            _writer.WriteStringValue(double.IsNaN(value) ? "NaN" : value > 0 ? "Infinity" : "-Infinity");
+            Writer.WriteStringValue(double.IsNaN(value) ? "NaN" : value > 0 ? "Infinity" : "-Infinity");
         CheckWritten();
     }
 
@@ -269,7 +297,7 @@ public sealed class UaJsonWriter : IDisposable
     public void WriteString(string? value)
     {
         CheckText(value);
-        _writer.WriteStringValue(value);
+        Writer.WriteStringValue(value);
         CheckWritten();
     }
 
@@ -296,9 +324,9 @@ public sealed class UaJsonWriter : IDisposable
         if (!UaBinaryFieldValidation.IsValid(value, Limits))
             throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The JSON byte string exceeds its byte limit.");
         if (value == null)
-            _writer.WriteNullValue();
+            Writer.WriteNullValue();
         else
-            _writer.WriteBase64StringValue(value);
+            Writer.WriteBase64StringValue(value);
         CheckWritten();
     }
 
@@ -548,14 +576,14 @@ public sealed class UaJsonWriter : IDisposable
     {
         if (value.Body == null || value.Body.Length > Limits.MaxByteStringLength)
             throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The JSON extension body is missing or too large.");
-        var reader = new UaJsonReader(value.Body, Context, Limits, _writer.CurrentDepth);
+        var reader = new UaJsonReader(value.Body, Context, Limits, Writer.CurrentDepth);
         var parsed = reader.ReadExtensionObject(false);
         reader.EnsureEnd();
         if (parsed.Encoding != UaExtensionObjectEncodings.Json || parsed.EncodingId != value.EncodingId)
             throw new UaException(UaStatusCodes.BadEncodingError, "The JSON extension body does not preserve its type identity.");
         try
         {
-            _writer.WriteRawValue(value.Body, skipInputValidation: false);
+            Writer.WriteRawValue(value.Body, skipInputValidation: false);
         }
         catch (JsonException exception)
         {
@@ -606,7 +634,7 @@ public sealed class UaJsonWriter : IDisposable
     /// </summary>
     private void CheckWritten()
     {
-        if (_writer.BytesCommitted + _writer.BytesPending > Limits.MaxMessageLength)
+        if (Writer.BytesCommitted + Writer.BytesPending > Limits.MaxMessageLength)
             throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The JSON message exceeds its byte limit.");
     }
 
@@ -615,7 +643,7 @@ public sealed class UaJsonWriter : IDisposable
     /// </summary>
     private void CheckDepth()
     {
-        if (_writer.CurrentDepth >= Limits.MaxDepth)
+        if (Writer.CurrentDepth >= Limits.MaxDepth)
             throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The JSON value exceeds its nesting limit.");
     }
 
@@ -624,7 +652,24 @@ public sealed class UaJsonWriter : IDisposable
     /// </summary>
     public void Dispose()
     {
-        try { _writer.Dispose(); }
-        finally { _output.Clear(); }
+        var writer = Interlocked.Exchange(ref _writer, null);
+        if (writer == null) return;
+        var output = _output;
+        _output = null;
+        var cached = false;
+        try
+        {
+            writer.Flush();
+            if (!Options.Indented && Limits.MaxDepth == UaEncodingLimits.Default.MaxDepth)
+            {
+                writer.Reset(DetachedOutput);
+                cached = Interlocked.CompareExchange(ref _cachedWriter, writer, null) == null;
+            }
+        }
+        finally
+        {
+            try { if (!cached) writer.Dispose(); }
+            finally { UaMessageEncoding.ReturnEncodingBuffer(output); }
+        }
     }
 }

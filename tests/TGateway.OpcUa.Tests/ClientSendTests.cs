@@ -70,15 +70,17 @@ public sealed class ClientSendTests
     }
 
     /// <summary>
-    /// 已推进序号的块提交失败必须结束通道，保留原取消结果并阻止排队请求继续发送。
+    /// 单块及多块提交推进序号后失败必须结束通道，保留原取消结果并阻止排队请求继续发送。
     /// </summary>
-    [TestCase(1, false, TestName = "ClientSendFailure_FirstChunk")]
-    [TestCase(2, false, TestName = "ClientSendFailure_MiddleChunk")]
-    [TestCase(3, false, TestName = "ClientSendFailure_FinalChunk")]
-    [TestCase(1, true, TestName = "ClientSendCancel_FirstChunk")]
-    [TestCase(2, true, TestName = "ClientSendCancel_MiddleChunk")]
-    [TestCase(3, true, TestName = "ClientSendCancel_FinalChunk")]
-    public async Task ClientRetiresChannelAfterFailedChunkSubmission(int targetChunk, bool cancel)
+    [TestCase(1, false, false, TestName = "ClientSendFailure_FirstChunk")]
+    [TestCase(2, false, false, TestName = "ClientSendFailure_MiddleChunk")]
+    [TestCase(3, false, false, TestName = "ClientSendFailure_FinalChunk")]
+    [TestCase(1, true, false, TestName = "ClientSendCancel_FirstChunk")]
+    [TestCase(2, true, false, TestName = "ClientSendCancel_MiddleChunk")]
+    [TestCase(3, true, false, TestName = "ClientSendCancel_FinalChunk")]
+    [TestCase(1, false, true, TestName = "ClientSendFailure_SingleChunk")]
+    [TestCase(1, true, true, TestName = "ClientSendCancel_SingleChunk")]
+    public async Task ClientRetiresChannelAfterFailedChunkSubmission(int targetChunk, bool cancel, bool singleChunk)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         using var operation = new CancellationTokenSource();
@@ -88,7 +90,8 @@ public sealed class ClientSendTests
         var channel = (TcpClientChannel)client.Channel!;
         var adapter = new UaSendBarrierAdapter(targetChunk, true, operation.Token, timeout.Token);
         channel.SetDataHandlingAdapter(adapter);
-        var sending = Task.Run(async () => await client.GetEndpointsAsync(RequestWithBodyLength(2 * UaTcpTestServer.PayloadCapacity + 1), operation.Token));
+        var bodyLength = singleChunk ? UaTcpTestServer.PayloadCapacity : 2 * UaTcpTestServer.PayloadCapacity + 1;
+        var sending = Task.Run(async () => await client.GetEndpointsAsync(RequestWithBodyLength(bodyLength), operation.Token));
         Task<GetEndpointsResponse>? queued = null;
         try
         {
@@ -198,10 +201,12 @@ public sealed class ClientSendTests
     }
 
     /// <summary>
-    /// 首条分块发送受阻时排队不同正文，后续编码及实际发送均不能覆盖任何在途请求的尚未提交部分。
+    /// 首条小缓冲、单块或多块发送受阻时排队不同正文，后续编码及实际发送均不能覆盖在途请求。
     /// </summary>
-    [Test]
-    public async Task ConcurrentQueuedMessagesRetainEncodedBodies()
+    [TestCase(false, false, TestName = nameof(ConcurrentQueuedMessagesRetainEncodedBodies))]
+    [TestCase(true, false, TestName = "ConcurrentQueuedSingleChunkMessagesRetainEncodedBodies")]
+    [TestCase(true, true, TestName = "ConcurrentQueuedSmallMessagesRetainEncodedBodies")]
+    public async Task ConcurrentQueuedMessagesRetainEncodedBodies(bool singleChunk, bool smallBuffer)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using var peer = new UaTcpTestServer();
@@ -210,7 +215,8 @@ public sealed class ClientSendTests
         var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, timeout.Token);
         ((TcpClientChannel)client.Channel!).SetDataHandlingAdapter(adapter);
         var receiving = peer.ServeEndpointsUntilAsync(Followup, timeout.Token);
-        var template = RequestWithBodyLength(2 * UaTcpTestServer.PayloadCapacity + 1);
+        var bodyLength = smallBuffer ? 256 : singleChunk ? UaTcpTestServer.PayloadCapacity : 2 * UaTcpTestServer.PayloadCapacity + 1;
+        var template = RequestWithBodyLength(bodyLength);
         var expected = new string[8];
         var pending = new Task<GetEndpointsResponse>[expected.Length];
         for (var index = 0; index < expected.Length; index++)
@@ -244,8 +250,8 @@ public sealed class ClientSendTests
             Assert.That(identity, Is.InRange(0, expected.Length - 1));
             Assert.That(seen[identity], Is.False);
             seen[identity] = true;
-            Assert.That(received[index].Chunks, Is.EqualTo(3));
-            Assert.That(received[index].BodyLength, Is.EqualTo(2 * UaTcpTestServer.PayloadCapacity + 1));
+            Assert.That(received[index].Chunks, Is.EqualTo(singleChunk ? 1 : 3));
+            Assert.That(received[index].BodyLength, Is.EqualTo(bodyLength));
         }
         Assert.That(seen, Is.All.True);
         Assert.That(client.Channel!.Online, Is.True);

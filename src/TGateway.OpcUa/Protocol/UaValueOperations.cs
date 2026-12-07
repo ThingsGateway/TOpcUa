@@ -8,6 +8,78 @@ namespace TGateway.OpcUa;
 public static partial class UaValueOperations
 {
     /// <summary>
+    /// 托管对象头、数组头和对齐按八字节运行时保守计量，三十二位进程可安全高估。
+    /// </summary>
+    private const int RetainedObjectHeaderBytes = 16, RetainedArrayHeaderBytes = 24, RetainedAlignment = 8;
+
+    /// <summary>
+    /// 对象和数组占用向上对齐，配额计量包含尾部填充。
+    /// </summary>
+    private static long AlignRetainedBytes(long bytes) => (bytes + RetainedAlignment - 1) & -RetainedAlignment;
+
+    /// <summary>
+    /// 数组按真实 CLR 元素宽度计量，嵌套引用由源生成分派另行累计。
+    /// </summary>
+    private static long ArrayRetainedBytes(int length, int elementSize) => AlignRetainedBytes(RetainedArrayHeaderBytes + (long)length * elementSize);
+
+    /// <summary>
+    /// 文本包含长度、终止符及 UTF-16 正文；共享引用可重复计入，使预算保持保守。
+    /// </summary>
+    private static long ReferencedBytes(string? value) => value == null ? 0
+        : AlignRetainedBytes(RetainedObjectHeaderBytes + sizeof(int) + ((long)value.Length + 1) * sizeof(char));
+
+    /// <summary>
+    /// 二进制正文以独占数组容量计量，空引用不占用容器。
+    /// </summary>
+    private static long ReferencedBytes(byte[]? value) => value == null ? 0 : ArrayRetainedBytes(value.Length, sizeof(byte));
+
+    /// <summary>
+    /// 节点标识的结构本体已由外层计入，仅累计字符串、GUID 装箱或只读字节身份。
+    /// </summary>
+    private static long ReferencedBytes(UaNodeId value) => value.Kind switch
+    {
+        0 => 0,
+        1 => ReferencedBytes(value.StringIdentifier),
+        2 => AlignRetainedBytes(RetainedObjectHeaderBytes + System.Runtime.CompilerServices.Unsafe.SizeOf<Guid>()),
+        _ => ArrayRetainedBytes(value.OpaqueIdentifier.Length, sizeof(byte))
+    };
+
+    /// <summary>
+    /// 扩展标识同时保留节点身份和可选命名空间 URI。
+    /// </summary>
+    private static long ReferencedBytes(UaExpandedNodeId value) => ReferencedBytes(value.NodeId) + ReferencedBytes(value.NamespaceUri);
+
+    /// <summary>
+    /// 限定名的数值命名空间内联，只有名称文本需要单独计量。
+    /// </summary>
+    private static long ReferencedBytes(UaQualifiedName value) => ReferencedBytes(value.Name);
+
+    /// <summary>
+    /// 本地化文本的正文和语言标签分别属于可达对象图。
+    /// </summary>
+    private static long ReferencedBytes(UaLocalizedText value) => ReferencedBytes(value.Text) + ReferencedBytes(value.Locale);
+
+    /// <summary>
+    /// 扩展对象保留编码身份与原始正文；延后载体按自身字段和底层整帧容量计量。
+    /// </summary>
+    private static long ReferencedBytes(UaExtensionObject value) => ReferencedBytes(value.EncodingId)
+        + (value.DeferredBody is { } body
+            ? body.RetainedBytes
+            : ReferencedBytes(value.Body));
+
+    /// <summary>
+    /// 数据值本体由外层计入，只有存在的 Variant 继续展开其引用。
+    /// </summary>
+    private static long ReferencedBytes(UaDataValue value) => value.Value is { } variant ? RetainedBytes(variant) : 0;
+
+    /// <summary>
+    /// 已解码诊断链无循环，计入五个数值、共享存在位、两个引用及各层补充文本。
+    /// </summary>
+    private static long ReferencedBytes(UaDiagnosticInfo? value) => value == null ? 0
+        : AlignRetainedBytes(RetainedObjectHeaderBytes + 5 * sizeof(int) + sizeof(byte) + 2 * IntPtr.Size)
+            + ReferencedBytes(value.AdditionalInfo) + ReferencedBytes(value.InnerDiagnosticInfo);
+
+    /// <summary>
     /// 复制所有可变数组和嵌套正文；字符串与自身不可变的节点标识可安全复用。
     /// </summary>
     public static UaVariant Clone(UaVariant value, UaEncodingLimits? limits = null)
@@ -92,32 +164,6 @@ public static partial class UaValueOperations
     /// 诊断链逐层比较可空元数据，不使用对象记录的引用相等快捷方式。
     /// </summary>
     public static bool ContentEquals(ref UaValueOperationContext context, UaDiagnosticInfo? left, UaDiagnosticInfo? right) => EqualDiagnostic(ref context, left, right);
-
-    /// <summary>
-    /// 描述器字段直接使用已知内置存储，不为普通标量增加 Variant 递归层；未填充字段仍保留 null。
-    /// </summary>
-    internal static object? CloneField(ref UaValueOperationContext context, UaBuiltInType storage, object? value, bool array)
-    {
-        if (value == null)
-            return null;
-        var variant = new UaVariant(storage, value, array);
-        ValidateVariant(variant, context.Limits);
-        return CloneBody(ref context, variant).Value;
-    }
-
-    /// <summary>
-    /// 动态字段先按声明存储校验，再复用源生成的内容比较，不通过编码往返或反射执行。
-    /// </summary>
-    internal static bool EqualField(ref UaValueOperationContext context, UaBuiltInType storage, object? left, object? right, bool array)
-    {
-        if (left == null || right == null)
-            return ReferenceEquals(left, right);
-        var first = new UaVariant(storage, left, array);
-        var second = new UaVariant(storage, right, array);
-        ValidateVariant(first, context.Limits);
-        ValidateVariant(second, context.Limits);
-        return EqualBody(ref context, first, second);
-    }
 
     /// <summary>
     /// 每层静态分派先检查预算与存储；矩阵形状错误在任何复制发生前失败。
@@ -211,7 +257,7 @@ public static partial class UaValueOperations
     {
         if (!UaVariantCodec.HasValidStorage(value))
             throw new UaException(UaStatusCodes.BadTypeMismatch, "The Variant storage does not match its declared type.");
-        if (value.Value is Array array && value.IsArray && array.Length > limits.MaxArrayLength)
+        if (value.IsArray && value.Value is Array array && array.Length > limits.MaxArrayLength)
             throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The value snapshot array exceeds its element limit.");
         if (value.Dimensions != null)
         {
@@ -248,7 +294,10 @@ public static partial class UaValueOperations
     /// </summary>
     private static UaExtensionObject CloneExtension(ref UaValueOperationContext context, UaExtensionObject value)
     {
-        return value with { Body = CloneByteString(ref context, value.Body) };
+        if (value.EncodedBody is not { } body)
+            return value;
+        context.CheckByteString(body.Length);
+        return value with { Body = body.ToArray() };
     }
 
     /// <summary>
@@ -256,8 +305,15 @@ public static partial class UaValueOperations
     /// </summary>
     private static bool EqualExtension(ref UaValueOperationContext context, UaExtensionObject left, UaExtensionObject right)
     {
-        return left.EncodingId == right.EncodingId && left.Encoding == right.Encoding
-            && EqualByteString(ref context, left.Body, right.Body);
+        if (left.EncodingId != right.EncodingId || left.Encoding != right.Encoding)
+            return false;
+        var first = left.EncodedBody;
+        var second = right.EncodedBody;
+        if (first.HasValue) context.CheckByteString(first.Value.Length);
+        if (second.HasValue) context.CheckByteString(second.Value.Length);
+        return first.HasValue && second.HasValue
+            ? first.Value.Span.SequenceEqual(second.Value.Span)
+            : first.HasValue == second.HasValue;
     }
 
     /// <summary>

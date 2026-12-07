@@ -189,44 +189,48 @@ internal sealed class UaHistorySession : IDisposable
                     _retainedBytes += bytes;
                 }
             }
-            var page = await lease.Reader.ReadAsync(lease.PageSize, cancellationToken).ConfigureAwait(false);
-            ValidateLease(lease);
-            var count = page.Events?.Length ?? page.DataValues?.Length ?? -1;
-            if (page.DataValues == null || lease.IsEvent != (page.Events != null) || lease.IsEvent && page.DataValues.Length != 0
-                || count > lease.PageSize || count == 0 && page.HasMore
-                || page.ModificationInfos != null && page.ModificationInfos.Length != count)
-                throw new UaException(UaStatusCodes.BadUnexpectedError, "The history provider returned an invalid page.");
-            if (page.HasMore && !_allowContinuationPoints)
-                throw new UaException(UaStatusCodes.BadNoContinuationPoints, "A sessionless history request cannot retain a continuation point.");
-            for (var index = 0; index < page.DataValues.Length; index++)
+            UaExtensionObject encoded;
+            int count;
+            bool hasMore;
+            if (lease.IsEvent && lease.Reader is UaEventHistoryReader eventReader)
             {
-                var value = page.DataValues[index];
-                try
-                {
-                    if (value.Value is { } variant && !string.IsNullOrEmpty(item.IndexRange))
-                        value = value with { Value = range.Read(variant) };
-                    value = _encode(value, UaAttributeIds.Value, item.DataEncoding);
-                }
-                catch (UaException exception)
-                {
-                    value = value with { Value = null, StatusCode = exception.StatusCode };
-                }
-                if (timestamps == TimestampsToReturn.Source) value = value with { ServerTimestamp = null, ServerPicoseconds = 0 };
-                if (timestamps == TimestampsToReturn.Server) value = value with { SourceTimestamp = null, SourcePicoseconds = 0 };
-                page.DataValues[index] = value;
+                (encoded, count, hasMore) = eventReader.ReadEncoded(lease.PageSize, cancellationToken);
+                ValidateLease(lease);
+                ValidateContinuation(hasMore);
             }
-            IUaEncodable body = page.Events is { } events
-                ? page.ModificationInfos == null ? new HistoryEvent { Events = events }
-                    : new HistoryModifiedEvent { Events = events, ModificationInfos = page.ModificationInfos }
-                : page.ModificationInfos == null ? new HistoryData { DataValues = page.DataValues }
-                    : new HistoryModifiedData { DataValues = page.DataValues, ModificationInfos = page.ModificationInfos };
-            var encoded = UaMessageEncoding.EncodeExtension(body);
+            else if (!lease.IsEvent && lease.Reader is UaMemoryHistoryReader memoryReader)
+            {
+                (encoded, count, hasMore) = memoryReader.ReadEncoded(lease.PageSize,
+                    value => ApplyReadOptions(value, range, item, timestamps), cancellationToken);
+                ValidateLease(lease);
+                ValidateContinuation(hasMore);
+            }
+            else
+            {
+                var page = await lease.Reader.ReadAsync(lease.PageSize, cancellationToken).ConfigureAwait(false);
+                ValidateLease(lease);
+                count = page.Events?.Length ?? page.DataValues?.Length ?? -1;
+                hasMore = page.HasMore;
+                if (page.DataValues == null || lease.IsEvent != (page.Events != null) || lease.IsEvent && page.DataValues.Length != 0
+                    || count > lease.PageSize || count == 0 && hasMore
+                    || page.ModificationInfos != null && page.ModificationInfos.Length != count)
+                    throw new UaException(UaStatusCodes.BadUnexpectedError, "The history provider returned an invalid page.");
+                ValidateContinuation(hasMore);
+                for (var index = 0; index < page.DataValues.Length; index++)
+                    page.DataValues[index] = ApplyReadOptions(page.DataValues[index], range, item, timestamps);
+                IUaEncodable body = page.Events is { } events
+                    ? page.ModificationInfos == null ? new HistoryEvent { Events = events }
+                        : new HistoryModifiedEvent { Events = events, ModificationInfos = page.ModificationInfos }
+                    : page.ModificationInfos == null ? new HistoryData { DataValues = page.DataValues }
+                        : new HistoryModifiedData { DataValues = page.DataValues, ModificationInfos = page.ModificationInfos };
+                encoded = UaMessageEncoding.EncodeExtension(body);
+            }
             lock (_gate)
             {
                 if (_disposed) throw new UaException(UaStatusCodes.BadSessionClosed, "The history session has closed.");
                 ValidateLease(lease);
                 byte[]? next = null;
-                if (page.HasMore)
+                if (hasMore)
                 {
                     var token = Guid.NewGuid();
                     lease.LastAccess = _server.TimeProvider.GetTimestamp();
@@ -243,6 +247,35 @@ internal sealed class UaHistorySession : IDisposable
             if (!keep)
                 lock (_gate) Release(lease);
         }
+    }
+
+    /// <summary>
+    /// 内建编码页与外部独占页共用范围、数据编码和时标规则，逐值转换错误保留为该值的状态码。
+    /// </summary>
+    private UaDataValue ApplyReadOptions(UaDataValue value, UaNumericRange range, HistoryReadValueId item, TimestampsToReturn timestamps)
+    {
+        try
+        {
+            if (value.Value is { } variant && !string.IsNullOrEmpty(item.IndexRange))
+                value = value with { Value = range.Read(variant) };
+            value = _encode(value, UaAttributeIds.Value, item.DataEncoding);
+        }
+        catch (UaException exception)
+        {
+            value = value with { Value = null, StatusCode = exception.StatusCode };
+        }
+        if (timestamps == TimestampsToReturn.Source) value = value with { ServerTimestamp = null, ServerPicoseconds = 0 };
+        if (timestamps == TimestampsToReturn.Server) value = value with { SourceTimestamp = null, SourcePicoseconds = 0 };
+        return value;
+    }
+
+    /// <summary>
+    /// 无会话请求只能交付完整结果，内存编码路径和自定义provider共用同一续点准入规则。
+    /// </summary>
+    private void ValidateContinuation(bool hasMore)
+    {
+        if (hasMore && !_allowContinuationPoints)
+            throw new UaException(UaStatusCodes.BadNoContinuationPoints, "A sessionless history request cannot retain a continuation point.");
     }
 
     /// <summary>

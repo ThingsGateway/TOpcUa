@@ -11,6 +11,9 @@ namespace TGateway.OpcUa.Benchmarks;
 /// </summary>
 internal static class BenchmarkReference
 {
+    /// <summary>同一固定宿主只核对一次完整依赖闭包；外层运行器仍在结束时重新核对所有冻结文件。</summary>
+    private static bool _verified;
+
     /// <summary>
     /// 用户令牌和证书包装必须分别来自冻结的两个程序集，不能只验证 Core 而遗漏历史传递类型。
     /// </summary>
@@ -55,6 +58,7 @@ internal static class BenchmarkReference
     /// </summary>
     internal static void Verify()
     {
+        if (_verified) return;
         var artifacts = Environment.GetEnvironmentVariable("OPCUA_ARTIFACTS")
             ?? throw new InvalidOperationException("Benchmark task paths are not configured.");
         var expected = Path.GetFullPath(Path.Combine(artifacts, "..", "reference", "bin", "Opc.Ua.Types", "Release", "net10.0", "Opc.Ua.Types.dll"));
@@ -80,6 +84,7 @@ internal static class BenchmarkReference
 
         Console.WriteLine($"Candidate: {typeof(UaBinaryWriter).Assembly.FullName}; SHA256={loadedCandidateHash}");
         VerifyCandidateDependencies();
+        _verified = true;
     }
 
     /// <summary>

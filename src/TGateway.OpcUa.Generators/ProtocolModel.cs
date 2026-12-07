@@ -89,7 +89,10 @@ internal sealed class ProtocolModel
                         uint.Parse(Required(node, "BinaryId"), System.Globalization.CultureInfo.InvariantCulture),
                         node.Elements("Field").Select(field => new ProtocolField(Required(field, "Name"), Required(field, "Type"),
                             (string?)field.Attribute("Array") == "true", (string?)field.Attribute("Optional") == "true")).ToArray(),
-                        uint.Parse((string?)node.Attribute("XmlId") ?? "0", System.Globalization.CultureInfo.InvariantCulture)));
+                        uint.Parse((string?)node.Attribute("XmlId") ?? "0", System.Globalization.CultureInfo.InvariantCulture),
+                        bool.Parse((string?)node.Attribute("SequenceEncoding") ?? "false"),
+                        bool.Parse((string?)node.Attribute("MetadataText") ?? "false"),
+                        bool.Parse((string?)node.Attribute("SequenceDecoding") ?? "false")));
                     break;
                 case "Service":
                     model.Services.Add(name);
@@ -196,6 +199,17 @@ internal sealed class ProtocolType
     internal readonly uint XmlId;
 
     /// <summary>
+    /// 数组正文或服务响应可按声明顺序同步编码逐项来源，标量仍使用同一字段编码规则。
+    /// </summary>
+    internal readonly bool SequenceEncoding;
+
+    /// <summary>端点说明中的字符串可由客户端有界复用，普通业务模型不启用此读取入口。</summary>
+    internal readonly bool MetadataText;
+
+    /// <summary>按线顺序逐项消费数组字段，结构行复用有界字段缓冲或直接交付标量，完整模型仍保留独占数组。</summary>
+    internal readonly bool SequenceDecoding;
+
+    /// <summary>
     /// 仅包含当前类型直接声明的字段。
     /// </summary>
     internal readonly ProtocolField[] Fields;
@@ -203,7 +217,8 @@ internal sealed class ProtocolType
     /// <summary>
     /// 保存不可变生成输入。
     /// </summary>
-    internal ProtocolType(string name, string? baseName, string kind, uint dataTypeId, uint binaryId, ProtocolField[] fields, uint xmlId = 0)
+    internal ProtocolType(string name, string? baseName, string kind, uint dataTypeId, uint binaryId, ProtocolField[] fields, uint xmlId = 0,
+        bool sequenceEncoding = false, bool metadataText = false, bool sequenceDecoding = false)
     {
         Name = name;
         BaseName = baseName;
@@ -211,6 +226,9 @@ internal sealed class ProtocolType
         DataTypeId = dataTypeId;
         BinaryId = binaryId;
         XmlId = xmlId;
+        SequenceEncoding = sequenceEncoding;
+        MetadataText = metadataText;
+        SequenceDecoding = sequenceDecoding;
         Fields = fields;
     }
 }

@@ -10,13 +10,22 @@ internal static class UaBinaryFieldValidation
     /// <summary>
     /// 与线上编码保持相同的严格 UTF-8 语义，不用替换字符掩盖孤立代理项。
     /// </summary>
-    private static readonly UTF8Encoding Utf8 = new(false, true);
+    internal static readonly UTF8Encoding Utf8 = new(false, true);
 
     /// <summary>
     /// 按实际 UTF-8 字节数检查文本，空引用和空字符串均合法且不分配临时数组。
     /// </summary>
     internal static bool IsValid(string? value, UaEncodingLimits limits)
     {
+        return TryGetStringLength(value, limits, out _);
+    }
+
+    /// <summary>
+    /// 共用严格 UTF-8 字节长度事实，容量预检与业务值验证使用相同的字段配额。
+    /// </summary>
+    internal static bool TryGetStringLength(string? value, UaEncodingLimits limits, out int length)
+    {
+        length = 0;
         if (value == null)
         {
             return true;
@@ -29,7 +38,8 @@ internal static class UaBinaryFieldValidation
 
         try
         {
-            return Utf8.GetByteCount(value) <= limits.MaxByteStringLength;
+            length = Utf8.GetByteCount(value);
+            return length <= limits.MaxByteStringLength;
         }
         catch (EncoderFallbackException)
         {

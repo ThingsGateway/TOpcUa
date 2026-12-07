@@ -597,6 +597,16 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
                 var fields = model.Fields(type);
                 if (type.Kind == "Union" && fields.Count != 0)
                     throw new InvalidOperationException("The standard Union root cannot declare branches: " + type.Name);
+                if (type.SequenceEncoding && (fields.Count == 0 || fields.Any(static field => field.IsOptional)
+                    || type.Kind == "Type" && fields.Any(static field => !field.IsArray)
+                    || type.Kind is not ("Type" or "Response")))
+                    throw new InvalidOperationException("Sequence encoding requires non-optional fields and an array-only structure or a service response: " + type.Name);
+                if (type.SequenceDecoding)
+                {
+                    if (type.Kind != "Type" || fields.Count == 0 || fields.Any(static field => !field.IsArray || field.IsOptional))
+                        throw new InvalidOperationException("Sequence decoding requires non-optional array fields: " + type.Name);
+                    foreach (var field in fields) SequenceConsumerType(model, field.Type);
+                }
                 if (fields.Count(field => field.IsOptional) > sizeof(uint) * 8)
                     throw new InvalidOperationException("A standard structure exceeds the optional field mask width: " + type.Name);
                 var members = new HashSet<string>(StringComparer.Ordinal) { type.Name, "BinaryEncodingId", "Encode", "UaTypeId", "EncodingMask" };
@@ -609,8 +619,26 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
                 }
                 output.AddSource(type.Name + ".g.cs", SourceText.From(EmitType(model, type), Encoding.UTF8));
             }
+            var sequenceRecords = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var type in model.Types.Where(static type => type.SequenceDecoding))
+                foreach (var field in model.Fields(type))
+                {
+                    var row = model.Types.SingleOrDefault(item => item.Name == Resolve(model, field.Type));
+                    if (row != null && model.Fields(row).All(static item => !item.IsArray) && sequenceRecords.Add(row.Name))
+                        output.AddSource(row.Name + "ValueConsumer.g.cs", SourceText.From(EmitSequenceRecordConsumer(model, row), Encoding.UTF8));
+                }
             foreach (var value in model.Enums.Values)
                 output.AddSource(value.Name + ".g.cs", SourceText.From(EmitEnum(value), Encoding.UTF8));
+            if (model.Types.Any(static type => type.Name == "RequestHeader"))
+            {
+                output.AddSource("UaRequestHeaderSnapshot.g.cs", SourceText.From(EmitRequestHeaderSnapshot(model), Encoding.UTF8));
+                output.AddSource("IUaBinaryRequest.g.cs", SourceText.From(Header("TGateway.OpcUa")
+                    .Append("/// <summary>\n/// 标准请求在同步编码期间借用本次调用的头快照，不为内部传输创建临时模型。\n/// </summary>\n")
+                    .Append("internal interface IUaBinaryRequest\n{\n")
+                    .Append("    /// <summary>\n    /// 完整编码当前请求，快照中的引用仅借用至本次同步编码结束。\n    /// </summary>\n")
+                    .Append("    void Encode(ref UaBinaryWriter writer, in Protocol.UaRequestHeaderSnapshot requestHeader);\n}\n")
+                    .ToString(), Encoding.UTF8));
+            }
             output.AddSource("UaProtocolCodec.g.cs", SourceText.From(EmitCodec(model), Encoding.UTF8));
             output.AddSource("UaJsonProtocolCodec.g.cs", SourceText.From(UaJsonProtocolEmitter.EmitProtocol(model), Encoding.UTF8));
             output.AddSource("UaJsonVariantCodec.g.cs", SourceText.From(UaJsonProtocolEmitter.EmitVariants(), Encoding.UTF8));
@@ -618,6 +646,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             output.AddSource("UaXmlProtocolCodec.g.cs", SourceText.From(UaXmlProtocolEmitter.EmitProtocol(model), Encoding.UTF8));
             output.AddSource("UaXmlVariantCodec.g.cs", SourceText.From(UaXmlProtocolEmitter.EmitVariants(), Encoding.UTF8));
             output.AddSource("UaXmlEncodingIds.g.cs", SourceText.From(UaXmlProtocolEmitter.EmitEncodingIds(model), Encoding.UTF8));
+            output.AddSource("UaXmlKnownNames.g.cs", SourceText.From(UaXmlProtocolEmitter.EmitKnownNames(model), Encoding.UTF8));
             output.AddSource("UaProtocolIds.g.cs", SourceText.From(EmitProtocolIds(model), Encoding.UTF8));
             output.AddSource("UaStandardDataTypes.g.cs", SourceText.From(UaStandardTypeEmitter.Emit(model), Encoding.UTF8));
             if (model.Types.Any(type => type.Name == "SessionDiagnosticsDataType"))
@@ -698,15 +727,21 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
     {
         var builder = Header();
         var contract = type.BaseName ?? (type.Kind == "Request" ? "IUaServiceRequest" : type.Kind == "Response" || type.Name == "ServiceFault" ? "IUaServiceResponse" : "IUaEncodable");
+        var snapshot = type.Kind == "Request" && model.Types.Any(static item => item.Name == "RequestHeader");
+        var members = new HashSet<string>(model.Fields(type).Select(static field => field.Name), StringComparer.Ordinal)
+            { type.Name, "BinaryEncodingId", "Encode" };
+        foreach (var field in model.Fields(type))
+            if (field.IsOptional) members.Add("Has" + field.Name);
         builder.Append("/// <summary>\n/// 标准 ").Append(type.Name).Append(" 结构，字段按协议声明顺序编码。\n/// </summary>\npublic partial class ")
-            .Append(type.Name).Append(" : ").Append(contract).Append("\n{\n");
+            .Append(type.Name).Append(" : ").Append(contract).Append(snapshot ? ", IUaBinaryRequest" : string.Empty).Append("\n{\n");
         foreach (var field in type.Fields)
         {
             var clr = ClrType(model, field.Type);
             var isReference = !BuiltIns.ContainsKey(Resolve(model, field.Type)) && !model.Enums.ContainsKey(Resolve(model, field.Type));
-            builder.Append("    /// <summary>\n    /// 协议字段 ").Append(field.Name).Append("，保持原始值与存在状态。\n    /// </summary>\n    public ")
-                .Append(clr).Append(field.IsArray ? "[]?" : field.IsOptional && isReference ? "?" : string.Empty).Append(' ').Append(field.Name).Append(" { get; set; }")
-                .Append(!field.IsArray && isReference && !field.IsOptional ? " = null!;" : string.Empty).Append("\n\n");
+            if (!EmitInlineValueField(builder, model, field, members))
+                builder.Append("    /// <summary>\n    /// 协议字段 ").Append(field.Name).Append("，保持原始值与存在状态。\n    /// </summary>\n    public ")
+                    .Append(clr).Append(field.IsArray ? "[]?" : field.IsOptional && isReference ? "?" : string.Empty).Append(' ').Append(field.Name).Append(" { get; set; }")
+                    .Append(!field.IsArray && isReference && !field.IsOptional ? " = null!;" : string.Empty).Append("\n\n");
             if (field.IsOptional)
                 builder.Append("    /// <summary>\n    /// ").Append(field.Name).Append(" 的独立存在标记；false 时不编码该字段，true 保留 null、空值和默认值。\n    /// </summary>\n")
                     .Append("    public bool Has").Append(field.Name).Append(" { get; set; }\n\n");
@@ -721,8 +756,72 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             builder.Append("\n    /// <summary>\n    /// 使用独占请求头编码，不修改调用方请求的共享属性。\n    /// </summary>\n")
                 .Append("    public void Encode(ref UaBinaryWriter writer, RequestHeader requestHeader)\n    {\n        UaProtocolCodec.Write")
                 .Append(type.Name).Append("(ref writer, this, requestHeader);\n    }\n");
+            if (snapshot)
+                builder.Append("\n    /// <summary>\n    /// 标准实例直接使用调用头快照；派生实例仍由其公开请求编码入口处理。\n    /// </summary>\n")
+                    .Append("    void IUaBinaryRequest.Encode(ref UaBinaryWriter writer, in UaRequestHeaderSnapshot requestHeader)\n    {\n")
+                    .Append("        if (GetType() == typeof(").Append(type.Name).Append("))\n            UaProtocolCodec.Write")
+                    .Append(type.Name).Append("(ref writer, this, in requestHeader);\n        else\n")
+                    .Append("            ((IUaServiceRequest)this).Encode(ref writer, requestHeader.ToModel());\n    }\n");
         }
         return builder.Append("}\n").ToString();
+    }
+
+    /// <summary>
+    /// 已知内置复合值在模型内部展开存储以复用尾部填充，公开属性和协议顺序仍由原字段声明决定。
+    /// </summary>
+    private static bool EmitInlineValueField(StringBuilder builder, ProtocolModel model, ProtocolField field, HashSet<string> members)
+    {
+        if (field.IsArray) return false;
+        var parts = Resolve(model, field.Type) switch
+        {
+            "ExpandedNodeId" => new[] { (Type: "UaNodeId", Name: "NodeId"), (Type: "string?", Name: "NamespaceUri"), (Type: "uint", Name: "ServerIndex") },
+            "QualifiedName" => new[] { (Type: "ushort", Name: "NamespaceIndex"), (Type: "string?", Name: "Name") },
+            _ => null
+        };
+        if (parts == null) return false;
+        var prefix = "_" + char.ToLowerInvariant(field.Name[0]) + field.Name.Substring(1);
+        while (parts.Any(part => members.Contains(prefix + part.Name))) prefix += "_";
+        foreach (var part in parts)
+        {
+            var name = prefix + part.Name;
+            members.Add(name);
+            builder.Append("    /// <summary>\n    /// ").Append(field.Name).Append(" 的 ").Append(part.Name)
+                .Append(" 存储，与公开值共享原始内容和所有权。\n    /// </summary>\n    private ")
+                .Append(part.Type).Append(' ').Append(name).Append(";\n\n");
+        }
+        builder.Append("    /// <summary>\n    /// 协议字段 ").Append(field.Name)
+            .Append("，保持原始值与存在状态。\n    /// </summary>\n    public ").Append(ClrType(model, field.Type)).Append(' ')
+            .Append(field.Name).Append("\n    {\n        get => new(");
+        builder.Append(string.Join(", ", parts.Select(part => prefix + part.Name))).Append(");\n        set\n        {\n");
+        foreach (var part in parts)
+            builder.Append("            ").Append(prefix).Append(part.Name).Append(" = value.").Append(part.Name).Append(";\n");
+        builder.Append("        }\n    }\n\n");
+        return true;
+    }
+
+    /// <summary>
+    /// 从同一头声明生成调用内快照和外部编码器所需的独占模型，字段类型与存在状态只维护一次。
+    /// </summary>
+    private static string EmitRequestHeaderSnapshot(ProtocolModel model)
+    {
+        var header = model.Types.Single(static type => type.Name == "RequestHeader");
+        var fields = model.Fields(header);
+        var builder = Header();
+        builder.Append("/// <summary>\n/// 同步编码期间的请求头值快照；认证和关联字段属于本次调用，引用字段仍由原模型拥有。\n/// </summary>\n")
+            .Append("internal readonly struct UaRequestHeaderSnapshot\n{\n");
+        foreach (var field in fields)
+            builder.Append("    /// <summary>\n    /// 本次编码固定的 ").Append(field.Name).Append(" 协议字段。\n    /// </summary>\n")
+                .Append("    internal ").Append(ClrType(model, field.Type)).Append(field.IsArray ? "[]?" : string.Empty)
+                .Append(' ').Append(field.Name).Append(" { get; init; }\n\n");
+        builder.Append("    /// <summary>\n    /// 读取调用方头的当前字段；缺失头对应协议默认值。\n    /// </summary>\n")
+            .Append("    internal UaRequestHeaderSnapshot(RequestHeader? value)\n    {\n");
+        foreach (var field in fields)
+            builder.Append("        ").Append(field.Name).Append(" = value == null ? default : value.").Append(field.Name).Append(";\n");
+        builder.Append("    }\n\n    /// <summary>\n    /// 为外部请求编码器创建可保留的独占头，避免将借用快照暴露为可复用模型。\n    /// </summary>\n")
+            .Append("    internal RequestHeader ToModel() => new()\n    {\n");
+        foreach (var field in fields)
+            builder.Append("        ").Append(field.Name).Append(" = ").Append(field.Name).Append(",\n");
+        return builder.Append("    };\n}\n").ToString();
     }
 
     /// <summary>
@@ -793,9 +892,18 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
         {
             var fields = model.Fields(type);
             var optional = fields.Where(field => field.IsOptional).ToArray();
+            var snapshot = type.Kind == "Request" && model.Types.Any(static item => item.Name == "RequestHeader");
             builder.Append("    /// <summary>\n    /// 编码 ").Append(type.Name).Append(" 正文，并限制嵌套深度。\n    /// </summary>\n    public static void Write")
                 .Append(type.Name).Append("(ref UaBinaryWriter writer, ").Append(type.Name).Append(" value")
-                .Append(type.Kind == "Request" ? ", RequestHeader? requestHeader = null" : string.Empty).Append(")\n    {\n")
+                .Append(type.Kind == "Request" ? ", RequestHeader? requestHeader = null" : string.Empty).Append(")\n    {\n");
+            if (snapshot)
+                builder.Append("        ArgumentNullException.ThrowIfNull(value);\n")
+                    .Append("        var header = new UaRequestHeaderSnapshot(requestHeader ?? value.RequestHeader);\n        Write")
+                    .Append(type.Name).Append("(ref writer, value, in header);\n    }\n\n")
+                    .Append("    /// <summary>\n    /// 直接编码本次调用的头快照，字段顺序与公开模型共用同一协议声明。\n    /// </summary>\n    internal static void Write")
+                    .Append(type.Name).Append("(ref UaBinaryWriter writer, ").Append(type.Name)
+                    .Append(" value, in UaRequestHeaderSnapshot requestHeader)\n    {\n");
+            builder
                 .Append("        ArgumentNullException.ThrowIfNull(value);\n        writer.EnterStructure();\n        try\n        {\n");
             if (type.Kind == "Union") builder.Append("            writer.WriteUInt32(0);\n");
             if (optional.Length != 0)
@@ -804,7 +912,8 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             foreach (var field in fields)
             {
                 if (type.Kind == "Request" && field.Name == "RequestHeader")
-                    builder.Append("            WriteRequestHeader(ref writer, requestHeader ?? value.RequestHeader ?? new RequestHeader());\n");
+                    builder.Append(snapshot ? "            WriteRequestHeader(ref writer, in requestHeader);\n"
+                        : "            WriteRequestHeader(ref writer, requestHeader ?? value.RequestHeader ?? new RequestHeader());\n");
                 else
                 {
                     if (field.IsOptional) builder.Append("            if (value.Has").Append(field.Name).Append(")\n            {\n");
@@ -830,7 +939,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             index = 0;
             var optionalIndex = 0;
             foreach (var field in fields)
-                EmitReadField(builder, model, field, index++, field.IsOptional ? optionalIndex++ : -1);
+                EmitReadField(builder, model, field, index++, field.IsOptional ? optionalIndex++ : -1, type.MetadataText);
             builder.Append("            return new ").Append(type.Name).Append("\n            {\n");
             index = 0;
             optionalIndex = 0;
@@ -841,6 +950,17 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
                     builder.Append("                Has").Append(field.Name).Append(" = (mask & (1u << ").Append(optionalIndex++).Append(")) != 0,\n");
             }
             builder.Append("            };\n        }\n        finally\n        {\n            reader.ExitStructure();\n        }\n    }\n\n");
+            if (type.SequenceEncoding) EmitSequenceWriter(builder, model, type, fields);
+            if (type.SequenceDecoding) EmitSequenceReader(builder, model, type, fields);
+            if (type.Name == "RequestHeader")
+            {
+                builder.Append("    /// <summary>\n    /// 请求头快照与标准模型共享字段写法及嵌套配额，编码过程中不创建临时模型。\n    /// </summary>\n")
+                    .Append("    internal static void WriteRequestHeader(ref UaBinaryWriter writer, in UaRequestHeaderSnapshot value)\n    {\n")
+                    .Append("        writer.EnterStructure();\n        try\n        {\n");
+                for (var field = 0; field < fields.Count; field++)
+                    EmitWriteField(builder, model, fields[field], field);
+                builder.Append("        }\n        finally\n        {\n            writer.ExitStructure();\n        }\n    }\n\n");
+            }
         }
         builder.Append("    /// <summary>\n    /// 按标准编码编号静态创建模型，未知编号由调用方保留原始正文。\n    /// </summary>\n")
             .Append("    public static IUaEncodable? Decode(uint binaryEncodingId, ref UaBinaryReader reader)\n    {\n        return binaryEncodingId switch\n        {\n");
@@ -874,6 +994,178 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
         EmitNamespaceMapping(builder, model);
         builder.Append("}\n");
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// 数组逐项来源与响应标量共享普通模型的字段顺序；借用元素在下一次回调前消费完毕。
+    /// </summary>
+    private static void EmitSequenceWriter(StringBuilder builder, ProtocolModel model, ProtocolType type, IReadOnlyList<ProtocolField> fields)
+    {
+        builder.Append("    /// <summary>\n    /// 同步编码 ").Append(type.Name)
+            .Append(" 的逐项来源，回调返回的元素仅在当前项编码期间借用。\n    /// </summary>\n    internal static void Write")
+            .Append(type.Name).Append("Sequence(ref UaBinaryWriter writer");
+        for (var index = 0; index < fields.Count; index++)
+            if (fields[index].IsArray)
+                builder.Append(", int count").Append(index).Append(", Func<int, ").Append(ClrType(model, fields[index].Type))
+                    .Append("> source").Append(index);
+            else
+                builder.Append(", ").Append(ClrType(model, fields[index].Type)).Append(" field").Append(index);
+        builder.Append(")\n    {\n");
+        for (var index = 0; index < fields.Count; index++)
+            if (fields[index].IsArray)
+                builder.Append("        ArgumentNullException.ThrowIfNull(source").Append(index).Append(");\n");
+        builder.Append("        writer.EnterStructure();\n        try\n        {\n");
+        for (var index = 0; index < fields.Count; index++)
+            if (fields[index].IsArray)
+                builder.Append("            writer.WriteArrayLength(count").Append(index).Append(");\n")
+                    .Append("            for (var index = 0; index < count").Append(index).Append("; index++)\n            {\n                ")
+                    .Append(WriteExpression(model, fields[index].Type, "source" + index.ToString(CultureInfo.InvariantCulture) + "(index)"))
+                    .Append("\n            }\n");
+            else
+                builder.Append("            ").Append(WriteExpression(model, fields[index].Type,
+                    "field" + index.ToString(CultureInfo.InvariantCulture))).Append("\n");
+        builder.Append("        }\n        finally\n        {\n            writer.ExitStructure();\n        }\n    }\n\n");
+    }
+
+    /// <summary>
+    /// 从现有字段声明选择逐项回调，拒绝需要共享可变模型或未声明掩码语义的结构。
+    /// </summary>
+    private static string SequenceConsumerType(ProtocolModel model, string type)
+    {
+        type = Resolve(model, type);
+        if (BuiltIns.ContainsKey(type) || model.Enums.ContainsKey(type))
+            return "Action<int, " + ClrType(model, type) + ">";
+        var row = model.Types.SingleOrDefault(item => item.Name == type);
+        var fields = row == null ? null : model.Fields(row);
+        if (row?.Kind == "Type" && fields != null && fields.Count > 0 && fields.All(static field => !field.IsOptional))
+        {
+            if (fields.Count == 1 && fields[0].IsArray && BuiltIns.ContainsKey(Resolve(model, fields[0].Type)))
+                return "UaSequenceValueConsumer<" + ClrType(model, fields[0].Type) + ">";
+            if (fields.All(field => !field.IsArray && (BuiltIns.ContainsKey(Resolve(model, field.Type))
+                || model.Enums.ContainsKey(Resolve(model, field.Type)))))
+                return row.Name + "ValueConsumer";
+        }
+        throw new InvalidOperationException("Sequence decoding requires built-in values, a built-in array row or a scalar record: " + type);
+    }
+
+    /// <summary>
+    /// 标量记录按原字段顺序交付具名参数，避免每项创建可变模型且不维护第二份类型清单。
+    /// </summary>
+    private static string EmitSequenceRecordConsumer(ProtocolModel model, ProtocolType row)
+    {
+        var builder = Header("TGateway.OpcUa.Protocol");
+        builder.Append("/// <summary>\n/// 同步消费 ").Append(row.Name)
+            .Append(" 的完整字段，索引从零开始；引用值归消费者所有，后继项不会修改已交付值。\n/// </summary>\n")
+            .Append("public delegate void ").Append(row.Name).Append("ValueConsumer(int index");
+        foreach (var field in model.Fields(row))
+            builder.Append(", ").Append(ClrType(model, field.Type)).Append(" value").Append(field.Name);
+        return builder.Append(");\n").ToString();
+    }
+
+    /// <summary>
+    /// 各数组分别报告线上长度，负一表示空引用，不将独立字段强制归一为相同数量。
+    /// </summary>
+    private static string SequenceReturnType(IReadOnlyList<ProtocolField> fields)
+    {
+        return fields.Count == 1 ? "int" : "(" + string.Join(", ", fields.Select(static field => "int " + field.Name)) + ")";
+    }
+
+    /// <summary>
+    /// 由结构声明生成逐项读取，回调和长度与字段同源，配额仍按完整逻辑内容扣除。
+    /// </summary>
+    private static void EmitSequenceReader(StringBuilder builder, ProtocolModel model, ProtocolType type, IReadOnlyList<ProtocolField> fields)
+    {
+        var returnType = SequenceReturnType(fields);
+        var parameters = string.Join(", ", fields.Select(field => SequenceConsumerType(model, field.Type) + " "
+            + (fields.Count == 1 ? "consume" : "consume" + field.Name)));
+        var arguments = string.Join(", ", fields.Select(field => fields.Count == 1 ? "consume" : "consume" + field.Name));
+        var checks = string.Concat(fields.Select(field => "        ArgumentNullException.ThrowIfNull("
+            + (fields.Count == 1 ? "consume" : "consume" + field.Name) + ");\n"));
+        builder.Append("    /// <summary>\n    /// 从完整 Binary 扩展正文同步消费 ").Append(type.Name)
+            .Append("；返回前校验尾部，发生失败时已经交付的项不回滚。\n    /// </summary>\n")
+            .Append("    public static ").Append(returnType).Append(" Read").Append(type.Name).Append("Sequence(UaExtensionObject value, ")
+            .Append(parameters).Append(", UaEncodingLimits? limits = null, CancellationToken cancellationToken = default)\n    {\n")
+            .Append(checks).Append("        cancellationToken.ThrowIfCancellationRequested();\n")
+            .Append("        if (value.EncodingId != new UaNodeId(UaBinaryEncodingIds.").Append(type.Name)
+            .Append(") || value.Encoding != UaExtensionObjectEncodings.Binary)\n")
+            .Append("            throw new UaException(UaStatusCodes.BadDecodingError, \"The extension encoding does not match the binary sequence.\");\n")
+            .Append("        if (value.DeferredBody is { } deferred && deferred.TryGetSequence(out var sequence))\n        {\n")
+            .Append("            var segmented = new UaBinaryReader(sequence, limits);\n            var count = Read").Append(type.Name)
+            .Append("Sequence(ref segmented, ").Append(arguments).Append(", cancellationToken);\n            segmented.EnsureEnd();\n            return count;\n        }\n")
+            .Append("        if (value.EncodedBody is not { } body)\n")
+            .Append("            throw new UaException(UaStatusCodes.BadDecodingError, \"The binary sequence body is missing.\");\n")
+            .Append("        var reader = new UaBinaryReader(body.Span, limits);\n        var result = Read").Append(type.Name)
+            .Append("Sequence(ref reader, ").Append(arguments).Append(", cancellationToken);\n        reader.EnsureEnd();\n        return result;\n    }\n\n");
+        builder.Append("    /// <summary>\n    /// 同步消费 ").Append(type.Name)
+            .Append(" 的各数组；行缓冲仅在回调内有效，分别返回原始数量并以负一保留空引用。\n    /// </summary>\n")
+            .Append("    public static ").Append(returnType).Append(" Read").Append(type.Name)
+            .Append("Sequence(ref UaBinaryReader reader, ").Append(parameters)
+            .Append(", CancellationToken cancellationToken = default)\n    {\n")
+            .Append(checks).Append("        cancellationToken.ThrowIfCancellationRequested();\n")
+            .Append("        reader.EnterStructure();\n        try\n        {\n");
+        for (var index = 0; index < fields.Count; index++)
+            EmitSequenceArray(builder, model, fields[index], index, fields.Count == 1 ? "consume" : "consume" + fields[index].Name);
+        var counts = string.Join(", ", Enumerable.Range(0, fields.Count).Select(static index => "count" + index.ToString(CultureInfo.InvariantCulture)));
+        builder.Append("            return ").Append(fields.Count == 1 ? counts : "(" + counts + ")")
+            .Append(";\n        }\n        finally\n        {\n            reader.ExitStructure();\n        }\n    }\n\n");
+    }
+
+    /// <summary>
+    /// 内置值直接交付，单数组行复用字段缓冲，标量记录在同一深度内解码完整字段再调用消费者。
+    /// </summary>
+    private static void EmitSequenceArray(StringBuilder builder, ProtocolModel model, ProtocolField field, int fieldIndex, string consume)
+    {
+        var type = Resolve(model, field.Type);
+        var row = model.Types.SingleOrDefault(item => item.Name == type);
+        var rowFields = row == null ? null : model.Fields(row);
+        var minimum = BuiltIns.TryGetValue(type, out var primitive) ? primitive.MinimumSize
+            : model.Enums.TryGetValue(type, out var enumeration) ? BuiltIns[enumeration.Storage].MinimumSize : 0;
+        builder.Append("            var count").Append(fieldIndex).Append(" = reader.ReadArrayLength(").Append(minimum).Append(");\n");
+        if (rowFields is { Count: 1 } && rowFields[0].IsArray)
+            builder.Append("            var buffer").Append(fieldIndex).Append(" = Array.Empty<").Append(ClrType(model, rowFields[0].Type)).Append(">();\n");
+        builder.Append("            for (var index = 0; index < count").Append(fieldIndex).Append("; index++)\n            {\n")
+            .Append("                cancellationToken.ThrowIfCancellationRequested();\n");
+        if (rowFields == null)
+        {
+            builder.Append("                var value = ").Append(ReadExpression(model, field.Type, false)).Append(";\n")
+                .Append("                cancellationToken.ThrowIfCancellationRequested();\n                ").Append(consume).Append("(index, value);\n")
+                .Append("                cancellationToken.ThrowIfCancellationRequested();\n");
+        }
+        else
+        {
+            var buffered = rowFields.Count == 1 && rowFields[0].IsArray;
+            var buffer = "buffer" + fieldIndex.ToString(CultureInfo.InvariantCulture);
+            builder.Append("                reader.EnterStructure();\n");
+            if (buffered) builder.Append("                var written = 0;\n");
+            builder.Append("                try\n                {\n");
+            if (buffered)
+            {
+                var valueField = rowFields[0];
+                var element = ClrType(model, valueField.Type);
+                builder.Append("                    var length = reader.ReadArrayLength(").Append(BuiltIns[Resolve(model, valueField.Type)].MinimumSize).Append(");\n")
+                    .Append("                    if (length > ").Append(buffer).Append(".Length)\n                    {\n")
+                    .Append("                        var capacity = Math.Max(length, (int)Math.Min(Array.MaxLength, (long)").Append(buffer).Append(".Length * 2));\n")
+                    .Append("                        ").Append(buffer).Append(" = ").Append(ArrayCreation(element, "capacity")).Append(";\n                    }\n")
+                    .Append("                    for (var field = 0; field < length; field++)\n                    {\n")
+                    .Append("                        cancellationToken.ThrowIfCancellationRequested();\n                        ").Append(buffer).Append("[field] = ")
+                    .Append(ReadExpression(model, valueField.Type, row!.MetadataText)).Append(";\n                        written++;\n                    }\n")
+                    .Append("                    cancellationToken.ThrowIfCancellationRequested();\n                    ").Append(consume)
+                    .Append("(index, length < 0, ").Append(buffer).Append(".AsSpan(0, Math.Max(0, length)));\n");
+            }
+            else
+            {
+                for (var index = 0; index < rowFields.Count; index++)
+                    builder.Append("                    var value").Append(index).Append(" = ")
+                        .Append(ReadExpression(model, rowFields[index].Type, row!.MetadataText)).Append(";\n");
+                builder.Append("                    cancellationToken.ThrowIfCancellationRequested();\n                    ").Append(consume).Append("(index");
+                for (var index = 0; index < rowFields.Count; index++) builder.Append(", value").Append(index);
+                builder.Append(");\n");
+            }
+            builder.Append("                    cancellationToken.ThrowIfCancellationRequested();\n                }\n                finally\n                {\n");
+            if (buffered) builder.Append("                    Array.Clear(").Append(buffer).Append(", 0, written);\n");
+            builder.Append("                    reader.ExitStructure();\n                }\n");
+        }
+        builder.Append("            }\n");
     }
 
     /// <summary>
@@ -933,9 +1225,10 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
     /// <summary>
     /// 为标量生成直接解码表达式，结构读取保持静态类型。
     /// </summary>
-    private static string ReadExpression(ProtocolModel model, string type)
+    private static string ReadExpression(ProtocolModel model, string type, bool metadataText)
     {
         type = Resolve(model, type);
+        if (metadataText && type is "String" or "LocalizedText") return "reader.ReadMetadata" + type + "()";
         if (BuiltIns.TryGetValue(type, out var builtIn))
             return "reader.Read" + builtIn.Suffix + "()";
         if (model.Enums.TryGetValue(type, out var enumeration))
@@ -959,6 +1252,46 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             builder.Append("            writer.WriteUnmanagedArray(value.").Append(field.Name).Append(");\n");
             return;
         }
+        if (type == "Guid")
+        {
+            builder.Append("            writer.WriteGuidArray(value.").Append(field.Name).Append(");\n");
+            return;
+        }
+        if (type is "String" or "XmlElement")
+        {
+            builder.Append("            writer.WriteStringArray(value.").Append(field.Name).Append(");\n");
+            return;
+        }
+        if (type == "QualifiedName")
+        {
+            builder.Append("            writer.WriteQualifiedNameArray(value.").Append(field.Name).Append(");\n");
+            return;
+        }
+        if (type == "LocalizedText")
+        {
+            builder.Append("            writer.WriteLocalizedTextArray(value.").Append(field.Name).Append(");\n");
+            return;
+        }
+        if (type == "ByteString")
+        {
+            builder.Append("            writer.WriteByteStringArray(value.").Append(field.Name).Append(");\n");
+            return;
+        }
+        if (type == "ExtensionObject")
+        {
+            builder.Append("            writer.WriteExtensionObjectArray(value.").Append(field.Name).Append(");\n");
+            return;
+        }
+        if (type == "ExpandedNodeId")
+        {
+            builder.Append("            writer.WriteExpandedNodeIdArray(value.").Append(field.Name).Append(");\n");
+            return;
+        }
+        if (type == "NodeId")
+        {
+            builder.Append("            writer.WriteNodeIdArray(value.").Append(field.Name).Append(");\n");
+            return;
+        }
         builder.Append("            var array").Append(index).Append(" = value.").Append(field.Name).Append(";\n")
             .Append("            writer.WriteArrayLength(array").Append(index).Append("?.Length ?? -1);\n")
             .Append("            if (array").Append(index).Append(" != null)\n            {\n")
@@ -969,7 +1302,8 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
     /// <summary>
     /// 在容器分配前生成长度与最小线大小验证。
     /// </summary>
-    private static void EmitReadField(StringBuilder builder, ProtocolModel model, ProtocolField field, int index, int optionalIndex)
+    private static void EmitReadField(StringBuilder builder, ProtocolModel model, ProtocolField field, int index, int optionalIndex,
+        bool metadataText)
     {
         var type = Resolve(model, field.Type);
         var presence = optionalIndex < 0 ? null : "(mask & (1u << " + optionalIndex.ToString(CultureInfo.InvariantCulture) + ")) != 0";
@@ -977,7 +1311,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
         {
             builder.Append("            var field").Append(index).Append(" = ")
                 .Append(presence == null ? string.Empty : presence + " ? ")
-                .Append(field.IsArray ? "reader.ReadUnmanagedArray<" + ClrType(model, field.Type) + ">()" : ReadExpression(model, field.Type))
+                .Append(field.IsArray ? "reader.ReadUnmanagedArray<" + ClrType(model, field.Type) + ">()" : ReadExpression(model, field.Type, metadataText))
                 .Append(presence == null ? string.Empty : " : default(" + ClrType(model, field.Type) + (field.IsArray ? "[]?" : string.Empty) + ")")
                 .Append(";\n");
             return;
@@ -987,9 +1321,9 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
         builder.Append("            var length").Append(index).Append(" = ").Append(presence == null ? string.Empty : presence + " ? ")
             .Append("reader.ReadArrayLength(").Append(minimum).Append(')').Append(presence == null ? string.Empty : " : -1").Append(";\n            ")
             .Append(clr).Append("[]? field").Append(index).Append(" = null;\n            if (length").Append(index).Append(" >= 0)\n            {\n")
-            .Append("                field").Append(index).Append(" = ").Append(ArrayCreation(clr, "length" + index)).Append(";\n")
+            .Append("                field").Append(index).Append(" = length").Append(index).Append(" == 0 ? Array.Empty<").Append(clr).Append(">() : ").Append(ArrayCreation(clr, "length" + index)).Append(";\n")
             .Append("                for (var element = 0; element < field").Append(index).Append(".Length; element++)\n                {\n")
-            .Append("                    field").Append(index).Append("[element] = ").Append(ReadExpression(model, field.Type)).Append(";\n                }\n            }\n");
+            .Append("                    field").Append(index).Append("[element] = ").Append(ReadExpression(model, field.Type, metadataText)).Append(";\n                }\n            }\n");
     }
 
     /// <summary>
@@ -1049,13 +1383,47 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
                 .Append("        return (").Append(item.Value.ClrType).Append(")Value!;\n    }\n\n");
         }
 
-        builder.Append("    /// <summary>\n    /// 仅在通用对象入口被访问时物化标量，协议热路径使用静态访问器。\n    /// </summary>\n")
+        builder.Append("    /// <summary>\n    /// 未指定语言的本地化标量直接保留文本，指定语言时保留完整结构。\n    /// </summary>\n")
+            .Append("    public static UaVariant FromLocalizedText(UaLocalizedText value) => value.Locale == null\n")
+            .Append("        ? new(value.Text, (byte)UaBuiltInType.LocalizedText | TextOnlyLocalizedTextFlag)\n")
+            .Append("        : new(UaBuiltInType.LocalizedText, value);\n\n")
+            .Append("    /// <summary>\n    /// 直接读取完整本地化标量，区分缺失文本、空文本及显式语言，不经通用对象装箱。\n    /// </summary>\n")
+            .Append("    public UaLocalizedText GetLocalizedText()\n    {\n")
+            .Append("        if (Type != UaBuiltInType.LocalizedText || IsArray)\n")
+            .Append("            throw new InvalidCastException(\"Variant does not contain a LocalizedText scalar.\");\n")
+            .Append("        return HasCompactLocalizedText ? new UaLocalizedText((string?)_storage) : (UaLocalizedText)Value!;\n    }\n\n")
+            .Append("    /// <summary>\n    /// 仅在通用对象入口被访问时物化标量，协议热路径使用静态访问器。\n    /// </summary>\n")
             .Append("    private object? BoxScalar() => Type switch\n    {\n        UaBuiltInType.Null => null,\n");
         foreach (var item in BuiltIns)
         {
             if (IsInlineScalar(item.Key))
             {
                 builder.Append("        UaBuiltInType.").Append(item.Key).Append(" => Get").Append(item.Key).Append("(),\n");
+            }
+        }
+
+        builder.Append("        _ => throw new InvalidOperationException(\"Invalid inline Variant type.\")\n    };\n\n")
+            .Append("    /// <summary>\n    /// 同类型内联标量按 CLR 值比较，保留 NaN、负零及 DateTime 的值相等语义。\n    /// </summary>\n")
+            .Append("    private bool ScalarEquals(UaVariant other) => Type switch\n    {\n        UaBuiltInType.Null => true,\n");
+        foreach (var item in BuiltIns)
+        {
+            if (IsInlineScalar(item.Key))
+            {
+                builder.Append("        UaBuiltInType.").Append(item.Key).Append(" => Get").Append(item.Key)
+                    .Append("().Equals(other.Get").Append(item.Key).Append("()),\n");
+            }
+        }
+
+        builder.Append("        _ => throw new InvalidOperationException(\"Invalid inline Variant type.\")\n    };\n\n")
+            .Append("    /// <summary>\n    /// 静态标量直接计算值哈希，与通用对象表示的组合结果一致且不物化装箱对象。\n    /// </summary>\n")
+            .Append("    private int ScalarHashCode() => Type switch\n    {\n")
+            .Append("        UaBuiltInType.Null => HashCode.Combine(Type, (object?)null, IsArray, Dimensions),\n");
+        foreach (var item in BuiltIns)
+        {
+            if (IsInlineScalar(item.Key))
+            {
+                builder.Append("        UaBuiltInType.").Append(item.Key).Append(" => HashCode.Combine(Type, Get")
+                    .Append(item.Key).Append("(), IsArray, Dimensions),\n");
             }
         }
 
@@ -1170,10 +1538,26 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             builder.Append("            case UaBuiltInType.").Append(item.Key).Append(":\n                if (value.IsArray)\n                {\n");
             if (IsBulk(item.Key))
                 builder.Append("                    writer.WriteUnmanagedArray((").Append(item.Value.ClrType).Append("[]?)value.Value);\n");
+            else if (item.Key == "Guid")
+                builder.Append("                    writer.WriteGuidArray((Guid[]?)value.Value);\n");
+            else if (item.Key is "String" or "XmlElement")
+                builder.Append("                    writer.WriteStringArray((string?[]?)value.Value);\n");
+            else if (item.Key == "QualifiedName")
+                builder.Append("                    writer.WriteQualifiedNameArray((UaQualifiedName[]?)value.Value);\n");
+            else if (item.Key == "LocalizedText")
+                builder.Append("                    writer.WriteLocalizedTextArray((UaLocalizedText[]?)value.Value);\n");
+            else if (item.Key == "ByteString")
+                builder.Append("                    writer.WriteByteStringArray((byte[]?[]?)value.Value);\n");
+            else if (item.Key == "ExtensionObject")
+                builder.Append("                    writer.WriteExtensionObjectArray((UaExtensionObject[]?)value.Value);\n");
+            else if (item.Key == "ExpandedNodeId")
+                builder.Append("                    writer.WriteExpandedNodeIdArray((UaExpandedNodeId[]?)value.Value);\n");
+            else if (item.Key == "NodeId")
+                builder.Append("                    writer.WriteNodeIdArray((UaNodeId[]?)value.Value);\n");
             else
                 builder.Append("                    var array = (").Append(item.Value.ClrType).Append("[]?)value.Value;\n                    writer.WriteArrayLength(array?.Length ?? -1);\n                    if (array != null)\n                    {\n                        foreach (var element in array)\n                        {\n                            writer.Write").Append(item.Value.Suffix).Append("(element);\n                        }\n                    }\n");
             builder.Append("                }\n                else\n                {\n                    writer.Write").Append(item.Value.Suffix).Append('(');
-            if (IsInlineScalar(item.Key))
+            if (IsInlineScalar(item.Key) || item.Key == "LocalizedText")
             {
                 builder.Append("value.Get").Append(item.Key).Append("()");
             }
@@ -1189,16 +1573,18 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
         foreach (var item in BuiltIns)
         {
             builder.Append("            case UaBuiltInType.").Append(item.Key).Append(":\n            {\n                if (!isArray)\n                {\n                    return ");
-            if (IsInlineScalar(item.Key))
+            if (item.Key == "NodeId")
             {
-                builder.Append("UaVariant.From").Append(item.Key).Append('(');
+                builder.Append("reader.ReadNodeIdVariant();\n                }\n");
             }
             else
             {
-                builder.Append("new UaVariant(type, ");
+                if (IsInlineScalar(item.Key) || item.Key == "LocalizedText")
+                    builder.Append("UaVariant.From").Append(item.Key).Append('(');
+                else
+                    builder.Append("new UaVariant(type, ");
+                builder.Append("reader.Read").Append(item.Value.Suffix).Append("());\n                }\n");
             }
-
-            builder.Append("reader.Read").Append(item.Value.Suffix).Append("());\n                }\n");
             if (IsBulk(item.Key))
             {
                 builder.Append("                return new UaVariant(type, reader.ReadUnmanagedArray<").Append(item.Value.ClrType).Append(">(), true);\n");
@@ -1206,7 +1592,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             else
             {
                 builder.Append("                var length = reader.ReadArrayLength(").Append(item.Value.MinimumSize).Append(");\n                if (length < 0)\n                {\n                    return new UaVariant(type, null, true);\n                }\n                ")
-                    .Append(item.Value.ClrType).Append("[] array = ").Append(ArrayCreation(item.Value.ClrType, "length")).Append(";\n                for (var index = 0; index < length; index++)\n                {\n                    array[index] = reader.Read")
+                    .Append(item.Value.ClrType).Append("[] array = length == 0 ? Array.Empty<").Append(item.Value.ClrType).Append(">() : ").Append(ArrayCreation(item.Value.ClrType, "length")).Append(";\n                for (var index = 0; index < length; index++)\n                {\n                    array[index] = reader.Read")
                     .Append(item.Value.Suffix).Append("();\n                }\n                return new UaVariant(type, array, true);\n");
             }
             builder.Append("            }\n");
@@ -1228,7 +1614,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
         builder.Append("/// <summary>\n/// 编译期固定全部内置标量和数组的值操作，不依赖反射或运行时泛型实例化。\n/// </summary>\npublic static partial class UaValueOperations\n{\n")
             .Append("    /// <summary>\n    /// 已校验的值按静态存储类型复制，只有可变正文需要创建独占副本。\n    /// </summary>\n")
             .Append("    private static UaVariant CloneBody(ref UaValueOperationContext context, UaVariant value)\n    {\n")
-            .Append("        if (value.Type == UaBuiltInType.Null || value.HasInlineScalar)\n            return value;\n")
+            .Append("        if (value.Type == UaBuiltInType.Null || value.HasInlineScalar || value.HasCompactLocalizedText)\n            return value;\n")
             .Append("        switch (value.Type)\n        {\n");
         foreach (var item in BuiltIns)
         {
@@ -1265,7 +1651,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             if (suffix != null)
                 builder.Append("Equal").Append(suffix).Append("(ref context, (").Append(item.Value.ClrType).Append(")left.Value!, (")
                     .Append(item.Value.ClrType).Append(")right.Value!);\n");
-            else if (IsInlineScalar(item.Key))
+            else if (IsInlineScalar(item.Key) || item.Key == "LocalizedText")
                 builder.Append("left.Get").Append(item.Key).Append("().Equals(right.Get").Append(item.Key).Append("());\n");
             else
                 builder.Append("global::System.Collections.Generic.EqualityComparer<").Append(item.Value.ClrType)
@@ -1286,10 +1672,114 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             builder.Append("            }\n");
         }
         builder.Append("            default: throw new UaException(UaStatusCodes.BadTypeMismatch, \"Unsupported Variant value type.\");\n        }\n    }\n\n");
+        EmitFieldValueOperations(builder);
+        EmitRetainedValueSize(builder);
         EmitDeadbandComparison(builder);
         EmitHistoryInterpolation(builder);
         EmitAggregateNumbers(builder);
         return builder.Append("}\n").ToString();
+    }
+
+    /// <summary>
+    /// 动态字段按同一内置类型表直接校验和操作，数组预算与递归沿用现有共享上下文。
+    /// </summary>
+    private static void EmitFieldValueOperations(StringBuilder builder)
+    {
+        builder.Append("    /// <summary>\n    /// 已知字段存储直接生成强类型复制，普通标量保留原有对象身份，数组与可变正文取得独占存储。\n    /// </summary>\n")
+            .Append("    internal static object? CloneField(ref UaValueOperationContext context, UaBuiltInType storage, object? value, bool array)\n    {\n")
+            .Append("        if (value == null) return null;\n        switch (storage)\n        {\n");
+        foreach (var item in BuiltIns)
+        {
+            var type = item.Value.ClrType.TrimEnd('?');
+            var suffix = ValueOperationSuffix(item.Key);
+            builder.Append("            case UaBuiltInType.").Append(item.Key).Append(":\n            {\n")
+                .Append("                if (!array)\n                {\n                    if (value is not ").Append(type).Append(" scalar)\n")
+                .Append("                        throw new UaException(UaStatusCodes.BadTypeMismatch, \"The Variant storage does not match its declared type.\");\n")
+                .Append("                    return ");
+            if (suffix == null)
+                builder.Append("value;\n");
+            else
+                builder.Append("Clone").Append(suffix).Append("(ref context, scalar);\n");
+            builder.Append("                }\n                if (value is not ").Append(item.Value.ClrType).Append("[] source)\n")
+                .Append("                    throw new UaException(UaStatusCodes.BadTypeMismatch, \"The Variant storage does not match its declared type.\");\n")
+                .Append("                if (source.Length > context.Limits.MaxArrayLength)\n")
+                .Append("                    throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, \"The value snapshot array exceeds its element limit.\");\n")
+                .Append("                context.CheckArray(source.Length, global::System.Runtime.CompilerServices.Unsafe.SizeOf<").Append(item.Value.ClrType).Append(">());\n");
+            if (suffix == null)
+                builder.Append("                return source.AsSpan().ToArray();\n");
+            else
+                builder.Append("                ").Append(item.Value.ClrType).Append("[] copy = ").Append(ArrayCreation(item.Value.ClrType, "source.Length")).Append(";\n")
+                    .Append("                for (var index = 0; index < source.Length; index++)\n                    copy[index] = Clone").Append(suffix).Append("(ref context, source[index]);\n")
+                    .Append("                return copy;\n");
+            builder.Append("            }\n");
+        }
+        builder.Append("            default: throw new UaException(UaStatusCodes.BadTypeMismatch, \"The Variant storage does not match its declared type.\");\n        }\n    }\n\n")
+            .Append("    /// <summary>\n    /// 动态字段在直接类型检查后比较内容，维持不同长度数组的预检顺序及整次操作的共享预算。\n    /// </summary>\n")
+            .Append("    internal static bool EqualField(ref UaValueOperationContext context, UaBuiltInType storage, object? left, object? right, bool array)\n    {\n")
+            .Append("        if (left == null || right == null) return ReferenceEquals(left, right);\n        switch (storage)\n        {\n");
+        foreach (var item in BuiltIns)
+        {
+            var type = item.Value.ClrType.TrimEnd('?');
+            var suffix = ValueOperationSuffix(item.Key);
+            builder.Append("            case UaBuiltInType.").Append(item.Key).Append(":\n            {\n")
+                .Append("                if (!array)\n                {\n                    if (left is not ").Append(type).Append(" first || right is not ").Append(type).Append(" second)\n")
+                .Append("                        throw new UaException(UaStatusCodes.BadTypeMismatch, \"The Variant storage does not match its declared type.\");\n")
+                .Append("                    return ");
+            if (suffix == null)
+                builder.Append("global::System.Collections.Generic.EqualityComparer<").Append(item.Value.ClrType).Append(">.Default.Equals(first, second);\n");
+            else
+                builder.Append("Equal").Append(suffix).Append("(ref context, first, second);\n");
+            builder.Append("                }\n                if (left is not ").Append(item.Value.ClrType).Append("[] firstArray)\n")
+                .Append("                    throw new UaException(UaStatusCodes.BadTypeMismatch, \"The Variant storage does not match its declared type.\");\n")
+                .Append("                if (firstArray.Length > context.Limits.MaxArrayLength)\n")
+                .Append("                    throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, \"The value snapshot array exceeds its element limit.\");\n")
+                .Append("                if (right is not ").Append(item.Value.ClrType).Append("[] secondArray)\n")
+                .Append("                    throw new UaException(UaStatusCodes.BadTypeMismatch, \"The Variant storage does not match its declared type.\");\n")
+                .Append("                if (secondArray.Length > context.Limits.MaxArrayLength)\n")
+                .Append("                    throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, \"The value snapshot array exceeds its element limit.\");\n")
+                .Append("                if (firstArray.Length != secondArray.Length) return false;\n")
+                .Append("                context.CheckArray(firstArray.Length, global::System.Runtime.CompilerServices.Unsafe.SizeOf<").Append(item.Value.ClrType).Append(">());\n")
+                .Append("                context.CheckArray(secondArray.Length, global::System.Runtime.CompilerServices.Unsafe.SizeOf<").Append(item.Value.ClrType).Append(">());\n");
+            if (suffix == null)
+                builder.Append("                return firstArray.AsSpan().SequenceEqual(secondArray);\n");
+            else
+                builder.Append("                for (var index = 0; index < firstArray.Length; index++)\n")
+                    .Append("                    if (!Equal").Append(suffix).Append("(ref context, firstArray[index], secondArray[index])) return false;\n")
+                    .Append("                return true;\n");
+            builder.Append("            }\n");
+        }
+        builder.Append("            default: throw new UaException(UaStatusCodes.BadTypeMismatch, \"The Variant storage does not match its declared type.\");\n        }\n    }\n\n");
+    }
+
+    /// <summary>
+    /// 按内置类型表生成已解码值的保留量，数组使用实际结构宽度并递归计入引用正文。
+    /// </summary>
+    private static void EmitRetainedValueSize(StringBuilder builder)
+    {
+        builder.Append("    /// <summary>\n    /// 已完成解码校验的快照按可达对象保守计量，共享引用允许重复计入，不能用于未校验或有循环的外部值。\n    /// </summary>\n")
+            .Append("    internal static long RetainedBytes(UaVariant value)\n    {\n")
+            .Append("        if (value.Type == UaBuiltInType.Null || value.HasInlineScalar) return 0;\n")
+            .Append("        if (value.HasCompactLocalizedText) return ReferencedBytes(value.GetLocalizedText());\n")
+            .Append("        long bytes = value.Dimensions is { } shape ? AlignRetainedBytes(RetainedObjectHeaderBytes + 2 * IntPtr.Size) + ArrayRetainedBytes(shape.Length, sizeof(int)) : 0;\n")
+            .Append("        var body = value.Value;\n        if (body == null) return bytes;\n        switch (value.Type)\n        {\n");
+        foreach (var item in BuiltIns)
+        {
+            var reference = item.Key is "String" or "XmlElement" or "ByteString" or "DiagnosticInfo";
+            var nested = reference || item.Key is "NodeId" or "ExpandedNodeId" or "QualifiedName" or "LocalizedText" or "ExtensionObject" or "DataValue" or "Variant";
+            var method = item.Key == "Variant" ? "RetainedBytes" : "ReferencedBytes";
+            builder.Append("            case UaBuiltInType.").Append(item.Key).Append(":\n            {\n")
+                .Append("                if (!value.IsArray) return bytes");
+            if (!reference)
+                builder.Append(" + AlignRetainedBytes(RetainedObjectHeaderBytes + global::System.Runtime.CompilerServices.Unsafe.SizeOf<").Append(item.Value.ClrType).Append(">())");
+            if (nested)
+                builder.Append(" + ").Append(method).Append("((").Append(item.Value.ClrType).Append(")body)");
+            builder.Append(";\n                var values = (").Append(item.Value.ClrType).Append("[])body;\n")
+                .Append("                bytes += ArrayRetainedBytes(values.Length, global::System.Runtime.CompilerServices.Unsafe.SizeOf<").Append(item.Value.ClrType).Append(">());\n");
+            if (nested)
+                builder.Append("                foreach (var element in values) bytes = checked(bytes + ").Append(method).Append("(element));\n");
+            builder.Append("                return bytes;\n            }\n");
+        }
+        builder.Append("            default: throw new UaException(UaStatusCodes.BadTypeMismatch, \"Unsupported Variant value type.\");\n        }\n    }\n\n");
     }
 
     /// <summary>
@@ -1453,7 +1943,12 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
                 .Append("                        foreach (var element in values)\n                        {\n")
                 .Append("                            if (!UaBinaryFieldValidation.IsValid(element, limits))\n                            {\n                                return false;\n                            }\n")
                 .Append("                        }\n                    }\n                    return true;\n                }\n")
-                .Append("                return UaBinaryFieldValidation.IsValid((").Append(item.Value.ClrType).Append(")value.Value!, limits);\n");
+                .Append("                return UaBinaryFieldValidation.IsValid(");
+            if (item.Key == "LocalizedText")
+                builder.Append("value.GetLocalizedText()");
+            else
+                builder.Append('(').Append(item.Value.ClrType).Append(")value.Value!");
+            builder.Append(", limits);\n");
         }
 
         builder.Append("            default: return true;\n        }\n    }\n");
@@ -1467,7 +1962,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
         builder.Append("\n    /// <summary>\n    /// 检查 Variant 标签与实际 CLR 存储的一致性，形状和业务类型由调用方验证。\n    /// </summary>\n")
             .Append("    internal static bool HasValidStorage(UaVariant value)\n    {\n        if (value.Type == UaBuiltInType.Null)\n        {\n")
             .Append("            return value.Value == null && !value.IsArray && value.Dimensions == null;\n        }\n")
-            .Append("        if (value.HasInlineScalar)\n        {\n            return true;\n        }\n")
+            .Append("        if (value.HasInlineScalar || value.HasCompactLocalizedText)\n        {\n            return true;\n        }\n")
             .Append("        if (value.IsArray)\n        {\n            return value.Type switch\n            {\n");
         foreach (var item in BuiltIns)
         {

@@ -65,7 +65,7 @@ internal static class Program
             })
             .DontEnforcePowerPlan()
             .AsMutator();
-        var config = DefaultConfig.Instance.AddJob(job);
+        var config = DefaultConfig.Instance.AddJob(job).AddFilter(new EncodingInputFilter());
         var summaries = BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args, config).ToArray();
         return summaries.Length > 0 && summaries.All(summary => !summary.HasCriticalValidationErrors
             && summary.Reports.All(report => report.Success)) ? 0 : 1;
@@ -108,6 +108,8 @@ internal static class Program
             {
                 new BuiltInTextBenchmarks { Input = input }.Setup();
                 Console.WriteLine("TextPreflight: PASS " + input);
+                if (input.RequiresMetadata)
+                    Console.WriteLine("TextBaselineLimitation: " + input + "; encode comparison only; decoding the inner DataValue requires external payload metadata.");
             }
             catch (Exception exception)
             {

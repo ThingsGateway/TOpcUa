@@ -974,6 +974,15 @@ public sealed class UaComplexTypeRegistry : IUaJsonModelCodec, IUaXmlModelCodec
         {
             context.Claim(64L + expected.Fields.Count * 16L);
             var copy = new UaStructureValue(expected);
+            if (expected.Kind == UaTypeKind.Union)
+            {
+                if (value.UnionSwitch != 0)
+                {
+                    var index = (int)value.UnionSwitch - 1;
+                    copy[index] = CloneFieldValue(ref context, catalog, expected.Fields[index], value[index]);
+                }
+                return copy;
+            }
             for (var index = 0; index < expected.Fields.Count; index++)
             {
                 if (value.IsPresent(index))
@@ -1005,6 +1014,13 @@ public sealed class UaComplexTypeRegistry : IUaJsonModelCodec, IUaXmlModelCodec
             context.Claim(64L + expected!.Fields.Count * 16L);
             if (left.UnionSwitch != right.UnionSwitch)
                 return false;
+            if (expected.Kind == UaTypeKind.Union)
+            {
+                if (left.UnionSwitch == 0)
+                    return true;
+                var index = (int)left.UnionSwitch - 1;
+                return EqualFieldValue(ref context, catalog, expected.Fields[index], left[index], right[index]);
+            }
             for (var index = 0; index < expected.Fields.Count; index++)
             {
                 if (left.IsPresent(index) != right.IsPresent(index))

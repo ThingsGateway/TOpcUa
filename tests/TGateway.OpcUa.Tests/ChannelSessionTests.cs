@@ -377,7 +377,7 @@ public sealed class ChannelSessionTests
         Assert.That(probe.Released, Is.EqualTo(2)); await RequireValue(two, timeout.Token);
     }
 
-    /// <summary>原响应已编码但尚未取得发送许可时关闭、重认证或到期其Session，只返回原请求故障，不关闭共享UASC。</summary>
+    /// <summary>真实读取确认接收链已经让出后阻塞响应发送，再变更会话；原请求返回故障且共享通道仍可用。</summary>
     [TestCase("close")]
     [TestCase("reactivate")]
     [TestCase("expire")]
@@ -402,12 +402,14 @@ public sealed class ChannelSessionTests
         var created = await Create(client, timeout.Token, sessionTimeout: 1000); var other = client.CreateSessionTransport(created.AuthenticationToken);
         await Activate(other, created, fixture, MessageSecurityMode.None, timeout.Token);
         var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, timeout.Token);
-        ((ITcpServiceChannel)server.Channel!).Clients.Single().SetDataHandlingAdapter(adapter);
         var holding = client.CallAsync(Call(0), timeout.Token).AsTask();
         Task<CallResponse>? queued = null, sentinel = null; Task? change = null;
         try
         {
-            await firstEntered.Task.WaitAsync(timeout.Token); resumeFirst.TrySetResult();
+            await firstEntered.Task.WaitAsync(timeout.Token);
+            await RequireValue(client, timeout.Token);
+            ((ITcpServiceChannel)server.Channel!).Clients.Single().SetDataHandlingAdapter(adapter);
+            resumeFirst.TrySetResult();
             await adapter.Entered.Task.WaitAsync(timeout.Token);
             queued = other.CallAsync(Call(1), timeout.Token).AsTask(); await secondEntered.Task.WaitAsync(timeout.Token);
             if (action == "close") change = other.CloseSessionAsync(new(), timeout.Token).AsTask();

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,7 +8,7 @@ using TGateway.OpcUa.Protocol;
 namespace TGateway.OpcUa;
 
 /// <summary>
-/// 事件游标独占不可变记录索引与过滤工作区，逐页懒解码并跳过未匹配事件，空尾不制造无进展续点。
+/// 事件游标独占不可变记录索引与过滤工作区，逐页读取事件快照并跳过未匹配事件，空尾不制造无进展续点。
 /// </summary>
 internal sealed class UaEventHistoryReader : IUaHistoryReader
 {
@@ -39,7 +38,7 @@ internal sealed class UaEventHistoryReader : IUaHistoryReader
     private int _offset;
 
     /// <summary>
-    /// 所有候选正文、索引和过滤输入均计入保守保留长度，不以懒解码宣称零内存。
+    /// 所有候选正文、事件快照、索引和过滤输入均计入保守保留长度。
     /// </summary>
     public long RetainedBytes { get; }
 
@@ -60,7 +59,7 @@ internal sealed class UaEventHistoryReader : IUaHistoryReader
         foreach (var record in records)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            bytes = checked(bytes + record.EncodedBytes + RecordIndexBytes);
+            bytes = checked(bytes + record.RetainedBytes + RecordIndexBytes);
         }
         if (details is ReadEventDetailsSorted { SortClause: { Length: > 0 } sorting })
         {
@@ -103,34 +102,99 @@ internal sealed class UaEventHistoryReader : IUaHistoryReader
     }
 
     /// <summary>
-    /// 检查到下一条真实匹配事件才返回HasMore；尾部全不匹配时，最后一个非空页直接结束。
+    /// 公开页拥有全部字段副本，筛选完成后按准确数量分配，成功交付前不推进游标。
     /// </summary>
     public ValueTask<UaHistoryPage> ReadAsync(int maximumValues, CancellationToken cancellationToken = default)
+    {
+        var (indices, count, next) = SelectPage(maximumValues, cancellationToken);
+        var records = _records!;
+        var values = new HistoryEventFieldList[count];
+        var changes = _modified ? new ModificationInfo[count] : null;
+        for (var index = 0; index < count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var record = records[indices[index]];
+            values[index] = new HistoryEventFieldList { EventFields = _filter!.Select(record.ToEvent()) };
+            if (changes != null)
+            {
+                changes[index] = new ModificationInfo();
+                SetModification(changes[index], record);
+            }
+        }
+        var page = new UaHistoryPage(Array.Empty<UaDataValue>(), changes, next < records.Length) { Events = values };
+        cancellationToken.ThrowIfCancellationRequested();
+        _offset = next;
+        return ValueTask.FromResult(page);
+    }
+
+    /// <summary>
+    /// 网络响应按源生成的字段顺序同步编码；回调只复用当前行，最终正文独占，取消或编码失败均保留原游标。
+    /// </summary>
+    internal (UaExtensionObject Body, int Count, bool HasMore) ReadEncoded(int maximumValues, CancellationToken cancellationToken = default)
+    {
+        var (indices, count, next) = SelectPage(maximumValues, cancellationToken);
+        var records = _records!;
+        var filter = _filter!;
+        var fields = new UaVariant[filter.SelectedFieldCount];
+        var row = new HistoryEventFieldList { EventFields = fields };
+        Func<int, HistoryEventFieldList> read = index =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            filter.SelectBorrowed(records[indices[index]].ToEvent(), fields);
+            return row;
+        };
+        using var buffer = UaMessageEncoding.CreateBuffer();
+        var writer = new UaBinaryWriter(buffer);
+        if (_modified)
+        {
+            var change = new ModificationInfo();
+            UaProtocolCodec.WriteHistoryModifiedEventSequence(ref writer, count, read, count, index =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                SetModification(change, records[indices[index]]);
+                return change;
+            });
+        }
+        else
+            UaProtocolCodec.WriteHistoryEventSequence(ref writer, count, read);
+        var body = UaMessageEncoding.CopyExtensionBody(
+            _modified ? UaBinaryEncodingIds.HistoryModifiedEvent : UaBinaryEncodingIds.HistoryEvent, buffer.Span);
+        cancellationToken.ThrowIfCancellationRequested();
+        _offset = next;
+        return (body, count, next < records.Length);
+    }
+
+    /// <summary>
+    /// 两种交付方式共用一次筛选和下一条匹配探测；只保存记录下标，不复制事件或修改游标。
+    /// </summary>
+    private (int[] Indices, int Count, int Next) SelectPage(int maximumValues, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_records == null, this);
         ArgumentOutOfRangeException.ThrowIfLessThan(maximumValues, 1);
         cancellationToken.ThrowIfCancellationRequested();
         var records = _records!;
-        var values = new List<HistoryEventFieldList>(Math.Min(maximumValues, records.Length - _offset));
-        var changes = _modified ? new List<ModificationInfo>(values.Capacity) : null;
+        var indices = new int[Math.Min(maximumValues, records.Length - _offset)];
+        var count = 0;
         var next = _offset;
         for (; next < records.Length; next++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var record = records[next];
-            var value = record.ToEvent();
-            if (!_filter!.Matches(value)) continue;
-            if (values.Count == maximumValues) break;
-            values.Add(new HistoryEventFieldList { EventFields = _filter.Select(value) });
-            if (changes != null)
-            {
-                var context = record.Modification!.Value;
-                changes.Add(new ModificationInfo { ModificationTime = context.ModificationTime, UserName = context.UserName,
-                    UpdateType = record.UpdateType });
-            }
+            if (!_filter!.Matches(records[next].ToEvent())) continue;
+            if (count == maximumValues) break;
+            indices[count++] = next;
         }
-        _offset = next;
-        return ValueTask.FromResult(new UaHistoryPage(Array.Empty<UaDataValue>(), changes?.ToArray(), next < records.Length) { Events = values.ToArray() });
+        return (indices, count, next);
+    }
+
+    /// <summary>
+    /// 修改档案的作者、时间和操作类型来自同一记录，独占页与同步编码共用这组映射。
+    /// </summary>
+    private static void SetModification(ModificationInfo target, UaHistoryEventRecord record)
+    {
+        var context = record.Modification!.Value;
+        target.ModificationTime = context.ModificationTime;
+        target.UserName = context.UserName;
+        target.UpdateType = record.UpdateType;
     }
 
     /// <summary>

@@ -12,6 +12,8 @@ await using var server = new UaServer { HistoryStore = history, HistoryOptions =
 
 完整可运行用法见 [SampleHistory.cs](../samples/TGateway.OpcUa.Validation/SampleHistory.cs)：源生成标准请求／响应及静态数值分派实际验证插入、替换、逐项错误、原始分页、修改记录、指定时刻插值、处理历史和注释。
 
+历史请求中的标准详情可用 `UaExtensionObject.FromModel(details)`，让 Binary 编码直接读取源生成模型并写入发送缓冲。发送完成前保持详情和数组内容稳定；需要立即固定正文时使用 `UaMessageEncoding.EncodeExtension(details)`。两种生命周期见[发送标准模型](standard-types.md#发送标准模型)。
+
 原始读取使用 `ReadRawModifiedDetails`。起点、终点、每页数量至少指定两项。不同端点的正向范围为 `[StartTime, EndTime)`，反向范围为 `(EndTime, StartTime]`，相邻查询不会重复返回结束点；起点大于终点或只有终点时反向返回。相等端点读取该时刻，单端点读取保留精确锚点。`ReturnBounds` 增加真实相邻边界，也包含恰好位于结束点的原始值，缺界返回 `BadBoundNotFound`；修改历史不能请求 `ReturnBounds`，否则返回 `BadInvalidArgument`。NumValuesPerNode 限制页长；继续读取由 `ContinuationPoint` 驱动，首个非空页不代表完整结果。
 
 继续请求保持原 NodeId、IndexRange、DataEncoding 和 TimestampsToReturn。Token 单次消费且归当前会话所有，关闭、到期或原节点退役后失效。显式释放时设 `ReleaseContinuationPoints = true`，可省略详情。数量和保留正文均有预算，打开／读取中的游标也占名额。空闲期限在后继历史请求到达时清理，不无条件启动定时任务。
@@ -39,6 +41,42 @@ var details = new ReadProcessedDetails
 
 事件归档使用 `IUaEventHistoryStore`，两个内置 provider 均实现此合同。来源对象或视图通过 `EventNotifierType.HistoryRead | EventNotifierType.HistoryWrite` 显式开放访问。`UpdateEventDetails.Filter.SelectClauses` 固定一批的字段合同，`EventData` 逐行提交；插入／更新必须提供 EventType 与 Time，缺省 EventId 由服务器生成并持久化。EventId 的完整字节是替换／删除身份，同 Time 的多个事件保持独立；Replace 可只提供 EventId 和需修改的字段，未选字段保留，只有 Replace 接受字段 IndexRange。
 
-`ReadEventDetails` 使用事件选择及条件过滤，`ReadEventDetails2.ReadModified` 返回带作者与修改时间的 `HistoryModifiedEvent`，`ReadEventDetailsSorted.SortClause` 支持稳定的多字段排序。不同端点的正向范围为 `[StartTime, EndTime)`，反向范围为 `(EndTime, StartTime]`，结束时刻的全部 EventId 一起排除；相等端点和单端点读取保留锚点的全部事件。空结果及过滤后的尾页直接结束。查询、旧正文及字段计划属于游标快照，后续替换不会改变已打开的读取；排序键数量、保存正文及会话游标均有预算。`DeleteEventDetails` 按 EventId 逐项删除并保存旧版本。完整例子见 [SampleEventHistory.cs](../samples/TGateway.OpcUa.Validation/SampleEventHistory.cs)。
+`ReadEventDetails` 使用事件选择及条件过滤，`ReadEventDetails2.ReadModified` 返回带作者与修改时间的 `HistoryModifiedEvent`，`ReadEventDetailsSorted.SortClause` 支持稳定的多字段排序。不同端点的正向范围为 `[StartTime, EndTime)`，反向范围为 `(EndTime, StartTime]`，结束时刻的全部 EventId 一起排除；相等端点和单端点读取保留锚点的全部事件。空结果及过滤后的尾页直接结束。查询、旧正文及字段计划属于游标快照，后续替换不会改变已打开的读取；排序键数量、保存正文及会话游标均有预算。游标预算包含快照保留的全部字段，未选入响应的字段同样计入。`DeleteEventDetails` 按 EventId 逐项删除并保存旧版本。完整例子见 [SampleEventHistory.cs](../samples/TGateway.OpcUa.Validation/SampleEventHistory.cs)。
+
+直接调用内置 provider 的 `IUaHistoryReader.ReadAsync` 时，每页事件字段及其可变数组由调用方独占；修改已读页面不会改变归档或其他游标。取消读取不会推进该游标，之后可继续读取原位置。自定义 provider 应保持相同的页面所有权约定，并准确报告 `RetainedBytes`，供服务器执行会话总预算检查。
+
+客户端只需逐行处理当前事件页时，可直接消费 `HistoryReadResult.HistoryData`，避免构造整页 `HistoryEventFieldList` 和字段数组：
+
+```csharp
+var rowCount = UaProtocolCodec.ReadHistoryEventSequence(
+    result.HistoryData,
+    (index, isNull, fields) =>
+    {
+        if (isNull) return;
+        foreach (var field in fields)
+            Console.WriteLine($"{index}: {field.Type}");
+    },
+    cancellationToken: cancellationToken);
+```
+
+该入口接受 Binary 编码的 `HistoryEvent`，字段顺序由请求的 `SelectClauses` 决定。`fields` 只在同步回调内有效；需要保留整行时调用 `fields.ToArray()`。返回值为当前页的行数，`-1` 表示外层空引用。
+
+原始值使用 `ReadHistoryDataSequence`，每次直接取得一个 `UaDataValue`。修改历史使用两个回调，按线上顺序先交付全部旧值，再交付修改记录的完整字段：
+
+```csharp
+var counts = UaProtocolCodec.ReadHistoryModifiedDataSequence(
+    result.HistoryData,
+    (index, value) => Console.WriteLine($"{index}: {value.Value}"),
+    (index, modificationTime, updateType, userName) =>
+        Console.WriteLine($"{index}: {modificationTime:O} {updateType} {userName}"),
+    cancellationToken: cancellationToken);
+
+if (counts.DataValues != counts.ModificationInfos)
+    throw new InvalidOperationException("History values and modification records do not match.");
+```
+
+`ReadHistoryModifiedEventSequence` 同样先交付事件行，再交付修改字段，分别返回 `Events` 与 `ModificationInfos` 数量。多数组返回各自原始长度，不隐藏空引用或数量不一致；调用方按业务合同检查对应关系。值中已解码的可变数据归调用方所有，后续回调不会改写它们；只有事件行的外层 `fields` 缓冲在回调后复用。
+
+这些入口由同一协议声明生成，调用结束前检查整页格式、尾随字节和原逻辑配额。取消或失败后已经执行的回调不会回滚；具有事务要求的消费者应先缓存业务结果，再在成功返回后提交。分页仍由原响应的 `ContinuationPoint` 驱动。需要独立可变整页模型或 XML 正文时，使用 `UaMessageEncoding.DecodeExtension`。
 
 两个独立进程的持久化例子见 [History 示例](../samples/TGateway.OpcUa.History/README.md)。标准HistoryServerCapabilities、provider显式声明及实际页上限见[能力发现](history-capabilities.md)，实时数据函数见[聚合监控](aggregate-monitoring.md)。

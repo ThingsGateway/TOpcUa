@@ -59,13 +59,23 @@ internal static class SampleEventHistory
     /// </summary>
     internal static async Task VerifyAsync(UaClient client, CancellationToken cancellationToken)
     {
-        var current = await ReadAsync(client, new ReadEventDetails { StartTime = Origin, EndTime = Origin.AddSeconds(20), Filter = Filter() }, cancellationToken);
+        var currentBody = await ReadAsync(client, new ReadEventDetails { StartTime = Origin, EndTime = Origin.AddSeconds(20), Filter = Filter() }, cancellationToken);
+        var current = UaMessageEncoding.DecodeExtension(currentBody);
         if (current is not HistoryEvent { Events: { Length: 2 } events } || Message(events[0]) != "started" || Message(events[1]) != "corrected"
             || events[0].EventFields![1].GetDateTime() != Origin || events[1].EventFields![1].GetDateTime() != Origin.AddSeconds(10)
             || events[1].EventFields![2].GetUInt16() != 500)
             throw new InvalidOperationException("Event history current values, times or preserved severity are incorrect.");
-        var modified = await ReadAsync(client, new ReadEventDetails2 { StartTime = Origin, EndTime = Origin.AddSeconds(20),
-            Filter = Filter(), ReadModified = true }, cancellationToken);
+        var rows = UaProtocolCodec.ReadHistoryEventSequence(currentBody, (index, isNull, fields) =>
+        {
+            if (isNull || fields.Length != 6 || index > 1
+                || fields[1].GetDateTime() != Origin.AddSeconds(index * 10)
+                || fields[2].GetUInt16() != 500
+                || fields[3].GetLocalizedText().Text != (index == 0 ? "started" : "corrected"))
+                throw new InvalidOperationException("Event history sequential fields are incorrect.");
+        }, cancellationToken: cancellationToken);
+        if (rows != 2) throw new InvalidOperationException("Event history sequential row count is incorrect.");
+        var modified = UaMessageEncoding.DecodeExtension(await ReadAsync(client, new ReadEventDetails2
+            { StartTime = Origin, EndTime = Origin.AddSeconds(20), Filter = Filter(), ReadModified = true }, cancellationToken));
         if (modified is not HistoryModifiedEvent { Events: { Length: 2 } prior, ModificationInfos: { Length: 2 } changes }
             || Message(prior[0]) != "original" || Message(prior[1]) != "removed"
             || changes[0].UpdateType != HistoryUpdateType.Replace || changes[1].UpdateType != HistoryUpdateType.Delete
@@ -108,13 +118,13 @@ internal static class SampleEventHistory
     /// <summary>
     /// 事件Time由选择字段返回，Neither合法；此示例页长足以完成当前和修改两条记录。
     /// </summary>
-    private static async Task<IUaEncodable?> ReadAsync(UaClient client, ReadEventDetails details, CancellationToken cancellationToken)
+    private static async Task<UaExtensionObject> ReadAsync(UaClient client, ReadEventDetails details, CancellationToken cancellationToken)
     {
         var response = await client.HistoryReadAsync(new HistoryReadRequest { HistoryReadDetails = UaMessageEncoding.EncodeExtension(details),
             TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = new[] { new HistoryReadValueId { NodeId = NotifierId } } }, cancellationToken);
         if (response.Results is not { Length: 1 } results || results[0].StatusCode != UaStatusCodes.Good || results[0].ContinuationPoint is { Length: > 0 })
             throw new InvalidOperationException("Event history read did not return the complete expected page.");
-        return UaMessageEncoding.DecodeExtension(results[0].HistoryData);
+        return results[0].HistoryData;
     }
 
     /// <summary>

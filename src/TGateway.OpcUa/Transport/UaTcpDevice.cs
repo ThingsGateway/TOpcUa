@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -12,6 +13,9 @@ namespace TGateway.OpcUa;
 /// </summary>
 public abstract class UaTcpDevice : ReceivedDeviceBase
 {
+    /// <summary>复用Foundation有界发送池，归还前清除帧引用，租期只覆盖一次已等待完成的发送。</summary>
+    private static readonly SendPool<UaTcpSendMessage> FrameMessages = new();
+
     /// <summary>
     /// 当前独立 TCP 设备的本地分块能力，握手只能协商为该值或更小。
     /// </summary>
@@ -101,6 +105,7 @@ public abstract class UaTcpDevice : ReceivedDeviceBase
     /// <summary>
     /// 将一帧交给 Foundation 的设备发送路径，并保留取消与错误结果。
     /// </summary>
+    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
     protected async ValueTask SendFrameAsync(IClientChannel client, ReadOnlyMemory<byte> frame, CancellationToken cancellationToken)
     {
         if (client is IUaExternalChannel external)
@@ -108,7 +113,8 @@ public abstract class UaTcpDevice : ReceivedDeviceBase
             await external.SendFrameAsync(frame, cancellationToken).ConfigureAwait(false);
             return;
         }
-        using var send = new UaTcpSendMessage(frame);
+        using var send = FrameMessages.Get();
+        send.SetFrame(frame);
         var result = await SendAsync(client, send, cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
