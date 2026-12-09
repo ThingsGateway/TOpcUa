@@ -131,6 +131,139 @@ public sealed class LegacyTypeTransportTests
         Assert.That(loader.Registry.Decode(stored)!["Text"], Is.EqualTo("updated"));
     }
 
+    /// <summary>类型属性读取遇到低于请求数的服务限制后缩批，并按原属性顺序恢复完整结构定义。</summary>
+    [TestCase(0)]
+    [TestCase(10_000)]
+    public async Task TypeMetadataReadAdaptsToLowerServiceOperationLimit(int advertisedLimit)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await using var server = new UaServer();
+        Install(server);
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, timeout.Token);
+        await using var client = new UaClient();
+        await client.ConnectAsync(endpoint, timeout.Token);
+        await client.OpenSessionAsync(timeout.Token);
+        var readSizes = new System.Collections.Concurrent.ConcurrentQueue<int>();
+        var browseSizes = new System.Collections.Concurrent.ConcurrentQueue<int>();
+        var transport = new UaTypeDiscoveryTransport(async (request, token) =>
+        {
+            switch (request)
+            {
+                case ReadRequest read:
+                    var count = read.NodesToRead!.Length;
+                    readSizes.Enqueue(count);
+                    if (count > 1)
+                        return new ReadResponse { ResponseHeader = new ResponseHeader { ServiceResult = UaStatusCodes.BadTooManyOperations } };
+                    return await client.ReadAsync(read, token);
+                case BrowseRequest browse:
+                    browseSizes.Enqueue(browse.NodesToBrowse!.Length);
+                    return await client.BrowseAsync(browse, token);
+                case BrowseNextRequest next:
+                    return await client.BrowseNextAsync(next, token);
+                default:
+                    throw new InvalidOperationException("Unexpected complex type discovery service.");
+            }
+        });
+        using var loader = new UaComplexTypeLoader(transport, advertisedLimit, 10_000);
+
+        var descriptor = await loader.LoadAsync(Frame, timeout.Token);
+
+        Assert.That(descriptor.NamespaceUri, Is.EqualTo(server.ApplicationUri));
+        Assert.That(descriptor.Fields.Select(field => field.Name), Is.EqualTo(new[] { "State", "Nested", "Samples", "Text" }));
+        Assert.That(loader.Registry.TryGet(Inner, out var inner), Is.True);
+        Assert.That(inner!.Fields.Single().Name, Is.EqualTo("Counter"));
+        Assert.That(readSizes.Take(4), Is.EqualTo(new[] { 1, 3, 2, 1 }));
+        Assert.That(browseSizes.Any(static count => count > 1), Is.True);
+        Assert.That(loader.Registry.TryGet(Mode, out _), Is.True);
+    }
+
+    /// <summary>旧式类型目录浏览遇到实际上限低于已公布值时缩小请求并完整恢复类型身份。</summary>
+    [TestCase(0)]
+    [TestCase(10_000)]
+    public async Task TypeHierarchyBrowseAdaptsToLowerServiceOperationLimit(int advertisedLimit)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await using var server = new UaServer();
+        Install(server);
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, timeout.Token);
+        await using var client = new UaClient();
+        await client.ConnectAsync(endpoint, timeout.Token);
+        await client.OpenSessionAsync(timeout.Token);
+        var browseSizes = new System.Collections.Concurrent.ConcurrentQueue<(int Count, bool Accepted)>();
+        var transport = new UaTypeDiscoveryTransport(async (request, token) =>
+        {
+            switch (request)
+            {
+                case ReadRequest read:
+                    return await client.ReadAsync(read, token);
+                case BrowseRequest browse:
+                    var count = browse.NodesToBrowse!.Length;
+                    var accepted = count <= 1;
+                    browseSizes.Enqueue((count, accepted));
+                    if (!accepted)
+                        return new BrowseResponse { ResponseHeader = new ResponseHeader { ServiceResult = UaStatusCodes.BadTooManyOperations } };
+                    return await client.BrowseAsync(browse, token);
+                case BrowseNextRequest next:
+                    return await client.BrowseNextAsync(next, token);
+                default:
+                    throw new InvalidOperationException("Unexpected complex type discovery service.");
+            }
+        });
+        using var loader = new UaComplexTypeLoader(transport, 10_000, advertisedLimit);
+
+        var descriptor = await loader.LoadAsync(Frame, timeout.Token);
+
+        Assert.That(descriptor.Fields.Select(field => field.Name), Is.EqualTo(new[] { "State", "Nested", "Samples", "Text" }));
+        Assert.That(loader.Registry.TryGet(Inner, out var inner), Is.True);
+        Assert.That(inner!.Fields.Single().Name, Is.EqualTo("Counter"));
+        var requests = browseSizes.ToArray();
+        Assert.That(requests.Any(static request => !request.Accepted && request.Count > 1), Is.True);
+        var acceptedSizes = requests.Where(static request => request.Accepted).Select(static request => request.Count).ToArray();
+        Assert.That(acceptedSizes, Is.Not.Empty);
+        Assert.That(acceptedSizes, Is.All.EqualTo(1));
+    }
+
+    /// <summary>已知单次操作上限为一时，类型属性和旧式目录从首批起即遵守限制。</summary>
+    [Test]
+    public async Task TypeDiscoveryRespectsKnownServiceOperationLimits()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await using var server = new UaServer { MaximumServiceOperations = 1 };
+        Install(server);
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, timeout.Token);
+        await using var client = new UaClient();
+        await client.ConnectAsync(endpoint, timeout.Token);
+        await client.OpenSessionAsync(timeout.Token);
+        var requestSizes = new System.Collections.Concurrent.ConcurrentQueue<int>();
+        var transport = new UaTypeDiscoveryTransport(async (request, token) =>
+        {
+            switch (request)
+            {
+                case ReadRequest read:
+                    requestSizes.Enqueue(read.NodesToRead!.Length);
+                    return await client.ReadAsync(read, token);
+                case BrowseRequest browse:
+                    requestSizes.Enqueue(browse.NodesToBrowse!.Length);
+                    return await client.BrowseAsync(browse, token);
+                case BrowseNextRequest next:
+                    return await client.BrowseNextAsync(next, token);
+                default:
+                    throw new InvalidOperationException("Unexpected complex type discovery service.");
+            }
+        });
+        using var loader = new UaComplexTypeLoader(transport, 1, 1);
+
+        var descriptor = await loader.LoadAsync(Frame, timeout.Token);
+
+        Assert.That(descriptor.BinaryEncodingId, Is.EqualTo(FrameEncoding));
+        Assert.That(descriptor.Fields.Select(field => field.Name), Is.EqualTo(new[] { "State", "Nested", "Samples", "Text" }));
+        Assert.That(requestSizes, Is.Not.Empty);
+        Assert.That(requestSizes, Is.All.EqualTo(1));
+    }
+
     /// <summary>
     /// 无效长度类型和错误描述身份都不能发布部分模型，纠正远端后相同装载器能够重试。
     /// </summary>

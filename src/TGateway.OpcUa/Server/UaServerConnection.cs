@@ -1857,11 +1857,11 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     /// <summary>
     /// 所有批量服务共用操作数边界，避免单个请求无限占用 CPU。
     /// </summary>
-    private static void ValidateCount(Array? operations)
+    private void ValidateCount(Array? operations)
     {
         if (operations == null || operations.Length == 0)
             throw new UaException(UaStatusCodes.BadNothingToDo, "UA service has no operations.");
-        if (operations.Length > MaximumServiceOperations)
+        if (operations.Length > _server.MaximumServiceOperations)
             throw new UaException(UaStatusCodes.BadTooManyOperations, "UA service operation limit exceeded.");
     }
 

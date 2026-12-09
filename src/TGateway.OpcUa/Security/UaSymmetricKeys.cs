@@ -7,7 +7,7 @@ using TGateway.OpcUa.Protocol;
 namespace TGateway.OpcUa;
 
 /// <summary>
-/// 一代单方向派生材料及其CBC实例；所属通道串行使用，退场时一并清除秘密和密码句柄。
+/// 一代单方向派生材料及其密码实例；所属通道串行使用，退场时一并清除秘密和密码句柄。
 /// </summary>
 internal sealed class UaSymmetricKeys : IDisposable
 {
@@ -22,9 +22,9 @@ internal sealed class UaSymmetricKeys : IDisposable
     private readonly bool _receiving;
 
     /// <summary>
-    /// 保留本代的密钥和初始向量，以便提供程序失败后重新创建初始状态。
+    /// 本代固定一个 CBC 或 AEAD 提供程序。CBC 另持有单方向变换，以便处理完成后重置初始向量。
     /// </summary>
-    private readonly Aes? _algorithm;
+    private readonly IDisposable? _algorithm;
 
     /// <summary>
     /// 每次完成后重置到初始向量的单方向实例，失败后立即丢弃。
@@ -42,22 +42,28 @@ internal sealed class UaSymmetricKeys : IDisposable
     internal byte[] Material { get; }
 
     /// <summary>
-    /// 接管已经派生完毕的材料，只为CBC加密模式创建可复用密码实例。
+    /// 接管派生材料，AEAD 的签名与加密模式均按本代密钥导入一次；CBC 加密使用本方向变换。
     /// </summary>
     internal UaSymmetricKeys(byte[] material, UaSecurityPolicy policy, MessageSecurityMode mode, bool receiving)
     {
         Material = material;
         _policy = policy;
         _receiving = receiving;
-        if (mode != MessageSecurityMode.SignAndEncrypt || policy.AuthenticatedEncryption)
-            return;
-        _algorithm = Aes.Create();
         try
         {
-            _algorithm.Mode = CipherMode.CBC;
-            _algorithm.Padding = PaddingMode.None;
-            _algorithm.SetKey(material.AsSpan(policy.SignatureKeyLength, policy.EncryptionKeyLength));
-            _algorithm.IV = material.AsSpan(policy.SignatureKeyLength + policy.EncryptionKeyLength,
+            if (policy is UaEphemeralSecurityPolicy { AuthenticatedEncryption: true } ephemeral)
+            {
+                var key = material.AsSpan(0, policy.EncryptionKeyLength);
+                _algorithm = ephemeral.UsesChaCha ? new ChaCha20Poly1305(key) : new AesGcm(key, policy.SignatureLength);
+                return;
+            }
+            if (mode != MessageSecurityMode.SignAndEncrypt) return;
+            var aes = Aes.Create();
+            _algorithm = aes;
+            aes.Mode = CipherMode.CBC;
+            aes.Padding = PaddingMode.None;
+            aes.SetKey(material.AsSpan(policy.SignatureKeyLength, policy.EncryptionKeyLength));
+            aes.IV = material.AsSpan(policy.SignatureKeyLength + policy.EncryptionKeyLength,
                 policy.InitializationVectorLength).ToArray();
             _transform = CreateTransform();
         }
@@ -65,6 +71,36 @@ internal sealed class UaSymmetricKeys : IDisposable
         {
             Dispose();
             throw;
+        }
+    }
+
+    /// <summary>发送许可内使用本代私有密码实例，每帧的 nonce 和认证头由通道独立提供。</summary>
+    internal void EncryptAuthenticated(ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> plaintext, Span<byte> ciphertext,
+        Span<byte> tag, ReadOnlySpan<byte> associatedData)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_algorithm is AesGcm aes)
+            aes.Encrypt(nonce, plaintext, ciphertext, tag, associatedData);
+        else
+            ((ChaCha20Poly1305)_algorithm!).Encrypt(nonce, plaintext, ciphertext, tag, associatedData);
+    }
+
+    /// <summary>接收许可内验证本帧，认证失败时清零目标并保留本代处理后续消息的资格。</summary>
+    internal void DecryptAuthenticated(ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> tag,
+        Span<byte> plaintext, ReadOnlySpan<byte> associatedData)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        try
+        {
+            if (_algorithm is AesGcm aes)
+                aes.Decrypt(nonce, ciphertext, tag, plaintext, associatedData);
+            else
+                ((ChaCha20Poly1305)_algorithm!).Decrypt(nonce, ciphertext, tag, plaintext, associatedData);
+        }
+        catch (CryptographicException exception)
+        {
+            CryptographicOperations.ZeroMemory(plaintext);
+            throw new UaException(UaStatusCodes.BadSecurityChecksFailed, "The AEAD authentication tag is invalid.", exception);
         }
     }
 
@@ -110,7 +146,7 @@ internal sealed class UaSymmetricKeys : IDisposable
     /// 使用未改变的本代密钥和初始向量重建方向固定的密码实例。
     /// </summary>
     private ICryptoTransform CreateTransform()
-        => _receiving ? _algorithm!.CreateDecryptor() : _algorithm!.CreateEncryptor();
+        => _receiving ? ((Aes)_algorithm!).CreateDecryptor() : ((Aes)_algorithm!).CreateEncryptor();
 
     /// <summary>
     /// 所属通道双方向排空后释放密码资源并清零材料。

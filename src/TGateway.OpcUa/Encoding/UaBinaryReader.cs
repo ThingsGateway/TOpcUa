@@ -52,7 +52,7 @@ public ref struct UaBinaryReader
     /// <summary>GUID 身份最多保留五百一十二个装箱，持续变化的节点不会增加表容量。</summary>
     private const int GuidNodeIdCacheCapacity = 512;
 
-    /// <summary>首次读取 GUID 标量才创建固定槽位，只保存不可变身份，不持有接收正文或连接。</summary>
+    /// <summary>首次读取 GUID 标量才创建固定槽位，槽内存放完整 GUID 或已物化的节点。</summary>
     private static object?[]? _guidNodeIdStorage;
 
     /// <summary>
@@ -120,7 +120,7 @@ public ref struct UaBinaryReader
     private UaLocalizedVariantCache _localizedVariants;
 
     /// <summary>
-    /// 当前读取器最近装箱的只读节点身份，重复事件字段复用同一数值或文本载体。
+    /// 当前读取器最近解码的不可变身份，保存节点装箱或完整 GUID 载体。
     /// </summary>
     private object? _lastNodeId;
 
@@ -128,6 +128,9 @@ public ref struct UaBinaryReader
     /// 前一个不同的只读节点身份，覆盖事件类型与来源交替出现，缓存大小始终固定。
     /// </summary>
     private object? _previousNodeId;
+
+    /// <summary>近期槽保存完整 GUID 时随引用保留命名空间，其他节点的命名空间已经在装箱内。</summary>
+    private ushort _lastGuidNamespace, _previousGuidNamespace;
 
     /// <summary>普通及扩展节点数组共用两个近期 GUID 身份，完整命名空间参与匹配。</summary>
     private UaGuidNodeIdCache _guidNodeIds;
@@ -140,6 +143,9 @@ public ref struct UaBinaryReader
 
     /// <summary>客户端会话响应按会话共享短文本；独立读取器使用可整体回收的临时表。</summary>
     private readonly UaDecodedTextCache? _responseTextCache;
+
+    /// <summary>仅同步读取活跃会话的借用响应时可建立私有线字节快照。</summary>
+    private readonly UaResponseBodyCache? _responseBodies;
 
     /// <summary>
     /// 在读取字段前限制输入整体大小。
@@ -163,12 +169,13 @@ public ref struct UaBinaryReader
     /// <summary>借用接收者独占的完整响应；只有扩展正文可保存切片，其他可变字段仍立即复制。</summary>
     internal UaBinaryReader(ReadOnlyMemory<byte> ownedInput, UaEncodingLimits? limits, bool deferExtensionBodies,
         UaMetadataTextCache? metadataTextCache = null, UaDecodedTextCache? nodeIdTextCache = null,
-        UaDecodedTextCache? responseTextCache = null)
+        UaDecodedTextCache? responseTextCache = null, UaResponseBodyCache? responseBodies = null)
         : this(ownedInput.Span, limits)
     {
         _metadataTextCache = metadataTextCache;
         _nodeIdTextCache = nodeIdTextCache;
         _responseTextCache = responseTextCache;
+        _responseBodies = responseBodies;
         _ownedInput = deferExtensionBodies ? ownedInput : default;
         var retainedLength = MemoryMarshal.TryGetArray(_ownedInput, out var buffer) ? buffer.Array?.Length ?? 0 : _ownedInput.Length;
         _minimumDeferredBodyLength = Math.Max(MinimumDeferredBodyLength,
@@ -656,15 +663,20 @@ public ref struct UaBinaryReader
         {
             var namespaceIndex = ReadUInt16();
             var identifier = ReadGuid();
-            if (_lastNodeId is UaNodeId last
-                && last.NamespaceIndex == namespaceIndex && last.HasGuidIdentifier(identifier))
-                return new UaVariant(UaBuiltInType.NodeId, _lastNodeId);
-            if (_previousNodeId is UaNodeId previous
-                && previous.NamespaceIndex == namespaceIndex && previous.HasGuidIdentifier(identifier))
-                return PromotePreviousNodeId();
+            if (MatchesGuidNodeId(_lastNodeId, _lastGuidNamespace, identifier, namespaceIndex))
+                return ReuseLastGuid(namespaceIndex);
+            if (MatchesGuidNodeId(_previousNodeId, _previousGuidNamespace, identifier, namespaceIndex))
+            {
+                (_previousNodeId, _lastNodeId) = (_lastNodeId, _previousNodeId);
+                (_previousGuidNamespace, _lastGuidNamespace) = (_lastGuidNamespace, _previousGuidNamespace);
+                return ReuseLastGuid(namespaceIndex);
+            }
             _previousNodeId = _lastNodeId;
+            _previousGuidNamespace = _lastGuidNamespace;
             _lastNodeId = GetGuidNodeIdStorage(identifier, namespaceIndex);
-            return new UaVariant(UaBuiltInType.NodeId, _lastNodeId);
+            _lastGuidNamespace = namespaceIndex;
+            return _lastNodeId is Guid ? UaVariant.FromGuidStorage(_lastNodeId, namespaceIndex)
+                : new UaVariant(UaBuiltInType.NodeId, _lastNodeId);
         }
         else
         {
@@ -677,7 +689,22 @@ public ref struct UaBinaryReader
                 return PromotePreviousNodeId();
         }
         _previousNodeId = _lastNodeId;
+        _previousGuidNamespace = _lastGuidNamespace;
         _lastNodeId = node.Kind == UaNodeId.NumericKind ? GetNumericNodeIdStorage(node) : node;
+        return new UaVariant(UaBuiltInType.NodeId, _lastNodeId);
+    }
+
+    /// <summary>完整标识和命名空间都相同时才使用近期槽位，装箱节点可共享不可变后缀。</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool MatchesGuidNodeId(object? storage, ushort storedNamespace, Guid identifier, ushort namespaceIndex)
+        => storage is Guid complete ? storedNamespace == namespaceIndex && complete == identifier
+            : storage is UaNodeId node && node.NamespaceIndex == namespaceIndex && node.HasGuidIdentifier(identifier);
+
+    /// <summary>同一身份在一条消息中再次出现时才物化节点对象，此后两种公开读取均复用它。</summary>
+    private UaVariant ReuseLastGuid(ushort namespaceIndex)
+    {
+        if (_lastNodeId is Guid)
+            _lastNodeId = new UaNodeId(_lastNodeId, namespaceIndex);
         return new UaVariant(UaBuiltInType.NodeId, _lastNodeId);
     }
 
@@ -706,11 +733,19 @@ public ref struct UaBinaryReader
         if (stored is UaNodeId cached
             && cached.NamespaceIndex == namespaceIndex && cached.HasGuidIdentifier(identifier))
             return stored;
-        var previous = _lastNodeId is UaNodeId last && last.Kind == UaNodeId.GuidKind ? last
-            : stored is UaNodeId prior ? prior : default;
-        object node = new UaNodeId(identifier, namespaceIndex, previous);
-        Volatile.Write(ref storage[slot], node);
-        return node;
+        if (stored is Guid complete && complete == identifier)
+        {
+            object repeated = new UaNodeId(stored, namespaceIndex);
+            Volatile.Write(ref storage[slot], repeated);
+            return repeated;
+        }
+        var priorStorage = _lastNodeId is Guid || _lastNodeId is UaNodeId { Kind: UaNodeId.GuidKind }
+            ? _lastNodeId : stored;
+        var suffix = priorStorage is UaNodeId prior ? prior.GuidStorage : priorStorage;
+        object result = suffix is Guid && UaNodeId.HasGuidSuffix(suffix, identifier)
+            ? (object)new UaNodeId(suffix, Unsafe.As<Guid, uint>(ref identifier), namespaceIndex) : identifier;
+        Volatile.Write(ref storage[slot], result);
+        return result;
     }
 
     /// <summary>
@@ -719,6 +754,7 @@ public ref struct UaBinaryReader
     private UaVariant PromotePreviousNodeId()
     {
         var storage = _previousNodeId;
+        (_previousGuidNamespace, _lastGuidNamespace) = (_lastGuidNamespace, _previousGuidNamespace);
         _previousNodeId = _lastNodeId;
         _lastNodeId = storage;
         return new UaVariant(UaBuiltInType.NodeId, storage);
@@ -881,7 +917,7 @@ public ref struct UaBinaryReader
         if (encoding == 0)
             return new UaExtensionObject(id, encoding);
         var textCache = encoding == UaExtensionObjectEncodings.Binary ? _responseTextCache?.Reference : null;
-        if (_ownedInput.IsEmpty && !_segmentedInput)
+        if (_responseBodies == null && _ownedInput.IsEmpty && !_segmentedInput)
         {
             var body = ReadByteString();
             return textCache != null && body != null ? UaExtensionObject.FromOwnedBody(id, encoding, body, textCache)
@@ -903,9 +939,15 @@ public ref struct UaBinaryReader
                 : new UaExtensionObject(id, encoding, owned);
         }
         var bytes = ReadRaw(length);
-        if (length >= _minimumDeferredBodyLength)
+        if (!_ownedInput.IsEmpty && length >= _minimumDeferredBodyLength)
             return UaExtensionObject.FromOwnedBody(id, encoding, _ownedInput.Slice(offset, length), textCache);
-        var copy = bytes.ToArray();
+        if (_responseBodies != null && encoding == UaExtensionObjectEncodings.Binary
+            && length is >= UaResponseBodyCache.MinimumLength and <= UaResponseBodyCache.MaximumLength
+            && id is { Kind: 0, NamespaceIndex: 0, NumericIdentifier: Protocol.UaBinaryEncodingIds.HistoryModifiedData
+                or Protocol.UaBinaryEncodingIds.EventNotificationList })
+            return _responseBodies.Capture(id, bytes, textCache);
+        var copy = GC.AllocateUninitializedArray<byte>(length);
+        bytes.CopyTo(copy);
         return textCache != null ? UaExtensionObject.FromOwnedBody(id, encoding, copy, textCache)
             : new UaExtensionObject(id, encoding, copy);
     }

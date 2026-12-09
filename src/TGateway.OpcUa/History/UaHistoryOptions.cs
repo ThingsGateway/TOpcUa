@@ -101,7 +101,7 @@ public sealed record UaHistoryOptions
     /// <summary>
     /// 使用前拒绝零容量、溢出页长和非法时间，两个指定时刻选项允许零以沿用缺省行为。
     /// </summary>
-    internal void Validate()
+    public void Validate()
     {
         if (PageSize is < 1 or > 10000 || AtTimePageSize is < 0 or > 10000 || MaximumAtTimeValuesPerRequest < 0
             || MaximumContinuationPoints is < 1 or > 10000

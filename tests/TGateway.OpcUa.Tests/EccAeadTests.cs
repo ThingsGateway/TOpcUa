@@ -49,6 +49,41 @@ public sealed class EccAeadTests
     [OneTimeTearDown]
     public void ReleaseIssuer() => _issuer.Dispose();
 
+    /// <summary>热态发送只写预分配帧；已导入的本代 AES 密钥应能连续保护不同序号而不分配新句柄。</summary>
+    [TestCase(MessageSecurityMode.Sign)]
+    [TestCase(MessageSecurityMode.SignAndEncrypt)]
+    public void ReusesImportedKeyForConsecutiveFrames(MessageSecurityMode mode)
+    {
+        var policy = UaEccSecurityPolicies.Get(UaSecurityPolicies.ECC_nistP256_AesGcm)!;
+        using var local = _issuer.CreateEllipticApplication(policy.Curve);
+        using var peer = _issuer.CreateEllipticApplication(policy.Curve);
+        using var protection = policy.CreateProtection(mode, local, peer, default, default);
+        var material = RandomNumberGenerator.GetBytes(policy.KeyMaterialLength(mode));
+        using var sendKeys = new UaSymmetricKeys(material, policy, mode, false);
+        using var buffer = UaMessageEncoding.CreateBuffer();
+        var body = new byte[64];
+        uint previous = 0;
+        for (; previous < 256; previous++)
+            protection.EncodeToBuffer(UaTcpMessageType.Message, (byte)'F', ChannelId, TokenId, previous + 1,
+                RequestId, body, 104, buffer, sendKeys, previous);
+        var start = GC.GetAllocatedBytesForCurrentThread();
+        ReadOnlyMemory<byte> last = default;
+        for (; previous < 4352; previous++)
+            last = protection.EncodeToBuffer(UaTcpMessageType.Message, (byte)'F', ChannelId, TokenId, previous + 1,
+                RequestId, body, 104, buffer, sendKeys, previous);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+        using var receiveKeys = new UaSymmetricKeys(material.ToArray(), policy, mode, true);
+        using var frame = Frame(last.ToArray());
+        var decoded = protection.Decode(frame, receiveKeys, previous - 1);
+        Assert.That(BinaryPrimitives.ReadUInt32LittleEndian(decoded.Content.Span), Is.EqualTo(previous));
+        Assert.That(decoded.Content.Span[UaSecureConversation.SequenceHeaderLength..].SequenceEqual(body), Is.True);
+        Assert.That(allocated, Is.LessThanOrEqualTo(4096L));
+        sendKeys.Dispose();
+        Assert.That(material.All(static b => b == 0), Is.True);
+        Assert.That(() => protection.EncodeToBuffer(UaTcpMessageType.Message, (byte)'F', ChannelId, TokenId, previous + 1,
+            RequestId, body, 104, buffer, sendKeys, previous), Throws.TypeOf<ObjectDisposedException>());
+    }
+
     /// <summary>
     /// 八个算法/曲线和两种模式完整保留身份，独立列出预期密钥尺寸。
     /// </summary>

@@ -120,7 +120,7 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
         NamespaceIndex = namespaceIndex;
         Kind = GuidKind;
         _numericIdentifier = Unsafe.As<Guid, uint>(ref identifier);
-        if (previous.Kind == GuidKind && previous.HasGuidSuffix(identifier))
+        if (previous.Kind == GuidKind && HasGuidSuffix(previous._identifier!, identifier))
         {
             _identifier = previous._identifier;
             return;
@@ -128,17 +128,35 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
         _identifier = identifier;
     }
 
+    /// <summary>接管保存完整 GUID 的不可变装箱，首字段与普通 GUID 节点使用同一布局。</summary>
+    internal UaNodeId(object guidStorage, ushort namespaceIndex)
+        : this(guidStorage, Unsafe.As<Guid, uint>(ref Unsafe.Unbox<Guid>(guidStorage)), namespaceIndex)
+    {
+    }
+
+    /// <summary>独立首字段可复用旧标识的十二字节后缀，旧节点保持只读。</summary>
+    internal UaNodeId(object guidStorage, uint prefix, ushort namespaceIndex)
+    {
+        _identifier = guidStorage;
+        _numericIdentifier = prefix;
+        NamespaceIndex = namespaceIndex;
+        Kind = GuidKind;
+    }
+
+    /// <summary>解码器复用当前节点的不可变 GUID 载体，默认节点的存储为空。</summary>
+    internal object? GuidStorage => _identifier;
+
     /// <summary>完整 GUID 比较先核对内联首字段，再直接读取不可变后缀，避免在缓存探测中重建临时 GUID。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool HasGuidIdentifier(Guid identifier)
         => Kind == GuidKind && _numericIdentifier == Unsafe.As<Guid, uint>(ref identifier)
-            && HasGuidSuffix(identifier);
+            && HasGuidSuffix(_identifier!, identifier);
 
     /// <summary>仅供已确认 GUID 形式的内部路径使用，以两个原始字段比较全部十二字节后缀。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool HasGuidSuffix(Guid identifier)
+    internal static bool HasGuidSuffix(object storage, Guid identifier)
     {
-        ref var stored = ref Unsafe.Unbox<Guid>(_identifier!);
+        ref var stored = ref Unsafe.Unbox<Guid>(storage);
         return Unsafe.Add(ref Unsafe.As<Guid, uint>(ref stored), 1)
                 == Unsafe.Add(ref Unsafe.As<Guid, uint>(ref identifier), 1)
             && Unsafe.Add(ref Unsafe.As<Guid, ulong>(ref stored), 1)

@@ -18,6 +18,12 @@ public sealed class UaComplexTypeLoader : IDisposable
     /// </summary>
     private readonly IUaServiceTransport _transport;
 
+    /// <summary>按当前服务会话已验证的读取批次，避免复杂类型元数据反复试探已拒绝的数量。</summary>
+    private int _maxNodesPerRead;
+
+    /// <summary>按当前服务会话已验证的浏览批次，避免类型目录反复试探已拒绝的数量。</summary>
+    private int _maxNodesPerBrowse;
+
     /// <summary>
     /// 真实客户端提供会话代次通知，自定义传输仍由其所有者显式失效。
     /// </summary>
@@ -62,9 +68,25 @@ public sealed class UaComplexTypeLoader : IDisposable
     /// 绑定服务传输与可选共享注册表。
     /// </summary>
     public UaComplexTypeLoader(IUaServiceTransport transport, UaComplexTypeRegistry? registry = null)
+        : this(transport, 0, 0, registry)
+    {
+    }
+
+    /// <summary>绑定现有服务通道及已公布的 Read、Browse 节点上限；零表示尚未获知。</summary>
+    /// <param name="transport">当前会话使用的服务传输。</param>
+    /// <param name="maxNodesPerRead">单次 Read 的已知节点上限；零表示未知，负数无效。</param>
+    /// <param name="maxNodesPerBrowse">单次 Browse 的已知节点上限；零表示未知，负数无效。</param>
+    /// <param name="registry">可选的类型注册表；省略时为本装载器创建注册表。</param>
+    /// <exception cref="ArgumentOutOfRangeException">任一节点上限为负数。</exception>
+    public UaComplexTypeLoader(IUaServiceTransport transport, int maxNodesPerRead, int maxNodesPerBrowse,
+        UaComplexTypeRegistry? registry = null)
     {
         ArgumentNullException.ThrowIfNull(transport);
+        if (maxNodesPerRead < 0) throw new ArgumentOutOfRangeException(nameof(maxNodesPerRead));
+        if (maxNodesPerBrowse < 0) throw new ArgumentOutOfRangeException(nameof(maxNodesPerBrowse));
         _transport = transport;
+        _maxNodesPerRead = maxNodesPerRead;
+        _maxNodesPerBrowse = maxNodesPerBrowse;
         Registry = registry ?? new UaComplexTypeRegistry();
         _client = transport as IUaSessionSource;
         if (_client != null)
@@ -172,7 +194,7 @@ public sealed class UaComplexTypeLoader : IDisposable
                     throw new UaException(UaStatusCodes.BadDecodingError, "Server namespace table is not available or invalid.");
                 namespaces = (string[])uris.Clone();
             }
-            var discovery = new UaLegacyTypeDiscovery(_transport, namespaces, Registry.MaximumTypes);
+            var discovery = CreateLegacyTypeDiscovery(namespaces);
             var result = await discovery.LoadXmlDictionariesAsync(linked.Token).ConfigureAwait(false);
             lock (_stateGate)
             {
@@ -252,7 +274,7 @@ public sealed class UaComplexTypeLoader : IDisposable
                 }
             }
             var graph = new Dictionary<UaNodeId, UaTypeDescriptor>();
-            var discovery = new UaLegacyTypeDiscovery(_transport, namespaces, Registry.MaximumTypes);
+            var discovery = CreateLegacyTypeDiscovery(namespaces);
             await DiscoverAsync(id, namespaces, graph, new HashSet<UaNodeId>(), discovery, 0, cancellationToken).ConfigureAwait(false);
             lock (_stateGate)
             {
@@ -288,26 +310,17 @@ public sealed class UaComplexTypeLoader : IDisposable
         if (id.NamespaceIndex >= namespaces.Length)
             throw new UaException(UaStatusCodes.BadDecodingError, "Unknown data type namespace index.");
         active.Add(id);
-        var response = await _transport.ReadAsync(new ReadRequest
-        {
-            TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[]
-            {
-                new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.DataTypeDefinition },
-                new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.BrowseName },
-                new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.IsAbstract }
-            }
-        }, cancellationToken).ConfigureAwait(false);
-        if (response.Results is not { Length: 3 } || (response.Results[1].StatusCode & UaStatusCodeMasks.BadSeverity) != 0)
+        var values = await ReadDefinitionAttributesAsync(id, cancellationToken).ConfigureAwait(false);
+        if ((values[1].StatusCode & UaStatusCodeMasks.BadSeverity) != 0)
             throw new UaException(UaStatusCodes.BadDecodingError, "Incomplete data type definition or browse name response.");
-        var name = response.Results[1].Value?.Value is UaQualifiedName browseName ? browseName.Name ?? id.ToString() : id.ToString();
-        var definitionValue = response.Results[0];
+        var name = values[1].Value?.Value is UaQualifiedName browseName ? browseName.Name ?? id.ToString() : id.ToString();
+        var definitionValue = values[0];
         var definition = (definitionValue.StatusCode & UaStatusCodeMasks.BadSeverity) == 0 && definitionValue.Value?.Value is UaExtensionObject extension
             ? UaMessageEncoding.DecodeExtension(extension) : null;
         UaTypeDescriptor descriptor;
         if (definition is StructureDefinition structure)
         {
-            var abstractValue = response.Results[2];
+            var abstractValue = values[2];
             if ((abstractValue.StatusCode & UaStatusCodeMasks.BadSeverity) != 0 || abstractValue.Value?.Value is not bool isAbstract)
                 throw new UaException((abstractValue.StatusCode & UaStatusCodeMasks.BadSeverity) != 0
                     ? abstractValue.StatusCode : UaStatusCodes.BadDecodingError, "Structure abstract metadata is not available or invalid.");
@@ -438,6 +451,80 @@ public sealed class UaComplexTypeLoader : IDisposable
         active.Remove(id);
     }
 
+    /// <summary>按已知读取上限提交三项类型元数据，服务端拒绝时缩批并按请求位置还原结果。</summary>
+    private async ValueTask<UaDataValue[]> ReadDefinitionAttributesAsync(UaNodeId id, CancellationToken cancellationToken)
+    {
+        var reads = new[]
+        {
+            new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.DataTypeDefinition },
+            new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.BrowseName },
+            new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.IsAbstract }
+        };
+        var values = new UaDataValue[reads.Length];
+        var offset = 0;
+        while (offset < reads.Length)
+        {
+            var count = GetReadBatchSize(reads.Length - offset);
+            var batch = reads.AsSpan(offset, count).ToArray();
+            try
+            {
+                var response = await _transport.ReadAsync(new ReadRequest
+                {
+                    TimestampsToReturn = TimestampsToReturn.Neither,
+                    NodesToRead = batch
+                }, cancellationToken).ConfigureAwait(false);
+                if (response.ResponseHeader.ServiceResult == UaStatusCodes.BadTooManyOperations)
+                    throw new UaException(response.ResponseHeader.ServiceResult, "The server rejected the type metadata read batch.") { IsServiceResponse = true };
+                if ((response.ResponseHeader.ServiceResult & UaStatusCodeMasks.BadSeverity) != 0)
+                    throw new UaException(response.ResponseHeader.ServiceResult, "The type metadata read failed.") { IsServiceResponse = true };
+                if (response.Results is not { } results || results.Length != count)
+                    throw new UaException(UaStatusCodes.BadUnexpectedError, "The type metadata response does not match its request count.");
+                Array.Copy(results, 0, values, offset, count);
+                offset += count;
+            }
+            catch (UaException exception) when (exception.IsServiceResponse
+                && exception.StatusCode == UaStatusCodes.BadTooManyOperations && count > 1)
+            {
+                ReduceReadBatchSize(count);
+            }
+        }
+        return values;
+    }
+
+    /// <summary>并发或递归装载遇到服务限制时，原子保留已经验证的较小读取批次。</summary>
+    private void ReduceReadBatchSize(int rejectedCount)
+    {
+        LowerBatchLimit(ref _maxNodesPerRead, rejectedCount);
+    }
+
+    /// <summary>使用服务端已公布或请求失败后学习的读取上限。</summary>
+    private int GetReadBatchSize(int remaining) => GetBatchSize(Volatile.Read(ref _maxNodesPerRead), remaining);
+
+    /// <summary>使用服务端已公布或请求失败后学习的浏览上限。</summary>
+    private int GetBrowseBatchSize(int remaining) => GetBatchSize(Volatile.Read(ref _maxNodesPerBrowse), remaining);
+
+    /// <summary>服务端拒绝浏览批次后保留已验证的较小上限。</summary>
+    private void ReduceBrowseBatchSize(int rejectedCount) => LowerBatchLimit(ref _maxNodesPerBrowse, rejectedCount);
+
+    /// <summary>所有类型发现路径复用本装载器的会话级浏览限制状态。</summary>
+    private UaLegacyTypeDiscovery CreateLegacyTypeDiscovery(string[] namespaces)
+        => new(_transport, namespaces, Registry.MaximumTypes, GetBrowseBatchSize, ReduceBrowseBatchSize);
+
+    /// <summary>零表示未知上限；正值限制下一批不超过服务端能力。</summary>
+    private static int GetBatchSize(int limit, int remaining) => limit > 0 ? Math.Min(limit, remaining) : remaining;
+
+    /// <summary>读取或浏览遇到服务限制时，原子保留已经验证的较小批次。</summary>
+    private static void LowerBatchLimit(ref int currentLimit, int rejectedCount)
+    {
+        var learnedLimit = Math.Max(1, (rejectedCount + 1) / 2);
+        while (true)
+        {
+            var current = Volatile.Read(ref currentLimit);
+            if (current != 0 && current <= learnedLimit) return;
+            if (Interlocked.CompareExchange(ref currentLimit, learnedLimit, current) == current) return;
+        }
+    }
+
     /// <summary>
     /// 两种发现入口共享位索引与固定布局校验，远端无效元数据统一转换为协议解码错误。
     /// </summary>
@@ -475,7 +562,7 @@ public sealed class UaComplexTypeLoader : IDisposable
             return (UaBuiltInType.ExtensionObject, false, true, default, false);
         if (depth >= 100 || !visited.Add(id))
             throw new UaException(UaStatusCodes.BadDecodingError, "Cyclic data type inheritance.");
-        var legacy = new UaLegacyTypeDiscovery(_transport, namespaces, Registry.MaximumTypes);
+        var legacy = CreateLegacyTypeDiscovery(namespaces);
         var parents = await legacy.BrowseAsync(id, UaNodeIds.HasSubtype, BrowseDirection.Inverse, cancellationToken).ConfigureAwait(false);
         if (parents.Count != 1)
             throw new UaException(UaStatusCodes.BadDecodingError, "Data type definition and unambiguous local base type are not available.");
@@ -489,7 +576,7 @@ public sealed class UaComplexTypeLoader : IDisposable
     /// </summary>
     private async ValueTask<UaNodeId> FindOptionSetEncodingAsync(UaNodeId id, string[] namespaces, CancellationToken cancellationToken)
     {
-        var discovery = new UaLegacyTypeDiscovery(_transport, namespaces, Registry.MaximumTypes);
+        var discovery = CreateLegacyTypeDiscovery(namespaces);
         var selected = await discovery.FindEncodingAsync(id, UaXmlNames.DefaultBinary, cancellationToken).ConfigureAwait(false);
         if (selected.IsNull)
         {
@@ -503,7 +590,7 @@ public sealed class UaComplexTypeLoader : IDisposable
     /// </summary>
     private async ValueTask<List<UaEnumMember>?> FindOptionSetMembersAsync(UaNodeId id, string[] namespaces, CancellationToken cancellationToken)
     {
-        var discovery = new UaLegacyTypeDiscovery(_transport, namespaces, Registry.MaximumTypes);
+        var discovery = CreateLegacyTypeDiscovery(namespaces);
         var properties = await discovery.BrowseAsync(id, UaNodeIds.HasProperty, BrowseDirection.Forward, cancellationToken).ConfigureAwait(false);
         UaNodeId selected = default;
         foreach (var property in properties)
@@ -547,7 +634,7 @@ public sealed class UaComplexTypeLoader : IDisposable
     private async ValueTask<UaTypeDescriptor> DiscoverEnumerationAsync(UaNodeId id, string name, string[] namespaces,
         CancellationToken cancellationToken)
     {
-        var legacy = new UaLegacyTypeDiscovery(_transport, namespaces, Registry.MaximumTypes);
+        var legacy = CreateLegacyTypeDiscovery(namespaces);
         var properties = await legacy.BrowseAsync(id, UaNodeIds.HasProperty, BrowseDirection.Forward, cancellationToken).ConfigureAwait(false);
         ReferenceDescription? values = null;
         ReferenceDescription? strings = null;

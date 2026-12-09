@@ -105,7 +105,7 @@ internal sealed class UaProcessedHistoryReader : IUaHistoryReader
                 : UaAggregateOptions.Capture(configuration!, options.AggregateConfiguration);
         }
         else _configuration = UaAggregateOptions.Capture(configuration, options.AggregateConfiguration);
-        _timeline = _function == UaNodeIdValues.AggregateFunctionCount || preserveSourceCoverage
+        _timeline = preserveSourceCoverage
             ? new UaAggregateTimeline(records, cancellationToken, firstDataTime, lastDataTime)
             : new UaAggregateTimeline(records, cancellationToken);
         _firstTime = _timeline.FirstTime;

@@ -80,15 +80,22 @@ internal sealed class UaAggregateTimeline
     /// </summary>
     internal UaDataValue[] Read(DateTime early, DateTime late, bool includeEarly, bool includeLate, CancellationToken cancellationToken)
     {
-        var first = Locate(early, !includeEarly);
-        var end = Locate(late, includeLate);
-        var result = new UaDataValue[Math.Max(0, end - first)];
+        var records = RecordsInRange(early, late, includeEarly, includeLate);
+        var result = new UaDataValue[records.Length];
         for (var index = 0; index < result.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            result[index] = _records[first + index].Decode();
+            result[index] = records[index].Decode();
         }
         return result;
+    }
+
+    /// <summary>统计函数逐条解码游标拥有的有序归档记录，半开边界与原始区间读取相同。</summary>
+    internal ReadOnlySpan<UaHistoryRecord> RecordsInRange(DateTime early, DateTime late, bool includeEarly, bool includeLate)
+    {
+        var first = Locate(early, !includeEarly);
+        var end = Locate(late, includeLate);
+        return _records.AsSpan(first, Math.Max(0, end - first));
     }
 
     /// <summary>按相同半开边界只解码首条或末条记录，交付正文仍由当前调用独占。</summary>

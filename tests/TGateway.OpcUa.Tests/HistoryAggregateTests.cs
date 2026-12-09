@@ -29,6 +29,79 @@ public sealed class HistoryAggregateTests
     /// </summary>
     private const uint Interpolated = UaStatusCodeMasks.DataValueInfoType | UaStatusCodeMasks.HistorianInterpolated;
 
+    /// <summary>数值统计仅分配游标索引和单页，逐条消费完整正文后核对平均值及总体方差。</summary>
+    [TestCase(UaNodeIdValues.AggregateFunctionAverage, 511.5)]
+    [TestCase(UaNodeIdValues.AggregateFunctionVariancePopulation, 87381.25)]
+    [NonParallelizable]
+    public void StatisticsUseOnePassOverOwnedRecords(uint function, double expected)
+    {
+        const int count = 1024;
+        using var store = new UaMemoryHistoryStore();
+        var values = Enumerable.Range(0, count).Select(static index => HistoryStoreTests.Value(index, index)).ToArray();
+        var inserted = HistoryStoreTests.Update(store, PerformUpdateType.Insert, values).GetAwaiter().GetResult();
+        Assert.That(inserted.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
+        var details = Details(function);
+        details.StartTime = HistoryStoreTests.Origin;
+        details.EndTime = HistoryStoreTests.Origin.AddSeconds(count);
+        details.ProcessingInterval = 0;
+        var value = 0d;
+        for (var warmup = 0; warmup < 12; warmup++)
+        {
+            using var reader = store.OpenReaderAsync(HistoryStoreTests.NodeId, details).GetAwaiter().GetResult();
+            reader.ReadAsync(1).GetAwaiter().GetResult();
+        }
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var iteration = 0; iteration < 16; iteration++)
+        {
+            using var reader = store.OpenReaderAsync(HistoryStoreTests.NodeId, details).GetAwaiter().GetResult();
+            var page = reader.ReadAsync(1).GetAwaiter().GetResult();
+            value = page.DataValues[0].Value!.Value.GetDouble();
+        }
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(value, Is.EqualTo(expected).Within(1e-7));
+        Assert.That(allocated, Is.LessThan(16 * 24_576L));
+    }
+
+    /// <summary>窄窗只持有四个原始点；旧游标跨存储释放仍按原方向返回两页，品质使用打开时的全库覆盖。</summary>
+    [TestCase(UaNodeIdValues.AggregateFunctionAverage, false, 20.5, 22.5)]
+    [TestCase(UaNodeIdValues.AggregateFunctionAverage, true, 23.5, 21.5)]
+    [TestCase(UaNodeIdValues.AggregateFunctionDelta, false, 1, 1)]
+    [TestCase(UaNodeIdValues.AggregateFunctionDelta, true, 1, 1)]
+    [TestCase(UaNodeIdValues.AggregateFunctionVariancePopulation, false, 0.25, 0.25)]
+    [TestCase(UaNodeIdValues.AggregateFunctionVarianceSample, true, 0.5, 0.5)]
+    [TestCase(UaNodeIdValues.AggregateFunctionStandardDeviationPopulation, true, 0.5, 0.5)]
+    [TestCase(UaNodeIdValues.AggregateFunctionStandardDeviationSample, false, 0.7071067811865476, 0.7071067811865476)]
+    public async Task NumericSnapshotOwnsOnlyWindowAndPreservesCoverage(uint function, bool reverse, double first, double last)
+    {
+        using var store = new UaMemoryHistoryStore();
+        var values = Enumerable.Range(0, 128).Select(static i => HistoryStoreTests.Value(i, i)).ToArray();
+        var inserted = await HistoryStoreTests.Update(store, PerformUpdateType.Insert, values);
+        Assert.That(inserted.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
+        var details = Details(function);
+        details.StartTime = HistoryStoreTests.Origin.AddSeconds(reverse ? 24 : 20);
+        details.EndTime = HistoryStoreTests.Origin.AddSeconds(reverse ? 20 : 24);
+        details.ProcessingInterval = 2000;
+        using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, details);
+        store.Dispose();
+        for (var index = 0; index < 2; index++)
+        {
+            var page = await reader.ReadAsync(1);
+            Assert.That(page.HasMore, Is.EqualTo(index == 0));
+            var value = page.DataValues.Single();
+            var timestamp = details.StartTime.AddSeconds(index * (reverse ? -2 : 2));
+            Assert.That(value.SourceTimestamp, Is.EqualTo(timestamp));
+            Assert.That(value.ServerTimestamp, Is.EqualTo(timestamp));
+            Assert.That(value.StatusCode, Is.EqualTo(Calculated));
+            var numeric = value.Value!.Value;
+            var expected = index == 0 ? first : last;
+            if (function == UaNodeIdValues.AggregateFunctionDelta)
+                Assert.That(numeric.GetInt32(), Is.EqualTo((int)expected));
+            else
+                Assert.That(numeric.GetDouble(), Is.EqualTo(expected).Within(1e-12));
+        }
+        Assert.That(reader.RetainedBytes, Is.LessThan(1024), "A four-point window must not retain the other archived values.");
+    }
+
     /// <summary>
     /// 六点线性时间轴的每个函数均有手算值、输出类型、品质及来源时刻的独立预期。
     /// </summary>

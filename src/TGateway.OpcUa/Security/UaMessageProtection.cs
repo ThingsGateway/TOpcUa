@@ -200,7 +200,7 @@ internal abstract class UaMessageProtection : IDisposable
         var policy = SecurityPolicy;
         var keys = sendKeys ?? _sendKeys ?? throw new UaException(UaStatusCodes.BadSecureChannelTokenUnknown, "UA sending keys are not installed.");
         if (policy.AuthenticatedEncryption)
-            return EncodeAuthenticated(type, chunk, channelId, tokenId, sequence, requestId, body, keys.Material, previousSequence, buffer);
+            return EncodeAuthenticated(type, chunk, channelId, tokenId, sequence, requestId, body, keys, previousSequence, buffer);
         var dataLength = checked(UaSecureConversation.SequenceHeaderLength + body.Length);
         var memory = AllocateFrame(SymmetricFrameLength(body.Length), buffer);
         var bytes = memory.Span;
@@ -254,7 +254,7 @@ internal abstract class UaMessageProtection : IDisposable
         var policy = SecurityPolicy;
         var keys = receiveKeys ?? _receiveKeys ?? throw new UaException(UaStatusCodes.BadSecureChannelTokenUnknown, "UA receiving keys are not installed.");
         if (policy.AuthenticatedEncryption)
-            return DecodeAuthenticated(frame, keys.Material, previousSequence, buffer);
+            return DecodeAuthenticated(frame, keys, previousSequence, buffer);
         var wire = frame.Content;
         var protectedLength = wire.Length - UaSecureConversation.SymmetricHeaderLength;
         if (protectedLength < UaSecureConversation.SequenceHeaderLength + policy.SignatureLength
@@ -296,7 +296,7 @@ internal abstract class UaMessageProtection : IDisposable
     /// AEAD实现负责完整AAD和tag布局，经典CBC不能被调用方当作认证加密使用。
     /// </summary>
     protected virtual ReadOnlyMemory<byte> EncodeAuthenticated(UaTcpMessageType type, byte chunk, uint channelId, uint tokenId,
-        uint sequence, uint requestId, ReadOnlySpan<byte> body, byte[] keys, uint previousSequence, ByteBlock? buffer)
+        uint sequence, uint requestId, ReadOnlySpan<byte> body, UaSymmetricKeys keys, uint previousSequence, ByteBlock? buffer)
         => throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "The selected protection has no authenticated encryption implementation.");
 
     /// <summary>
@@ -312,7 +312,7 @@ internal abstract class UaMessageProtection : IDisposable
     /// <summary>
     /// 认证失败不得向通道提交任何序列或业务状态，具体实现拥有解密后的缓冲。
     /// </summary>
-    protected virtual UaProtectedChunk DecodeAuthenticated(UaTcpMessage frame, byte[] keys, uint previousSequence, ByteBlock? buffer)
+    protected virtual UaProtectedChunk DecodeAuthenticated(UaTcpMessage frame, UaSymmetricKeys keys, uint previousSequence, ByteBlock? buffer)
         => throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "The selected protection has no authenticated encryption implementation.");
 
     /// <summary>

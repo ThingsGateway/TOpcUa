@@ -43,6 +43,13 @@ internal sealed class UaExtensionBody
         _textCache = textCache;
     }
 
+    /// <summary>私有差异快照的基准和替换字节均独立于接收缓冲，可在会话退役后继续解码。</summary>
+    internal UaExtensionBody(UaSparseBody body, WeakReference<UaDecodedTextCache>? textCache)
+    {
+        _storage = body;
+        _textCache = textCache;
+    }
+
     /// <summary>发送模型在调用方保证稳定期间按需编码，公开正文物化后解除模型引用。</summary>
     internal UaExtensionBody(IUaEncodable model)
     {
@@ -70,10 +77,16 @@ internal sealed class UaExtensionBody
         get
         {
             lock (this)
-                if (_storage is not (UaSegmentedBody or IUaEncodable))
+                if (_storage is not (UaSegmentedBody or UaSparseBody or IUaEncodable))
                     return _storage is byte[] array ? array : _memory;
             return GetArray();
         }
+    }
+
+    /// <summary>同步读取可捕获不可变的差异快照；公开数组发布后以其最新内容为准。</summary>
+    internal UaSparseBody? Sparse
+    {
+        get { lock (this) return _storage as UaSparseBody; }
     }
 
     /// <summary>Binary专用解码可直接读取仍未物化的段链，物化后由普通数组路径观察最新内容。</summary>
@@ -102,6 +115,7 @@ internal sealed class UaExtensionBody
             lock (this)
             {
                 if (_storage is UaSegmentedBody body) return BodyBytes + body.RetainedBytes;
+                if (_storage is UaSparseBody sparse) return BodyBytes + sparse.RetainedBytes;
                 var length = _storage is byte[] array ? array.Length
                     : MemoryMarshal.TryGetArray(_memory, out var buffer) ? buffer.Array?.Length ?? 0 : _memory.Length;
                 return BodyBytes + ((ArrayHeaderBytes + (long)length + Alignment - 1) & -Alignment);
@@ -129,7 +143,13 @@ internal sealed class UaExtensionBody
         {
             if (_storage is not byte[] array)
             {
-                array = _storage is UaSegmentedBody body ? body.Sequence.ToArray() : _memory.ToArray();
+                if (_storage is UaSparseBody sparse)
+                {
+                    array = GC.AllocateUninitializedArray<byte>(sparse.Length);
+                    sparse.CopyTo(array);
+                }
+                else
+                    array = _storage is UaSegmentedBody body ? body.Sequence.ToArray() : _memory.ToArray();
                 _storage = array;
                 _memory = default;
             }

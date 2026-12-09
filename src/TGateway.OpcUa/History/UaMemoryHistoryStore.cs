@@ -133,13 +133,15 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
                 var records = annotations ? AnnotationRecords(series) : series?.Current;
                 if (records?.Count > _options.MaximumProcessedRawValues)
                     throw new UaException(UaStatusCodes.BadTooManyOperations, "The aggregate raw-value budget is exhausted.");
+                var windowOnly = processed.AggregateType is [{ NamespaceIndex: 0 } function]
+                    && (function.NumericIdentifier is UaNodeIdValues.AggregateFunctionCount or UaNodeIdValues.AggregateFunctionDelta
+                        || UaAggregateCalculator.IsRawStatistic(function.NumericIdentifier));
                 var snapshot = records == null ? Array.Empty<UaHistoryRecord>()
-                    : processed.AggregateType is { Length: 1 } && processed.AggregateType[0] == UaNodeIds.AggregateFunctionCount
-                        ? SelectCount(records, processed.StartTime, processed.EndTime) : records.ToArray();
+                    : windowOnly ? SelectAggregateWindow(records, processed.StartTime, processed.EndTime) : records.ToArray();
                 return ValueTask.FromResult<IUaHistoryReader>(new UaProcessedHistoryReader(snapshot,
                     processed, GetDataOptions(nodeId), cancellationToken, annotations,
                     series?.Current.Count > 0 ? series.Current[0].Timestamp : null,
-                    series?.Current.Count > 0 ? series.Current[^1].Timestamp : null));
+                    series?.Current.Count > 0 ? series.Current[^1].Timestamp : null, preserveSourceCoverage: windowOnly));
             }
         }
         if (details is ReadAtTimeDetails atTime)
@@ -662,11 +664,15 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
     }
 
     /// <summary>
-    /// Count只保留请求方向的半开区间；全库条数预算在调用前核对，全局覆盖时间单独交给游标。
+    /// 只读原始窗口的聚合按方向截取半开区间；全库条数预算在调用前核对，覆盖时间单独交给游标。
     /// </summary>
-    private static UaHistoryRecord[] SelectCount(List<UaHistoryRecord> records, DateTime start, DateTime end)
+    private static UaHistoryRecord[] SelectAggregateWindow(List<UaHistoryRecord> records, DateTime start, DateTime end)
     {
+        if (records.Count == 0) return Array.Empty<UaHistoryRecord>();
         var reverse = start > end;
+        if (reverse ? end < records[0].Timestamp && start >= records[^1].Timestamp
+            : start <= records[0].Timestamp && end > records[^1].Timestamp)
+            return records.ToArray();
         var first = reverse ? UpperBound(records, end) : LowerBound(records, start);
         var last = reverse ? UpperBound(records, start) : LowerBound(records, end);
         if (first == last) return Array.Empty<UaHistoryRecord>();

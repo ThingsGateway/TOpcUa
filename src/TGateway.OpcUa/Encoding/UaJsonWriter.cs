@@ -638,7 +638,7 @@ public sealed class UaJsonWriter : IDisposable
             UaBuiltInType.DateTime => value.GetDateTime() == default,
             UaBuiltInType.Guid => (Guid)value.Value! == Guid.Empty,
             UaBuiltInType.String or UaBuiltInType.ByteString or UaBuiltInType.XmlElement => value.Value == null,
-            UaBuiltInType.NodeId => ((UaNodeId)value.Value!).IsNull,
+            UaBuiltInType.NodeId => value.GetNodeId().IsNull,
             UaBuiltInType.ExpandedNodeId => (UaExpandedNodeId)value.Value! is { NodeId.IsNull: true, NamespaceUri: null, ServerIndex: 0 },
             UaBuiltInType.QualifiedName => (UaQualifiedName)value.Value! is { NamespaceIndex: 0 } name && string.IsNullOrEmpty(name.Name),
             UaBuiltInType.LocalizedText => value.GetLocalizedText() is var text

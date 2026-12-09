@@ -1612,7 +1612,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             else
                 builder.Append("                    var array = (").Append(item.Value.ClrType).Append("[]?)value.Value;\n                    writer.WriteArrayLength(array?.Length ?? -1);\n                    if (array != null)\n                    {\n                        foreach (var element in array)\n                        {\n                            writer.Write").Append(item.Value.Suffix).Append("(element);\n                        }\n                    }\n");
             builder.Append("                }\n                else\n                {\n                    writer.Write").Append(item.Value.Suffix).Append('(');
-            if (IsInlineScalar(item.Key) || item.Key == "LocalizedText")
+            if (IsInlineScalar(item.Key) || item.Key is "LocalizedText" or "NodeId")
             {
                 builder.Append("value.Get").Append(item.Key).Append("()");
             }
@@ -1673,7 +1673,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
         builder.Append("/// <summary>\n/// 编译期固定全部内置标量和数组的值操作，不依赖反射或运行时泛型实例化。\n/// </summary>\npublic static partial class UaValueOperations\n{\n")
             .Append("    /// <summary>\n    /// 已校验的值按静态存储类型复制，只有可变正文需要创建独占副本。\n    /// </summary>\n")
             .Append("    private static UaVariant CloneBody(ref UaValueOperationContext context, UaVariant value)\n    {\n")
-            .Append("        if (value.Type == UaBuiltInType.Null || value.HasInlineScalar || value.HasCompactLocalizedText)\n            return value;\n")
+            .Append("        if (value.Type == UaBuiltInType.Null || value.HasInlineScalar || value.HasCompactLocalizedText || value.HasCompactGuidNodeId)\n            return value;\n")
             .Append("        switch (value.Type)\n        {\n");
         foreach (var item in BuiltIns)
         {
@@ -1710,7 +1710,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             if (suffix != null)
                 builder.Append("Equal").Append(suffix).Append("(ref context, (").Append(item.Value.ClrType).Append(")left.Value!, (")
                     .Append(item.Value.ClrType).Append(")right.Value!);\n");
-            else if (IsInlineScalar(item.Key) || item.Key == "LocalizedText")
+            else if (IsInlineScalar(item.Key) || item.Key is "LocalizedText" or "NodeId")
                 builder.Append("left.Get").Append(item.Key).Append("().Equals(right.Get").Append(item.Key).Append("());\n");
             else
                 builder.Append("global::System.Collections.Generic.EqualityComparer<").Append(item.Value.ClrType)
@@ -1850,6 +1850,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             .Append("    internal static long RetainedBytes(UaVariant value)\n    {\n")
             .Append("        if (value.Type == UaBuiltInType.Null || value.HasInlineScalar) return 0;\n")
             .Append("        if (value.HasCompactLocalizedText) return ReferencedBytes(value.GetLocalizedText());\n")
+            .Append("        if (value.HasCompactGuidNodeId) return ReferencedBytes(value.GetNodeId());\n")
             .Append("        long bytes = value.Dimensions is { } shape ? AlignRetainedBytes(RetainedObjectHeaderBytes + 2 * IntPtr.Size) + ArrayRetainedBytes(shape.Length, sizeof(int)) : 0;\n")
             .Append("        var body = value.Value;\n        if (body == null) return bytes;\n        switch (value.Type)\n        {\n");
         foreach (var item in BuiltIns)
@@ -2034,8 +2035,8 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
                 .Append("                            if (!UaBinaryFieldValidation.IsValid(element, limits))\n                            {\n                                return false;\n                            }\n")
                 .Append("                        }\n                    }\n                    return true;\n                }\n")
                 .Append("                return UaBinaryFieldValidation.IsValid(");
-            if (item.Key == "LocalizedText")
-                builder.Append("value.GetLocalizedText()");
+            if (item.Key is "LocalizedText" or "NodeId")
+                builder.Append("value.Get").Append(item.Key).Append("()");
             else
                 builder.Append('(').Append(item.Value.ClrType).Append(")value.Value!");
             builder.Append(", limits);\n");
@@ -2052,7 +2053,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
         builder.Append("\n    /// <summary>\n    /// 检查 Variant 标签与实际 CLR 存储的一致性，形状和业务类型由调用方验证。\n    /// </summary>\n")
             .Append("    internal static bool HasValidStorage(UaVariant value)\n    {\n        if (value.Type == UaBuiltInType.Null)\n        {\n")
             .Append("            return value.Value == null && !value.IsArray && value.Dimensions == null;\n        }\n")
-            .Append("        if (value.HasInlineScalar || value.HasCompactLocalizedText)\n        {\n            return true;\n        }\n")
+            .Append("        if (value.HasInlineScalar || value.HasCompactLocalizedText || value.HasCompactGuidNodeId)\n        {\n            return true;\n        }\n")
             .Append("        if (value.IsArray)\n        {\n            return value.Type switch\n            {\n");
         foreach (var item in BuiltIns)
         {

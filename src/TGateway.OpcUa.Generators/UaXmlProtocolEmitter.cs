@@ -211,7 +211,7 @@ internal static class UaXmlProtocolEmitter
             builder.Append("            case UaBuiltInType.").Append(item.Key).Append(":\n                if (value.IsArray) writer.WriteArray(arrayName ?? \"ListOf").Append(item.Key)
                 .Append("\", (").Append(item.Value.ClrType).Append("[]?)value.Value, static (writer, item) => writer.Write").Append(item.Key)
                 .Append("(\"").Append(item.Key).Append("\", item));\n                else writer.Write").Append(item.Key).Append("(\"").Append(item.Key).Append("\", ")
-                .Append(UaProtocolGenerator.IsInlineScalar(item.Key) ? "value.Get" + item.Key + "()" : "(" + item.Value.ClrType + ")value.Value!")
+                .Append(UaProtocolGenerator.IsInlineScalar(item.Key) || item.Key == "NodeId" ? "value.Get" + item.Key + "()" : "(" + item.Value.ClrType + ")value.Value!")
                 .Append(");\n                return;\n");
         }
         builder.Append("            default: throw new UaException(UaStatusCodes.BadEncodingError, \"The XML Variant type is invalid.\");\n        }\n    }\n\n")

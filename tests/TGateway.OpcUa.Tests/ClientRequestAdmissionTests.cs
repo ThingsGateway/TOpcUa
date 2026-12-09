@@ -13,6 +13,24 @@ namespace TGateway.OpcUa.Tests;
 /// <summary>真实TCP入口验证编码前数量准入、聚合正文预算和独立控制资格，不读取生产私有状态。</summary>
 public sealed class ClientRequestAdmissionTests
 {
+    /// <summary>超过控制正文额度的None模式OPN用于检测正文拒绝前是否先复制调用方nonce。</summary>
+    private const int OversizedOpenNonceLength = 8 * 1024 * 1024;
+
+    /// <summary>保留一个小型合法续期nonce以验证无预算路径变化时线上字段仍保持原值。</summary>
+    private const int ValidOpenNonceLength = 32;
+
+    /// <summary>控制正文只允许固定小额度，超长nonce必须在产生同尺寸副本前拒绝。</summary>
+    private const int OpenNonceControlBodyBudgetBytes = 4096;
+
+    /// <summary>标记用户nonce输入，续期释放内部状态后验证调用方数组仍保留原字节。</summary>
+    private const byte OversizedNonceMarker = 0xA5;
+
+    /// <summary>标记合法续期输入，逐字节验证线正文与调用方数组内容一致。</summary>
+    private const byte ValidNonceMarker = 0x5A;
+
+    /// <summary>None通道续期仍使用既有请求期限，不通过夹具变更线协议。</summary>
+    private const uint OpenChannelRenewalLifetimeMilliseconds = 60000;
+
     /// <summary>常规测试给予控制请求独立小额空间，业务预算按各测试边界显式指定。</summary>
     private static UaClientRequestLimits Limits(int requests = 4, long bytes = 64 * 1024) => new()
     {
@@ -788,6 +806,54 @@ public sealed class ClientRequestAdmissionTests
         Assert.That((await other!.WaitAsync(timeout.Token)).ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         var next = await InvokeControlAsync(client, ControlWithBodyLength(opening, bodyBytes, client.AuthenticationToken), timeout.Token);
         Assert.That(next.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(client.Channel!.Online, Is.True);
+    }
+
+    /// <summary>None通道的超额OPN正文在预留失败前不应复制大nonce，后续合法续期与调用方数组所有权保持有效。</summary>
+    [Test]
+    public async Task NoneChannelOpenNonceDoesNotAllocateSnapshotBeforeBodyBudgetRejects()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var peer = new UaTcpTestServer();
+        await using var client = new UaClient
+        {
+            RequestLimits = Limits() with { MaximumControlBodyBytesPerKind = OpenNonceControlBodyBudgetBytes }
+        };
+        await peer.ConnectAsync(client, timeout.Token);
+
+        var oversizedNonce = GC.AllocateUninitializedArray<byte>(OversizedOpenNonceLength);
+        oversizedNonce.AsSpan().Fill(OversizedNonceMarker);
+        var oversized = new OpenSecureChannelRequest
+        {
+            RequestType = SecurityTokenRequestType.Renew,
+            SecurityMode = MessageSecurityMode.None,
+            ClientNonce = oversizedNonce,
+            RequestedLifetime = OpenChannelRenewalLifetimeMilliseconds
+        };
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        var rejected = client.OpenSecureChannelAsync(oversized, timeout.Token);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+        var error = await Assert.ThrowsAsync<UaException>(async () => await rejected);
+        Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadResourceUnavailable));
+        Assert.That(allocated, Is.LessThan(OversizedOpenNonceLength), "The rejected nonce must not be cloned before request-body admission.");
+        Assert.That(oversizedNonce[0], Is.EqualTo(OversizedNonceMarker));
+        Assert.That(oversizedNonce[^1], Is.EqualTo(OversizedNonceMarker));
+
+        var validNonce = GC.AllocateUninitializedArray<byte>(ValidOpenNonceLength);
+        validNonce.AsSpan().Fill(ValidNonceMarker);
+        var renewal = client.OpenSecureChannelAsync(new OpenSecureChannelRequest
+        {
+            RequestType = SecurityTokenRequestType.Renew,
+            SecurityMode = MessageSecurityMode.None,
+            ClientNonce = validNonce,
+            RequestedLifetime = OpenChannelRenewalLifetimeMilliseconds
+        }, timeout.Token).AsTask();
+        var wire = await peer.ReadRequestAsync(timeout.Token);
+        Assert.That(wire.Request, Is.TypeOf<OpenSecureChannelRequest>());
+        Assert.That(((OpenSecureChannelRequest)wire.Request).ClientNonce, Is.EqualTo(validNonce));
+        await peer.ReplyOpenChannelAsync(wire, timeout.Token);
+        await renewal.WaitAsync(timeout.Token);
+        Assert.That(validNonce.AsSpan().IndexOfAnyExcept(ValidNonceMarker), Is.EqualTo(-1));
         Assert.That(client.Channel!.Online, Is.True);
     }
 

@@ -22,7 +22,7 @@ internal sealed class UaSubscriptionManager : IDisposable
     /// <summary>
     /// 单个服务最多处理的操作数，先检查再分配结果数组。
     /// </summary>
-    private const int MaximumOperations = 10000;
+    private readonly int _maximumOperations;
     /// <summary>单个检查点编码缓冲最多保留4KiB，防止大快照长期占用托管堆。</summary>
     private const int MaximumRetainedCheckpointCapacity = 4096;
     /// <summary>仅在订阅状态锁内租出和归还，未使用持久模式时不分配缓冲。</summary>
@@ -145,12 +145,14 @@ internal sealed class UaSubscriptionManager : IDisposable
     /// </summary>
     internal UaSubscriptionManager(UaAddressSpace addressSpace, TimeProvider clock, UaSubscriptionOptions options,
         IUaHistoryStore? historyStore = null, UaHistoryOptions? historyOptions = null, UaHistoryCapabilities? historyCapabilities = null,
-        UaDurableSubscriptionOptions? durableOptions = null, UaServerDiagnostics? diagnostics = null)
+        UaDurableSubscriptionOptions? durableOptions = null, UaServerDiagnostics? diagnostics = null,
+        int maximumOperations = UaServerConnection.MaximumServiceOperations)
     {
         options.Validate();
         _addressSpace = addressSpace;
         _clock = clock;
         _options = options;
+        _maximumOperations = maximumOperations;
         _diagnostics = diagnostics;
         _conditionScopes = new UaConditionScopeBudget(options.MaximumFilteredRetainEntries);
         _durableOptions = durableOptions;
@@ -687,7 +689,7 @@ internal sealed class UaSubscriptionManager : IDisposable
     {
         if ((request.LinksToAdd?.Length ?? 0) + (long)(request.LinksToRemove?.Length ?? 0) == 0)
             throw new UaException(UaStatusCodes.BadNothingToDo, "No triggering links were requested.");
-        if ((request.LinksToAdd?.Length ?? 0) + (long)(request.LinksToRemove?.Length ?? 0) > MaximumOperations)
+        if ((request.LinksToAdd?.Length ?? 0) + (long)(request.LinksToRemove?.Length ?? 0) > _maximumOperations)
             throw new UaException(UaStatusCodes.BadTooManyOperations, "Too many triggering link operations.");
         lock (_gate)
         {
@@ -722,7 +724,7 @@ internal sealed class UaSubscriptionManager : IDisposable
     internal ValueTask<PublishResponse> Publish(PublishRequest request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (request.SubscriptionAcknowledgements is { Length: > MaximumOperations })
+        if (request.SubscriptionAcknowledgements is { Length: var acknowledgementCount } && acknowledgementCount > _maximumOperations)
             throw new UaException(UaStatusCodes.BadTooManyOperations, "Too many subscription acknowledgements.");
         lock (_gate)
         {
@@ -1665,11 +1667,11 @@ internal sealed class UaSubscriptionManager : IDisposable
     /// <summary>
     /// 服务数组预算在遍历与结果分配前执行。
     /// </summary>
-    private static void ValidateCount(Array? values)
+    private void ValidateCount(Array? values)
     {
         if (values == null || values.Length == 0)
             throw new UaException(UaStatusCodes.BadNothingToDo, "The subscription service has no operations.");
-        if (values.Length > MaximumOperations)
+        if (values.Length > _maximumOperations)
             throw new UaException(UaStatusCodes.BadTooManyOperations, "The subscription service operation limit was exceeded.");
     }
 

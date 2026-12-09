@@ -45,7 +45,7 @@ ServerStatus通过HasComponent连接Server，六个状态字段和六个BuildInf
 | MaxHistoryContinuationPoints | 无provider为零，否则取历史配置 |
 | MaxQueryContinuationPoints | 为零；当前无查询引擎，不代表已支持Query |
 | MaxSelectClauseParameters/MaxWhereClauseParameters | 与事件字段和过滤元素真实预算共用来源 |
-| OperationLimits | 12个只读UInt32；零表示不另设逐服务操作上限，编码/消息/全局配额仍执行 |
+| OperationLimits | 12个只读UInt32；公布服务数组实际执行的10,000项上限 |
 | ServerProfileArray/LocaleIdArray | 空认证Profile与en-US；返回独占数组，不虚报未取得的认证 |
 
 动态时间使用普通订阅和共享采样。显示最新值可用100ms采样、QueueSize=1；保留全部采样须按发布与背压设置队列并处理Overflow。首次例子的20ms采样/100ms发布/两项队列产生真实Overflow，失败记录保留，后继明确采用最新值语义，品质断言未放宽。

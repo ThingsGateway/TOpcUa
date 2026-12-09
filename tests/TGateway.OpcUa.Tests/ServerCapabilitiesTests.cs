@@ -55,19 +55,22 @@ public sealed class ServerCapabilitiesTests
         Assert.That(remaining.Results[0].RevisedSamplingInterval, Is.EqualTo(20));
     }
 
-    /// <summary>编码、浏览和事件预算使用真实实现上界；操作限制零不虚报自定义限制或认证Profile。</summary>
+    /// <summary>编码、服务操作和事件预算都公布真实上界，不虚报未认证的Profile。</summary>
     [Test]
     public async Task EncodingFilterAndOperationLimitsHaveCorrectTypesAndBrowseRelationships()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await using var server = new UaServer(); var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
+        var operationLimit = (uint)UaServerConnection.MaximumServiceOperations;
         var expected = new (UaNodeId Id, uint Value)[] {
             (UaNodeIds.ServerCapabilitiesMaxArrayLength, (uint)UaEncodingLimits.Default.MaxArrayLength),
             (UaNodeIds.ServerCapabilitiesMaxStringLength, (uint)UaEncodingLimits.Default.MaxByteStringLength),
             (UaNodeIds.ServerCapabilitiesMaxByteStringLength, (uint)UaEncodingLimits.Default.MaxByteStringLength),
             (UaNodeIds.ServerCapabilitiesMaxSelectClauseParameters, UaEvent.MaximumFields),
-            (UaNodeIds.ServerCapabilitiesMaxWhereClauseParameters, UaEventFilterPlan.MaximumElements) };
+            (UaNodeIds.ServerCapabilitiesMaxWhereClauseParameters, UaEventFilterPlan.MaximumElements),
+            (UaNodeIds.ServerCapabilitiesOperationLimitsMaxNodesPerRead, operationLimit),
+            (UaNodeIds.ServerCapabilitiesOperationLimitsMaxMonitoredItemsPerCall, operationLimit) };
         foreach (var item in expected)
         {
             var node = Node(server, item.Id); var value = node.Read(UaAttributeIds.Value);
@@ -102,7 +105,7 @@ public sealed class ServerCapabilitiesTests
         var values = await client.ReadAsync(new ReadRequest { NodesToRead = properties.Select(item => new ReadValueId {
             NodeId = item.NodeId.NodeId, AttributeId = UaAttributeIds.Value }).ToArray() }, timeout.Token);
         Assert.That(values.Results!.Select(item => item.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
-        Assert.That(values.Results!.Select(item => item.Value!.Value.GetUInt32()), Is.All.Zero);
+        Assert.That(values.Results!.Select(item => item.Value!.Value.GetUInt32()), Is.All.EqualTo(operationLimit));
         Assert.That(Node(server, UaNodeIds.ServerCapabilitiesOperationLimits).TypeDefinition, Is.EqualTo(UaNodeIds.OperationLimitsType));
     }
 

@@ -275,7 +275,7 @@ internal sealed class UaEphemeralMessageProtection : UaMessageProtection
     /// AEAD没有UA通道填充，Sign认证全部明文，加密模式只将固定对称头作为AAD。
     /// </summary>
     protected override ReadOnlyMemory<byte> EncodeAuthenticated(UaTcpMessageType type, byte chunk, uint channelId, uint tokenId,
-        uint sequence, uint requestId, ReadOnlySpan<byte> body, byte[] keys, uint previousSequence, ByteBlock? buffer)
+        uint sequence, uint requestId, ReadOnlySpan<byte> body, UaSymmetricKeys keys, uint previousSequence, ByteBlock? buffer)
     {
         var memory = AllocateFrame(SymmetricFrameLength(body.Length), buffer);
         var bytes = memory.Span;
@@ -288,9 +288,9 @@ internal sealed class UaEphemeralMessageProtection : UaMessageProtection
             BinaryPrimitives.WriteUInt32LittleEndian(bytes[UaSecureConversation.TcpHeaderLength..], channelId);
             BinaryPrimitives.WriteUInt32LittleEndian(bytes[UaSecureConversation.BaseHeaderLength..], tokenId);
             Span<byte> nonce = stackalloc byte[Policy.InitializationVectorLength];
-            UaAeadCryptography.MaskNonce(keys.AsSpan(Policy.EncryptionKeyLength), tokenId, previousSequence, nonce);
+            UaAeadCryptography.MaskNonce(keys.Material.AsSpan(Policy.EncryptionKeyLength), tokenId, previousSequence, nonce);
             var signOnly = Mode == MessageSecurityMode.Sign;
-            UaAeadCryptography.Encrypt(Policy, keys.AsSpan(0, Policy.EncryptionKeyLength), nonce,
+            keys.EncryptAuthenticated(nonce,
                 signOnly ? default : payload, signOnly ? default : payload, bytes[signedLength..],
                 bytes[..(signOnly ? signedLength : UaSecureConversation.SymmetricHeaderLength)]);
             buffer?.Advance(bytes.Length);
@@ -306,20 +306,20 @@ internal sealed class UaEphemeralMessageProtection : UaMessageProtection
     /// <summary>
     /// 认证成功前不交付序列和正文；Sign借用原帧，加密模式只保留一份自有明文。
     /// </summary>
-    protected override UaProtectedChunk DecodeAuthenticated(UaTcpMessage frame, byte[] keys, uint previousSequence, ByteBlock? buffer)
+    protected override UaProtectedChunk DecodeAuthenticated(UaTcpMessage frame, UaSymmetricKeys keys, uint previousSequence, ByteBlock? buffer)
     {
         var wire = frame.Content;
         var signedLength = wire.Length - Policy.SignatureLength;
         if (signedLength < UaSecureConversation.SymmetricHeaderLength + UaSecureConversation.SequenceHeaderLength)
             throw new UaException(UaStatusCodes.BadSecurityChecksFailed, "The AEAD message is shorter than its headers and authentication tag.");
         Span<byte> nonce = stackalloc byte[Policy.InitializationVectorLength];
-        UaAeadCryptography.MaskNonce(keys.AsSpan(Policy.EncryptionKeyLength),
+        UaAeadCryptography.MaskNonce(keys.Material.AsSpan(Policy.EncryptionKeyLength),
             BinaryPrimitives.ReadUInt32LittleEndian(wire.Span[UaSecureConversation.BaseHeaderLength..]), previousSequence, nonce);
         var signOnly = Mode == MessageSecurityMode.Sign;
         var payload = wire.Slice(UaSecureConversation.SymmetricHeaderLength, signedLength - UaSecureConversation.SymmetricHeaderLength);
         var plaintext = signOnly || buffer != null ? null : new byte[payload.Length];
         Memory<byte> decrypted = signOnly ? default : plaintext != null ? plaintext : AllocateFrame(payload.Length, buffer);
-        UaAeadCryptography.Decrypt(Policy, keys.AsSpan(0, Policy.EncryptionKeyLength), nonce,
+        keys.DecryptAuthenticated(nonce,
             signOnly ? default : payload.Span, wire.Span[signedLength..], decrypted.Span,
             wire.Span[..(signOnly ? signedLength : UaSecureConversation.SymmetricHeaderLength)]);
         if (!signOnly) buffer?.Advance(decrypted.Length);

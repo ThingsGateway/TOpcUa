@@ -18,25 +18,25 @@ internal readonly struct UaPendingResponse
     /// <summary>异步完成核对完整租期，超时后的迟到响应不能完成复用后的等待源。</summary>
     internal AsyncWaitData<DeviceMessage> Wait { get; }
 
-    /// <summary>仅本次捕获的会话参与短文本复用，后继会话不会接收旧响应的文本。</summary>
-    internal UaDecodedTextCache? Texts { get; }
+    /// <summary>按登记时的会话选取文本和正文缓存，迟到响应不能写入后继会话。</summary>
+    internal UaClientSession? Session { get; }
 
     /// <summary>固定请求身份、解码函数和等待租约；结构直接存入连接现有的请求索引。</summary>
     private UaPendingResponse(uint encoding, uint handle, Delegate decoder, ReadResponse read,
-        UaDecodedTextCache? texts, AsyncWaitData<DeviceMessage> wait)
+        UaClientSession? session, AsyncWaitData<DeviceMessage> wait)
     {
         _encoding = encoding;
         _handle = handle;
         _decoder = decoder;
         _read = read;
-        Texts = texts;
+        Session = session;
         Wait = wait;
     }
 
     /// <summary>泛型仅在登记时确定，接收线程无需反射或为每个请求创建闭包。</summary>
     internal static UaPendingResponse Create<T>(uint encoding, uint handle, UaResponseDecoder<T> decoder,
-        UaDecodedTextCache? texts, AsyncWaitData<DeviceMessage> wait) where T : IUaServiceResponse
-        => new(encoding, handle, decoder, Decode<T>, texts, wait);
+        UaClientSession? session, AsyncWaitData<DeviceMessage> wait) where T : IUaServiceResponse
+        => new(encoding, handle, decoder, Decode<T>, session, wait);
 
     /// <summary>在输入仍有效时完成服务身份、正文和尾随字节验证。</summary>
     internal IUaServiceResponse Read(ref UaBinaryReader reader) => _read(ref reader, _encoding, _handle, _decoder);

@@ -97,13 +97,14 @@ internal static class UaAggregateCalculator
                 : Result(UaVariant.FromStatusCode(worst.StatusCode),
                     Calculated | (worst.Count > 1 ? UaStatusCodeMasks.HistorianMultipleValues : 0), stamp);
         }
+        if (IsRawStatistic(function))
+        {
+            var records = timeline.RecordsInRange(early, late, !reverse, reverse);
+            return Statistics(records, function, configuration, stamp, cancellationToken);
+        }
         var raw = timeline.Read(early, late, !reverse, reverse, cancellationToken);
         return function switch
         {
-            UaNodeIdValues.AggregateFunctionAverage => Statistics(raw, function, configuration, stamp),
-            UaNodeIdValues.AggregateFunctionStandardDeviationPopulation or UaNodeIdValues.AggregateFunctionStandardDeviationSample
-                or UaNodeIdValues.AggregateFunctionVariancePopulation or UaNodeIdValues.AggregateFunctionVarianceSample
-                => Statistics(raw, function, configuration, stamp),
             UaNodeIdValues.AggregateFunctionNumberOfTransitions => Transitions(raw, timeline.Previous(early, true, false), configuration, stamp),
             UaNodeIdValues.AggregateFunctionMinimum or UaNodeIdValues.AggregateFunctionMaximum or UaNodeIdValues.AggregateFunctionRange
                 or UaNodeIdValues.AggregateFunctionMinimumActualTime or UaNodeIdValues.AggregateFunctionMaximumActualTime
@@ -119,22 +120,29 @@ internal static class UaAggregateCalculator
         function is UaNodeIdValues.AggregateFunctionInterpolative or UaNodeIdValues.AggregateFunctionTimeAverage or UaNodeIdValues.AggregateFunctionTotal
         && timeline.RequiresExtrapolation(late);
 
+    /// <summary>这些统计函数只消费方向半开区间内的原始记录，归档覆盖时间独立参与品质判定。</summary>
+    internal static bool IsRawStatistic(uint function) => function is UaNodeIdValues.AggregateFunctionAverage
+        or UaNodeIdValues.AggregateFunctionStandardDeviationPopulation or UaNodeIdValues.AggregateFunctionStandardDeviationSample
+        or UaNodeIdValues.AggregateFunctionVariancePopulation or UaNodeIdValues.AggregateFunctionVarianceSample;
+
     /// <summary>
     /// 平均使用缩放在线均值，方差使用在线中心矩；只接纳好品质有限数值，不保存额外数值列表。
     /// </summary>
-    private static UaDataValue Statistics(ReadOnlySpan<UaDataValue> values, uint function, UaAggregateOptions configuration, DateTime stamp)
+    private static UaDataValue Statistics(ReadOnlySpan<UaHistoryRecord> records, uint function, UaAggregateOptions configuration, DateTime stamp,
+        CancellationToken cancellationToken)
     {
         var count = 0;
         double mean = 0, moment = 0;
-        var nonGood = false;
-        foreach (var value in values)
+        var good = 0;
+        foreach (var record in records)
         {
-            if (!UaAggregateRegions.IsGood(value.StatusCode) || value.Value is not { } variant
+            cancellationToken.ThrowIfCancellationRequested();
+            var value = record.Decode();
+            if (!UaAggregateRegions.IsGood(value.StatusCode)) continue;
+            good++;
+            if (value.Value is not { } variant
                 || !UaValueOperations.TryGetAggregateNumber(variant, out var number))
-            {
-                nonGood = true;
                 continue;
-            }
             count++;
             var prior = mean;
             if (count == 1) mean = number;
@@ -147,7 +155,7 @@ internal static class UaAggregateCalculator
         var result = average ? mean : count == 1 ? 0 : moment / (sample ? count - 1 : count);
         if (function is UaNodeIdValues.AggregateFunctionStandardDeviationSample or UaNodeIdValues.AggregateFunctionStandardDeviationPopulation)
             result = Math.Sqrt(Math.Max(0, result));
-        var status = average ? ValueStatus(values, configuration, true) : nonGood ? UaStatusCodes.UncertainDataSubNormal : UaStatusCodes.Good;
+        var status = average ? ValueStatus(records.Length, good, configuration) : count < records.Length ? UaStatusCodes.UncertainDataSubNormal : UaStatusCodes.Good;
         return NumericResult(result, status | Calculated, stamp);
     }
 

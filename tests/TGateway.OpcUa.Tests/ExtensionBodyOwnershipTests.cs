@@ -380,6 +380,142 @@ public sealed class ExtensionBodyOwnershipTests
         Assert.That(encoded.Body, Is.Not.EqualTo(saved.Body));
     }
 
+    /// <summary>逐一改变正文首尾及向量边界，输入覆写、基准替换和退役后仍交付原始字节；损坏正文由消费方解码时报错。</summary>
+    [TestCase(UaBinaryEncodingIds.HistoryModifiedData, 4096)]
+    [TestCase(UaBinaryEncodingIds.EventNotificationList, 4097)]
+    [TestCase(UaBinaryEncodingIds.HistoryModifiedData, 131072)]
+    public void SparseAndDenseResponsesPreserveExactBytesAndDeferredErrors(uint encodingId, int length)
+    {
+        var id = new UaNodeId(encodingId);
+        var cache = new UaResponseBodyCache();
+        var baseline = new byte[length];
+        new Random(41).NextBytes(baseline);
+        var first = Capture(cache, id, baseline);
+        var expected = baseline.AsSpan().ToArray();
+        foreach (var index in new[] { 0, 31, 32, 63, 64, length - 2, length - 1 }) expected[index] ^= 255;
+        expected.AsSpan(0, 4).Fill(255);
+        var sparse = Capture(cache, id, expected);
+        var dense = baseline.Select(static value => (byte)~value).ToArray();
+        var replacement = Capture(cache, id, dense);
+        var afterReplacement = Capture(cache, id, dense);
+        Assert.That(sparse.DeferredBody!.Sparse, Is.Not.Null);
+        Assert.That(replacement.DeferredBody!.Sparse, Is.Null);
+        Assert.That(afterReplacement.EncodedBody!.Value.Equals(replacement.EncodedBody!.Value), Is.True);
+        cache.Retire();
+        Assert.That(Assert.Throws<UaException>(() => UaMessageEncoding.DecodeExtension(sparse,
+            new UaEncodingLimits(maxMessageLength: length - 1, maxByteStringLength: length - 1)))!.StatusCode,
+            Is.EqualTo(UaStatusCodes.BadEncodingLimitsExceeded));
+        Assert.That(Assert.Throws<UaException>(() => UaMessageEncoding.DecodeExtension(sparse))!.StatusCode, Is.EqualTo(UaStatusCodes.BadDecodingError));
+        Assert.That(first.Body, Is.EqualTo(baseline));
+        Assert.That(sparse.Body, Is.EqualTo(expected));
+        Assert.That(replacement.Body, Is.EqualTo(dense));
+        replacement.Body![0] ^= 255;
+        Assert.That(afterReplacement.Body, Is.EqualTo(dense));
+        Assert.That(Capture(cache, id, dense).Body, Is.EqualTo(dense));
+    }
+
+    /// <summary>差异正文解码出的模型独占可变叶子；并行公开只发布一个数组，修改后再解码使用已发布字节。</summary>
+    [Test]
+    public async Task SparseEventsKeepModelAndPublicBodyOwnershipAcrossReads()
+    {
+        var cache = new UaResponseBodyCache();
+        var payload = new byte[8197];
+        new Random(72).NextBytes(payload);
+        var model = new EventNotificationList { Events = new[] { new EventFieldList { ClientHandle = 7,
+            EventFields = new[] { new UaVariant(UaBuiltInType.ByteString, payload) } } } };
+        var original = UaMessageEncoding.EncodeExtension(model);
+        var first = Capture(cache, original.EncodingId, original.Body!);
+        payload[0] ^= 255;
+        payload[^1] ^= 255;
+        var changed = UaMessageEncoding.EncodeExtension(model);
+        var second = Capture(cache, changed.EncodingId, changed.Body!);
+        cache.Retire();
+        Assert.That(second.DeferredBody!.Sparse, Is.Not.Null);
+        var decoded = ReadEventPayload(second);
+        Assert.That(decoded, Is.EqualTo(payload));
+        Array.Clear(decoded);
+        Assert.That(ReadEventPayload(second), Is.EqualTo(payload));
+        var reads = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => second.Body!)));
+        Assert.That(reads.All(bytes => ReferenceEquals(bytes, reads[0])), Is.True);
+        Assert.That(reads[0], Is.EqualTo(changed.Body));
+        Assert.That(reads[0], Is.Not.SameAs(first.Body));
+        original.Body!.CopyTo(reads[0], 0);
+        Assert.That(ReadEventPayload(second), Is.EqualTo(ReadEventPayload(first)));
+    }
+
+    /// <summary>稳定变化位置只计入本次替换值，旧响应和公开数组各自保留准确字节。</summary>
+    [Test]
+    public void RepeatedSparseLayoutAllocatesOnlyValuesAndKeepsEarlierResponse()
+    {
+        const int length = 64 * 1024;
+        var cache = new UaResponseBodyCache();
+        var id = new UaNodeId(UaBinaryEncodingIds.HistoryModifiedData);
+        var input = new byte[length];
+        cache.Capture(id, input, null);
+        for (var i = 0; i < input.Length; i += 32) input[i] = 1;
+        var first = cache.Capture(id, input, null);
+        for (var i = 0; i < input.Length; i += 32) input[i] = 2;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var second = cache.Capture(id, input, null);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(allocated, Is.LessThan(length / 16), "A repeated sparse layout should allocate only its response values and carriers.");
+        Assert.That(second.Body, Is.EqualTo(input));
+        Array.Clear(input);
+        for (var i = 0; i < input.Length; i += 32) input[i] = 1;
+        Assert.That(first.Body, Is.EqualTo(input));
+        second.Body![0] = 3;
+        Assert.That(first.Body![0], Is.EqualTo(1));
+    }
+
+    /// <summary>位图扩展、回到基准和独占基准替换后，各响应都保留自己的边界与替换值。</summary>
+    [Test]
+    public async Task ConcurrentSparseLayoutsPreserveEachResponseAcrossReplacement()
+    {
+        const int length = 8193;
+        var cache = new UaResponseBodyCache();
+        var id = new UaNodeId(UaBinaryEncodingIds.EventNotificationList);
+        cache.Capture(id, new byte[length], null);
+        var expected = new byte[8][];
+        var responses = new UaExtensionObject[expected.Length];
+        for (var round = 0; round < expected.Length; round++)
+        {
+            var bytes = expected[round] = new byte[length];
+            for (var i = round; i < bytes.Length; i += 64) bytes[i] = (byte)(round + 1);
+            bytes[^1] = (byte)round;
+        }
+        await Task.WhenAll(Enumerable.Range(0, expected.Length).Select(i => Task.Run(() =>
+        {
+            responses[i] = Capture(cache, id, expected[i]);
+        })));
+        var restored = cache.Capture(id, new byte[length], null);
+        var dense = new byte[length];
+        Array.Fill(dense, (byte)251);
+        var replaced = Capture(cache, id, dense);
+        cache.Retire();
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.That(responses[i].DeferredBody!.Sparse, Is.Not.Null);
+            Assert.That(responses[i].Body, Is.EqualTo(expected[i]));
+        }
+        Assert.That(restored.Body, Is.EqualTo(new byte[length]));
+        Assert.That(replaced.Body, Is.EqualTo(dense));
+    }
+
+    /// <summary>通过标准扩展读取取得响应后立即覆写整个接收输入，暴露任何越过回调的借用。</summary>
+    private static UaExtensionObject Capture(UaResponseBodyCache cache, UaNodeId id, byte[] payload)
+    {
+        var wire = Encode(new UaExtensionObject(id, (byte)UaExtensionObjectEncodings.Binary, payload));
+        var reader = new UaBinaryReader(wire, null, false, responseBodies: cache);
+        var result = reader.ReadExtensionObject();
+        reader.EnsureEnd();
+        Array.Clear(wire);
+        return result;
+    }
+
+    /// <summary>读取原公开解码器交付的事件字节串，以便验证跨返回边界的可变所有权。</summary>
+    private static byte[] ReadEventPayload(UaExtensionObject value) =>
+        (byte[])((EventNotificationList)UaMessageEncoding.DecodeExtension(value)!).Events![0].EventFields![0].Value!;
+
     /// <summary>通过已有内部接收语义进入候选路径，所有测试仍要求完整消费输入。</summary>
     private static UaExtensionObject ReadOwned(byte[] wire, UaEncodingLimits? limits = null)
     {

@@ -19,7 +19,8 @@ internal static class UaServerCapabilitiesModel
     /// 所有声明先在局部列表准备，provider或节点验证失败时不发布部分能力；可选角色声明只引用已安装的角色类型。
     /// </summary>
     internal static UaHistoryCapabilities Install(UaAddressSpace space, UaSubscriptionOptions subscriptions,
-        UaHistoryOptions history, IUaHistoryStore? store, int maximumSessions)
+        UaHistoryOptions history, IUaHistoryStore? store, int maximumSessions,
+        int maximumServiceOperations = UaServerConnection.MaximumServiceOperations)
     {
         var capabilities = Capture(store);
         var nodes = new List<UaNode>();
@@ -30,7 +31,7 @@ internal static class UaServerCapabilitiesModel
         AddType(nodes, references, UaNodeIds.AggregateConfigurationType, "AggregateConfigurationType");
         AddType(nodes, references, UaNodeIds.AggregateFunctionType, "AggregateFunctionType");
         AddObject(nodes, references, UaNodeIds.ServerCapabilities, "ServerCapabilities", UaNodeIds.ServerCapabilitiesType, UaNodeIds.Server);
-        AddRuntimeProperties(nodes, references, subscriptions, maximumSessions);
+        AddRuntimeProperties(nodes, references, subscriptions, maximumSessions, maximumServiceOperations);
         AddObject(nodes, references, UaNodeIds.ServerCapabilitiesAggregateFunctions, "AggregateFunctions", UaNodeIds.FolderType, UaNodeIds.ServerCapabilities);
         AddObject(nodes, references, UaNodeIds.HistoryServerCapabilities, "HistoryServerCapabilities", UaNodeIds.HistoryServerCapabilitiesType, UaNodeIds.ServerCapabilities);
         AddObject(nodes, references, UaNodeIds.HistoryServerCapabilitiesAggregateFunctions, "AggregateFunctions", UaNodeIds.FolderType, UaNodeIds.HistoryServerCapabilities);
@@ -79,8 +80,9 @@ internal static class UaServerCapabilitiesModel
         return capabilities;
     }
 
-    /// <summary>能力值直接取自实际执行预算；不另设逐服务上限的项目公布零，编码和全局资源限制仍照常执行。</summary>
-    private static void AddRuntimeProperties(List<UaNode> nodes, List<UaModelReference> references, UaSubscriptionOptions subscriptions, int maximumSessions)
+    /// <summary>标准能力值与服务准入实际预算共用来源，避免公布值和可接受请求数量不一致。</summary>
+    private static void AddRuntimeProperties(List<UaNode> nodes, List<UaModelReference> references, UaSubscriptionOptions subscriptions,
+        int maximumSessions, int maximumServiceOperations)
     {
         var limits = UaEncodingLimits.Default;
         var values = new (UaNodeId Id, string Name, uint Value)[] {
@@ -111,6 +113,7 @@ internal static class UaServerCapabilitiesModel
         }
         AddType(nodes, references, UaNodeIds.OperationLimitsType, "OperationLimitsType");
         AddObject(nodes, references, UaNodeIds.ServerCapabilitiesOperationLimits, "OperationLimits", UaNodeIds.OperationLimitsType, UaNodeIds.ServerCapabilities);
+        var operationLimit = (uint)maximumServiceOperations;
         foreach (var value in new (UaNodeId Id, string Name)[] {
             (UaNodeIds.ServerCapabilitiesOperationLimitsMaxNodesPerRead, "MaxNodesPerRead"),
             (UaNodeIds.ServerCapabilitiesOperationLimitsMaxNodesPerWrite, "MaxNodesPerWrite"),
@@ -124,7 +127,7 @@ internal static class UaServerCapabilitiesModel
             (UaNodeIds.ServerCapabilitiesOperationLimitsMaxNodesPerHistoryReadEvents, "MaxNodesPerHistoryReadEvents"),
             (UaNodeIds.ServerCapabilitiesOperationLimitsMaxNodesPerHistoryUpdateData, "MaxNodesPerHistoryUpdateData"),
             (UaNodeIds.ServerCapabilitiesOperationLimitsMaxNodesPerHistoryUpdateEvents, "MaxNodesPerHistoryUpdateEvents") })
-            AddProperty(nodes, references, value.Id, value.Name, UaVariant.FromUInt32(0), UaNodeIds.ServerCapabilitiesOperationLimits);
+            AddProperty(nodes, references, value.Id, value.Name, UaVariant.FromUInt32(operationLimit), UaNodeIds.ServerCapabilitiesOperationLimits);
     }
 
     /// <summary>

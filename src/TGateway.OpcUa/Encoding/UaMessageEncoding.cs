@@ -231,6 +231,25 @@ public static class UaMessageEncoding
     {
         if (value.EncodingId.Kind != 0 || value.EncodingId.NamespaceIndex != 0)
             return null;
+        if (value.Encoding == UaExtensionObjectEncodings.Binary && value.DeferredBody?.Sparse is { } sparse)
+        {
+            if (sparse.Length > (limits ?? UaEncodingLimits.Default).MaxMessageLength)
+                throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "UA message exceeds the decoding limit.");
+            var scratch = UaChunkReassembler.RentBody(sparse.Length);
+            try
+            {
+                var bodyBytes = scratch.AsMemory(0, sparse.Length);
+                sparse.CopyTo(bodyBytes.Span);
+                var source = new UaBinaryReader(bodyBytes, limits, false, responseTextCache: value.DeferredBody.TextCache);
+                var decoded = UaProtocolCodec.Decode(value.EncodingId.NumericIdentifier, ref source);
+                if (decoded != null) source.EnsureEnd();
+                return decoded;
+            }
+            finally
+            {
+                UaChunkReassembler.ReturnBody(scratch);
+            }
+        }
         if (value.Encoding == UaExtensionObjectEncodings.Binary && value.DeferredBody is { } deferred && deferred.TryGetSequence(out var sequence))
         {
             var segmented = new UaBinaryReader(sequence, limits, responseTextCache: deferred.TextCache);

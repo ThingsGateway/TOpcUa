@@ -199,6 +199,9 @@ public sealed class UaServer : UaTcpDevice
     /// </summary>
     public int MaximumSessions { get; init; } = 1024;
 
+    /// <summary>本实例所有批量服务请求的操作项上限，能力节点与服务准入使用相同值。</summary>
+    public int MaximumServiceOperations { get; init; } = UaServerConnection.MaximumServiceOperations;
+
     /// <summary>
     /// 空闲会话维护间隔，单位毫秒；每次请求仍独立验证精确到期边界。
     /// </summary>
@@ -758,7 +761,7 @@ public sealed class UaServer : UaTcpDevice
         TimeProvider = timeProvider ?? TimeProvider.System;
         AddressSpace = new UaAddressSpace(applicationUri);
         _subscriptions = new Lazy<UaSubscriptionManager>(() => new UaSubscriptionManager(AddressSpace, TimeProvider, SubscriptionOptions,
-            HistoryStore, HistoryOptions, HistoryCapabilities, DurableSubscriptions, Diagnostics));
+            HistoryStore, HistoryOptions, HistoryCapabilities, DurableSubscriptions, Diagnostics, MaximumServiceOperations));
         _conditions = new Lazy<UaConditionManager>(() => new UaConditionManager(this));
         _stateMachines = new Lazy<UaStateMachineManager>(() => new UaStateMachineManager(this));
         _programs = new Lazy<UaProgramManager>(() => new UaProgramManager(this));
@@ -1071,6 +1074,8 @@ public sealed class UaServer : UaTcpDevice
     {
         var endpoints = ParseEndpoints(endpointUrls, https != null, webSocket != null);
         ArgumentOutOfRangeException.ThrowIfLessThan(MaximumSessions, 1);
+        if (MaximumServiceOperations is < 1 or > UaServerConnection.MaximumServiceOperations)
+            throw new ArgumentOutOfRangeException(nameof(MaximumServiceOperations));
         ArgumentOutOfRangeException.ThrowIfLessThan(MaximumReverseConnections, 1);
         ArgumentNullException.ThrowIfNull(Information);
         Information.Validate();
@@ -1130,7 +1135,8 @@ public sealed class UaServer : UaTcpDevice
                 Configuration?.ValidateHttpsEndpoint(endpoint);
                 startup.Token.ThrowIfCancellationRequested();
                 if (Configuration != null) await Configuration.RecoverConfigurationFileAsync(startup.Token).ConfigureAwait(false);
-                HistoryCapabilities ??= UaServerCapabilitiesModel.Install(AddressSpace, SubscriptionOptions, HistoryOptions, HistoryStore, MaximumSessions);
+                HistoryCapabilities ??= UaServerCapabilitiesModel.Install(AddressSpace, SubscriptionOptions, HistoryOptions, HistoryStore,
+                    MaximumSessions, MaximumServiceOperations);
                 Roles.Options();
                 Roles.AttachCapabilities();
                 NamespaceMetadata.PublishRegisteredNamespaces(startup.Token);

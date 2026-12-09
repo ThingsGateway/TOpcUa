@@ -41,6 +41,12 @@ internal sealed class UaLegacyTypeDiscovery
     /// </summary>
     private readonly int _maximumTypes;
 
+    /// <summary>从所属装载器读取当前会话已公布或学习到的浏览上限。</summary>
+    private readonly Func<int, int> _getBrowseBatchSize;
+
+    /// <summary>服务端拒绝浏览批次后更新所属会话的学习结果。</summary>
+    private readonly Action<int> _reduceBrowseBatchSize;
+
     /// <summary>
     /// 包括目录扫描读取但最终不采用的字典，防止多个大字典绕过累计内存预算。
     /// </summary>
@@ -54,11 +60,14 @@ internal sealed class UaLegacyTypeDiscovery
     /// <summary>
     /// 创建一次性发现上下文，不保留服务器或会话外的模型缓存。
     /// </summary>
-    internal UaLegacyTypeDiscovery(IUaServiceTransport transport, string[] namespaceUris, int maximumTypes)
+    internal UaLegacyTypeDiscovery(IUaServiceTransport transport, string[] namespaceUris, int maximumTypes,
+        Func<int, int> getBrowseBatchSize, Action<int> reduceBrowseBatchSize)
     {
         _transport = transport;
         _namespaceUris = namespaceUris;
         _maximumTypes = maximumTypes;
+        _getBrowseBatchSize = getBrowseBatchSize;
+        _reduceBrowseBatchSize = reduceBrowseBatchSize;
     }
 
     /// <summary>
@@ -311,18 +320,33 @@ internal sealed class UaLegacyTypeDiscovery
     {
         var identities = new Dictionary<XName, UaBinaryTypeBinding>();
         var visited = new HashSet<UaNodeId> { UaNodeIds.BaseDataType };
-        var pending = new Queue<UaNodeId>();
-        pending.Enqueue(UaNodeIds.BaseDataType);
-        while (pending.Count != 0)
+        var pending = new List<UaNodeId> { UaNodeIds.BaseDataType };
+        var offset = 0;
+        while (offset < pending.Count)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var descriptions = new BrowseDescription[Math.Min(pending.Count, BrowseBatchSize)];
-            for (var index = 0; index < descriptions.Length; index++)
+            var count = Math.Min(BrowseBatchSize, _getBrowseBatchSize(pending.Count - offset));
+            var descriptions = pending.GetRange(offset, count)
+                .Select(static id => Description(id, UaNodeIds.HasSubtype, BrowseDirection.Forward)).ToArray();
+            BrowseResponse response;
+            try
             {
-                descriptions[index] = Description(pending.Dequeue(), UaNodeIds.HasSubtype, BrowseDirection.Forward);
+                response = await _transport.BrowseAsync(new BrowseRequest { RequestedMaxReferencesPerNode = BrowseBatchSize,
+                    NodesToBrowse = descriptions }, cancellationToken).ConfigureAwait(false);
+                if (response.ResponseHeader.ServiceResult == UaStatusCodes.BadTooManyOperations && descriptions.Length > 1)
+                {
+                    _reduceBrowseBatchSize(descriptions.Length);
+                    continue;
+                }
+                if ((response.ResponseHeader.ServiceResult & UaStatusCodeMasks.BadSeverity) != 0)
+                    throw new UaException(response.ResponseHeader.ServiceResult, "The Binary type hierarchy browse failed.") { IsServiceResponse = true };
             }
-            var response = await _transport.BrowseAsync(new BrowseRequest { RequestedMaxReferencesPerNode = BrowseBatchSize,
-                NodesToBrowse = descriptions }, cancellationToken).ConfigureAwait(false);
+            catch (UaException exception) when (exception.IsServiceResponse
+                && exception.StatusCode == UaStatusCodes.BadTooManyOperations && descriptions.Length > 1)
+            {
+                _reduceBrowseBatchSize(descriptions.Length);
+                continue;
+            }
             if (response.Results?.Length != descriptions.Length)
             {
                 throw new UaException(UaStatusCodes.BadDecodingError, "Incomplete Binary type hierarchy response.");
@@ -332,6 +356,7 @@ internal sealed class UaLegacyTypeDiscovery
             {
                 for (; processed < descriptions.Length;)
                 {
+                    offset++;
                     var result = response.Results[processed++];
                     var references = await CollectAsync(result, cancellationToken).ConfigureAwait(false);
                     foreach (var reference in references)
@@ -345,7 +370,7 @@ internal sealed class UaLegacyTypeDiscovery
                         {
                             throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "Binary data type hierarchy budget exceeded.");
                         }
-                        pending.Enqueue(id);
+                        pending.Add(id);
                         if (reference.BrowseName.NamespaceIndex >= _namespaceUris.Length || string.IsNullOrEmpty(reference.BrowseName.Name))
                         {
                             throw new UaException(UaStatusCodes.BadDecodingError, "Binary data type browse name is invalid.");
@@ -361,6 +386,11 @@ internal sealed class UaLegacyTypeDiscovery
                             throw new UaException(UaStatusCodes.BadDecodingError, "Ambiguous or excessive Binary data type names.");
                         }
                     }
+                }
+                if (offset >= BrowseBatchSize)
+                {
+                    pending.RemoveRange(0, offset);
+                    offset = 0;
                 }
             }
             finally

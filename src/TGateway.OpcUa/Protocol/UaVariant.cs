@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 
 namespace TGateway.OpcUa;
 
@@ -17,6 +18,12 @@ public readonly partial record struct UaVariant
 
     /// <summary>低十位保留类型和形态，稳定语言编号只使用引用值的高位。</summary>
     private const int LocalizedTextLocaleShift = 10;
+
+    /// <summary>完整 GUID 引用与独立命名空间共同组成节点标量。</summary>
+    private const ulong GuidNodeIdFlag = 1UL << 10;
+
+    /// <summary>低位保留内置类型与形态，高位保存节点命名空间。</summary>
+    private const int NodeIdNamespaceShift = 16;
 
     /// <summary>
     /// 空 Variant 的存在标记只由 DataValue 使用，不为每个显式空值分配对象。
@@ -51,10 +58,10 @@ public readonly partial record struct UaVariant
         _bits = bits;
     }
 
-    /// <summary>编译期已知的文本标量共享普通引用布局，额外元数据只占尚未使用的标记位。</summary>
-    private UaVariant(string? text, ulong metadata)
+    /// <summary>已校验的文本或 GUID 引用与标量元数据共同组成不可变值。</summary>
+    private UaVariant(object? storage, ulong metadata)
     {
-        _storage = text;
+        _storage = storage;
         _bits = metadata;
     }
 
@@ -73,7 +80,7 @@ public readonly partial record struct UaVariant
     public object? Value
     {
         get => _storage is UaVariantScalarTag ? BoxScalar() : HasCompactLocalizedText ? GetLocalizedText()
-            : _storage is UaVariantDimensions matrix ? matrix.Value : _storage;
+            : HasCompactGuidNodeId ? GetNodeId() : _storage is UaVariantDimensions matrix ? matrix.Value : _storage;
         init => this = new UaVariant(Type, value, IsArray, Dimensions);
     }
 
@@ -102,6 +109,24 @@ public readonly partial record struct UaVariant
 
     /// <summary>紧凑文本标志只适用于普通引用，数值内联的同一位仍属于原始数值。</summary>
     internal bool HasCompactLocalizedText => _storage is not UaVariantScalarTag && (_bits & TextOnlyLocalizedTextFlag) != 0;
+
+    /// <summary>普通对象构造继续保留调用方身份，只有内部GUID标量使用紧凑元数据。</summary>
+    internal bool HasCompactGuidNodeId => (ushort)_bits == ((byte)UaBuiltInType.NodeId | GuidNodeIdFlag) && _storage is Guid;
+
+    /// <summary>首次出现的 GUID 直接携带完整不可变标识，节点按需要以值或对象交付。</summary>
+    internal static UaVariant FromGuidStorage(object storage, ushort namespaceIndex)
+        => new(storage, (byte)UaBuiltInType.NodeId | GuidNodeIdFlag | ((ulong)namespaceIndex << NodeIdNamespaceShift));
+
+    /// <summary>恢复完整GUID节点，通用对象表示仍接受已有节点且保持原始对象身份。</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public UaNodeId GetNodeId()
+    {
+        if (HasCompactGuidNodeId)
+            return new UaNodeId(_storage!, (ushort)(_bits >> NodeIdNamespaceShift));
+        if (Type != UaBuiltInType.NodeId || IsArray)
+            throw new InvalidCastException("Variant does not contain a NodeId scalar.");
+        return (UaNodeId)(_storage is UaVariantDimensions matrix ? matrix.Value! : _storage!);
+    }
 
     /// <summary>
     /// 默认位模式为缺失数据值保留，类型不为空的 null 引用仍然属于存在的 Variant。
@@ -139,6 +164,11 @@ public readonly partial record struct UaVariant
             return true;
         }
 
+        if (HasCompactGuidNodeId)
+            return other.HasCompactGuidNodeId ? GetNodeId() == other.GetNodeId()
+                : other._storage is UaNodeId right && GetNodeId() == right;
+        if (other.HasCompactGuidNodeId)
+            return _storage is UaNodeId left && left == other.GetNodeId();
         return HasInlineScalar && other.HasInlineScalar ? ScalarEquals(other) : Equals(Value, other.Value);
     }
 
@@ -146,7 +176,8 @@ public readonly partial record struct UaVariant
     /// 相等的对象表示和内联表示使用相同哈希，显式空 Variant 与默认 Variant 也保持一致。
     /// </summary>
     public override int GetHashCode() => HasInlineScalar ? ScalarHashCode() : HasCompactLocalizedText
-        ? HashCode.Combine(Type, GetLocalizedText(), IsArray, Dimensions) : HashCode.Combine(Type, Value, IsArray, Dimensions);
+        ? HashCode.Combine(Type, GetLocalizedText(), IsArray, Dimensions) : HasCompactGuidNodeId
+            ? HashCode.Combine(Type, GetNodeId(), IsArray, Dimensions) : HashCode.Combine(Type, Value, IsArray, Dimensions);
 }
 
 /// <summary>

@@ -953,7 +953,10 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         }
     }
 
-    /// <summary>认证、响应关联和取消共用请求状态机；返回的 ValueTask 消费后归还框架池，结果模型仍由调用方独占。</summary>
+    /// <summary>
+    /// 认证、响应关联和取消共用请求状态机；受保护OPN独占保留nonce供密钥派生，None OPN直接编码到受准入的正文。
+    /// 返回的 ValueTask 消费后归还框架池，结果模型仍由调用方独占。
+    /// </summary>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     [SuppressMessage("Roslynator", "RCS1075:Avoid empty catch clause that catches System.Exception", Justification = "开通失败的安全通道需要关闭，清理失败不能覆盖原始请求或取消结果。")]
     private async ValueTask<T> InvokeCoreAsync<T>(IUaServiceRequest request, UaResponseDecoder<T> decoder,
@@ -982,7 +985,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
             {
                 requestId = unchecked((uint)++_requestCounter);
             } while (requestId == 0 || _pending.ContainsKey(requestId));
-            _pending.Add(requestId, UaPendingResponse.Create(requestEncodingId, requestId, decoder, session?.Texts, wait));
+            _pending.Add(requestId, UaPendingResponse.Create(requestEncodingId, requestId, decoder, session, wait));
         }
         var submitted = false;
         var completed = false;
@@ -997,14 +1000,19 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                 if (open.SecurityMode != (Security?.SecurityMode ?? MessageSecurityMode.None) || open.ClientProtocolVersion != 0
                     || open.RequestType != (_secure.ChannelId == 0 ? SecurityTokenRequestType.Issue : SecurityTokenRequestType.Renew))
                     throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "The opening request does not match this secure channel.");
+                byte[]? openNonce;
                 if (Security != null)
                 {
                     var nonce = open.ClientNonce ?? _secure.CreateNonce();
                     _identity!.Policy.ValidateChannelNonce(nonce);
                     _openingNonce = nonce?.AsSpan().ToArray();
+                    openNonce = _openingNonce;
                 }
                 else
-                    _openingNonce = open.ClientNonce?.AsSpan().ToArray();
+                {
+                    _openingNonce = null;
+                    openNonce = open.ClientNonce;
+                }
                 _openingRequestId = requestId;
                 _openingTimestamp = TimeProvider.GetTimestamp();
                 request = new OpenSecureChannelRequest
@@ -1013,7 +1021,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                     ClientProtocolVersion = open.ClientProtocolVersion,
                     RequestType = open.RequestType,
                     SecurityMode = open.SecurityMode,
-                    ClientNonce = _openingNonce,
+                    ClientNonce = openNonce,
                     RequestedLifetime = open.RequestedLifetime
                 };
             }
@@ -1163,8 +1171,9 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     {
         var reader = message.Segments is { } segments
             ? new UaBinaryReader(segments, Limits, cache: _nodeIdTexts, deferExtensionBodies: false,
-                metadataTextCache: _metadataTexts, responseTextCache: pending.Texts)
-            : new UaBinaryReader(message.Body!.Value, Limits, false, _metadataTexts, _nodeIdTexts, pending.Texts);
+                metadataTextCache: _metadataTexts, responseTextCache: pending.Session?.Texts)
+            : new UaBinaryReader(message.Body!.Value, Limits, false, _metadataTexts, _nodeIdTexts, pending.Session?.Texts,
+                pending.Session?.Bodies);
         return pending.Read(ref reader);
     }
 
@@ -1464,6 +1473,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         {
             return;
         }
+        _session?.Bodies.Retire();
         _session?.Texts.Dispose();
         Volatile.Write(ref _sessionActivationStatus, UaStatusCodes.BadSessionNotActivated);
         Volatile.Write(ref _session, session);

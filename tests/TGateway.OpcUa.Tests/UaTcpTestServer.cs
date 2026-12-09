@@ -39,10 +39,19 @@ internal sealed class UaTcpTestServer : IDisposable
     /// </summary>
     private const uint ChannelId = 17;
 
+    /// <summary>初次OPN请求尚未建立安全通道时使用的未分配通道编号。</summary>
+    private const uint InitialChannelId = 0;
+
     /// <summary>
     /// 当前测试连接固定的有效 Token 编号。
     /// </summary>
     private const uint TokenId = 19;
+
+    /// <summary>续期回包使用不同的协议令牌身份，避免测试夹具重用旧Token。</summary>
+    private const uint RenewedTokenId = TokenId + 1;
+
+    /// <summary>测试服务器给续期响应的协商期限，单位为毫秒。</summary>
+    private const uint RenewedTokenLifetimeMilliseconds = 60000;
 
     /// <summary>
     /// 每个夹具仅拥有一个回环监听及一个连接。
@@ -159,15 +168,19 @@ internal sealed class UaTcpTestServer : IDisposable
     {
         using var body = new MemoryStream();
         uint requestId = 0;
+        var openChannelId = InitialChannelId;
         var chunks = 0;
         while (true)
         {
             var frame = await ReadFrameAsync(cancellationToken);
             var type = UaTcpHeader.Read(frame, ChunkLength).Type;
             var reader = new UaBinaryReader(frame.AsSpan(TcpHeaderLength));
-            Assert.That(reader.ReadUInt32(), Is.EqualTo(type == UaTcpMessageType.Open ? 0u : ChannelId));
+            var channelId = reader.ReadUInt32();
             if (type == UaTcpMessageType.Open)
             {
+                if (chunks == 0)
+                    openChannelId = channelId;
+                Assert.That(channelId, Is.EqualTo(openChannelId));
                 Assert.That(reader.ReadString(), Is.EqualTo(UaSecurityPolicies.None));
                 Assert.That(reader.ReadByteString(), Is.Null);
                 Assert.That(reader.ReadByteString(), Is.Null);
@@ -175,6 +188,7 @@ internal sealed class UaTcpTestServer : IDisposable
             else
             {
                 Assert.That(type, Is.EqualTo(UaTcpMessageType.Message));
+                Assert.That(channelId, Is.EqualTo(ChannelId));
                 Assert.That(reader.ReadUInt32(), Is.EqualTo(TokenId));
             }
             Assert.That(reader.ReadUInt32(), Is.EqualTo(++_receivedSequence));
@@ -196,6 +210,11 @@ internal sealed class UaTcpTestServer : IDisposable
         var encoding = decoder.ReadNodeId();
         var request = (IUaServiceRequest)UaProtocolCodec.Decode(encoding.NumericIdentifier, ref decoder)!;
         decoder.EnsureEnd();
+        if (request is OpenSecureChannelRequest open)
+        {
+            var expectedChannelId = open.RequestType == SecurityTokenRequestType.Issue ? InitialChannelId : ChannelId;
+            Assert.That(openChannelId, Is.EqualTo(expectedChannelId));
+        }
         return new UaTestRequest(requestId, request, chunks, (int)body.Length);
     }
 
@@ -209,6 +228,23 @@ internal sealed class UaTcpTestServer : IDisposable
         {
             ResponseHeader = new ResponseHeader { RequestHandle = received.Request.RequestHeader.RequestHandle },
             Endpoints = new[] { new EndpointDescription { EndpointUrl = ((GetEndpointsRequest)received.Request).EndpointUrl } }
+        }, cancellationToken);
+    }
+
+    /// <summary>为同一通道签发新的Token编号，真实完成None安全模式的续期请求。</summary>
+    internal Task ReplyOpenChannelAsync(UaTestRequest received, CancellationToken cancellationToken)
+    {
+        Assert.That(received.Request, Is.TypeOf<OpenSecureChannelRequest>());
+        return SendResponseAsync(UaTcpMessageType.Open, received.RequestId, new OpenSecureChannelResponse
+        {
+            ResponseHeader = new ResponseHeader { RequestHandle = received.Request.RequestHeader.RequestHandle },
+            SecurityToken = new ChannelSecurityToken
+            {
+                ChannelId = ChannelId,
+                TokenId = RenewedTokenId,
+                CreatedAt = DateTime.UtcNow,
+                RevisedLifetime = RenewedTokenLifetimeMilliseconds
+            }
         }, cancellationToken);
     }
 

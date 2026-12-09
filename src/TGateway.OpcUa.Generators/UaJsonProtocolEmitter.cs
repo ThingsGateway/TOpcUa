@@ -180,7 +180,7 @@ internal static class UaJsonProtocolEmitter
                 .Append("                    if (array != null)\n                        foreach (var element in array)\n                            writer.Write")
                 .Append(item.Key).Append("(element);\n                    writer.EndArray();\n                }\n                else\n                {\n");
             builder.Append("                    writer.Write").Append(item.Key).Append('(')
-                    .Append(UaProtocolGenerator.IsInlineScalar(item.Key) ? "value.Get" + item.Key + "()" : "(" + item.Value.ClrType + ")value.Value!")
+                    .Append(UaProtocolGenerator.IsInlineScalar(item.Key) || item.Key == "NodeId" ? "value.Get" + item.Key + "()" : "(" + item.Value.ClrType + ")value.Value!")
                     .Append(");\n");
             builder.Append("                }\n                return;\n            }\n");
         }

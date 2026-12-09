@@ -17,6 +17,12 @@ public class NodeIdentityDecodingBenchmarks
     /// <summary>冲突输入使 GUID 哈希的低九位相同，用完整身份验证缓存淘汰。</summary>
     private const int CollisionStride = 512;
 
+    /// <summary>固定输入的两个完整身份由正式基准及启动器使用同一份定义。</summary>
+    private static readonly Guid RepeatedGuid = new("00112233-4455-6677-8899-aabbccddeeff");
+
+    /// <summary>交替输入中的第二个身份与固定身份的四个字段组均不同。</summary>
+    private static readonly Guid AlternateGuid = new("ffeeddcc-bbaa-9988-7766-554433221100");
+
     /// <summary>
     /// 单节点覆盖首次创建，批量节点覆盖近期身份复用和连续未命中。
     /// </summary>
@@ -60,8 +66,7 @@ public class NodeIdentityDecodingBenchmarks
         _context.MaxStringLength = limits.MaxByteStringLength;
         _context.MaxByteStringLength = limits.MaxByteStringLength;
         _context.MaxEncodingNestingLevels = limits.MaxDepth;
-        var rotating = Shape is "GuidStreaming" or "GuidCollision" or "GuidMixed" or "GuidRandom";
-        _encoded = new byte[rotating ? RotationIdentityCount / Count : 1][];
+        _encoded = new byte[GetBatchCount()][];
         for (var batch = 0; batch < _encoded.Length; batch++)
             _encoded[batch] = PrepareBatch(batch * Count);
         _candidateBatch = _officialBatch = 0;
@@ -75,8 +80,6 @@ public class NodeIdentityDecodingBenchmarks
     private byte[] PrepareBatch(int firstIdentity)
     {
         var values = new UaNodeId[Count];
-        var identifier = Guid.Parse("00112233-4455-6677-8899-aabbccddeeff");
-        var other = Guid.Parse("ffeeddcc-bbaa-9988-7766-554433221100");
         var buffer = new ArrayBufferWriter<byte>();
         var writer = new UaBinaryWriter(buffer);
         var officialBuffer = new ArrayBufferWriter<byte>();
@@ -84,24 +87,7 @@ public class NodeIdentityDecodingBenchmarks
         {
             for (var index = 0; index < Count; index++)
             {
-                values[index] = Shape switch
-                {
-                    "NumericRepeat" => UaNodeIds.BaseEventType,
-                    "StringRepeat" => new UaNodeId("History.Events", ushort.MaxValue),
-                    "UnicodeRepeat" => new UaNodeId("设备.事件😀", ushort.MaxValue),
-                    "GuidRepeat" => new UaNodeId(identifier, ushort.MaxValue),
-                    "GuidAlternating" => new UaNodeId(index % 2 == 0 ? identifier : other, ushort.MaxValue),
-                    "GuidNamespace" => new UaNodeId(identifier, index % 2 == 0 ? (ushort)1 : ushort.MaxValue),
-                    "GuidUnique" => new UaNodeId(new Guid(index, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10), ushort.MaxValue),
-                    "GuidStreaming" => new UaNodeId(new Guid(firstIdentity + index, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10), ushort.MaxValue),
-                    "GuidCollision" => new UaNodeId(new Guid((firstIdentity + index) * CollisionStride,
-                        1, 2, 3, 4, 5, 6, 7, 8, 9, 10), ushort.MaxValue),
-                    "GuidMixed" => (firstIdentity + index) % 2 == 0 ? UaNodeIds.BaseEventType
-                        : new UaNodeId(new Guid(firstIdentity + index, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10), ushort.MaxValue),
-                    "GuidRandom" => new UaNodeId(CreateMixedGuid(firstIdentity + index), ushort.MaxValue),
-                    "OpaqueRepeat" => new UaNodeId(new byte[] { 1, 2, 3 }, ushort.MaxValue),
-                    _ => throw new InvalidOperationException("Unknown node identity workload.")
-                };
+                values[index] = CreateInputNode(firstIdentity + index);
                 writer.WriteVariant(new UaVariant(UaBuiltInType.NodeId, values[index]));
                 officialWriter.WriteVariant(null, Opc.Ua.Variant.From(Opc.Ua.NodeId.Parse(values[index].ToString())));
             }
@@ -116,7 +102,10 @@ public class NodeIdentityDecodingBenchmarks
         for (var index = 0; index < Count; index++)
         {
             decoded[index] = (UaNodeId)reader.ReadVariant().Value!;
-            officialDecoded[index] = official.ReadVariant(null).GetNodeId();
+            var reference = official.ReadVariant(null);
+            officialDecoded[index] = (Opc.Ua.NodeId)reference.AsBoxedObject()!;
+            if (officialDecoded[index] != reference.GetNodeId())
+                throw new InvalidOperationException("Boxed and typed node identities differ.");
             if (decoded[index] != values[index] || officialDecoded[index].ToString() != values[index].ToString())
                 throw new InvalidOperationException("A decoded node differs from its complete input identity.");
         }
@@ -128,6 +117,28 @@ public class NodeIdentityDecodingBenchmarks
         buffer.WrittenSpan.CopyTo(encoded);
         return encoded;
     }
+
+    /// <summary>轮转负载用完 4,096 个身份后才重复首批，固定输入只准备一个批次。</summary>
+    private int GetBatchCount() => Shape is "GuidStreaming" or "GuidCollision" or "GuidMixed" or "GuidRandom"
+        ? RotationIdentityCount / Count : 1;
+
+    /// <summary>按整条输入流的位置构造节点；非轮转负载的位置从零开始，编码准备在计量窗外完成。</summary>
+    private UaNodeId CreateInputNode(int position) => Shape switch
+    {
+        "NumericRepeat" => UaNodeIds.BaseEventType,
+        "StringRepeat" => new UaNodeId("History.Events", ushort.MaxValue),
+        "UnicodeRepeat" => new UaNodeId("设备.事件😀", ushort.MaxValue),
+        "GuidRepeat" => new UaNodeId(RepeatedGuid, ushort.MaxValue),
+        "GuidAlternating" => new UaNodeId(position % 2 == 0 ? RepeatedGuid : AlternateGuid, ushort.MaxValue),
+        "GuidNamespace" => new UaNodeId(RepeatedGuid, position % 2 == 0 ? (ushort)1 : ushort.MaxValue),
+        "GuidUnique" or "GuidStreaming" => new UaNodeId(new Guid(position, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10), ushort.MaxValue),
+        "GuidCollision" => new UaNodeId(new Guid(position * CollisionStride, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10), ushort.MaxValue),
+        "GuidMixed" => position % 2 == 0 ? UaNodeIds.BaseEventType
+            : new UaNodeId(new Guid(position, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10), ushort.MaxValue),
+        "GuidRandom" => new UaNodeId(CreateMixedGuid(position), ushort.MaxValue),
+        "OpaqueRepeat" => new UaNodeId(new byte[] { 1, 2, 3 }, ushort.MaxValue),
+        _ => throw new InvalidOperationException("Unknown node identity workload.")
+    };
 
     /// <summary>在准备阶段用固定种子打散全部 GUID 字节，覆盖后缀无法共享且跨消息持续变化的身份。</summary>
     private static Guid CreateMixedGuid(int identity)
@@ -161,7 +172,7 @@ public class NodeIdentityDecodingBenchmarks
     }
 
     /// <summary>
-    /// 官方同样消费完整节点流，读取器的创建和释放计入每次操作。
+    /// 官方通过通用对象入口交付每个节点，再拆箱读取命名空间；读取器的创建和释放计入每次操作。
     /// </summary>
     [Benchmark(Baseline = true)]
     public int OfficialDecode()
@@ -171,7 +182,7 @@ public class NodeIdentityDecodingBenchmarks
         using var reader = new Opc.Ua.BinaryDecoder(encoded, _context);
         var sum = 0;
         for (var index = 0; index < Count; index++)
-            sum += reader.ReadVariant(null).GetNodeId().NamespaceIndex;
+            sum += ((Opc.Ua.NodeId)reader.ReadVariant(null).AsBoxedObject()!).NamespaceIndex;
         return sum;
     }
 }

@@ -366,6 +366,40 @@ public sealed class HistoryTransportTests
         }
     }
 
+    /// <summary>同一修改历史页的私有快照可复用，关闭会话后两份响应仍能各自发布、修改和重读原始字节。</summary>
+    [Test]
+    public async Task RepeatedModifiedPageSharesPrivateBytesAndPublishesIndependentBodies()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var store = new UaMemoryHistoryStore();
+        var values = Enumerable.Range(1, 512).Select(static index => HistoryStoreTests.Value(index, index)).ToArray();
+        await HistoryStoreTests.Update(store, PerformUpdateType.Insert, values);
+        await HistoryStoreTests.Update(store, PerformUpdateType.Replace, values);
+        await using var server = CreateServer(store, new UaHistoryOptions { PageSize = 2048 });
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, timeout.Token);
+        UaExtensionObject first, second;
+        await using (var client = await OpenClient(endpoint, timeout.Token))
+        {
+            var request = ReadRequest(HistoryStoreTests.Range(0, 513, modified: true));
+            first = (await client.HistoryReadAsync(request, timeout.Token)).Results![0].HistoryData;
+            second = (await client.HistoryReadAsync(request, timeout.Token)).Results![0].HistoryData;
+        }
+        Assert.That(second.EncodedBody!.Value.Equals(first.EncodedBody!.Value), Is.True, "The identical page should share private wire storage.");
+        var model = (HistoryModifiedData)UaMessageEncoding.DecodeExtension(first)!;
+        Assert.That(model.DataValues, Has.Length.EqualTo(values.Length));
+        var original = model.DataValues![0];
+        model.DataValues[0] = original with { Value = UaVariant.FromInt32(-37) };
+        var changed = UaMessageEncoding.EncodeExtension(model).Body!;
+        Assert.That(first.Body, Is.Not.SameAs(second.Body));
+        Assert.That(first.Body, Is.EqualTo(second.Body));
+        var shallow = first;
+        changed.CopyTo(first.Body!, 0);
+        Assert.That(shallow.Body, Is.SameAs(first.Body));
+        Assert.That(((HistoryModifiedData)UaMessageEncoding.DecodeExtension(shallow)!).DataValues![0].Value!.Value.GetInt32(), Is.EqualTo(-37));
+        Assert.That(((HistoryModifiedData)UaMessageEncoding.DecodeExtension(second)!).DataValues![0], Is.EqualTo(original));
+    }
+
     /// <summary>
     /// 建立真实业务节点并显式启用历史位；当前值访问能力与归档能力分别配置。
     /// </summary>
