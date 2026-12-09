@@ -406,7 +406,7 @@ public sealed class SessionLifecycleTests
         Assert.That(create.Request, Is.TypeOf<CreateSessionRequest>());
         await ReplyAsync(peer, create, new CreateSessionResponse
         {
-            SessionId = new UaNodeId(Guid.NewGuid(), 1), AuthenticationToken = token,
+            SessionId = new UaNodeId(Guid.NewGuid(), 1), AuthenticationToken = token, RevisedSessionTimeout = 60000,
             ServerEndpoints = new[] { new EndpointDescription { SecurityMode = MessageSecurityMode.None, SecurityPolicyUri = UaSecurityPolicies.None,
                 UserIdentityTokens = new[] { new UserTokenPolicy { PolicyId = "anonymous", TokenType = UserTokenType.Anonymous } } } }
         }, cancellationToken);

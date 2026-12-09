@@ -62,6 +62,18 @@ internal sealed class UaAtTimeHistoryReader : IUaHistoryReader
         RetainedBytes = bytes;
     }
 
+    /// <summary>接管外部稳定边界已经编译的计划，后续取页沿用同一数值和品质计算。</summary>
+    internal UaAtTimeHistoryReader(UaAtTimeSample[] samples, bool stepped)
+    {
+        _samples = samples;
+        _stepped = stepped;
+        long bytes = 24L + (long)samples.Length * 64;
+        foreach (var sample in samples)
+            bytes = checked(bytes + (sample.Before == null ? 0 : sample.Before.Body.LongLength + 80)
+                + (sample.After == null ? 0 : sample.After.Body.LongLength + 80));
+        RetainedBytes = bytes;
+    }
+
     /// <summary>
     /// 原始精确点优先；简单边界保留最近坏值影响，非简单边界在好值索引中定位并标记跳过数据。
     /// </summary>
@@ -74,20 +86,33 @@ internal sealed class UaAtTimeHistoryReader : IUaHistoryReader
         var after = Locate(candidates, time);
         if (after == 0) return new UaAtTimeSample(time, null, null, false, false);
         var before = candidates[after - 1];
+        var previous = !simple && !stepped && after == candidates.Count ? Locate(candidates, before.Timestamp) - 1 : -1;
+        return Plan(time, simple, stepped, nextRaw > 0 ? raw[nextRaw - 1] : null,
+            nextRaw < raw.Count ? raw[nextRaw] : null, before,
+            after < candidates.Count ? candidates[after] : null,
+            previous >= 0 ? candidates[previous] : null);
+    }
+
+    /// <summary>内存索引与外部相邻查询共用边界组合，引用身份表示未跳过原始采样。</summary>
+    internal static UaAtTimeSample Plan(DateTime time, bool simple, bool stepped,
+        UaHistoryRecord? rawBefore, UaHistoryRecord? rawAfter, UaHistoryRecord? before, UaHistoryRecord? right,
+        UaHistoryRecord? previous)
+    {
+        if (rawAfter?.Timestamp == time) return new UaAtTimeSample(time, rawAfter, null, true, false);
+        if (before == null) return new UaAtTimeSample(time, null, null, false, false);
         if ((before.StatusCode & UaStatusCodeMasks.BadSeverity) != 0)
             return new UaAtTimeSample(time, null, null, false, false);
-        var right = after < candidates.Count ? candidates[after] : null;
-        var uncertain = right == null || !simple && (nextRaw > 0 && !ReferenceEquals(before, raw[nextRaw - 1])
-            || !stepped && nextRaw < raw.Count && !ReferenceEquals(right, raw[nextRaw]));
+        var uncertain = right == null || !simple && (rawBefore != null && !ReferenceEquals(before, rawBefore)
+            || !stepped && rawAfter != null && !ReferenceEquals(right, rawAfter));
         if (simple && !stepped && right != null && (right.StatusCode & UaStatusCodeMasks.BadSeverity) != 0)
         {
             right = null;
             uncertain = true;
         }
-        if (!simple && right == null && !stepped && after > 1)
+        if (!simple && right == null && !stepped && previous != null)
         {
             right = before;
-            before = candidates[after - 2];
+            before = previous;
         }
         return new UaAtTimeSample(time, before, right, false, uncertain);
     }

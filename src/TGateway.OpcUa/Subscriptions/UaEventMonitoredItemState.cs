@@ -54,6 +54,8 @@ internal sealed class UaEventMonitoredItemState
     /// 事件与数据变化的丢弃语义不同，保留最旧时直接丢弃新事件。
     /// </summary>
     private bool _discardOldest;
+    /// <summary>所有者显式选择条件刷新是否使用普通事件队列的容量与淘汰规则。</summary>
+    private bool _refreshInEventQueue;
     /// <summary>刷新保留独立有界序列，避免容量为一时首尾标记互相淘汰。</summary>
     private UaConditionRefresh? _refresh;
     /// <summary>刷新游标与开始边界独立于普通环，新到事件只能在刷新结束后交付。</summary>
@@ -66,6 +68,9 @@ internal sealed class UaEventMonitoredItemState
     private HashSet<UaConditionScopeKey>? _scopes;
     /// <summary>逐项上限固定自服务器配置，不随客户端QueueSize扩大。</summary>
     private int _maximumScopes;
+
+    /// <summary>本项被同步发布保留的游标；只有重入修改时才按需冻结原事件顺序。</summary>
+    private UaEventPublicationCursor? _publication;
 
     /// <summary>
     /// 业务队列的实际修订容量，溢出位置另外预留至多容量加一的预算。
@@ -127,6 +132,7 @@ internal sealed class UaEventMonitoredItemState
             throw new UaMonitoringFilterException(plan.Status, result);
         var whereChanged = WhereChanged(Definition, filter);
         var capacity = options.ReviseQueueSize(parameters.QueueSize);
+        FreezePublication();
         var discarded = Math.Max(0, _count - capacity);
         if (parameters.DiscardOldest && !_discardOldest && _overflows is { Count: > 0 })
         {
@@ -164,6 +170,7 @@ internal sealed class UaEventMonitoredItemState
         }
         _filter = plan;
         _discardOldest = parameters.DiscardOldest;
+        _refreshInEventQueue = options.UseEventQueueForConditionRefresh;
         _scopeBudget ??= new UaConditionScopeBudget(options.MaximumFilteredRetainEntries);
         _maximumScopes = options.MaximumFilteredRetainEntriesPerItem;
         if (whereChanged) ReleaseScopes();
@@ -201,11 +208,21 @@ internal sealed class UaEventMonitoredItemState
         }
         if (!matches)
             return false;
+        return EnqueueAccepted(value);
+    }
+
+    /// <summary>已完成过滤及范围计数的事件统一按队列边界入队，刷新标记也使用相同溢出位置。</summary>
+    private bool EnqueueAccepted(UaEvent value)
+    {
         if (_count == _queue.Length)
         {
             MarkOverflow();
             if (!_discardOldest)
                 return false;
+        }
+        FreezePublication();
+        if (_count == _queue.Length)
+        {
             _queue[_head] = null;
             _head = (_head + 1) % _queue.Length;
             _count--;
@@ -244,7 +261,13 @@ internal sealed class UaEventMonitoredItemState
     {
         if (!scopesReserved && !_scopeBudget!.TryReplace(ConditionScopes, refresh.Scopes?.Count ?? 0))
             throw new UaException(UaStatusCodes.BadResourceUnavailable, "The server filtered retain capacity has been reached.");
+        FreezePublication();
         _scopes = refresh.Scopes;
+        if (_refreshInEventQueue)
+        {
+            foreach (var value in refresh.Events) EnqueueAccepted(value!);
+            return;
+        }
         _refresh = refresh;
         _refreshIndex = 0;
         _refreshPosition = unchecked(_readPosition + (ulong)_count);
@@ -258,7 +281,7 @@ internal sealed class UaEventMonitoredItemState
     private bool RefreshDue => _refresh != null && (_refreshPosition == _readPosition || unchecked(_refreshPosition - _readPosition) > (ulong)_count);
 
     /// <summary>权限复查与出队共用同一顺序视图，不能遗漏独立刷新序列中的正文。</summary>
-    private UaEvent Peek() => RefreshDue ? _refresh!.Events[_refreshIndex]
+    private UaEvent Peek() => RefreshDue ? _refresh!.Events[_refreshIndex]!
         : _overflowAtStart ?? (_overflows is { Count: > 0 } && _overflows.Peek().Position == _readPosition ? _overflows.Peek().Event : _queue[_head]!);
 
     /// <summary>
@@ -271,6 +294,7 @@ internal sealed class UaEventMonitoredItemState
         if (_discardOldest && _overflowAtStart != null
             || !_discardOldest && _overflows is { Count: > 0 } && _lastOverflowPosition == position)
             return;
+        FreezePublication();
         var value = new UaEvent(UaNodeIds.EventQueueOverflowEventType, _source, "EventQueue", _clock.GetUtcNow().UtcDateTime,
             new UaLocalizedText("Event notifications were discarded because the queue is full."), UaEvent.MinimumSeverity);
         if (_discardOldest)
@@ -298,6 +322,286 @@ internal sealed class UaEventMonitoredItemState
         return new EventFieldList { ClientHandle = clientHandle, EventFields = _filter.Select(value) };
     }
 
+    /// <summary>保存普通环、溢出和刷新各自的位置，原载荷在整个同步预览期间保持归属。</summary>
+    internal UaEventPublicationCursor PreparePublication()
+    {
+        var cursor = CreatePublicationCursor();
+        _publication = cursor;
+        return cursor;
+    }
+
+    /// <summary>顺序遍历器本身不取得发布资格，供正式发布和重入前的冻结共用。</summary>
+    private UaEventPublicationCursor CreatePublicationCursor()
+    {
+        var cursor = new UaEventPublicationCursor
+        {
+            Head = _head, Remaining = _count, Position = _readPosition, StartOverflow = _overflowAtStart,
+            Refresh = _refresh, RefreshIndex = _refreshIndex, RefreshPosition = _refreshPosition
+        };
+        if (_overflows != null)
+        {
+            cursor.Overflows = _overflows.GetEnumerator();
+            if (cursor.Overflows.MoveNext()) cursor.NextOverflow = cursor.Overflows.Current;
+        }
+        return cursor;
+    }
+
+    /// <summary>所有退出路径解除临时游标根，失败消息不会把冻结正文留到下一轮。</summary>
+    internal void ReleasePublication() => _publication = null;
+
+    /// <summary>同步回调第一次改队列前冻结原位置；后续入队仍立即执行正常容量与溢出规则。</summary>
+    private void FreezePublication()
+    {
+        if (_publication is not { Snapshot: null } publication) return;
+        var length = checked(_count + (_overflowAtStart == null ? 0 : 1) + (_overflows?.Count ?? 0));
+        if (_refresh != null)
+            for (var index = _refreshIndex; index < _refresh.Events.Length; index++)
+                if (_refresh.Events[index] != null) length = checked(length + 1);
+        var snapshot = new UaEventPublicationEntry[length];
+        var cursor = CreatePublicationCursor();
+        var offset = 0;
+        while (cursor.HasNotifications)
+        {
+            var isRefresh = cursor.Refresh != null && (cursor.RefreshPosition == cursor.Position
+                || unchecked(cursor.RefreshPosition - cursor.Position) > (ulong)cursor.Remaining);
+            var kind = isRefresh ? UaEventPublicationEntry.Refresh
+                : cursor.StartOverflow != null ? UaEventPublicationEntry.StartOverflow
+                : cursor.NextOverflow is { } overflow && overflow.Position == cursor.Position
+                    ? UaEventPublicationEntry.PositionedOverflow : UaEventPublicationEntry.Queued;
+            var position = isRefresh ? (ulong)cursor.RefreshIndex : cursor.Position;
+            snapshot[offset++] = new UaEventPublicationEntry(AdvancePublication(cursor), position, kind);
+        }
+        publication.SnapshotRefresh = _refresh;
+        publication.Snapshot = snapshot;
+    }
+
+    /// <summary>只推进本轮游标，投影失败和后续批次编码失败均不移除原事件。</summary>
+    internal EventFieldList Preview(UaEventPublicationCursor cursor, uint clientHandle, List<UaNotificationAccess> access)
+    {
+        var value = AdvancePublication(cursor);
+        if (value.CaptureSource(_space) is { } source) access.Add(source);
+        if (_space.TryGetNode(value.EventType, out var type)) access.Add(new UaNotificationAccess(type!, PermissionType.ReceiveEvents));
+        if (value.InstanceAccess is { } instanceAccess) access.Add(instanceAccess);
+        else if (!value.InstanceId.IsNull && _space.TryGetNode(value.InstanceId, out var instance))
+            access.Add(new UaNotificationAccess(instance!, PermissionType.ReceiveEvents));
+        return new EventFieldList { ClientHandle = clientHandle, EventFields = _filter.Select(value) };
+    }
+
+    /// <summary>跳过本轮不再授权的事件，实际槽位仍在编码成功提交时统一清理。</summary>
+    internal int PrunePublication(UaEventPublicationCursor cursor, UaAuthorizationContext authorization, int consumed,
+        ref List<int>? discarded)
+    {
+        var count = 0;
+        while (cursor.HasNotifications)
+        {
+            var value = PeekPublication(cursor);
+            if (value.CheckSource(authorization, _space) == UaStatusCodes.Good
+                && authorization.Check(value.EventType, PermissionType.ReceiveEvents) == UaStatusCodes.Good
+                && value.CheckInstance(authorization, _space) == UaStatusCodes.Good) break;
+            if (value.InstanceAccess is { } instance) DiscardConditionScopes(instance.Node);
+            (discarded ??= new List<int>()).Add(consumed + count);
+            AdvancePublication(cursor);
+            count++;
+        }
+        return count;
+    }
+
+    /// <summary>失败路径按原逻辑位置清除已拒绝事件，重新定位溢出与刷新边界，不消费仍授权的预览值。</summary>
+    internal void DiscardPublication(List<int> discarded)
+    {
+        if (_publication is { Snapshot: not null } publication)
+        {
+            DiscardSnapshot(publication, 0, discarded);
+            return;
+        }
+        List<int>? normal = null, overflows = null, refresh = null;
+        var discardStart = false;
+        var cursor = CreatePublicationCursor();
+        var offset = 0;
+        var ordinal = 0;
+        var overflowIndex = 0;
+        while (cursor.HasNotifications && offset < discarded.Count)
+        {
+            var isRefresh = cursor.Refresh != null && (cursor.RefreshPosition == cursor.Position
+                || unchecked(cursor.RefreshPosition - cursor.Position) > (ulong)cursor.Remaining);
+            var isStart = !isRefresh && cursor.StartOverflow != null;
+            var isOverflow = !isRefresh && !isStart && cursor.NextOverflow is { } marker && marker.Position == cursor.Position;
+            if (ordinal == discarded[offset])
+            {
+                if (isRefresh) (refresh ??= new List<int>()).Add(cursor.RefreshIndex);
+                else if (isStart) discardStart = true;
+                else if (isOverflow) (overflows ??= new List<int>()).Add(overflowIndex);
+                else (normal ??= new List<int>()).Add(_count - cursor.Remaining);
+                offset++;
+            }
+            if (isOverflow) overflowIndex++;
+            AdvancePublication(cursor);
+            ordinal++;
+        }
+        DiscardEntries(normal, overflows, refresh, discardStart);
+    }
+
+    /// <summary>重入后以原位置和引用匹配仍在队列中的目标，已淘汰条目不能消费新事件。</summary>
+    private void DiscardSnapshot(UaEventPublicationCursor publication, int consumed, List<int>? discarded)
+    {
+        List<int>? normal = null, refresh = null, overflows = null;
+        HashSet<UaEvent>? markers = null;
+        var discardStart = false;
+        var offset = 0;
+        var snapshot = publication.Snapshot!;
+        for (var index = 0; index < snapshot.Length && (index < consumed || offset < (discarded?.Count ?? 0)); index++)
+        {
+            var rejected = discarded != null && offset < discarded.Count && discarded[offset] == index;
+            if (rejected) offset++;
+            if (index >= consumed && !rejected) continue;
+            var entry = snapshot[index];
+            switch (entry.Kind)
+            {
+                case UaEventPublicationEntry.Queued:
+                    var relative = unchecked(entry.Position - _readPosition);
+                    if (!publication.QueueReset && relative < (ulong)_count
+                        && ReferenceEquals(_queue[(_head + (int)relative) % _queue.Length], entry.Value))
+                        (normal ??= new List<int>()).Add((int)relative);
+                    break;
+                case UaEventPublicationEntry.StartOverflow:
+                case UaEventPublicationEntry.PositionedOverflow:
+                    (markers ??= new HashSet<UaEvent>(ReferenceEqualityComparer.Instance)).Add(entry.Value);
+                    break;
+                case UaEventPublicationEntry.Refresh:
+                    if (ReferenceEquals(_refresh, publication.SnapshotRefresh) && _refresh != null
+                        && entry.Position >= (ulong)_refreshIndex && entry.Position < (ulong)_refresh.Events.Length
+                        && ReferenceEquals(_refresh.Events[(int)entry.Position], entry.Value))
+                        (refresh ??= new List<int>()).Add((int)entry.Position);
+                    break;
+            }
+        }
+        if (markers != null)
+        {
+            discardStart = _overflowAtStart != null && markers.Contains(_overflowAtStart);
+            if (_overflows != null)
+            {
+                var index = 0;
+                foreach (var marker in _overflows)
+                {
+                    if (markers.Contains(marker.Event)) (overflows ??= new List<int>()).Add(index);
+                    index++;
+                }
+            }
+        }
+        DiscardEntries(normal, overflows, refresh, discardStart);
+    }
+
+    /// <summary>一次压缩已选中的原槽位，保留实时新增事件及其溢出、刷新相对位置。</summary>
+    private void DiscardEntries(List<int>? normal, List<int>? overflows, List<int>? refresh, bool discardStart)
+    {
+        if (discardStart) _overflowAtStart = null;
+        if (_overflows is { Count: > 0 } && (normal != null || overflows != null))
+        {
+            var remaining = new Queue<UaEventOverflow>(_overflows.Count - (overflows?.Count ?? 0));
+            var index = 0;
+            var removed = 0;
+            foreach (var marker in _overflows)
+            {
+                if (overflows != null && removed < overflows.Count && index == overflows[removed]) removed++;
+                else
+                {
+                    var position = CompactPublicationPosition(marker.Position, normal);
+                    if (remaining.Count == 0 || _lastOverflowPosition != position)
+                    {
+                        remaining.Enqueue(new UaEventOverflow(position, marker.Event));
+                        _lastOverflowPosition = position;
+                    }
+                }
+                index++;
+            }
+            _overflows = remaining.Count == 0 ? null : remaining;
+        }
+        if (_refresh != null)
+        {
+            _refreshPosition = CompactPublicationPosition(_refreshPosition, normal);
+            if (refresh != null)
+            {
+                var events = _refresh.Events;
+                foreach (var index in refresh) events[index] = null;
+                while (_refreshIndex < events.Length && events[_refreshIndex] == null) _refreshIndex++;
+                if (_refreshIndex == events.Length) { _refresh = null; _refreshIndex = 0; }
+            }
+        }
+        if (normal != null)
+        {
+            var remaining = 0;
+            var removed = 0;
+            for (var index = 0; index < _count; index++)
+            {
+                if (removed < normal.Count && index == normal[removed]) removed++;
+                else _queue[(_head + remaining++) % _queue.Length] = _queue[(_head + index) % _queue.Length];
+            }
+            for (var index = remaining; index < _count; index++) _queue[(_head + index) % _queue.Length] = null;
+            _count = remaining;
+        }
+    }
+
+    /// <summary>事件环压缩后用保留项数量重新定位标记，已跨过的刷新边界保持立即可读。</summary>
+    private ulong CompactPublicationPosition(ulong position, List<int>? removed)
+    {
+        var relative = unchecked(position - _readPosition);
+        if (relative > (ulong)_count) return _readPosition;
+        var count = 0;
+        if (removed != null)
+            while (count < removed.Count && (ulong)removed[count] < relative) count++;
+        return unchecked(_readPosition + relative - (uint)count);
+    }
+
+    /// <summary>与推进游标共用事件顺序，刷新仍先于同位置的溢出标记。</summary>
+    private UaEvent PeekPublication(UaEventPublicationCursor cursor)
+        => cursor.Snapshot is { } entries ? entries[cursor.Consumed].Value
+            : cursor.Refresh != null && (cursor.RefreshPosition == cursor.Position
+            || unchecked(cursor.RefreshPosition - cursor.Position) > (ulong)cursor.Remaining)
+            ? cursor.Refresh.Events[cursor.RefreshIndex]!
+            : cursor.StartOverflow ?? (cursor.NextOverflow is { } overflow && overflow.Position == cursor.Position
+                ? overflow.Event : _queue[cursor.Head]!);
+
+    /// <summary>字段投影与授权剪枝使用同一临时游标，不修改普通环、溢出目录或刷新数组。</summary>
+    private UaEvent AdvancePublication(UaEventPublicationCursor cursor)
+    {
+        if (cursor.Snapshot is { } entries) return entries[cursor.Consumed++].Value;
+        UaEvent value;
+        if (cursor.Refresh != null && (cursor.RefreshPosition == cursor.Position
+            || unchecked(cursor.RefreshPosition - cursor.Position) > (ulong)cursor.Remaining))
+        {
+            value = cursor.Refresh.Events[cursor.RefreshIndex++]!;
+            while (cursor.RefreshIndex < cursor.Refresh.Events.Length && cursor.Refresh.Events[cursor.RefreshIndex] == null)
+                cursor.RefreshIndex++;
+            if (cursor.RefreshIndex == cursor.Refresh.Events.Length) { cursor.Refresh = null; cursor.RefreshIndex = 0; }
+        }
+        else if (cursor.StartOverflow != null)
+        {
+            value = cursor.StartOverflow;
+            cursor.StartOverflow = null;
+        }
+        else if (cursor.NextOverflow is { } overflow && overflow.Position == cursor.Position)
+        {
+            value = overflow.Event;
+            cursor.NextOverflow = cursor.Overflows.MoveNext() ? cursor.Overflows.Current : null;
+        }
+        else
+        {
+            value = _queue[cursor.Head]!;
+            cursor.Head = (cursor.Head + 1) % _queue.Length;
+            cursor.Remaining--;
+            cursor.Position = unchecked(cursor.Position + 1);
+        }
+        cursor.Consumed++;
+        return value;
+    }
+
+    /// <summary>成功编码后清理原轮次选择；重入路径按身份匹配，其余路径沿原出队边界推进。</summary>
+    internal void CommitPublication(int count)
+    {
+        if (_publication is { Snapshot: not null } publication) DiscardSnapshot(publication, count, null);
+        else for (var index = 0; index < count; index++) Dequeue();
+    }
+
     /// <summary>
     /// 发送前移除当前不再允许的来源或事件类型，排队后撤权也不能泄漏已保存事件字段。
     /// </summary>
@@ -322,7 +626,8 @@ internal sealed class UaEventMonitoredItemState
         UaEvent value;
         if (RefreshDue)
         {
-            value = _refresh!.Events[_refreshIndex++];
+            value = _refresh!.Events[_refreshIndex++]!;
+            while (_refreshIndex < _refresh.Events.Length && _refresh.Events[_refreshIndex] == null) _refreshIndex++;
             if (_refreshIndex == _refresh.Events.Length) { _refresh = null; _refreshIndex = 0; }
         }
         else if (_overflowAtStart != null)
@@ -354,6 +659,8 @@ internal sealed class UaEventMonitoredItemState
     /// </summary>
     internal void Clear(bool preserveConditionScopes = false)
     {
+        FreezePublication();
+        if (_publication != null) _publication.QueueReset = true;
         Array.Clear(_queue);
         _head = _count = 0;
         _overflowAtStart = null;
@@ -415,7 +722,11 @@ internal sealed class UaEventMonitoredItemState
             writer.WriteInt32(_refreshIndex);
             writer.WriteUInt64(RefreshDue ? _readPosition : _refreshPosition);
             writer.WriteInt32(_refresh.Events.Length);
-            foreach (var value in _refresh.Events) value.WriteCheckpoint(ref writer);
+            foreach (var value in _refresh.Events)
+            {
+                writer.WriteBoolean(value != null);
+                value?.WriteCheckpoint(ref writer);
+            }
         }
         writer.WriteInt32(ConditionScopes);
         if (_scopes != null)
@@ -453,13 +764,17 @@ internal sealed class UaEventMonitoredItemState
         {
             var cursor = reader.ReadInt32();
             var position = reader.ReadUInt64();
-            var events = new UaEvent[UaSubscriptionSnapshot.ReadCount(ref reader, maximumRefreshEvents)];
+            var events = new UaEvent?[UaSubscriptionSnapshot.ReadCount(ref reader, maximumRefreshEvents)];
             if (events.Length < 2 || cursor < 0 || cursor >= events.Length) throw UaSubscriptionSnapshot.Invalid();
-            for (var index = 0; index < events.Length; index++) events[index] = UaEvent.ReadCheckpoint(ref reader, _space);
-            if (events[0].EventType != UaNodeIds.RefreshStartEventType || events[^1].EventType != UaNodeIds.RefreshEndEventType
-                || events[0].SourceNode != _source || events[^1].SourceNode != _source) throw UaSubscriptionSnapshot.Invalid();
+            for (var index = 0; index < events.Length; index++)
+                if (reader.ReadBoolean()) events[index] = UaEvent.ReadCheckpoint(ref reader, _space);
+            if (events[cursor] == null
+                || events[0] is { } start && (start.EventType != UaNodeIds.RefreshStartEventType || start.SourceNode != _source)
+                || events[^1] is { } end && (end.EventType != UaNodeIds.RefreshEndEventType || end.SourceNode != _source))
+                throw UaSubscriptionSnapshot.Invalid();
             for (var index = 1; index < events.Length - 1; index++)
-                if (!_space.IsSubtypeOf(events[index].EventType, UaNodeIds.ConditionType)) throw UaSubscriptionSnapshot.Invalid();
+                if (events[index] is { } value && !_space.IsSubtypeOf(value.EventType, UaNodeIds.ConditionType))
+                    throw UaSubscriptionSnapshot.Invalid();
             var relative = unchecked(position - _readPosition);
             if (relative > (ulong)_count) throw UaSubscriptionSnapshot.Invalid();
             _refresh = new UaConditionRefresh(events);

@@ -20,6 +20,9 @@ internal sealed class UaHistoryEventSchema
     /// </summary>
     internal EventFilter Filter { get; }
 
+    /// <summary>归档字段声明在整批内共享；范围仅用于合并输入，完整快照的声明不再携带范围。</summary>
+    internal SimpleAttributeOperand[] StoredClauses { get; }
+
     /// <summary>
     /// 与选择子句逐项对应的完整路径身份，属性和命名空间均参与键。
     /// </summary>
@@ -43,6 +46,7 @@ internal sealed class UaHistoryEventSchema
         Filter = (EventFilter)UaMessageEncoding.DecodeExtension(UaMessageEncoding.EncodeExtension(filter))!;
         clauses = Filter.SelectClauses!;
         Keys = new string[clauses.Length];
+        StoredClauses = new SimpleAttributeOperand[clauses.Length];
         var unique = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < clauses.Length; index++)
         {
@@ -54,6 +58,10 @@ internal sealed class UaHistoryEventSchema
                 throw new UaException(UaStatusCodes.BadEventFilterInvalid, "An event update field is duplicated.");
             if (!string.IsNullOrEmpty(clause.IndexRange) && mode != PerformUpdateType.Replace)
                 throw new UaException(UaStatusCodes.BadIndexRangeInvalid, "Only event replacement accepts an index range.");
+            StoredClauses[index] = clause.IndexRange == null ? clause : new SimpleAttributeOperand
+            {
+                TypeDefinitionId = clause.TypeDefinitionId, BrowsePath = clause.BrowsePath, AttributeId = clause.AttributeId
+            };
         }
         EventIdIndex = Find("EventId");
         if (mode == PerformUpdateType.Replace && EventIdIndex < 0

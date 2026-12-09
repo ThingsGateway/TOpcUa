@@ -13,7 +13,7 @@ public sealed class UaUserNameIdentity
     public required string UserName { get; init; }
 
     /// <summary>
-    /// 原始 UTF-8 密码；客户端只创建可清零的短期加密副本，不取得调用方缓冲所有权。
+    /// 原始 UTF-8 密码；客户端只创建可清零的短期令牌副本，不取得调用方缓冲所有权。
     /// </summary>
     public required ReadOnlyMemory<byte> PasswordUtf8 { get; init; }
 }

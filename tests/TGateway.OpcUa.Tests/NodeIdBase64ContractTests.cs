@@ -32,7 +32,7 @@ public sealed class NodeIdBase64ContractTests
         try { expected = Convert.FromBase64String(body); }
         catch (FormatException)
         {
-            Assert.That(() => UaNodeId.Parse("ns=1;b=" + body), Throws.TypeOf<FormatException>());
+            Assert.That(() => UaNodeId.Parse("ns=1;b=" + body), Throws.InstanceOf<FormatException>());
             return;
         }
         var node = UaNodeId.Parse("ns=1;b=" + body);

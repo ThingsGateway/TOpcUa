@@ -55,43 +55,26 @@ def validate_security(message, expected):
 AGGREGATE_WORKLOADS = ["Aggregate." + row.attrib["Name"] for row in ET.parse(
     Path(__file__).resolve().parents[1] / "benchmarks/transport/Common/AggregateBenchmarks.xml").getroot()]
 
-# 历史细分覆盖不同查询、游标和修改档案语义，保留独立身份以便逐项配对。
-HISTORY_EDGE_WORKLOADS = ["HistoryPagedReverse", "HistoryBounds", "HistoryBoundsReverse", "HistoryAtTimeExact", "HistoryAtTimeMixed",
-                          "HistoryModified", "HistoryModifiedPaged", "HistoryModifiedReverse", "HistoryModifiedPagedReverse", "HistoryRelease", "HistoryReuse"]
+# 自动运行器和交互菜单从同一份身份声明选择负载，筛选名称及顺序保持原入口合同。
+TRANSPORT_INPUTS = list(ET.parse(Path(__file__).resolve().parents[1]
+                               / "benchmarks/transport/Common/TransportBenchmarks.xml").getroot())
 
-# 每次更新都包含真实提交、读取验证和协议清理，稳定占用不依赖预热及迭代次数。
-HISTORY_MUTATION_WORKLOADS = ["HistoryInsertLifecycle", "HistoryReplaceLifecycle", "HistoryUpsertLifecycle",
-                              "HistoryDeleteAtTimeLifecycle", "HistoryDeleteRangeLifecycle", "HistoryDeleteModifiedLifecycle"]
 
-# 逐项消费保持同一更新事务，独立身份保留与原物化合同的性能差异。
-HISTORY_VALUE_CONSUMER_WORKLOADS = ["HistoryInsertConsumeLifecycle", "HistoryReplaceConsumeLifecycle", "HistoryUpsertConsumeLifecycle",
-                                  "HistoryDeleteAtTimeConsumeLifecycle", "HistoryDeleteRangeConsumeLifecycle", "HistoryDeleteModifiedConsumeLifecycle"]
+def workload_group(group):
+    """从共同目录读取一个业务组，不复制场景名称或批量规则。"""
+    return [row.attrib["Name"] for row in TRANSPORT_INPUTS if row.attrib["Group"] == group]
 
-# 历史事件对正反向、分页和实际WhereClause筛选分别测量。
-HISTORY_EVENT_WORKLOADS = ["HistoryEvents", "HistoryEventsPaged", "HistoryEventsReverse", "HistoryEventsPagedReverse",
-                           "HistoryEventsFiltered", "HistoryEventsFilteredPaged", "HistoryEventsFilteredReverse", "HistoryEventsFilteredPagedReverse",
-                           "HistoryEventsConsume", "HistoryEventsConsumePaged"]
 
-# 常规读取与边界流程共用同一执行集合，分组只筛选现有身份。
-HISTORY_WORKLOADS = ["HistoryRaw", "HistoryPaged", "HistoryReverse", "HistoryAtTime", *HISTORY_EDGE_WORKLOADS,
-                     *HISTORY_MUTATION_WORKLOADS, *HISTORY_VALUE_CONSUMER_WORKLOADS, *HISTORY_EVENT_WORKLOADS]
-
-# 每个并发样本包含全部通道分支及汇合，不能按单次 RPC 的计量口径解读。
-CONCURRENT_READ_WORKLOADS = ["ReadConcurrent4", "ReadConcurrent16"]
-
-# 实时事件按唯一、重复、交替文本及真实WhereClause过滤和原消息重传分别计量。
-EVENT_WORKLOADS = ["Events", "EventsRepeat", "EventsAlternating", "EventsFiltered", "EventsRepublish"]
-
-# 混合错误服务保留成功项、逐项错误和后继读取，不能由正常读写负载代替。
-SERVICE_ERROR_WORKLOADS = ["ReadMixed", "WriteMixed"]
-
-WORKLOADS = ["Read", *CONCURRENT_READ_WORKLOADS, "WriteRead", *SERVICE_ERROR_WORKLOADS, "Browse", "BrowsePaged", "Translate", "RegisterRead", "Call",
-             "FindServers", "GetEndpoints", "SessionLifecycle", "SubscriptionLifecycle", "MonitoredItemLifecycle", "DataChange", "DataChangeRepublish", "NodeLifecycle",
-             *EVENT_WORKLOADS, *HISTORY_WORKLOADS, *AGGREGATE_WORKLOADS]
-
-# 这些负载每个逻辑操作按指定批量完整消费结果，其余负载规模固定为一次完整业务流程。
-BATCH_WORKLOADS = {"Read", *CONCURRENT_READ_WORKLOADS, "WriteRead", *SERVICE_ERROR_WORKLOADS, "Translate", "RegisterRead", "MonitoredItemLifecycle", "DataChange", "DataChangeRepublish", "NodeLifecycle",
-                   *EVENT_WORKLOADS, *HISTORY_WORKLOADS}
+HISTORY_EDGE_WORKLOADS = workload_group("HistoryEdges")
+HISTORY_MUTATION_WORKLOADS = workload_group("HistoryUpdates")
+HISTORY_VALUE_CONSUMER_WORKLOADS = workload_group("HistoryConsumers")
+HISTORY_EVENT_WORKLOADS = workload_group("HistoryEvents")
+HISTORY_WORKLOADS = [row.attrib["Name"] for row in TRANSPORT_INPUTS if row.attrib["Group"].startswith("History")]
+CONCURRENT_READ_WORKLOADS = workload_group("ConcurrentRead")
+EVENT_WORKLOADS = workload_group("Events")
+SERVICE_ERROR_WORKLOADS = workload_group("ServiceErrors")
+WORKLOADS = [row.attrib["Name"] for row in TRANSPORT_INPUTS] + AGGREGATE_WORKLOADS
+BATCH_WORKLOADS = {row.attrib["Name"] for row in TRANSPORT_INPUTS if row.attrib["Batch"] == "true"}
 
 # Win32只读观测权限分别具名，不申请终止、写内存或创建线程权限。
 PROCESS_QUERY_INFORMATION = 0x0400

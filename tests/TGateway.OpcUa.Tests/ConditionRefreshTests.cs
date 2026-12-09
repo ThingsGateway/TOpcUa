@@ -37,6 +37,74 @@ public sealed class ConditionRefreshTests
     [TearDown]
     public async Task StopServer() => await _server.DisposeAsync();
 
+    /// <summary>选择普通事件队列时刷新按容量淘汰，并保留标准溢出、首尾标记及现有事件的相对顺序。</summary>
+    [TestCase(true, 2u)]
+    [TestCase(false, 2u)]
+    [TestCase(true, 4u)]
+    public void SharedEventQueueRefreshUsesTheConfiguredCapacityAndDiscardDirection(bool discardOldest, uint capacity)
+    {
+        var condition = Alarm();
+        var first = condition.SetActive(true);
+        var second = condition.SetActive(true, severity: 750);
+        var item = new UaEventMonitoredItemState(_server.AddressSpace, UaNodeIds.Server, _clock);
+        item.Configure(new MonitoringParameters { QueueSize = capacity, DiscardOldest = discardOldest,
+            Filter = UaMessageEncoding.EncodeExtension(Filter()) }, new UaSubscriptionOptions { UseEventQueueForConditionRefresh = true });
+        Assert.That(item.Enqueue(first.Event), Is.True);
+        var prepared = item.PrepareRefresh(new[] { second.Event }, 10);
+        item.BeginRefresh(prepared);
+        Assert.That(item.RefreshSlots, Is.Zero);
+        var events = Drain(item);
+        var types = events.Select(value => (UaNodeId)value.EventFields![0].Value!).ToArray();
+        var expected = capacity == 4
+            ? new[] { UaNodeIds.OffNormalAlarmType, UaNodeIds.RefreshStartEventType, UaNodeIds.OffNormalAlarmType, UaNodeIds.RefreshEndEventType }
+            : discardOldest
+                ? new[] { UaNodeIds.EventQueueOverflowEventType, UaNodeIds.OffNormalAlarmType, UaNodeIds.RefreshEndEventType }
+                : new[] { UaNodeIds.OffNormalAlarmType, UaNodeIds.RefreshStartEventType, UaNodeIds.EventQueueOverflowEventType };
+        Assert.That(types, Is.EqualTo(expected));
+        Assert.That(events[capacity == 2 && discardOldest ? 1 : 0].EventFields![1].Value,
+            Is.EqualTo((capacity == 2 && discardOldest ? second : first).EventId.ToArray()));
+    }
+
+    /// <summary>共用队列的刷新经真实发布预览和提交后仍保留容量、丢弃方向及完整事件字段。</summary>
+    [TestCase(true, 2u)]
+    [TestCase(false, 2u)]
+    [TestCase(true, 4u)]
+    public async Task SharedQueueRefreshPublishesThroughSubscriptionCommit(bool discardOldest, uint capacity)
+    {
+        var state = Alarm().SetActive(true);
+        using var manager = new UaSubscriptionManager(_server.AddressSpace, _clock,
+            new UaSubscriptionOptions { UseEventQueueForConditionRefresh = true });
+        var subscription = manager.Create(new CreateSubscriptionRequest { RequestHeader = Header(), RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 10, PublishingEnabled = true }).SubscriptionId;
+        var created = manager.CreateItems(new CreateMonitoredItemsRequest
+        {
+            RequestHeader = Header(), SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest
+            {
+                ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
+                MonitoringMode = MonitoringMode.Reporting,
+                RequestedParameters = new MonitoringParameters { ClientHandle = 62, QueueSize = capacity,
+                    DiscardOldest = discardOldest, Filter = UaMessageEncoding.EncodeExtension(Filter()) }
+            } }
+        });
+        Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        manager.RefreshConditions(Session, subscription, null, _server.Conditions.RetainedEvents());
+        _clock.Advance(TimeSpan.FromMilliseconds(20));
+        manager.ProcessDueWork();
+        var response = await manager.Publish(new PublishRequest { RequestHeader = Header() }, CancellationToken.None)
+            .AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        var events = Events(response);
+        var expected = capacity == 4
+            ? new[] { UaNodeIds.RefreshStartEventType, UaNodeIds.OffNormalAlarmType, UaNodeIds.RefreshEndEventType }
+            : discardOldest
+                ? new[] { UaNodeIds.EventQueueOverflowEventType, UaNodeIds.OffNormalAlarmType, UaNodeIds.RefreshEndEventType }
+                : new[] { UaNodeIds.RefreshStartEventType, UaNodeIds.OffNormalAlarmType, UaNodeIds.EventQueueOverflowEventType };
+        Assert.That(response.SubscriptionId, Is.EqualTo(subscription));
+        Assert.That(events.Select(static value => value.EventFields![0].Value), Is.EqualTo(expected));
+        Assert.That(events.Select(static value => value.ClientHandle), Is.All.EqualTo(62));
+        Assert.That(events[1].EventFields![1].Value, Is.EqualTo(state.EventId.ToArray()));
+    }
+
     /// <summary>过滤不匹配的保留事件仍必须输出两个标记，容量为一不改变标准刷新顺序。</summary>
     [TestCase(false, TestName = "ConditionRefresh_OneSlotIncludesRetainedState")]
     [TestCase(true, TestName = "ConditionRefresh_OneSlotMarkersBypassWhere")]

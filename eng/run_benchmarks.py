@@ -94,7 +94,19 @@ def comparison_contract(root, suite):
     if suite in {"node-decode", "all"}:
         expected.extend({"type": "NodeIdentityDecodingBenchmarks", "parameters": f"Count={count}&Shape={shape}", "operation": "Decode"}
                         for count in [1, 256] for shape in ["NumericRepeat", "StringRepeat", "UnicodeRepeat", "GuidRepeat",
-                            "GuidAlternating", "GuidNamespace", "GuidUnique", "OpaqueRepeat"])
+                            "GuidAlternating", "GuidNamespace", "GuidUnique", "GuidStreaming", "GuidCollision", "GuidMixed", "GuidRandom", "OpaqueRepeat"])
+    if suite in {"segmented-scalar", "all"}:
+        expected.extend({"type": "SegmentedScalarDecodingBenchmarks",
+                         "parameters": f"Count=256&SegmentLength={length}&Shape={shape}", "operation": "Decode"}
+                        for length in [1, 7, 64] for shape in ["Int16", "UInt16", "Int32", "UInt32", "Int64", "UInt64",
+                            "Float", "Double", "DateTime", "Guid"])
+    if suite in {"string-lifetime", "all"}:
+        expected.extend({"type": "StringLifetimeDecodingBenchmarks",
+                         "parameters": f"Count={count}&Alphabet={alphabet}&Shape={shape}&Segmentation={segmentation}",
+                         "operation": "Decode"}
+                        for count in [1, 256] for alphabet in ["Ascii", "Unicode"]
+                        for shape in ["Repeated", "Alternating", "StableUnique", "RotatingUnique", "LongRepeated"]
+                        for segmentation in ["Contiguous", "Fragmented"])
     if suite in {"opaque-decode", "all"}:
         expected.extend({"type": "OpaqueNodeIdDecodingBenchmarks", "parameters": f"Length={length}&Shape={shape}", "operation": "Decode"}
                         for length in [1024, 65536, 262144] for shape in ["Contiguous", "PrefixSplit", "BodySplit", "TailSplit"])
@@ -181,7 +193,7 @@ def validate_benchmark_cases(output, contract):
 def run_benchmarks():
     """默认只做 Dry 正确性检查；显式 Short/Medium 才生成可解释的测量样本。"""
     parser = argparse.ArgumentParser(description="Run a frozen-source OPC UA benchmark comparison.")
-    parser.add_argument("--suite", choices=["numeric", "datavalue", "builtin", "text", "diagnostic", "security", "identity", "certificate", "nodeid", "strings", "node-decode", "opaque-decode", "localized", "event-fields", "union", "all"], default="all")
+    parser.add_argument("--suite", choices=["numeric", "datavalue", "builtin", "text", "diagnostic", "security", "identity", "certificate", "nodeid", "strings", "node-decode", "segmented-scalar", "string-lifetime", "opaque-decode", "localized", "event-fields", "union", "all"], default="all")
     parser.add_argument("--job", choices=["Dry", "Quick", "Short", "Medium"], default="Dry")
     parser.add_argument("--preflight-only", action="store_true", help="Validate every text input without running a performance job; requires --suite text.")
     parser.add_argument("--input", action="append", default=[], help="Run an explicitly named builtin/text input; the manifest retains this subset scope.")
@@ -300,6 +312,7 @@ def run_benchmarks():
                    "text": "*BuiltInTextBenchmarks*", "identity": "*UserNameValidationBenchmarks*",
                    "certificate": "*UserCertificateValidationBenchmarks*", "nodeid": "*NodeIdFormattingBenchmarks*",
                    "strings": "*UnicodeDecodingBenchmarks*", "node-decode": "*NodeIdentityDecodingBenchmarks*",
+                   "segmented-scalar": "*SegmentedScalarDecodingBenchmarks*", "string-lifetime": "*StringLifetimeDecodingBenchmarks*",
                    "opaque-decode": "*OpaqueNodeIdDecodingBenchmarks*",
                    "localized": "*LocalizedTextDecodingBenchmarks*", "event-fields": "*EventFieldDecodingBenchmarks*",
                    "union": "*UnionValueBenchmarks*", "all": "*Benchmarks*"}

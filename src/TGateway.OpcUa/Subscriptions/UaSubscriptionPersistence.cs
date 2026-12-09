@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -166,6 +167,7 @@ internal sealed class UaSubscriptionPersistence : IDisposable
     /// <summary>
     /// 后台失败只更新可观察诊断；普通订阅继续工作，强制检查点及停机仍向调用方传播失败。
     /// </summary>
+    [SuppressMessage("Roslynator", "RCS1075:Avoid empty catch clause that catches System.Exception", Justification = "提交失败已记录为可观察诊断，后台保存应继续后续周期而不影响普通订阅。")]
     private async ValueTask TickAsync(object? state)
     {
         try { await SaveAsync(default).ConfigureAwait(false); }

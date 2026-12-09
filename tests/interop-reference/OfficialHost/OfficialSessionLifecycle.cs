@@ -213,7 +213,7 @@ internal static class OfficialSessionLifecycle
             UserTokenSignature = userSignature
         }, cancellationToken);
         RequireGood(activated.ResponseHeader.ServiceResult);
-        if (OfficialUserNames.Enabled)
+        if (OfficialUserNames.Enabled && clientCertificate != null)
         {
             if (activated.ServerNonce.IsEmpty || activated.ServerNonce.Memory.Span.SequenceEqual(created.ServerNonce.Memory.Span))
                 throw new InvalidOperationException("A successful username activation did not replace the server challenge.");

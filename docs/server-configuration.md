@@ -50,6 +50,17 @@ await remote.ApplyChangesAsync(cancellationToken);
 
 `GetCertificateGroupRejectedListAsync`读取指定证书组的标准`GetRejectedList`，空组身份选择DefaultApplicationGroup，方法按标准浏览名解析。应用组返回安全握手拒绝的公开叶；启用的用户组返回用户信任验证拒绝的公开叶，两组分别限额、去重和淘汰。根`GetRejectedListAsync`返回两组的去重合集。不包含私钥、上送的整链或CSR，每次返回独占数组。类型及声明有准确签名但不可执行，实例要求当前SecurityAdmin、Session及签名通道，支持Sign与SignAndEncrypt。
 
+宿主通过 `configuration.RemoveRejectedCertificate(thumbprint)` 删除指定拒绝记录。指纹是叶证书 DER 的 SHA-1，即 `X509Certificate2.Thumbprint` 的 40 位十六进制字符串，大小写均可。方法从应用、用户及 HTTPS 拒绝目录中移除同一证书，确实删除才返回 `true`；没有记录返回 `false`，格式错误返回 `BadInvalidArgument`。删除不改变信任策略，同证书后续再次被拒绝仍会重新登记。管理授权与拒绝记录的文件持久化由宿主负责。
+
+```csharp
+var rejected = configuration.GetRejectedList();
+if (rejected.Length != 0)
+{
+    using var certificate = X509CertificateLoader.LoadCertificate(rejected[0]);
+    bool removed = configuration.RemoveRejectedCertificate(certificate.Thumbprint);
+}
+```
+
 ## 用户证书组
 
 服务器先配置 `UserCertificateAuthentication`，再调用 `EnableServerConfiguration(new() { EnableUserTokenGroup = true })`。初始目录来自用户认证自己的 `CertificateValidator`，不会继承应用证书根、应用链或应用私钥。宿主通过 `configuration.UserTokenTrustList` 暂存修改；远端通过以下入口访问标准用户目录：
@@ -87,7 +98,7 @@ python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c R
 python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- server-configuration-roundtrip opc.tcp://127.0.0.1:48562/configuration SignAndEncrypt ./sample-output/configuration-example/pki
 ```
 
-[SampleServerConfiguration](../samples/TGateway.OpcUa.QuickStart/SampleServerConfiguration.cs) 显式创建演示管理员，真实TCP验证未信任身份拒绝及证书组/根记录、CSR、TrustList取消、失败诊断、自签证书轮换及新身份握手。目标框架为net10.0，支持可选策略参数；示例凭据不是部署默认值。
+[SampleServerConfiguration](../samples/TGateway.OpcUa.QuickStart/SampleServerConfiguration.cs) 显式创建演示管理员，演示未信任身份拒绝、拒绝记录删除和重新登记、CSR、TrustList取消、失败诊断、自签证书轮换及新身份握手。目标框架为net10.0，支持可选策略参数；示例凭据不是部署默认值。
 
 同一示例证书目录可运行独立的用户组例子：
 

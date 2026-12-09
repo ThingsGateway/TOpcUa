@@ -12,6 +12,24 @@ namespace TGateway.OpcUa.Tests;
 /// </summary>
 public sealed class PooledReadResponseTests
 {
+    /// <summary>同档租约已在途时只分配实际结果数量，避免并发批量读取重复承担向上取整的容量。</summary>
+    [TestCase(1)]
+    [TestCase(17)]
+    [TestCase(1000)]
+    [TestCase(UaServerConnection.MaximumServiceOperations)]
+    [NonParallelizable]
+    public void BusyBucketUsesExactSizedIndependentStorage(int count)
+    {
+        using var first = new UaPooledReadResponse(count);
+        using var second = new UaPooledReadResponse(count);
+        first.Buffer[0] = new UaDataValue(UaVariant.FromInt32(41));
+        second.Buffer[^1] = new UaDataValue(UaVariant.FromInt32(42));
+        Assert.That(second.Buffer, Has.Length.EqualTo(count));
+        Assert.That(second.Buffer, Is.Not.SameAs(first.Buffer));
+        Assert.That(first.Buffer[0].Value!.Value.GetInt32(), Is.EqualTo(41));
+        Assert.That(second.Buffer[^1].Value!.Value.GetInt32(), Is.EqualTo(42));
+    }
+
     /// <summary>归还时清空整个租赁容量，下一请求不能看到有效区或尾部遗留的值引用。</summary>
     [Test]
     public void ReleasedLeaseClearsTheWholeRentedCapacity()

@@ -331,6 +331,97 @@ public sealed class HistoryEventTests
     }
 
     /// <summary>
+    /// 完整归档的声明和值保持同序，最大字段数和逆序输入仍与生成编码器相同，并拥有独立值快照。
+    /// </summary>
+    [TestCase(8, false)]
+    [TestCase(8, true)]
+    [TestCase(256, false)]
+    [TestCase(256, true)]
+    public void ArchivedFilterMatchesGeneratedEncodingAndOwnsValues(int fieldCount, bool reverse)
+    {
+        var names = new[] { "EventId", "EventType", "SourceNode", "SourceName", "Time", "ReceiveTime", "Message", "Severity" };
+        var time = HistoryStoreTests.Origin.AddSeconds(1);
+        var clauses = new SimpleAttributeOperand[fieldCount];
+        var values = new UaVariant[fieldCount];
+        for (var index = 0; index < names.Length; index++) clauses[index] = Field(names[index]);
+        values[0] = Id(7);
+        values[1] = new UaVariant(UaBuiltInType.NodeId, UaNodeIds.BaseEventType);
+        values[2] = new UaVariant(UaBuiltInType.NodeId, NotifierId);
+        values[3] = new UaVariant(UaBuiltInType.String, "archive");
+        values[4] = values[5] = UaVariant.FromDateTime(time);
+        values[6] = new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("original", "zh-CN"));
+        values[7] = UaVariant.FromUInt16(500);
+        for (var index = names.Length; index < fieldCount; index++)
+        {
+            clauses[index] = new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType,
+                BrowsePath = new[] { new UaQualifiedName(1, "field-" + index) }, AttributeId = UaAttributeIds.Value };
+            values[index] = new UaVariant(UaBuiltInType.Int32, new[] { index, -index }, true);
+        }
+        if (reverse)
+        {
+            Array.Reverse(clauses);
+            Array.Reverse(values);
+        }
+        var filter = new EventFilter { SelectClauses = clauses };
+        var row = new HistoryEventFieldList { EventFields = values };
+        var expected = UaMessageEncoding.EncodeExtension(new UpdateEventDetails { NodeId = NotifierId,
+            PerformInsertReplace = PerformUpdateType.Insert, Filter = filter, EventData = new[] { row } });
+        var schema = new UaHistoryEventSchema(filter, PerformUpdateType.Insert);
+        var record = new UaHistoryEventRecord(NotifierId, schema, row, new byte[] { 7 }, "07", null, HistoryStoreTests.Context, null);
+        var decoded = record.Decode();
+        Assert.That(decoded.Filter.SelectClauses!.Select(static clause => UaEvent.FieldKey(clause.BrowsePath!, clause.AttributeId)),
+            Is.EqualTo(clauses.Select(static clause => UaEvent.FieldKey(clause.BrowsePath!, clause.AttributeId))));
+        Assert.That(decoded.Filter.WhereClause!.Elements, Is.Null);
+        Assert.That(record.EncodedBytes, Is.EqualTo(expected.Body!.LongLength + "07".Length * sizeof(char) + 64));
+        Assert.That(UaMessageEncoding.EncodeExtension(decoded).Body, Is.EqualTo(expected.Body));
+        foreach (var value in values)
+            if (value.Value is int[] array) array[0] = int.MinValue;
+        values[Array.FindIndex(clauses, static clause => clause.BrowsePath![0].Name == "Message")] = default;
+        clauses[0].BrowsePath![0] = new UaQualifiedName(1, "changed");
+        Assert.That(UaMessageEncoding.EncodeExtension(record.Decode()).Body, Is.EqualTo(expected.Body));
+        var messageKey = UaEvent.FieldKey(new[] { new UaQualifiedName(0, "Message") }, UaAttributeIds.Value);
+        Assert.That(((UaLocalizedText)record.ToEvent().Read(messageKey).Value!).Text, Is.EqualTo("original"));
+    }
+
+    /// <summary>
+    /// 归档值与生成模型遵守同一深度上限，失败后仍可编码新记录且不会覆盖此前的独占正文。
+    /// </summary>
+    [Test]
+    public void ArchivedEncodingRetainsDepthLimitAndRecoversAfterFailure()
+    {
+        var clauses = new[] { Field("EventType"), Field("Time"), new SimpleAttributeOperand
+        {
+            TypeDefinitionId = UaNodeIds.BaseEventType,
+            BrowsePath = new[] { new UaQualifiedName(1, "diagnostic") }, AttributeId = UaAttributeIds.Value
+        } };
+        var schema = new UaHistoryEventSchema(new EventFilter { SelectClauses = clauses }, PerformUpdateType.Insert);
+        var diagnostic = new UaDiagnosticInfo { AdditionalInfo = "leaf" };
+        for (var depth = 1; depth < UaEncodingLimits.Default.MaxDepth - 3; depth++)
+            diagnostic = new UaDiagnosticInfo { InnerDiagnosticInfo = diagnostic };
+        var row = new HistoryEventFieldList { EventFields = new[]
+        {
+            new UaVariant(UaBuiltInType.NodeId, UaNodeIds.BaseEventType), UaVariant.FromDateTime(HistoryStoreTests.Origin),
+            new UaVariant(UaBuiltInType.DiagnosticInfo, diagnostic)
+        } };
+        var record = new UaHistoryEventRecord(NotifierId, schema, row, new byte[] { 1 }, "01", null, HistoryStoreTests.Context, null);
+        var original = UaMessageEncoding.EncodeExtension(record.Decode());
+        row.EventFields[2] = new UaVariant(UaBuiltInType.DiagnosticInfo, new UaDiagnosticInfo { InnerDiagnosticInfo = diagnostic });
+        var generatedError = Assert.Throws<UaException>(() => UaMessageEncoding.EncodeExtension(new UpdateEventDetails
+        {
+            NodeId = NotifierId, PerformInsertReplace = PerformUpdateType.Insert,
+            Filter = schema.Filter, EventData = new[] { row }
+        }));
+        var archivedError = Assert.Throws<UaException>(() => new UaHistoryEventRecord(NotifierId, schema, row,
+            new byte[] { 1 }, "01", null, HistoryStoreTests.Context, null));
+        Assert.That(generatedError!.StatusCode, Is.EqualTo(UaStatusCodes.BadEncodingLimitsExceeded));
+        Assert.That(archivedError!.StatusCode, Is.EqualTo(generatedError.StatusCode));
+        row.EventFields[2] = new UaVariant(UaBuiltInType.DiagnosticInfo, diagnostic);
+        var recovered = new UaHistoryEventRecord(NotifierId, schema, row, new byte[] { 1 }, "01", null, HistoryStoreTests.Context, null);
+        Assert.That(UaMessageEncoding.EncodeExtension(recovered.Decode()).Body, Is.EqualTo(original.Body));
+        Assert.That(UaMessageEncoding.EncodeExtension(record.Decode()).Body, Is.EqualTo(original.Body));
+    }
+
+    /// <summary>
     /// 两种交付方式必须产生相同正文和续页边界，覆盖修改档案、排序、反向、过滤、范围字段及空尾。
     /// </summary>
     [Test, Combinatorial]

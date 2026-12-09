@@ -821,7 +821,8 @@ public ref struct UaBinaryWriter
     /// </summary>
     internal void WriteModelBody(IUaEncodable model)
     {
-        if (_output is not ByteBlock buffer)
+        var buffer = _output as ByteBlock ?? (_output as UaClientRequestLease)?.EncodingBuffer;
+        if (buffer == null)
         {
             using var temporary = UaMessageEncoding.CreateBuffer();
             var nested = new UaBinaryWriter(temporary, _limits)
@@ -996,6 +997,80 @@ public ref struct UaBinaryWriter
         if (serverPicoseconds != 0)
             BinaryPrimitives.WriteUInt16LittleEndian(destination[offset..], serverPicoseconds);
         Commit(length);
+    }
+
+    /// <summary>
+    /// 数据值数组沿用逐项编码，较大数组先为可直接计算的正文预留连续容量。
+    /// </summary>
+    internal void WriteDataValueArray(UaDataValue[]? values)
+    {
+        WriteArrayLength(values?.Length ?? -1);
+        if (values == null)
+            return;
+        ReserveDataValueArray(values);
+        foreach (var value in values)
+            WriteDataValue(value);
+    }
+
+    /// <summary>
+    /// 预留固定宽度标量及文本正文，重复不可变文本复用字节长度；复杂值及不足预算保留原顺序写入。
+    /// </summary>
+    private void ReserveDataValueArray(UaDataValue[] values)
+    {
+        if (values.Length < VariableArrayPreallocationThreshold || _output is not ArrayBufferWriter<byte>)
+            return;
+        var available = _maximumWritten - _written;
+        long length = 0;
+        string? previousText = null;
+        var previousTextLength = 0;
+        foreach (var value in values)
+        {
+            var source = value.SourceTimestamp;
+            var server = value.ServerTimestamp;
+            var sourcePicoseconds = value.SourcePicoseconds;
+            var serverPicoseconds = value.ServerPicoseconds;
+            if (sourcePicoseconds > UaDataValue.MaximumPicoseconds || serverPicoseconds > UaDataValue.MaximumPicoseconds
+                || sourcePicoseconds != 0 && source == null || serverPicoseconds != 0 && server == null)
+                return;
+            length += sizeof(byte) + (value.StatusCode != UaStatusCodes.Good ? sizeof(uint) : 0)
+                + (source != null ? sizeof(long) : 0) + (server != null ? sizeof(long) : 0)
+                + (sourcePicoseconds != 0 ? sizeof(ushort) : 0) + (serverPicoseconds != 0 ? sizeof(ushort) : 0);
+            if (value.Value is { } variant)
+            {
+                if (variant.IsArray || variant.Dimensions != null)
+                    return;
+                var type = variant.Type;
+                long bodyLength = type switch
+                {
+                    UaBuiltInType.Null => 0,
+                    UaBuiltInType.Boolean or UaBuiltInType.SByte or UaBuiltInType.Byte => sizeof(byte),
+                    UaBuiltInType.Int16 or UaBuiltInType.UInt16 => sizeof(short),
+                    UaBuiltInType.Int32 or UaBuiltInType.UInt32 or UaBuiltInType.Float or UaBuiltInType.StatusCode => sizeof(int),
+                    UaBuiltInType.Int64 or UaBuiltInType.UInt64 or UaBuiltInType.Double or UaBuiltInType.DateTime => sizeof(long),
+                    UaBuiltInType.Guid => Unsafe.SizeOf<Guid>(),
+                    _ => -1
+                };
+                if (type is UaBuiltInType.String or UaBuiltInType.XmlElement)
+                {
+                    var text = variant.Value;
+                    if (text != null && text is not string)
+                        return;
+                    if (!ReferenceEquals(previousText, text))
+                    {
+                        if (!UaBinaryFieldValidation.TryGetStringLength((string?)text, _limits, out previousTextLength))
+                            return;
+                        previousText = (string?)text;
+                    }
+                    bodyLength = sizeof(int) + (long)previousTextLength;
+                }
+                if (bodyLength < 0 || type == UaBuiltInType.Null && variant.Value != null)
+                    return;
+                length += sizeof(byte) + bodyLength;
+            }
+            if (length > available)
+                return;
+        }
+        _output.GetSpan((int)length);
     }
 
     /// <summary>

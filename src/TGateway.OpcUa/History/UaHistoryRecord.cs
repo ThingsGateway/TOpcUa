@@ -25,14 +25,9 @@ internal sealed class UaHistoryRecord
     internal byte[] Body { get; }
 
     /// <summary>
-    /// 被替换或删除的旧值附带该次变更；当前原始值为 null。
+    /// 同次提交的旧值共享只读审计事实，当前原始值不携带该对象。
     /// </summary>
-    internal UaHistoryUpdateContext? Modification { get; }
-
-    /// <summary>
-    /// 变更种类只随修改记录保存，原始记录使用默认值。
-    /// </summary>
-    internal HistoryUpdateType UpdateType { get; }
+    internal UaHistoryModification? Modification { get; }
 
     /// <summary>
     /// 响应快照的附加历史信息位，不写回原始归档正文或其它读者。
@@ -42,26 +37,37 @@ internal sealed class UaHistoryRecord
     /// <summary>
     /// 第一次接纳值时同步编码并取得所有权，非法嵌套或文本不能污染存储。
     /// </summary>
-    internal UaHistoryRecord(UaDataValue value)
+    internal UaHistoryRecord(UaDataValue value) : this(value, UaEncodingLimits.Default)
+    {
+    }
+
+    /// <summary>外部快照按剩余字节预算编码，超长字段由统一编码器拒绝。</summary>
+    internal UaHistoryRecord(UaDataValue value, UaEncodingLimits limits)
     {
         Timestamp = value.SourceTimestamp!.Value;
         StatusCode = value.StatusCode;
-        using var output = UaMessageEncoding.CreateBuffer();
-        var writer = new UaBinaryWriter(output);
-        writer.WriteDataValue(value);
-        Body = output.Span.ToArray();
+        var output = UaMessageEncoding.RentEncodingBuffer();
+        try
+        {
+            var writer = new UaBinaryWriter(output, limits);
+            writer.WriteDataValue(value);
+            Body = output.Span.ToArray();
+        }
+        finally
+        {
+            UaMessageEncoding.ReturnEncodingBuffer(output);
+        }
     }
 
     /// <summary>
     /// 修改记录复用已归档的不可变正文；作者和时间使用值快照，外部不能改变它。
     /// </summary>
-    internal UaHistoryRecord(UaHistoryRecord value, UaHistoryUpdateContext modification, HistoryUpdateType updateType)
+    internal UaHistoryRecord(UaHistoryRecord value, UaHistoryModification modification)
     {
         Timestamp = value.Timestamp;
         StatusCode = value.StatusCode;
         Body = value.Body;
         Modification = modification;
-        UpdateType = updateType;
     }
 
     /// <summary>
@@ -73,7 +79,6 @@ internal sealed class UaHistoryRecord
         StatusCode = value.StatusCode;
         Body = value.Body;
         Modification = value.Modification;
-        UpdateType = value.UpdateType;
         _additionalStatus = additionalStatus;
     }
 

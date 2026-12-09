@@ -19,6 +19,9 @@ internal sealed class UaPartialMessage : IDisposable
     /// <summary>同一请求固定其重组策略，跨块不得切换存储方式。</summary>
     internal bool RetainsSegments { get; }
 
+    /// <summary>同步接收解码可以直接接管池化正文，完整响应不再复制为普通数组。</summary>
+    internal bool BorrowsCompletion { get; }
+
     /// <summary>
     /// 首块固定的消息种类，后续分块不得切换。
     /// </summary>
@@ -37,10 +40,11 @@ internal sealed class UaPartialMessage : IDisposable
     /// <summary>
     /// 固定当前消息种类。
     /// </summary>
-    internal UaPartialMessage(UaTcpMessageType type, bool retainsSegments = false)
+    internal UaPartialMessage(UaTcpMessageType type, bool retainsSegments = false, bool borrowsCompletion = false)
     {
         Type = type;
         RetainsSegments = retainsSegments;
+        BorrowsCompletion = borrowsCompletion;
     }
 
     /// <summary>
@@ -52,11 +56,11 @@ internal sealed class UaPartialMessage : IDisposable
         var required = checked(Length + payload.Length);
         if (_buffer == null || required > _buffer.Length)
         {
-            var next = ArrayPool<byte>.Shared.Rent(required);
+            var next = UaChunkReassembler.RentBody(required);
             _buffer.AsSpan(0, Length).CopyTo(next);
             var previous = _buffer;
             _buffer = next;
-            if (previous != null) ArrayPool<byte>.Shared.Return(previous, clearArray: true);
+            if (previous != null) UaChunkReassembler.ReturnBody(previous);
         }
         payload.CopyTo(_buffer.AsSpan(Length));
         Length = required;
@@ -95,6 +99,18 @@ internal sealed class UaPartialMessage : IDisposable
         return completed;
     }
 
+    /// <summary>最终块写入现有租赁空间后交接唯一归还责任，重组配额仍只统计原有前缀。</summary>
+    internal ReadOnlyMemory<byte> CompleteBorrowed(ReadOnlySpan<byte> payload, out byte[]? buffer)
+    {
+        var prefixLength = Length;
+        Append(payload);
+        var length = Length;
+        Length = prefixLength;
+        buffer = _buffer;
+        _buffer = null;
+        return buffer == null ? ReadOnlyMemory<byte>.Empty : buffer.AsMemory(0, length);
+    }
+
     /// <summary>
     /// 释放前清除全部租赁容量，重复释放不影响其它消息或已交付的独占正文。
     /// </summary>
@@ -104,6 +120,6 @@ internal sealed class UaPartialMessage : IDisposable
         _buffer = null;
         _first = _last = null;
         Length = 0;
-        if (buffer != null) ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
+        if (buffer != null) UaChunkReassembler.ReturnBody(buffer);
     }
 }

@@ -35,7 +35,8 @@ internal static class OfficialServer
         if (mode != MessageSecurityMode.None)
             builder.AddPolicy(mode, policyUri);
         if (OfficialUserNames.Enabled)
-            builder.AddUserTokenPolicy(UserTokenType.UserName);
+            builder.AddUserTokenPolicy(new UserTokenPolicy { TokenType = UserTokenType.UserName,
+                SecurityPolicyUri = mode == MessageSecurityMode.None ? SecurityPolicies.None : policyUri });
         if (OfficialCertificateUsers.Enabled)
             builder.AddUserTokenPolicy(UserTokenType.Certificate);
         await builder

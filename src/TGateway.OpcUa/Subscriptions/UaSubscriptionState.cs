@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading;
 
@@ -72,6 +72,18 @@ internal sealed class UaSubscriptionState
     /// </summary>
     private readonly Dictionary<uint, UaNotificationAccess[]> _retransmissionAccess = new();
 
+    /// <summary>整个进程每种发布容器最多保留一份256项工作区，超大响应和并发归还的多余容器直接释放。</summary>
+    private const int MaximumRetainedPublishCapacity = 256;
+
+    /// <summary>原子租出整份编码工作区，并发和重入不能借用同一列表；归还前清空每项正文。</summary>
+    private static List<MonitoredItemNotification>? _notificationBatch;
+
+    /// <summary>事件工作区归还前解除全部事件引用，多个订阅共用一个有界空列表。</summary>
+    private static List<EventFieldList>? _eventBatch;
+
+    /// <summary>节点访问证明只在当前发布内借用；归还空列表后，原节点仅由独占重传记录持有。</summary>
+    private static List<UaNotificationAccess>? _accessBatch;
+
     /// <summary>
     /// 全服务器唯一订阅身份，不随会话转移而变化。
     /// </summary>
@@ -94,6 +106,16 @@ internal sealed class UaSubscriptionState
     /// 目录删除前立即撤销动态诊断的原实例访问，旧节点尚未退场时也不能继续读取正文。
     /// </summary>
     internal void RetireDiagnostics() => Volatile.Write(ref _diagnosticIdentity, new(Session, false));
+
+    /// <summary>退出主目录并结算监控项后释放其引用和重传正文，旧诊断节点只保留累计状态。</summary>
+    internal void ReleaseRetiredResources()
+    {
+        Items.Clear();
+        _retransmissions.Clear();
+        _retransmissionOrder.Clear();
+        _retransmissionAccess.Clear();
+        Authorization = null;
+    }
     /// <summary>
     /// 会话关闭后仍保留认证所有者，用于后继会话转移时的访问检查。
     /// </summary>
@@ -213,10 +235,23 @@ internal sealed class UaSubscriptionState
     {
         if (!PublishingEnabled)
             return false;
-        foreach (var item in Items.Values)
-            if (item.HasNotifications)
-                return true;
-        return false;
+        UaMonitoredItemState? reserved = null;
+        try
+        {
+            foreach (var item in Items.Values)
+            {
+                if (!item.TryReservePublication()) continue;
+                reserved = item;
+                if (item.HasNotifications) return true;
+                item.ReleasePublication();
+                reserved = null;
+            }
+            return false;
+        }
+        finally
+        {
+            reserved?.ReleasePublication();
+        }
     }
 
     /// <summary>
@@ -254,75 +289,258 @@ internal sealed class UaSubscriptionState
     /// </summary>
     internal NotificationMessage Publish(DateTime now, UaSubscriptionOptions options)
     {
-        var collect = CollectDiagnostics;
-        if (collect) Counters.PublishRequestCount = UaServerDiagnostics.Increment(Counters.PublishRequestCount);
         List<MonitoredItemNotification>? notifications = null;
         List<EventFieldList>? events = null;
         List<UaNotificationAccess>? access = null;
-        var count = 0;
-        if (PublishingEnabled)
+        List<UaMonitoredItemPublication>? selections = null;
+        Dictionary<uint, int>? selectionIndices = null;
+        var committed = false;
+        var released = false;
+        UaMonitoredItemState? pendingReservation = null;
+        try
         {
-            var progressed = true;
-            while (progressed && count < MaximumNotifications)
+            var collect = CollectDiagnostics;
+            if (collect) Counters.PublishRequestCount = UaServerDiagnostics.Increment(Counters.PublishRequestCount);
+            var count = 0;
+            var notificationCount = 0;
+            if (PublishingEnabled)
             {
-                progressed = false;
-                foreach (var item in Items.Values)
+                var progressed = true;
+                while (progressed && count < MaximumNotifications)
                 {
-                    if (!item.HasNotifications)
-                        continue;
-                    access ??= new List<UaNotificationAccess>();
-                    if (item.IsEvent)
-                        (events ??= new List<EventFieldList>()).Add(item.TakeEvent(access));
-                    else
-                        (notifications ??= new List<MonitoredItemNotification>()).Add(item.Take());
-                    item.AddNotificationAccess(access);
-                    count++;
-                    progressed = true;
-                    foreach (var linked in item.Links)
-                        if (Items.TryGetValue(linked, out var target) && target.Mode == MonitoringMode.Sampling)
-                            target.Triggered = true;
-                    if (count == MaximumNotifications)
-                        break;
+                    progressed = false;
+                    var selectionCursor = 0;
+                    foreach (var item in Items.Values)
+                    {
+                        var selectionIndex = -1;
+                        if (selectionIndices != null)
+                        {
+                            if (selectionIndices.TryGetValue(item.Id, out var index)) selectionIndex = index;
+                        }
+                        else if (selections != null && selectionCursor < selections.Count && selections[selectionCursor].ItemId == item.Id)
+                            selectionIndex = selectionCursor++;
+                        if (selectionIndex >= 0 && !selections![selectionIndex].OwnsReservation) continue;
+                        if (selectionIndex < 0)
+                        {
+                            if (!item.TryReservePublication()) continue;
+                            pendingReservation = item;
+                        }
+                        var selection = selectionIndex < 0 ? item.PreparePublication() : selections![selectionIndex];
+                        if (!selection.HasNotifications)
+                        {
+                            if (selectionIndex >= 0 || selection.RequiresCommit)
+                            {
+                                StorePublication(ref selections, ref selectionIndices, ref selectionIndex, ref selectionCursor, selection);
+                                pendingReservation = null;
+                            }
+                            else
+                            {
+                                item.ReleasePublication();
+                                pendingReservation = null;
+                            }
+                            continue;
+                        }
+                        if (selection.HasRejectedEvents)
+                        {
+                            StorePublication(ref selections, ref selectionIndices, ref selectionIndex, ref selectionCursor, selection);
+                            pendingReservation = null;
+                        }
+                        access ??= Interlocked.Exchange(ref _accessBatch, null) ?? new List<UaNotificationAccess>();
+                        if (item.IsEvent)
+                            (events ??= Interlocked.Exchange(ref _eventBatch, null) ?? new List<EventFieldList>()).Add(selection.TakeEvent(access));
+                        else
+                        {
+                            notifications ??= Interlocked.Exchange(ref _notificationBatch, null) ?? new List<MonitoredItemNotification>();
+                            if (notificationCount < notifications.Count)
+                                selection.Take(notifications[notificationCount]);
+                            else
+                            {
+                                var notification = new MonitoredItemNotification();
+                                selection.Take(notification);
+                                notifications.Add(notification);
+                            }
+                            notificationCount++;
+                        }
+                        StorePublication(ref selections, ref selectionIndices, ref selectionIndex, ref selectionCursor, selection);
+                        pendingReservation = null;
+                        item.AddNotificationAccess(access);
+                        count++;
+                        progressed = true;
+                        foreach (var linked in item.Links)
+                            if (Items.TryGetValue(linked, out var target) && target.Mode == MonitoringMode.Sampling)
+                            {
+                                selectionIndices ??= IndexPublications(selections!);
+                                var targetIndex = selectionIndices.TryGetValue(linked, out var existing) ? existing : -1;
+                                UaMonitoredItemPublication targetSelection;
+                                if (targetIndex >= 0) targetSelection = selections![targetIndex];
+                                else if (target.TryReservePublication())
+                                {
+                                    pendingReservation = target;
+                                    targetSelection = target.PreparePublication();
+                                }
+                                else targetSelection = new UaMonitoredItemPublication(target, 0, false, null, ownsReservation: false);
+                                targetSelection.Triggered = true;
+                                StorePublication(ref selections, ref selectionIndices, ref targetIndex, ref selectionCursor, targetSelection);
+                                pendingReservation = null;
+                            }
+                        if (count == MaximumNotifications)
+                            break;
+                    }
                 }
             }
-        }
-        var bodies = notifications == null && events == null ? Array.Empty<UaExtensionObject>()
-            : new UaExtensionObject[(notifications == null ? 0 : 1) + (events == null ? 0 : 1)];
-        if (notifications != null)
-            bodies[0] = UaMessageEncoding.EncodeExtension(new DataChangeNotification { MonitoredItems = notifications.ToArray() });
-        if (events != null)
-            bodies[^1] = UaMessageEncoding.EncodeExtension(new EventNotificationList { Events = events.ToArray() });
-        var message = new NotificationMessage
-        {
-            SequenceNumber = _nextSequence,
-            PublishTime = now,
-            NotificationData = bodies
-        };
-        _initial = false;
-        _late = false;
-        _keepAlive = _lifetime = 0;
-        if (collect)
-        {
-            Counters.DataChangeNotificationsCount = UaServerDiagnostics.Add(Counters.DataChangeNotificationsCount, (uint)(notifications?.Count ?? 0));
-            Counters.EventNotificationsCount = UaServerDiagnostics.Add(Counters.EventNotificationsCount, (uint)(events?.Count ?? 0));
-            Counters.NotificationsCount = UaServerDiagnostics.Add(Counters.NotificationsCount, (uint)count);
-        }
-        if (count != 0)
-        {
-            _nextSequence = _nextSequence == uint.MaxValue ? 1 : _nextSequence + 1;
-            while (_retransmissionOrder.Count >= options.MaximumRetransmissionMessages)
+            var bodies = notifications == null && events == null ? Array.Empty<UaExtensionObject>()
+                : new UaExtensionObject[(notifications == null ? 0 : 1) + (events == null ? 0 : 1)];
+            if (notifications != null)
             {
-                _retransmissions.Remove(_retransmissionOrder.First!.Value);
-                _retransmissionAccess.Remove(_retransmissionOrder.First!.Value);
-                _retransmissionOrder.RemoveFirst();
-                if (collect) Counters.DiscardedMessageCount = UaServerDiagnostics.Increment(Counters.DiscardedMessageCount);
+                if (notifications.Count > notificationCount)
+                    notifications.RemoveRange(notificationCount, notifications.Count - notificationCount);
+                bodies[0] = EncodeDataChanges(notifications);
             }
-            _retransmissions.Add(message.SequenceNumber, message);
-            if (access != null) _retransmissionAccess.Add(message.SequenceNumber, access.ToArray());
-            _retransmissionOrder.AddLast(message.SequenceNumber);
+            if (events != null)
+                bodies[^1] = EncodeEvents(events);
+            var message = new NotificationMessage
+            {
+                SequenceNumber = _nextSequence,
+                PublishTime = now,
+                NotificationData = bodies
+            };
+            var result = count == 0 ? message : CloneMessage(message);
+            committed = true;
+            if (selections != null)
+            {
+                foreach (var selection in selections)
+                {
+                    selection.Commit();
+                    selection.Release();
+                }
+            }
+            released = true;
+            _initial = false;
+            _late = false;
+            _keepAlive = _lifetime = 0;
+            if (collect)
+            {
+                Counters.DataChangeNotificationsCount = UaServerDiagnostics.Add(Counters.DataChangeNotificationsCount, (uint)(notifications?.Count ?? 0));
+                Counters.EventNotificationsCount = UaServerDiagnostics.Add(Counters.EventNotificationsCount, (uint)(events?.Count ?? 0));
+                Counters.NotificationsCount = UaServerDiagnostics.Add(Counters.NotificationsCount, (uint)count);
+            }
+            if (count != 0)
+            {
+                _nextSequence = _nextSequence == uint.MaxValue ? 1 : _nextSequence + 1;
+                while (_retransmissionOrder.Count >= options.MaximumRetransmissionMessages)
+                {
+                    _retransmissions.Remove(_retransmissionOrder.First!.Value);
+                    _retransmissionAccess.Remove(_retransmissionOrder.First!.Value);
+                    _retransmissionOrder.RemoveFirst();
+                    if (collect) Counters.DiscardedMessageCount = UaServerDiagnostics.Increment(Counters.DiscardedMessageCount);
+                }
+                _retransmissions.Add(message.SequenceNumber, message);
+                if (access != null) _retransmissionAccess.Add(message.SequenceNumber, access.ToArray());
+                _retransmissionOrder.AddLast(message.SequenceNumber);
+            }
+            Ready = HasNotifications();
+            return result;
         }
-        Ready = HasNotifications();
-        return count == 0 ? message : CloneMessage(message);
+        catch
+        {
+            if (!committed && selections != null)
+                foreach (var selection in selections) selection.DiscardRejectedEvents();
+            throw;
+        }
+        finally
+        {
+            pendingReservation?.ReleasePublication();
+            if (!released && selections != null)
+                foreach (var selection in selections) selection.Release();
+            if (notifications != null)
+                foreach (var notification in notifications)
+                    notification.Value = default;
+            events?.Clear();
+            access?.Clear();
+            if (notifications?.Capacity <= MaximumRetainedPublishCapacity) Interlocked.CompareExchange(ref _notificationBatch, notifications, null);
+            if (events?.Capacity <= MaximumRetainedPublishCapacity) Interlocked.CompareExchange(ref _eventBatch, events, null);
+            if (access?.Capacity <= MaximumRetainedPublishCapacity) Interlocked.CompareExchange(ref _accessBatch, access, null);
+        }
+    }
+
+    /// <summary>普通轮次按原项顺序追加；触发或动态授权改变选择顺序后用按需索引，避免反复插入移动整份列表。</summary>
+    private static void StorePublication(ref List<UaMonitoredItemPublication>? selections, ref Dictionary<uint, int>? indices,
+        ref int index, ref int cursor, UaMonitoredItemPublication selection)
+    {
+        if (index >= 0)
+        {
+            selections![index] = selection;
+            return;
+        }
+        selections ??= new List<UaMonitoredItemPublication>();
+        if (indices == null && cursor < selections.Count) indices = IndexPublications(selections);
+        index = selections.Count;
+        selections.Add(selection);
+        if (indices == null) cursor++;
+        else indices.Add(selection.ItemId, index);
+    }
+
+    /// <summary>仅为已选择项建立整数位置索引，后续列表扩容不影响索引，也不保存集合内部引用。</summary>
+    private static Dictionary<uint, int> IndexPublications(List<UaMonitoredItemPublication> selections)
+    {
+        var indices = new Dictionary<uint, int>(selections.Count);
+        for (var index = 0; index < selections.Count; index++) indices.Add(selections[index].ItemId, index);
+        return indices;
+    }
+
+    /// <summary>数据变化仅同步借用当前批次，逐项沿生成编码器写出，省去临时数组和外层模型；正文仍由消息独占。</summary>
+    private static UaExtensionObject EncodeDataChanges(List<MonitoredItemNotification> notifications)
+    {
+        var buffer = UaMessageEncoding.RentEncodingBuffer();
+        try
+        {
+            var writer = new UaBinaryWriter(buffer);
+            writer.EnterStructure();
+            try
+            {
+                writer.WriteArrayLength(notifications.Count);
+                foreach (var notification in notifications)
+                    UaProtocolCodec.WriteMonitoredItemNotification(ref writer, notification);
+                writer.WriteArrayLength(-1);
+            }
+            finally
+            {
+                writer.ExitStructure();
+            }
+            return new UaExtensionObject(new UaNodeId(UaBinaryEncodingIds.DataChangeNotification),
+                (byte)UaExtensionObjectEncodings.Binary, buffer.Span.ToArray());
+        }
+        finally
+        {
+            UaMessageEncoding.ReturnEncodingBuffer(buffer);
+        }
+    }
+
+    /// <summary>事件批次保留原顺序并由生成编码器处理完整字段，编码结束即释放临时缓冲，消息只持有自己的正文。</summary>
+    private static UaExtensionObject EncodeEvents(List<EventFieldList> events)
+    {
+        var buffer = UaMessageEncoding.RentEncodingBuffer();
+        try
+        {
+            var writer = new UaBinaryWriter(buffer);
+            writer.EnterStructure();
+            try
+            {
+                writer.WriteArrayLength(events.Count);
+                foreach (var value in events)
+                    UaProtocolCodec.WriteEventFieldList(ref writer, value);
+            }
+            finally
+            {
+                writer.ExitStructure();
+            }
+            return new UaExtensionObject(new UaNodeId(UaBinaryEncodingIds.EventNotificationList),
+                (byte)UaExtensionObjectEncodings.Binary, buffer.Span.ToArray());
+        }
+        finally
+        {
+            UaMessageEncoding.ReturnEncodingBuffer(buffer);
+        }
     }
 
     /// <summary>

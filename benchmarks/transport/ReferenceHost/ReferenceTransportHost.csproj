@@ -2,6 +2,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- 官方宿主由隔离脚本提供专用构建属性，VS 中仅展示项目，不参与整套解决方案还原。 -->
+    <RestoreProjectStyle Condition="'$(BuildingInsideVisualStudio)' == 'true'">None</RestoreProjectStyle>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <!-- 与候选使用相同宿主级原生开关，官方构建期生成器继续按自身目标框架编译。 -->

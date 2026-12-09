@@ -27,6 +27,37 @@ public sealed class DiscoveryRegistrationTests
     /// </summary>
     private const int TcpHeaderLength = 8;
 
+    /// <summary>多路径和多端口共用一次在线注册与注销，正文必须包含完整的实际地址快照。</summary>
+    [Test]
+    public async Task MultipleListenerAddressesShareOneRegistrationLifecycle()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var lds = new UaTcpTestServer();
+        await using var server = CreateServer(lds);
+        var first = SecurityHandshakeFixture.AllocateEndpoint();
+        var alias = new UriBuilder(first) { Path = "/other" }.Uri.AbsoluteUri;
+        string second;
+        using (var reservation = new TcpListener(IPAddress.Loopback, new Uri(first).Port))
+        {
+            reservation.Start(); second = SecurityHandshakeFixture.AllocateEndpoint();
+        }
+        var expected = new[] { first, alias, second };
+        await server.StartAsync(expected, timeout.Token);
+        var online = await AcceptAsync(lds, timeout.Token);
+        Assert.That(((RegisterServer2Request)online.Request).Server.DiscoveryUrls, Is.EqualTo(expected));
+        Assert.That(((RegisterServer2Request)online.Request).Server.IsOnline, Is.True);
+        await ReplyAsync(lds, online, timeout.Token);
+        await WaitAsync(server, static status => status.NextAttemptDelay != null, timeout.Token);
+        var stopping = server.DisposeAsync().AsTask();
+        var offline = await AcceptAsync(lds, timeout.Token);
+        Assert.That(((RegisterServer2Request)offline.Request).Server.DiscoveryUrls, Is.EqualTo(expected));
+        Assert.That(((RegisterServer2Request)offline.Request).Server.IsOnline, Is.False);
+        await ReplyAsync(lds, offline, timeout.Token);
+        await stopping.WaitAsync(timeout.Token);
+        AssertStopped(server, false);
+        Assert.That(server.DiscoveryRegistrationStatus!.RegistrationAttempts, Is.EqualTo(1));
+    }
+
     /// <summary>
     /// 在线、续租和离线均须保留真实端点、应用身份及启动时复制的本地化和 mDNS 配置。
     /// </summary>

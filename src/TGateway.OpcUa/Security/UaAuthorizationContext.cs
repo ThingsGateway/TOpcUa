@@ -116,6 +116,11 @@ internal sealed class UaAuthorizationContext
         return denied;
     }
 
+    /// <summary>历史事件每次交付前复核当前事件类型及来源节点；缺失节点不具备接收权限。</summary>
+    internal bool CanReceiveHistoricalEvent(UaEvent value)
+        => _space.TryGetNode(value.EventType, out var type) && Check(type!, PermissionType.ReceiveEvents) == UaStatusCodes.Good
+            && _space.TryGetNode(value.SourceNode, out var source) && Check(source!, PermissionType.ReceiveEvents) == UaStatusCodes.Good;
+
     /// <summary>
     /// 停止旧代的所有数据授权，已取得主体字符串的审计记录仍保持原身份。
     /// </summary>

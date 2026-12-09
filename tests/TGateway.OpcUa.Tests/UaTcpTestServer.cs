@@ -74,6 +74,9 @@ internal sealed class UaTcpTestServer : IDisposable
     /// </summary>
     internal string Endpoint { get; }
 
+    /// <summary>保留原始 HEL 字节供配额测试逐字段核对，不从被测客户端配置推导线上值。</summary>
+    internal byte[] Hello { get; private set; } = Array.Empty<byte>();
+
     /// <summary>
     /// 仅检查本夹具监听器已排队的连接，用另一实例真实推进后的屏障核对停止隔离。
     /// </summary>
@@ -109,6 +112,7 @@ internal sealed class UaTcpTestServer : IDisposable
         _receivedSequence = 0;
         _sentSequence = 0;
         var hello = await ReadFrameAsync(cancellationToken);
+        Hello = hello;
         Assert.That(hello.AsSpan(0, 4).SequenceEqual("HELF"u8), Is.True);
         var reply = new byte[28];
         new UaTcpHeader(UaTcpMessageType.Acknowledge, (byte)'F', reply.Length).Write(reply);
@@ -248,6 +252,12 @@ internal sealed class UaTcpTestServer : IDisposable
     internal async Task SendResponseAsync(UaTcpMessageType type, uint requestId, IUaServiceResponse response, CancellationToken cancellationToken)
     {
         var body = UaMessageEncoding.EncodeMessage(response);
+        await SendResponseBodyAsync(type, requestId, body, cancellationToken);
+    }
+
+    /// <summary>原样发送测试正文，使截断和尾随数据仍经过客户端实际传输及响应解码。</summary>
+    internal async Task SendResponseBodyAsync(UaTcpMessageType type, uint requestId, byte[] body, CancellationToken cancellationToken)
+    {
         for (var offset = 0; offset < body.Length;)
         {
             var prefix = new ArrayBufferWriter<byte>();

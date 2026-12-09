@@ -33,6 +33,8 @@ public sealed class UaSubscriptionOptions
     public int MaximumQueuedValues { get; init; } = 1048576;
     /// <summary>全服务器尚未消费的条件刷新事件和首尾标记总预算，小队列也不能绕过此独立上限。</summary>
     public int MaximumConditionRefreshEvents { get; init; } = 65536;
+    /// <summary>显式启用时，条件刷新与实时事件共用监控项队列及溢出规则；默认保留独立的完整刷新序列。</summary>
+    public bool UseEventQueueForConditionRefresh { get; init; }
     /// <summary>全服务器事件项仍在客户端过滤范围内的条件/分支总预算，超限报告事件溢出而不无界跟踪。</summary>
     public int MaximumFilteredRetainEntries { get; init; } = 65536;
     /// <summary>单事件项的过滤范围上限与全局预算同时有效，零表示不再接纳新范围。</summary>

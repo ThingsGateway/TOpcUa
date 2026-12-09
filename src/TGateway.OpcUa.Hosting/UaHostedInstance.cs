@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -91,6 +92,7 @@ public sealed class UaHostedInstance<T> : IHostedService, IAsyncDisposable where
     }
 
     /// <summary>停止首先取消在途启动，完整排空后才优雅关闭，任何关闭错误都不能跳过最终释放。</summary>
+    [SuppressMessage("Roslynator", "RCS1075:Avoid empty catch clause that catches System.Exception", Justification = "启动失败由原启动任务报告，停止仍须等待启动退场并完成资源释放。")]
     private async Task StopCoreAsync(TaskCompletionSource completion, Task? starting)
     {
         List<Exception>? errors = null;

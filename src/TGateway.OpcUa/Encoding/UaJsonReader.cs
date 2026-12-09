@@ -59,6 +59,9 @@ public ref struct UaJsonReader
     /// </summary>
     private bool _ended;
 
+    /// <summary>当前同步读取器复用近期 GUID 的不可变载体，子读取器保持各自有界状态。</summary>
+    private UaGuidNodeIdCache _guidNodeIds;
+
     /// <summary>
     /// 创建消息读取器并固定整体预算；输入必须在读取结束前保持稳定。
     /// </summary>
@@ -572,7 +575,7 @@ public ref struct UaJsonReader
             if (bytes > Limits.MaxByteStringLength)
                 throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The JSON byte string exceeds its decoded byte limit.");
             _state.Claim(bytes);
-            var value = new byte[bytes];
+            var value = bytes == 0 ? Array.Empty<byte>() : new byte[bytes];
             if (!Convert.TryFromBase64Chars(text, value, out var written) || written != bytes)
                 throw InvalidValue();
             Advance();
@@ -605,7 +608,7 @@ public ref struct UaJsonReader
         {
             var text = buffer[..CopyValidatedString(buffer)];
             Advance();
-            return _state.Context.ParseNodeIdText(text);
+            return _state.Context.ParseNodeIdText(text, ref _guidNodeIds);
         }
         catch (Exception exception) when (exception is ArgumentException or FormatException or OverflowException)
         {
@@ -633,7 +636,7 @@ public ref struct UaJsonReader
         {
             var text = buffer[..CopyValidatedString(buffer)];
             Advance();
-            return _state.Context.ParseExpandedNodeIdText(text);
+            return _state.Context.ParseExpandedNodeIdText(text, ref _guidNodeIds);
         }
         catch (Exception exception) when (exception is ArgumentException or FormatException or OverflowException)
         {
@@ -815,7 +818,7 @@ public ref struct UaJsonReader
             if (inline || body.IsEmpty)
                 throw InvalidValue();
             var content = new UaJsonReader(body, _state, depth + 1);
-            var bytes = encoding == UaExtensionObjectEncodings.Binary ? content.ReadByteString() : content.EncodeUtf8(content.ReadString());
+            var bytes = encoding == UaExtensionObjectEncodings.Binary ? content.ReadByteString() : content.ReadXmlBytes();
             content.EnsureEnd();
             if (encoding == UaExtensionObjectEncodings.Binary && typeId.NamespaceIndex == 0 && typeId.Kind == 0)
             {
@@ -1045,17 +1048,17 @@ public ref struct UaJsonReader
     }
 
     /// <summary>
-    /// Opaque XML字节严格解成文本，null和空正文分别保留。
+    /// Opaque XML正文在输出前校验UTF8和字节配额，避免为校验创建中间字符串。
     /// </summary>
-    internal static string? DecodeUtf8(byte[]? bytes, UaEncodingLimits limits)
+    internal static void ValidateXmlBytes(byte[]? bytes, UaEncodingLimits limits)
     {
         if (bytes == null)
-            return null;
+            return;
         if (bytes.Length > limits.MaxByteStringLength)
             throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The XML extension body exceeds its byte limit.");
         try
         {
-            return StrictUtf8.GetString(bytes);
+            StrictUtf8.GetCharCount(bytes);
         }
         catch (DecoderFallbackException exception)
         {
@@ -1064,17 +1067,42 @@ public ref struct UaJsonReader
     }
 
     /// <summary>
-    /// 文本XML正文返回独占UTF8字节，实际字节数不能超过变长字段预算。
+    /// XML正文直接复制解转义后的UTF8字节，仍按UTF16字符数和字节数扣减共享预算。
     /// </summary>
-    private byte[]? EncodeUtf8(string? text)
+    private byte[]? ReadXmlBytes()
     {
-        if (text == null)
+        if (TryReadNull())
             return null;
-        var length = StrictUtf8.GetByteCount(text);
-        if (length > Limits.MaxByteStringLength)
-            throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The XML extension body exceeds its byte limit.");
-        _state.Claim(length);
-        return StrictUtf8.GetBytes(text);
+        Require(JsonTokenType.String);
+        byte[]? rented = null;
+        Span<byte> buffer = stackalloc byte[StackCharacters];
+        try
+        {
+            scoped ReadOnlySpan<byte> text = _reader.ValueSpan;
+            if (_reader.ValueIsEscaped)
+            {
+                if (text.Length > buffer.Length)
+                    buffer = rented = ArrayPool<byte>.Shared.Rent(text.Length);
+                text = buffer[.._reader.CopyString(buffer)];
+            }
+            var characters = StrictUtf8.GetCharCount(text);
+            if (text.Length > Limits.MaxByteStringLength)
+                throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The JSON string exceeds its UTF8 limit.");
+            _state.Claim((long)characters * sizeof(char));
+            _state.Claim(text.Length);
+            var value = text.ToArray();
+            Advance();
+            return value;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or DecoderFallbackException)
+        {
+            throw new UaException(UaStatusCodes.BadDecodingError, "The JSON string contains invalid Unicode.", exception);
+        }
+        finally
+        {
+            if (rented != null)
+                ArrayPool<byte>.Shared.Return(rented);
+        }
     }
 
     /// <summary>

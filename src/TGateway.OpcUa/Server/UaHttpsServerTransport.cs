@@ -189,10 +189,25 @@ public sealed class UaHttpsServerTransport : IAsyncDisposable
         => ProcessAsync(requestBody, contentLength, securityPolicyUri, writeResponse, ReadOnlyMemory<byte>.Empty, cancellationToken);
 
     /// <summary>借用可信HTTPS宿主取得的真实TLS客户端叶，直到响应完成；任何请求头、自述证书或代理标记均不能作为此参数来源。</summary>
-    public async ValueTask ProcessAsync(Stream requestBody, long? contentLength, string? securityPolicyUri,
+    public ValueTask ProcessAsync(Stream requestBody, long? contentLength, string? securityPolicyUri,
         Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask> writeResponse, ReadOnlyMemory<byte> tlsClientCertificate,
         CancellationToken cancellationToken = default, uint requestDataTypeId = 0, UaJsonEncodingOptions? jsonOptions = null,
         UaHttpsRequestContext requestContext = default)
+        => ProcessCoreAsync(requestBody, contentLength, securityPolicyUri, writeResponse, tlsClientCertificate,
+            cancellationToken, requestDataTypeId, jsonOptions, requestContext);
+
+    /// <summary>借用WSS已收齐的独占正文直到服务和响应退出，清零仍由连接所有者负责。</summary>
+    internal ValueTask ProcessMessageAsync(byte[] requestBody,
+        Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask> writeResponse, ReadOnlyMemory<byte> tlsClientCertificate,
+        CancellationToken cancellationToken, UaHttpsRequestContext requestContext)
+        => ProcessCoreAsync(requestBody, null, null, writeResponse, tlsClientCertificate,
+            cancellationToken, 0, null, requestContext);
+
+    /// <summary>两个类型化入口只传入流或独占字节数组，共用准入、期限、身份验证和排空。</summary>
+    private async ValueTask ProcessCoreAsync(object requestBody, long? contentLength,
+        string? securityPolicyUri, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask> writeResponse,
+        ReadOnlyMemory<byte> tlsClientCertificate, CancellationToken cancellationToken, uint requestDataTypeId,
+        UaJsonEncodingOptions? jsonOptions, UaHttpsRequestContext requestContext)
     {
         ArgumentNullException.ThrowIfNull(requestBody);
         ArgumentNullException.ThrowIfNull(writeResponse);
@@ -217,7 +232,13 @@ public sealed class UaHttpsServerTransport : IAsyncDisposable
             (IUaServiceRequest? Request, uint Handle, uint Status) decoded;
             try
             {
-                decoded = await ReadRequestAsync(requestBody, contentLength, requestDataTypeId, token).ConfigureAwait(false);
+                if (requestBody is Stream stream)
+                    decoded = await ReadRequestAsync(stream, contentLength, requestDataTypeId, token).ConfigureAwait(false);
+                else
+                {
+                    token.ThrowIfCancellationRequested();
+                    decoded = DecodeRequestBody((byte[])requestBody, requestDataTypeId);
+                }
             }
             catch (UaException error)
             {
@@ -315,17 +336,22 @@ public sealed class UaHttpsServerTransport : IAsyncDisposable
             }
             token.ThrowIfCancellationRequested();
             if (declared.HasValue && used != declared.Value) throw new UaException(UaStatusCodes.BadDecodingError, "The HTTPS request length does not match Content-Length.");
-            try { return (DecodeRequest(buffer.AsSpan(0, used), requestDataTypeId), 0, UaStatusCodes.Good); }
-            catch (UaException error)
-            {
-                return (null, ReadRequestHandle(buffer.AsSpan(0, used)), error.StatusCode);
-            }
+            return DecodeRequestBody(buffer.AsSpan(0, used), requestDataTypeId);
         }
         finally
         {
             buffer.AsSpan(0, clearLength).Clear();
             ArrayPool<byte>.Shared.Return(buffer);
         }
+    }
+
+    /// <summary>两种输入都验证实际字节数，解码失败时只回显已能完整识别的请求句柄。</summary>
+    private (IUaServiceRequest? Request, uint Handle, uint Status) DecodeRequestBody(ReadOnlySpan<byte> body, uint requestDataTypeId)
+    {
+        if (body.Length > Options.Limits.MaxMessageLength)
+            throw new UaException(UaStatusCodes.BadRequestTooLarge, "The HTTPS request Content-Length exceeds the message budget.");
+        try { return (DecodeRequest(body, requestDataTypeId), 0, UaStatusCodes.Good); }
+        catch (UaException error) { return (null, ReadRequestHandle(body), error.StatusCode); }
     }
 
     /// <summary>完整解码一次实际请求；JSON只接受服务模型，缺省请求头按规范补空且不进入UASC。</summary>

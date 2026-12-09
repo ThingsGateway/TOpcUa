@@ -30,6 +30,9 @@ public sealed class UaWebSocketEndpoint : PluginBase, IHttpPlugin, IAsyncDisposa
     /// <summary>启动前固定严格连接和消息预算。</summary>
     private readonly UaWebSocketEndpointOptions _options;
 
+    /// <summary>物理 WebSocket 接收上限从实际 UA 拥有者固定，不能继续使用另一个默认尺寸。</summary>
+    private readonly int _maximumChunkLength;
+
     /// <summary>创建时捕获UA拥有者根令牌，根释放取消源后到达的请求仍可准确拒绝。</summary>
     private readonly CancellationToken _serverStopping;
 
@@ -58,6 +61,7 @@ public sealed class UaWebSocketEndpoint : PluginBase, IHttpPlugin, IAsyncDisposa
     private UaWebSocketEndpoint(UaServer server, Uri endpoint, UaWebSocketEndpointOptions options)
     {
         _endpoint = endpoint; _options = options;
+        _maximumChunkLength = server.MaximumChunkLength;
         _receive = server.ReceiveConnectionFrameAsync; _connectionStopped = server.ConnectionStoppedAsync;
         _serverStopping = server.ShutdownToken; _stoppingToken = _stopping.Token;
     }
@@ -66,6 +70,7 @@ public sealed class UaWebSocketEndpoint : PluginBase, IHttpPlugin, IAsyncDisposa
     private UaWebSocketEndpoint(UaReverseConnectListener listener, Uri endpoint, UaWebSocketEndpointOptions options)
     {
         _reverse = listener; _endpoint = endpoint; _options = options;
+        _maximumChunkLength = listener.MaximumChunkLength;
         _receive = listener.ReceiveExternalFrameAsync; _connectionStopped = listener.ExternalChannelStoppedAsync;
         _serverStopping = listener.ShutdownToken; _stoppingToken = _stopping.Token;
     }
@@ -122,7 +127,8 @@ public sealed class UaWebSocketEndpoint : PluginBase, IHttpPlugin, IAsyncDisposa
         {
             if (!_disposed && !lifetime.IsCancellationRequested && _channels.Count < _options.MaximumConnections)
             {
-                channel = new(_endpoint, _options.OperationTimeout, _receive, _connectionStopped, lifetime: lifetime.Token);
+                channel = new(_endpoint, _options.OperationTimeout, _receive, _connectionStopped, lifetime: lifetime.Token,
+                    maximumChunkLength: _maximumChunkLength);
                 channel.BindAcceptedTransport(session.WebSocketTransport);
                 _channels.Add(channel);
             }

@@ -42,6 +42,8 @@ internal sealed class UaEventGraphEvaluator
     /// 相对属性路径逐层保留全部限定目标，不按邻接表碰巧的首项决定属性值。
     /// </summary>
     private HashSet<UaNodeId> _path = new(), _nextPath = new();
+    /// <summary>仅外部历史读取启用常驻预算，既有订阅仍由原图访问次数限制。</summary>
+    private long _maximumRetainedBytes = long.MaxValue;
 
     /// <summary>
     /// 只由包含高级目标的计划创建，不独立注册定时器或持有事件实例。
@@ -50,6 +52,26 @@ internal sealed class UaEventGraphEvaluator
     {
         _plan = plan;
         _space = space;
+    }
+
+    /// <summary>计入当前容器容量，即使已清空节点引用也不能把复用工作区记成零。</summary>
+    internal long RetainedBytes => 1024L
+        + (long)(_neighbors.Capacity + _matches.Capacity + _path.EnsureCapacity(0) + _nextPath.EnsureCapacity(0)) * 32
+        + (long)(_pending.EnsureCapacity(0) + _relations.EnsureCapacity(0)) * 40
+        + (long)(_visited.EnsureCapacity(0) + _relationVisited.EnsureCapacity(0)) * 48;
+
+    /// <summary>创建历史游标时预留工作区上限，后续容量增长仍受同一上限检查。</summary>
+    internal void LimitRetainedBytes(long maximumBytes)
+    {
+        _maximumRetainedBytes = maximumBytes;
+        CheckRetainedBytes();
+    }
+
+    /// <summary>每次图容量增长后立即拒绝超额，失败上层会释放整个历史计划。</summary>
+    private void CheckRetainedBytes()
+    {
+        if (_maximumRetainedBytes != long.MaxValue && RetainedBytes > _maximumRetainedBytes)
+            throw new UaException(UaStatusCodes.BadNoContinuationPoints, "The event graph workspace exceeds its retained-byte budget.");
     }
 
     /// <summary>
@@ -81,10 +103,12 @@ internal sealed class UaEventGraphEvaluator
         _relations.Push((root, value.InstanceId));
         try
         {
+            CheckRetainedBytes();
             while (_relations.TryPop(out var state))
             {
                 if (!_relationVisited.Add(state))
                     continue;
+                CheckRetainedBytes();
                 if (--budget < 0)
                     throw new UaException(UaStatusCodes.BadQueryTooComplex, "The event filter relation work limit was exceeded.");
                 var operands = _plan.Element(state.Element).Operands;
@@ -115,7 +139,10 @@ internal sealed class UaEventGraphEvaluator
                     return UaVariant.FromBoolean(true);
                 if (chained)
                     foreach (var node in _matches)
+                    {
                         _relations.Push((chain, node));
+                        CheckRetainedBytes();
+                    }
             }
             return UaVariant.FromBoolean(false);
         }
@@ -142,6 +169,7 @@ internal sealed class UaEventGraphEvaluator
         _path.Add(start);
         try
         {
+            CheckRetainedBytes();
             foreach (var step in operand.Path!)
             {
                 foreach (var source in _path)
@@ -149,8 +177,12 @@ internal sealed class UaEventGraphEvaluator
                     _neighbors.Clear();
                     _space.CollectFilterTargets(source, step.ReferenceType, step.Inverse, step.IncludeSubtypes,
                         string.IsNullOrEmpty(step.Name.Name) ? null : step.Name, _neighbors, ref budget);
+                    CheckRetainedBytes();
                     foreach (var target in _neighbors)
+                    {
                         _nextPath.Add(target);
+                        CheckRetainedBytes();
+                    }
                 }
                 (_path, _nextPath) = (_nextPath, _path);
                 _nextPath.Clear();
@@ -185,10 +217,12 @@ internal sealed class UaEventGraphEvaluator
         ClearWalk();
         _pending.Enqueue((source, 0));
         _visited.Add((source, 0));
+        CheckRetainedBytes();
         while (_pending.TryDequeue(out var current))
         {
             _neighbors.Clear();
             _space.CollectFilterTargets(current.Node, reference, false, referenceSubtypes, null, _neighbors, ref budget);
+            CheckRetainedBytes();
             var depth = current.Depth + 1;
             foreach (var candidate in _neighbors)
             {
@@ -196,11 +230,15 @@ internal sealed class UaEventGraphEvaluator
                 if (terminal && (targetIsNode ? candidate == target : HasType(candidate, target, typeSubtypes)))
                 {
                     _matches.Add(candidate);
+                    CheckRetainedBytes();
                     if (targetIsNode)
                         return;
                 }
                 if ((hops == 0 || depth < hops) && _visited.Add((candidate, hops == 0 ? 0 : depth)))
+                {
                     _pending.Enqueue((candidate, depth));
+                    CheckRetainedBytes();
+                }
             }
         }
     }

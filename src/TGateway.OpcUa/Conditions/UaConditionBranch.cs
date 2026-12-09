@@ -30,6 +30,8 @@ internal sealed class UaConditionBranch
     internal uint Quality;
     /// <summary>业务消息和用户注释按值保存，不保存用户凭据。</summary>
     internal UaLocalizedText Message, Comment;
+    /// <summary>宿主导入的来源显示名随原代次保存，后续确认不会退回实例默认名称。</summary>
+    internal string? SourceName;
     /// <summary>最近成功操作的稳定用户名称，不是会话认证令牌。</summary>
     internal string? ClientUserId;
     /// <summary>各条件变量的来源时刻只有实际值改变才更新。</summary>

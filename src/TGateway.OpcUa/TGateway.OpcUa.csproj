@@ -3,7 +3,8 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <IsAotCompatible>true</IsAotCompatible>
+    <!-- 启用本项目的 AOT 兼容性分析和运行时功能配置。 -->
+    <EnableAot>true</EnableAot>
     <Description>Standalone Foundation-based OPC UA client, complex types and server.</Description>
   </PropertyGroup>
   <ItemGroup>
@@ -35,5 +36,7 @@
     <InternalsVisibleTo Include="TGateway.OpcUa.Https" />
     <InternalsVisibleTo Include="TGateway.OpcUa.Validation" />
     <InternalsVisibleTo Include="TGateway.OpcUa.Benchmarks" />
+    <InternalsVisibleTo Include="TGateway.OpcUa.PerformanceLauncher" />
+    <InternalsVisibleTo Include="TGateway.OpcUa.AllocationLauncher" />
   </ItemGroup>
 </Project>

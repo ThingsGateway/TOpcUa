@@ -25,6 +25,24 @@ var json = UaJsonEncoding.EncodeMessage(trustList);
 var xml = UaXmlEncoding.EncodeMessage(trustList);
 ```
 
+## 解析节点文本
+
+`UaNodeId.Parse` 接受 `ns=N;i=...`、`s=...`、`g=...` 和 `b=...`。格式错误抛出 `UaNodeIdParseException`，它继承 `FormatException`，可通过 `Error` 区分缺少标识、非法命名空间、未知标识类型以及无效的数值、GUID 或 Base64 正文：
+
+```csharp
+try
+{
+    var nodeId = UaNodeId.Parse("ns=2;i=42");
+    Console.WriteLine(nodeId);
+}
+catch (UaNodeIdParseException exception)
+{
+    Console.WriteLine(exception.Error);
+}
+```
+
+业务错误映射使用 `Error`，无需匹配异常消息。`null` 参数仍抛出 `ArgumentNullException`；空文本对应 `IdentifierMissing`。带 `nsu=` 的文本需要用具有命名空间目录的 `UaTextEncodingContext.ParseNodeId` 解析，直接传给 `UaNodeId.Parse` 会返回 `NamespaceUriNotSupported`。
+
 ## 发送标准模型
 
 `UaExtensionObject.FromModel` 保存实现 `IUaEncodable` 的标准源生成模型，Binary 编码时直接写入发送缓冲。调用方须在发送完成前保持模型、嵌套模型和数组内容稳定：
@@ -64,6 +82,31 @@ var verbose = UaJsonEncoding.EncodeMessage(log, options: UaJsonEncodingOptions.V
 Binary 使用 UInt32 存在掩码；XML 输出 `EncodingMask` 并核对实际字段；JSON 按 Compact／Verbose／RawData 的制品规则处理掩码。重复控制字段、重复字段、未知掩码位、字段与控制矛盾以及截断输入明确拒绝。标准空 Union 仍编码零 UInt32 选择器，非零选择器无对应分支。
 
 真实网络发现和读改写示例见 [StandardTypeTransportTests.cs](../tests/TGateway.OpcUa.Tests/StandardTypeTransportTests.cs)：通过 `UaComplexTypeLoader.LoadAsync` 取得 LogRecord／TrustList／配置定义，动态读改写，再由标准强类型 codec 消费。可运行的独立宿主及客户端生命周期见 [QuickStart](../samples/TGateway.OpcUa.QuickStart/README.md)。
+
+## 直接读取已知的 Binary 扩展正文
+
+已知扩展类型、只需要其模型结果时，可将对应的源生成读取方法传给 `UaBinaryReader.ReadExtensionObject`：
+
+```csharp
+using System;
+using TGateway.OpcUa;
+using TGateway.OpcUa.Protocol;
+
+/// <summary>输入包含完整的 Binary ExtensionObject 编码，返回独立的 Argument 模型。</summary>
+static Argument ReadArgument(ReadOnlySpan<byte> bytes)
+{
+    var reader = new UaBinaryReader(bytes);
+    var argument = reader.ReadExtensionObject(
+        new UaNodeId(UaBinaryEncodingIds.Argument),
+        UaProtocolCodec.ReadArgument);
+    reader.EnsureEnd();
+    return argument;
+}
+```
+
+`bytes` 必须包含扩展的编码身份、编码方式、正文长度和正文，不能仅传入 `UaExtensionObject.Body`。该入口校验指定的 Binary 编码身份，并要求生成读取器完整消费正文；嵌套结构沿用当前消息的深度和累计分配配额。返回模型中的可变数组具有独立存储，可以在输入被复用后继续使用。
+
+需要保留未知扩展或其原始正文时，使用无参数 `ReadExtensionObject()`；已有 `UaExtensionObject` 可继续用 `UaMessageEncoding.DecodeExtension` 解码。
 
 开发期来源检查：
 

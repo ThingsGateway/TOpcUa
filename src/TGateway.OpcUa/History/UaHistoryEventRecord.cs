@@ -15,10 +15,13 @@ internal sealed class UaHistoryEventRecord
     /// </summary>
     private const int CachedFieldBytes = 128, CachedEventBytes = 256;
 
+    /// <summary>Binary 数组长度的空值标记，归档筛选器保持未设置条件的协议表示。</summary>
+    private const int NullArrayLength = -1;
+
     /// <summary>
-    /// 标准基础字段的路径键在进程内只构造一次，业务命名空间同名字段仍保持独立。
+    /// 标准字段的路径键和归档声明只构造一次，内部编码只读借用这些固定协议身份。
     /// </summary>
-    private static readonly Dictionary<string, string> BaseKeys = CreateBaseKeys();
+    private static readonly Dictionary<string, (string Key, SimpleAttributeOperand Clause)> BaseFields = CreateBaseFields();
 
     /// <summary>
     /// 标准缺省类型与空消息均不可变，批量归档时共用固定值，避免逐行构造相同装箱对象。
@@ -73,7 +76,7 @@ internal sealed class UaHistoryEventRecord
         UaHistoryEventRecord? previous, UaHistoryUpdateContext context, UaAddressSpace? addressSpace)
     {
         var prior = previous?.Decode();
-        var capacity = Math.Max(schema.Keys.Length, BaseKeys.Count);
+        var capacity = Math.Max(schema.Keys.Length, BaseFields.Count);
         if (prior != null) capacity = Math.Max(capacity, prior.Filter.SelectClauses!.Length);
         var fields = new Dictionary<string, UaHistoryEventField>(capacity, StringComparer.Ordinal);
         if (prior != null)
@@ -95,8 +98,7 @@ internal sealed class UaHistoryEventRecord
                     throw new UaException(UaStatusCodes.BadIndexRangeNoData, "The archived event has no field for the replacement range.");
                 value = UaNumericRange.Parse(clause.IndexRange).Replace(original.Value, value);
             }
-            fields[key] = new UaHistoryEventField(new SimpleAttributeOperand { TypeDefinitionId = clause.TypeDefinitionId,
-                BrowsePath = clause.BrowsePath, AttributeId = clause.AttributeId }, value);
+            fields[key] = new UaHistoryEventField(schema.StoredClauses[index], value);
         }
         Set(fields, "EventId", new UaVariant(UaBuiltInType.ByteString, eventId));
         var eventType = Standard(fields, "EventType", DefaultEventType);
@@ -114,28 +116,59 @@ internal sealed class UaHistoryEventRecord
         if (eventType.Value is not UaNodeId type || type.IsNull || source.Value is not UaNodeId sourceId || sourceId.IsNull
             || severity.GetUInt16() is < UaEvent.MinimumSeverity or > UaEvent.MaximumSeverity)
             throw new UaException(UaStatusCodes.BadInvalidArgument, "A historical event has an invalid type, source or severity.");
-        var clauses = new SimpleAttributeOperand[fields.Count];
-        var values = new UaVariant[fields.Count];
-        var position = 0;
-        foreach (var field in fields.Values)
+        if (addressSpace != null)
         {
-            if (addressSpace != null)
+            foreach (var entry in fields)
             {
+                var field = entry.Value;
                 var declarationType = field.Clause.TypeDefinitionId.IsNull ? UaNodeIds.BaseEventType : field.Clause.TypeDefinitionId;
                 var declaration = addressSpace.ResolveEventDeclaration(declarationType, field.Clause.BrowsePath!);
                 if (!addressSpace.IsSubtypeOf(type, declarationType) || declaration == null
                     || !addressSpace.MatchesValue(field.Value, declaration.DataType, declaration.ValueRank, declaration.DimensionLimits, 0))
                     throw new UaException(UaStatusCodes.BadTypeMismatch, "A historical event field does not match its declared type and shape.");
             }
-            clauses[position] = field.Clause;
-            values[position++] = field.Value;
         }
         if (addressSpace != null && (!addressSpace.IsSubtypeOf(type, UaNodeIds.BaseEventType) || !addressSpace.TryGetNode(sourceId, out _)))
             throw new UaException(UaStatusCodes.BadSourceNodeIdInvalid, "The historical event type or source is not available in the current model.");
-        _body = UaMessageEncoding.EncodeExtension(new UpdateEventDetails { NodeId = notifier, PerformInsertReplace = PerformUpdateType.Insert,
-            Filter = new EventFilter { SelectClauses = clauses }, EventData = new[] { new HistoryEventFieldList { EventFields = values } } });
+        var buffer = UaMessageEncoding.RentEncodingBuffer();
+        int valuesOffset;
+        long headerAllocation;
+        try
+        {
+            var writer = new UaBinaryWriter(buffer);
+            writer.EnterStructure();
+            try
+            {
+                writer.WriteNodeId(notifier);
+                writer.WriteUInt32((uint)PerformUpdateType.Insert);
+                headerAllocation = NodeIdAllocation(notifier) + IntPtr.Size + WriteFilter(ref writer, fields);
+                writer.WriteArrayLength(1);
+                valuesOffset = writer.WrittenCount;
+                writer.EnterStructure();
+                try
+                {
+                    writer.WriteArrayLength(fields.Count);
+                    foreach (var field in fields)
+                        writer.WriteVariant(field.Value.Value);
+                }
+                finally
+                {
+                    writer.ExitStructure();
+                }
+            }
+            finally
+            {
+                writer.ExitStructure();
+            }
+            _body = new UaExtensionObject(new UaNodeId(UaBinaryEncodingIds.UpdateEventDetails),
+                (byte)UaExtensionObjectEncodings.Binary, buffer.Span.ToArray());
+        }
+        finally
+        {
+            UaMessageEncoding.ReturnEncodingBuffer(buffer);
+        }
         IdKey = idKey;
-        _event = DecodeEvent(out var fieldBytes);
+        _event = DecodeEvent(fields, valuesOffset, headerAllocation, out var fieldBytes);
         RetainedBytes = checked(EncodedBytes + fieldBytes + CachedEventBytes);
     }
 
@@ -164,26 +197,85 @@ internal sealed class UaHistoryEventRecord
     internal UaEvent ToEvent() => _event;
 
     /// <summary>
-    /// 首次独占解码直接交接完整字段，Time 沿用索引时刻，标准路径复用固定键且不重复克隆值。
+    /// 字段声明直接写入归档筛选器，返回生成读取器会扣除的逻辑分配量；顺序、结构深度和空条件保持一致。
     /// </summary>
-    private UaEvent DecodeEvent(out long retainedBytes)
+    private static long WriteFilter(ref UaBinaryWriter writer, Dictionary<string, UaHistoryEventField> fields)
     {
-        var details = Decode();
-        var clauses = details.Filter.SelectClauses!;
-        var fields = new Dictionary<string, UaVariant>(clauses.Length, StringComparer.Ordinal);
-        retainedBytes = 0;
-        for (var index = 0; index < clauses.Length; index++)
+        var allocation = (long)fields.Count * IntPtr.Size;
+        writer.EnterStructure();
+        try
         {
-            var clause = clauses[index];
-            var value = details.EventData![0].EventFields![index];
-            var key = clause.AttributeId == UaAttributeIds.Value && clause.BrowsePath is { Length: 1 } path
-                && path[0].NamespaceIndex == 0 && BaseKeys.TryGetValue(path[0].Name!, out var standardKey)
-                    ? standardKey : UaEvent.FieldKey(clause.BrowsePath!, clause.AttributeId);
-            fields.Add(key, value);
-            retainedBytes = checked(retainedBytes + CachedFieldBytes + (long)key.Length * sizeof(char) + UaValueOperations.RetainedBytes(value));
+            writer.WriteArrayLength(fields.Count);
+            foreach (var field in fields)
+            {
+                var clause = field.Value.Clause;
+                UaProtocolCodec.WriteSimpleAttributeOperand(ref writer, clause);
+                allocation += NodeIdAllocation(clause.TypeDefinitionId)
+                    + (long)clause.BrowsePath!.Length * Math.Max(sizeof(ushort) + sizeof(int), IntPtr.Size);
+                foreach (var part in clause.BrowsePath)
+                    allocation += (long)UaBinaryFieldValidation.Utf8.GetByteCount(part.Name.AsSpan()) * sizeof(char);
+                if (clause.IndexRange != null)
+                    allocation += (long)UaBinaryFieldValidation.Utf8.GetByteCount(clause.IndexRange) * sizeof(char);
+            }
+            writer.EnterStructure();
+            try
+            {
+                writer.WriteArrayLength(NullArrayLength);
+            }
+            finally
+            {
+                writer.ExitStructure();
+            }
         }
-        fields[BaseKeys["Time"]] = UaVariant.FromDateTime(Timestamp);
-        return new UaEvent((UaNodeId)fields[BaseKeys["EventType"]].Value!, (UaNodeId)fields[BaseKeys["SourceNode"]].Value!, fields);
+        finally
+        {
+            writer.ExitStructure();
+        }
+        return allocation;
+    }
+
+    /// <summary>节点的变长标识按读取器的逻辑分配规则计费，数值和GUID没有变长字节配额。</summary>
+    private static long NodeIdAllocation(UaNodeId nodeId)
+        => nodeId.StringIdentifier is { } text ? (long)UaBinaryFieldValidation.Utf8.GetByteCount(text) * sizeof(char)
+            : nodeId.Kind == UaNodeId.OpaqueKind ? nodeId.OpaqueIdentifier.Length : 0;
+
+    /// <summary>
+    /// 字段声明已由独占计划校验，归档值直接解码到事件字典，保留独占正文及完整的结构和长度校验。
+    /// </summary>
+    private UaEvent DecodeEvent(Dictionary<string, UaHistoryEventField> declarations, int valuesOffset, long headerAllocation, out long retainedBytes)
+    {
+        var reader = new UaBinaryReader(_body.Body);
+        reader.ClaimAllocation(headerAllocation);
+        reader.ReadRaw(valuesOffset);
+        var fields = new Dictionary<string, UaVariant>(declarations.Count, StringComparer.Ordinal);
+        retainedBytes = 0;
+        reader.EnterStructure();
+        try
+        {
+            reader.EnterStructure();
+            try
+            {
+                if (reader.ReadArrayLength(1) != declarations.Count)
+                    throw new UaException(UaStatusCodes.BadDecodingError, "The archived event field count does not match its declarations.");
+                foreach (var declaration in declarations)
+                {
+                    var value = reader.ReadVariant();
+                    fields.Add(declaration.Key, value);
+                    retainedBytes = checked(retainedBytes + CachedFieldBytes + (long)declaration.Key.Length * sizeof(char) + UaValueOperations.RetainedBytes(value));
+                }
+            }
+            finally
+            {
+                reader.ExitStructure();
+            }
+        }
+        finally
+        {
+            reader.ExitStructure();
+        }
+        reader.EnsureEnd();
+        fields[BaseFields["Time"].Key] = UaVariant.FromDateTime(Timestamp);
+        return new UaEvent((UaNodeId)fields[BaseFields["EventType"].Key].Value!, (UaNodeId)fields[BaseFields["SourceNode"].Key].Value!, fields);
     }
 
     /// <summary>
@@ -191,7 +283,7 @@ internal sealed class UaHistoryEventRecord
     /// </summary>
     private static UaVariant Standard(Dictionary<string, UaHistoryEventField> fields, string name, UaVariant fallback)
     {
-        var key = BaseKeys[name];
+        var key = BaseFields[name].Key;
         if (!fields.TryGetValue(key, out var field) || UaFilterOperations.IsNull(field.Value))
         {
             Set(fields, name, fallback);
@@ -207,18 +299,22 @@ internal sealed class UaHistoryEventRecord
     /// </summary>
     private static void Set(Dictionary<string, UaHistoryEventField> fields, string name, UaVariant value)
     {
-        fields[BaseKeys[name]] = new UaHistoryEventField(new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType,
-            BrowsePath = new[] { new UaQualifiedName(0, name) }, AttributeId = UaAttributeIds.Value }, value);
+        var standard = BaseFields[name];
+        fields[standard.Key] = new UaHistoryEventField(standard.Clause, value);
     }
 
     /// <summary>
-    /// 有限的基础字段键共享于规范化与快照构造，调用时不反复构造标准路径字符串。
+    /// 固定标准字段共用路径与声明，规范化和快照构造从同一协议身份生成键。
     /// </summary>
-    private static Dictionary<string, string> CreateBaseKeys()
+    private static Dictionary<string, (string Key, SimpleAttributeOperand Clause)> CreateBaseFields()
     {
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var result = new Dictionary<string, (string Key, SimpleAttributeOperand Clause)>(StringComparer.Ordinal);
         foreach (var name in new[] { "EventId", "EventType", "Time", "SourceNode", "SourceName", "ReceiveTime", "Message", "Severity" })
-            result.Add(name, UaEvent.FieldKey(new[] { new UaQualifiedName(0, name) }, UaAttributeIds.Value));
+        {
+            var clause = new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType,
+                BrowsePath = new[] { new UaQualifiedName(0, name) }, AttributeId = UaAttributeIds.Value };
+            result.Add(name, (UaEvent.FieldKey(clause.BrowsePath, clause.AttributeId), clause));
+        }
         return result;
     }
 }

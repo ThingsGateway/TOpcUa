@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 
 using NUnit.Framework;
 
@@ -9,6 +10,91 @@ namespace TGateway.OpcUa.Tests;
 /// </summary>
 public sealed class ChunkReassemblerTests
 {
+    /// <summary>跨接收线程归还和重新租用同尺寸正文时共享一份已清零缓冲，避免按线程保留完整页。</summary>
+    [Test]
+    [NonParallelizable]
+    public void ReassemblyBufferIsReusedAndClearedAcrossThreads()
+    {
+        const int length = 100_000;
+        byte[]? first = null, second = null;
+        var producer = new Thread(() =>
+        {
+            first = UaChunkReassembler.RentBody(length);
+            first.AsSpan().Fill(byte.MaxValue);
+            UaChunkReassembler.ReturnBody(first);
+        });
+        producer.Start();
+        Assert.That(producer.Join(TimeSpan.FromSeconds(10)), Is.True);
+        var consumer = new Thread(() => { second = UaChunkReassembler.RentBody(length); });
+        consumer.Start();
+        Assert.That(consumer.Join(TimeSpan.FromSeconds(10)), Is.True);
+        try
+        {
+            Assert.That(second, Is.SameAs(first));
+            Assert.That(second!.AsSpan().IndexOfAnyExcept((byte)0), Is.EqualTo(-1));
+        }
+        finally
+        {
+            if (second != null) UaChunkReassembler.ReturnBody(second);
+        }
+    }
+
+    /// <summary>租赁完成转移归还责任并释放前缀预算，交错请求和预算拒绝均不能覆盖已交付正文。</summary>
+    [Test]
+    public void BorrowedCompletionTransfersOwnershipAndRestoresExactBudget()
+    {
+        var assembler = new UaChunkReassembler(10);
+        byte[]? firstBuffer = null, secondBuffer = null;
+        try
+        {
+            assembler.Append(UaTcpMessageType.Message, (byte)'C', 1, new byte[] { 1, 2, 3 }, false, true, out _, out _);
+            assembler.Append(UaTcpMessageType.Message, (byte)'C', 2, new byte[] { 7, 8, 9, 10 }, false, true, out _, out _);
+            var error = Assert.Throws<UaException>(() => assembler.Append(UaTcpMessageType.Message, (byte)'F', 1,
+                new byte[4], false, true, out _, out _));
+            Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadTcpMessageTooLarge));
+            var first = assembler.Append(UaTcpMessageType.Message, (byte)'F', 1, new byte[] { 4, 5, 6 },
+                false, true, out _, out firstBuffer)!.Value;
+            Assert.That(firstBuffer, Is.Not.Null);
+            assembler.Discard(1);
+            assembler.Append(UaTcpMessageType.Close, (byte)'C', 3, new byte[6], false, true, out _, out _);
+            assembler.Discard(3);
+            var second = assembler.Append(UaTcpMessageType.Message, (byte)'F', 2, new byte[] { 11, 12, 13, 14, 15, 16 },
+                false, true, out _, out secondBuffer)!.Value;
+            assembler.Clear();
+            Assert.That(first.ToArray(), Is.EqualTo(new byte[] { 1, 2, 3, 4, 5, 6 }));
+            Assert.That(second.ToArray(), Is.EqualTo(new byte[] { 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 }));
+            assembler.Append(UaTcpMessageType.Close, (byte)'C', 1, new byte[10], false, true, out _, out _);
+        }
+        finally
+        {
+            assembler.Clear();
+            if (firstBuffer != null) UaChunkReassembler.ReturnBody(firstBuffer);
+            if (secondBuffer != null) UaChunkReassembler.ReturnBody(secondBuffer);
+        }
+    }
+
+    /// <summary>同一未完成请求不能改变租赁策略；拒绝后仍可按原策略完成且未损坏正文。</summary>
+    [Test]
+    public void BorrowedCompletionCannotSwitchOwnershipMidMessage()
+    {
+        var assembler = new UaChunkReassembler(3);
+        byte[]? buffer = null;
+        try
+        {
+            assembler.Append(UaTcpMessageType.Message, (byte)'C', 1, new byte[] { 1, 2 }, false, true, out _, out _);
+            Assert.That(() => assembler.Append(UaTcpMessageType.Message, (byte)'F', 1, new byte[] { 3 }),
+                Throws.TypeOf<UaException>());
+            var completed = assembler.Append(UaTcpMessageType.Message, (byte)'F', 1, new byte[] { 3 },
+                false, true, out _, out buffer)!.Value;
+            Assert.That(completed.ToArray(), Is.EqualTo(new byte[] { 1, 2, 3 }));
+        }
+        finally
+        {
+            assembler.Clear();
+            if (buffer != null) UaChunkReassembler.ReturnBody(buffer);
+        }
+    }
+
     /// <summary>
     /// 被共享预算拒绝的新请求不得留下类型占位，预算释放后可正常以另一个消息种类开始。
     /// </summary>

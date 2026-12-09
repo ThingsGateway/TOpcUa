@@ -4,6 +4,8 @@
 
 ## 可复现执行
 
+需要手动附加分析器时，可使用[交互性能采样启动项目](../tools/TGateway.OpcUa.PerformanceLauncher/README.md)。输入编号即可运行当前驱动的微基准和 TCP 场景，开始、停止及切换场景保持同一个 PID；下列自动对比入口继续保留。
+
 在项目根目录运行：
 
 ```powershell
@@ -12,9 +14,9 @@ python eng/run_benchmarks.py --suite all --job Quick
 python eng/run_benchmarks.py --suite all --job Medium
 ```
 
-`numeric` 选择数值数组，`datavalue` 选择批量数据值，`builtin` 选择完整内置值 Binary 形状，`text` 选择 JSON 三种映射和 XML，`diagnostic` 选择诊断信息，`security` 选择双方密钥派生，`identity` 选择用户名密码验证，`certificate` 选择用户证书证明验证，`nodeid` 选择节点文本格式化，`strings` 选择批量名称解码，`node-decode` 选择节点身份解码，`opaque-decode` 选择不同大小和分段边界的不透明节点解码，`localized` 选择本地化文本解码，`event-fields` 选择六字段事件解码，`union` 选择动态 Union 实例、Binary 编解码、复制与内容比较，`all` 选择全部十五类。
+`numeric` 选择数值数组，`datavalue` 选择批量数据值，`builtin` 选择完整内置值 Binary 形状，`text` 选择 JSON 三种映射和 XML，`diagnostic` 选择诊断信息，`security` 选择双方密钥派生，`identity` 选择用户名密码验证，`certificate` 选择用户证书证明验证，`nodeid` 选择节点文本格式化，`strings` 选择批量名称解码，`node-decode` 选择节点身份解码，`segmented-scalar` 选择跨段标量解码，`string-lifetime` 选择不同生命周期的字符串解码，`opaque-decode` 选择不同大小和分段边界的不透明节点解码，`localized` 选择本地化文本解码，`event-fields` 选择六字段事件解码，`union` 选择动态 Union 实例、Binary 编解码、复制与内容比较，`all` 选择全部十七类。
 
-Dry 只检查执行与数据等价。Quick 固定一个进程启动、三轮预热、五轮 100 毫秒测量，用于开发反馈；Short 使用 BDN 短作业，Medium 用于较长采样。全套 5040 个基准用例的 Medium 作业可能需要数十小时；执行前按用例数、所选作业和机器负载安排预算，少量样本不能推导稳定的尾延迟或显著性结论。微基准用例数不代表协议能力或端到端性能覆盖完成。
+Dry 只检查执行与数据等价。Quick 固定一个进程启动、三轮预热、五轮 100 毫秒测量，用于开发反馈；Short 使用 BDN 短作业，Medium 用于较长采样。全套 5192 个基准用例的 Medium 作业可能需要数十小时；执行前按用例数、所选作业和机器负载安排预算，少量样本不能推导稳定的尾延迟或显著性结论。微基准用例数不代表协议能力或端到端性能覆盖完成。
 
 | 选择 | 独立输入 | 基准用例数 |
 | --- | ---: | ---: |
@@ -28,13 +30,19 @@ Dry 只检查执行与数据等价。Quick 固定一个进程启动、三轮预�
 | `certificate` | 3种策略 × 2种密钥长度 | 12 |
 | `nodeid` | 10种身份和正文规模 | 20 |
 | `strings` | 8种名称分布，每次256个字段 | 16 |
-| `node-decode` | 8种节点分布，每次1或256个节点 | 32 |
+| `node-decode` | 11种节点分布 × 每次1或256个节点 | 44 |
+| `segmented-scalar` | 10种标量 × 3种分段大小，每次256个字段 | 60 |
+| `string-lifetime` | 2种字符分布 × 2种字段数 × 5种生命周期 × 2种分段形状 | 80 |
 | `opaque-decode` | 3种正文大小 × 4种分段形状 | 24 |
 | `localized` | 9种文本分布，每次1或256个标量 | 36 |
 | `event-fields` | 3种消息分布，每次1或256个六字段事件 | 12 |
 | `union` | 3种字段规模 × 8类值操作 | 48 |
 
 编码类每个输入分别计量双实现的编码与解码；安全类分别计量双实现的验证或派生。微基准结果只反映对应输入与操作，不能推导完整 Client/Server 的端到端延迟、吞吐或进程内存。
+
+节点身份解码分别覆盖固定 GUID、两值交替、命名空间变化，以及三种持续变化输入：`GuidStreaming` 在 4096 个身份间跨批轮转，`GuidCollision` 在同槽冲突的身份间轮转，`GuidMixed` 交替读取数值节点和变化 GUID。双方独立推进同一批次序列；固定输入命中的结果不能替代持续变化输入。
+
+分段标量覆盖 Int16、UInt16、Int32、UInt32、Int64、UInt64、Float、Double、DateTime 和 Guid，每段分别为 1、7、64 字节。字符串生命周期覆盖报文内重复、交替、固定唯一、跨报文轮转唯一和长文本重复；ASCII 与 Unicode 各有连续和 7 字节分段输入。编码及分段节点在准备阶段构造，读取器和官方流包装的创建、解码与释放计入每次操作。
 
 本地化文本覆盖空值、仅文本、仅语言、双字段、交替、三值循环、唯一文本、唯一双字段和 Unicode；事件字段依次为 EventId、EventType、SourceNode、Time、Message、Severity。两组均通过双方编码字节、完整解码内容和输入清空后的结果检查所有权。事件字段基准不包含 HistoryRead 服务帧、返回行集合或网络往返，完整历史查询另用下述 TCP 负载测量。
 
@@ -73,7 +81,9 @@ python eng/run_benchmarks.py --suite union --job Medium
 | `DiagnosticInfoBenchmarks` | 缺失 / 空 / 七字段 / 四层嵌套 | 不将DiagnosticInfo塞入非法Variant正文；双方完整字段、嵌套链和解码所有权相同 |
 | `NodeIdFormattingBenchmarks` | Numeric / String / Guid / Opaque 的零与最大命名空间，另含1 KiB Opaque | 两侧从相同规范文本构造节点，格式化返回完整自有字符串，重新解析后保持身份 |
 | `UnicodeDecodingBenchmarks` | 每次256个ASCII、中文、emoji或长名称 | 区分重复、交替、混合空值和不重复输入，逐字段检查完整内容与解码所有权 |
-| `NodeIdentityDecodingBenchmarks` | 每次1或256个Numeric / String / Guid / Opaque节点 | 同一Variant标量流分别覆盖重复、交替、GUID命名空间变化和唯一身份，双方核对完整线字节、节点值及解码所有权 |
+| `NodeIdentityDecodingBenchmarks` | 11种分布，每次1或256个Numeric / String / Guid / Opaque节点 | 同一Variant标量流分别覆盖重复、交替、GUID命名空间变化、固定唯一、跨批轮转、同槽冲突和混合身份，双方核对完整线字节、节点值及解码所有权 |
+| `SegmentedScalarDecodingBenchmarks` | 10种标量，每次256个字段，1 / 7 / 64字节分段 | 双方独立编码并逐字段比较；完整消费相同序列，官方流包装成本保留 |
+| `StringLifetimeDecodingBenchmarks` | ASCII / Unicode，每次1 / 256个字段，5种生命周期及连续 / 分段输入 | 双方独立推进同一报文序列，轮转唯一值跨越4096个身份，分别记录固定输入与持续变化输入 |
 | `OpaqueNodeIdDecodingBenchmarks` | 1 KiB / 64 KiB / 256 KiB不透明标识 | 连续、长度前缀跨段、正文跨段、尾字节跨段；官方连续输入使用数组入口，跨段使用同一输入的可定位流，流包装、读取器和独占结果均计入操作 |
 | `UnionValueBenchmarks` | 2 / 128 / 10000 个声明字段 | 空/已选实例、分支替换、首末切换、Binary 编解码、深复制和内容比较；双方共享各自不可变模型，正文与选中分支逐项核对 |
 | `SecurityKeyDerivationBenchmarks` | 双方 nonce 各 32 B，Basic 每方向 80 B / Aes128 每方向 64 B | 官方直接调用冻结通道使用的 `Utils.PSHA256`；新库调用真实内部原语；双方均分配两份最终独占数组并完整核对内容及所有权；PSS 与 Basic 的派生算法/材料长度相同 |
@@ -92,6 +102,8 @@ python eng/run_benchmarks.py --suite text --job Dry --input Xml.ExtensionObject.
 python eng/run_benchmarks.py --suite nodeid --job Quick
 python eng/run_benchmarks.py --suite strings --job Quick
 python eng/run_benchmarks.py --suite node-decode --job Quick
+python eng/run_benchmarks.py --suite segmented-scalar --job Dry
+python eng/run_benchmarks.py --suite string-lifetime --job Dry
 python eng/run_benchmarks.py --suite opaque-decode --job Quick
 ```
 

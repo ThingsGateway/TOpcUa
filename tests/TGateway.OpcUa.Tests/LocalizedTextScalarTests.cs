@@ -113,6 +113,79 @@ public sealed class LocalizedTextScalarTests
         Assert.That(allocated, Is.LessThanOrEqualTo(4096));
     }
 
+    /// <summary>过滤器兼容紧凑、装箱及带维度载体的标量，缺失和空字段的判空与转换含义保持一致。</summary>
+    [TestCase(null, null)]
+    [TestCase("", null)]
+    [TestCase("message", null)]
+    [TestCase(null, "en-US")]
+    [TestCase("", "")]
+    [TestCase("中文😀", "zh-CN")]
+    public void FiltersPreserveLocalizedTextStorageSemantics(string? text, string? locale)
+    {
+        var expected = new UaLocalizedText(text, locale);
+        var isNull = string.IsNullOrEmpty(text) && string.IsNullOrEmpty(locale);
+        foreach (var value in new[]
+        {
+            UaVariant.FromLocalizedText(expected),
+            new UaVariant(UaBuiltInType.LocalizedText, expected),
+            new UaVariant(UaBuiltInType.LocalizedText, expected, Dimensions: new[] { 1 })
+        })
+        {
+            Assert.That(UaFilterOperations.IsNull(value), Is.EqualTo(isNull));
+            Assert.That(UaFilterOperations.StringValue(value), Is.EqualTo(text));
+            var converted = UaFilterConversions.ConvertValue(value, UaBuiltInType.String);
+            Assert.That(converted.Type, Is.EqualTo(isNull ? UaBuiltInType.Null : UaBuiltInType.String));
+            Assert.That(converted.Value, Is.EqualTo(isNull ? null : text));
+        }
+    }
+
+    /// <summary>通用构造允许错误存储进入过滤边界，仍返回空结果，不能因使用强类型访问器而抛出异常。</summary>
+    [Test]
+    public void MalformedLocalizedStorageRemainsNullInFilters()
+    {
+        foreach (var storage in new object?[] { null, "message", new[] { new UaLocalizedText("message") }, 17 })
+        foreach (var dimensions in new int[]?[] { null, new[] { 1 } })
+        {
+            var value = new UaVariant(UaBuiltInType.LocalizedText, storage, Dimensions: dimensions);
+            Assert.That(UaFilterOperations.IsNull(value), Is.True);
+            Assert.That(UaFilterOperations.StringValue(value), Is.Null);
+            Assert.That(UaFilterConversions.ConvertValue(value, UaBuiltInType.String), Is.EqualTo(default(UaVariant)));
+        }
+        var array = new UaVariant(UaBuiltInType.LocalizedText, new[] { new UaLocalizedText("message") }, true);
+        Assert.That(UaFilterOperations.IsNull(array), Is.False);
+        Assert.That(UaFilterOperations.StringValue(array), Is.Null);
+    }
+
+    /// <summary>实际过滤判空、正文访问及转换连续消费同一紧凑值，不应为各阶段重复物化本地化结构。</summary>
+    [Test]
+    [NonParallelizable]
+    public void FilteringAvoidsRepeatedLocalizedTextBoxing()
+    {
+        const int count = 4096;
+        const long allocationBudget = 4096;
+        const string text = "event message";
+        var value = UaVariant.FromLocalizedText(new(text));
+        _ = ConsumeFilters(value, count);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var result = ConsumeFilters(value, count);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(result, Is.EqualTo(count * (1 + text.Length * 2)));
+        Assert.That(allocated, Is.LessThanOrEqualTo(allocationBudget));
+    }
+
+    /// <summary>预热和计量共用真实过滤消费链，校验结果保留全部阶段，分配断言位于计量之外。</summary>
+    private static int ConsumeFilters(UaVariant value, int count)
+    {
+        var result = 0;
+        for (var index = 0; index < count; index++)
+        {
+            if (!UaFilterOperations.IsNull(value)) result++;
+            result += UaFilterOperations.StringValue(value)?.Length ?? 0;
+            result += (UaFilterConversions.ConvertValue(value, UaBuiltInType.String).Value as string)?.Length ?? 0;
+        }
+        return result;
+    }
+
     /// <summary>紧凑标量编码仍逐字段检查UTF字节配额，不可变快照沿用原有共享语义。</summary>
     [Test]
     public void CompactTextStillHonorsFieldLimits()

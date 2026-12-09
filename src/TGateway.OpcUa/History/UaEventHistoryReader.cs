@@ -42,6 +42,9 @@ internal sealed class UaEventHistoryReader : IUaHistoryReader
     /// </summary>
     public long RetainedBytes { get; }
 
+    /// <summary>网络会话在每页交付前提供当前授权上下文，可信进程内读取不设置此值。</summary>
+    internal UaAuthorizationContext? Authorization { private get; set; }
+
     /// <summary>
     /// 构造时固定选择与条件，必要时按独立排序字段一次排序；标准范围定位由存储在同一提交边界完成。
     /// </summary>
@@ -137,31 +140,43 @@ internal sealed class UaEventHistoryReader : IUaHistoryReader
         var filter = _filter!;
         var fields = new UaVariant[filter.SelectedFieldCount];
         var row = new HistoryEventFieldList { EventFields = fields };
-        Func<int, HistoryEventFieldList> read = index =>
+        var state = (Records: records, Indices: indices, Filter: filter, Row: row, Cancellation: cancellationToken,
+            Change: _modified ? new ModificationInfo() : null);
+        var buffer = UaMessageEncoding.RentEncodingBuffer();
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            filter.SelectBorrowed(records[indices[index]].ToEvent(), fields);
-            return row;
-        };
-        using var buffer = UaMessageEncoding.CreateBuffer();
-        var writer = new UaBinaryWriter(buffer);
-        if (_modified)
-        {
-            var change = new ModificationInfo();
-            UaProtocolCodec.WriteHistoryModifiedEventSequence(ref writer, count, read, count, index =>
+            var writer = new UaBinaryWriter(buffer);
+            if (_modified)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                SetModification(change, records[indices[index]]);
-                return change;
-            });
+                UaProtocolCodec.WriteHistoryModifiedEventSequence(ref writer, state, count, static (state, index) =>
+                {
+                    state.Cancellation.ThrowIfCancellationRequested();
+                    state.Filter.SelectBorrowed(state.Records[state.Indices[index]].ToEvent(), state.Row.EventFields!);
+                    return state.Row;
+                }, count, static (state, index) =>
+                {
+                    state.Cancellation.ThrowIfCancellationRequested();
+                    SetModification(state.Change!, state.Records[state.Indices[index]]);
+                    return state.Change!;
+                });
+            }
+            else
+                UaProtocolCodec.WriteHistoryEventSequence(ref writer, state, count, static (state, index) =>
+                {
+                    state.Cancellation.ThrowIfCancellationRequested();
+                    state.Filter.SelectBorrowed(state.Records[state.Indices[index]].ToEvent(), state.Row.EventFields!);
+                    return state.Row;
+                });
+            var body = UaMessageEncoding.CopyExtensionBody(
+                _modified ? UaBinaryEncodingIds.HistoryModifiedEvent : UaBinaryEncodingIds.HistoryEvent, buffer.Span);
+            cancellationToken.ThrowIfCancellationRequested();
+            _offset = next;
+            return (body, count, next < records.Length);
         }
-        else
-            UaProtocolCodec.WriteHistoryEventSequence(ref writer, count, read);
-        var body = UaMessageEncoding.CopyExtensionBody(
-            _modified ? UaBinaryEncodingIds.HistoryModifiedEvent : UaBinaryEncodingIds.HistoryEvent, buffer.Span);
-        cancellationToken.ThrowIfCancellationRequested();
-        _offset = next;
-        return (body, count, next < records.Length);
+        finally
+        {
+            UaMessageEncoding.ReturnEncodingBuffer(buffer);
+        }
     }
 
     /// <summary>
@@ -179,7 +194,8 @@ internal sealed class UaEventHistoryReader : IUaHistoryReader
         for (; next < records.Length; next++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!_filter!.Matches(records[next].ToEvent())) continue;
+            var value = records[next].ToEvent();
+            if (Authorization?.CanReceiveHistoricalEvent(value) == false || !_filter!.Matches(value)) continue;
             if (count == maximumValues) break;
             indices[count++] = next;
         }
@@ -221,6 +237,7 @@ internal sealed class UaEventHistoryReader : IUaHistoryReader
     /// </summary>
     public void Dispose()
     {
+        Authorization = null;
         _records = null;
         _filter = null;
     }

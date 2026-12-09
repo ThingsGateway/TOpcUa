@@ -93,6 +93,33 @@ Console.WriteLine(text.Text);
 
 ## 更新和模型边界
 
+服务端所有者可用 `AddressSpace.UpdateMetadata` 更新已安装的原节点，将数据类型、秩、维度和当前值一起提交，已有监控项继续绑定该实例：
+
+```csharp
+var status = server.AddressSpace.UpdateMetadata(node, new UaNodeMetadataUpdate
+{
+    BrowseName = new UaQualifiedName(ns, "Temperature"),
+    DisplayName = new UaLocalizedText("温度"),
+    Description = new UaLocalizedText("设备实时值"),
+    DataType = UaNodeIds.Double,
+    ValueRank = UaValueRanks.Scalar,
+    ArrayDimensions = Array.Empty<uint>(),
+    AccessLevel = AccessLevelType.CurrentRead
+}, new UaDataValue(UaVariant.FromDouble(12.5)), cancellationToken);
+if (status != UaStatusCodes.Good)
+    throw new UaException(status, "The node metadata could not be updated.");
+```
+
+未提供的字段保持原状；`ArrayDimensions` 的空数组清除维度限制，空 `UaLocalizedText` 清除说明，当前值参数为 `null` 时保留原值。传入原节点实例，删除或同 NodeId 替换后返回 `BadNodeIdUnknown`。校验失败不提交；数组与当前值取得独立副本。这个服务端入口不改变客户端 `WriteMask`。正在等待的异步业务写入若遇到元数据改变，会失去旧声明的提交资格。
+
+通过 `ValueReader` 或 `ContextValueReader` 从外部实时取值的节点，只允许更新展示和访问位；声明或当前值更新返回 `BadNotSupported`。这些节点的正文由供值者维护，不能通过修改内部缓存替代外部值。
+
+完整示例为 [SampleNodeMetadata.cs](../samples/TGateway.OpcUa.QuickStart/SampleNodeMetadata.cs)，依次发布 Double 标量和 Int32 数组，保留同一监控项：
+
+```powershell
+python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- node-metadata-roundtrip opc.tcp://127.0.0.1:48551/metadata
+```
+
 转换完整成功后才发布。失败保留原值；提交时在节点锁内复核节点未退役、DataType 和 ValueRank。同 NodeId 的后继实例不会接收旧实例的迟到更新。已有 `UpdateValue(UaDataValue)` 仍保留其显式宿主入口合同。
 
 JsonNode 绑定固定注册表描述器代次，清空或换代后旧绑定拒绝；源生成绑定固定构造时的真实命名空间目录。节点更新不自动安装另一模型。`UaDataTypeModel.Install` 是新增类型事务入口，身份碰撞完整拒绝；替换和卸载使用 AddressSpace 模型事务。

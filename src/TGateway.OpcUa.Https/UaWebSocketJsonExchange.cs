@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -114,6 +115,7 @@ internal sealed class UaWebSocketJsonExchange : IAsyncDisposable
     }
 
     /// <summary>OpenAPI 完整提交后的本地取消尝试标准 Cancel，固定原认证和物理连接；失败不覆盖原取消或重放业务。</summary>
+    [SuppressMessage("Roslynator", "RCS1075:Avoid empty catch clause that catches System.Exception", Justification = "标准 Cancel 是有时限的尽力操作，发送失败不能覆盖调用方原有的取消结果。")]
     private async ValueTask CancelSubmittedAsync(UaWebSocketJsonPeer peer, RequestHeader original)
     {
         var timeout = _options.OperationTimeout < TimeSpan.FromSeconds(1) ? _options.OperationTimeout : TimeSpan.FromSeconds(1);

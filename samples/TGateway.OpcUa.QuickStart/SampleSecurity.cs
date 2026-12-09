@@ -49,7 +49,7 @@ internal sealed class SampleSecurity : IDisposable
     private readonly X509Certificate2 _peer;
 
     /// <summary>
-    /// 当前示例固定使用显式信任快照，双向连接不接受自动信任回调。
+    /// 当前示例使用独立验证器，默认固定信任，显式选择时才接纳完整有效的陌生链。
     /// </summary>
     private readonly UaCertificateValidator _validator;
 
@@ -66,7 +66,7 @@ internal sealed class SampleSecurity : IDisposable
     /// <summary>
     /// 加载当前角色的 PFX 和对端 DER；样例身份为自签应用叶证书，仍验证用途及 SAN。
     /// </summary>
-    internal SampleSecurity(string directory, string mode, bool server, string policyName = "Basic256Sha256")
+    internal SampleSecurity(string directory, string mode, bool server, string policyName = "Basic256Sha256", bool acceptUntrusted = false)
     {
         _policyUri = PolicyUri(policyName);
         _mode = mode switch
@@ -82,7 +82,11 @@ internal sealed class SampleSecurity : IDisposable
             _peer = X509CertificateLoader.LoadCertificateFromFile(Path.Combine(directory, server ? "client.der" : "server.der"));
             try
             {
-                _validator = new UaCertificateValidator(new UaCertificateValidationOptions { TrustedCertificates = new[] { _peer } });
+                _validator = new UaCertificateValidator(new UaCertificateValidationOptions
+                {
+                    TrustedCertificates = acceptUntrusted ? Array.Empty<X509Certificate2>() : new[] { _peer },
+                    AcceptUntrustedCertificates = acceptUntrusted
+                });
             }
             catch
             {
@@ -148,6 +152,10 @@ internal sealed class SampleSecurity : IDisposable
         return new UaClient
         {
             ApplicationUri = ClientApplicationUri,
+            ApplicationName = "OPC UA QuickStart",
+            ProductUri = "urn:TGateway.OpcUa:QuickStart",
+            SessionName = "Secure sample",
+            RequestedSessionTimeout = 60000,
             UserIdentity = userIdentity,
             CertificateIdentity = certificateIdentity,
             Security = new UaClientSecurityOptions
@@ -167,7 +175,8 @@ internal sealed class SampleSecurity : IDisposable
     /// </summary>
     internal UaServer CreateServer(UaUserNameValidator? userNameValidator = null, UaUserCertificateAuthentication? certificateAuthentication = null,
         UaAuthorizationOptions? authorization = null, UaDurableSubscriptionOptions? durableSubscriptions = null, bool auditing = false,
-        UaTcpSessionlessOptions? sessionless = null, IUaHistoryStore? historyStore = null)
+        UaTcpSessionlessOptions? sessionless = null, IUaHistoryStore? historyStore = null,
+        string[]? additionalSecurityPolicyUris = null, bool allowAnonymous = true)
     {
         return new UaServer(ServerApplicationUri)
         {
@@ -177,11 +186,13 @@ internal sealed class SampleSecurity : IDisposable
             Auditing = auditing,
             DurableSubscriptions = durableSubscriptions,
             UserNameValidator = userNameValidator,
+            AllowAnonymous = allowAnonymous,
             UserCertificateAuthentication = certificateAuthentication,
             Security = new UaServerSecurityOptions
             {
                 SecurityMode = _mode,
                 SecurityPolicyUri = _policyUri,
+                AdditionalSecurityPolicyUris = additionalSecurityPolicyUris ?? Array.Empty<string>(),
                 ApplicationCertificate = _local,
                 CertificateValidator = _validator
             }

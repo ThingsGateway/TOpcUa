@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
+using System.Diagnostics.CodeAnalysis;
 using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -69,6 +69,7 @@ internal sealed class UaWebSocketJsonConnection : IAsyncDisposable
     internal CancellationToken Stopping => _stopping;
 
     /// <summary>OpenAPI 并发分派完整消息，UAJSON 顺序处理；所有原始正文及在途任务都有固定预算和退出所有者。</summary>
+    [SuppressMessage("Roslynator", "RCS1075:Avoid empty catch clause that catches System.Exception", Justification = "退出阶段必须排空在途请求并关闭传输，请求失败或关闭帧发送失败不能中断资源释放。")]
     internal async Task RunAsync(IWebSocket socket, UaSessionlessIdentity? identity, CancellationToken lifetime)
     {
         lock (_gate)
@@ -157,13 +158,12 @@ internal sealed class UaWebSocketJsonConnection : IAsyncDisposable
     {
         try
         {
-            using var body = new MemoryStream(bytes, writable: false);
             try
             {
-                await _messages.ProcessAsync(body, bytes.Length, null,
+                await _messages.ProcessMessageAsync(bytes,
                     (response, cancellation) => SendResponseAsync(socket, response, cancellation),
                     _session.TlsClientCertificate, token,
-                    requestContext: new(_session.IP, identity == null ? null : _ => ValueTask.FromResult<UaSessionlessIdentity?>(identity))
+                    new(_session.IP, identity == null ? null : _ => ValueTask.FromResult<UaSessionlessIdentity?>(identity))
                     { TlsServerCertificate = _session.TlsServerCertificate }).ConfigureAwait(false);
             }
             catch (UaException error) when (!token.IsCancellationRequested)

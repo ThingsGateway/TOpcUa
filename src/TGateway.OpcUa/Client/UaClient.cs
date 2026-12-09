@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -52,17 +53,23 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     private readonly SemaphoreSlim _renewGate = new(1, 1);
 
     /// <summary>
-    /// 完整 uint 线编号与 Foundation int 等待签名分别保存，槽位在请求结束后复用。
+    /// 完整 uint 线编号关联本次解码器和 Foundation 等待租约，槽位在请求结束后复用。
     /// </summary>
-    private readonly Dictionary<uint, int> _pending = new();
+    private readonly Dictionary<uint, UaPendingResponse> _pending = new();
 
-    /// <summary>只保护请求编号和签名索引，锁内不编码、发送或唤醒等待者。</summary>
+    /// <summary>保护请求关联、数量和逻辑正文预留，锁内不编码、发送或唤醒等待者。</summary>
     private readonly object _pendingGate = new();
+
+    /// <summary>显式启用预算后，业务和控制请求各自持有至最终响应清理的数量。</summary>
+    private int _activeRequests, _activeCancels, _activeOpens;
+
+    /// <summary>只计尚未发送完成的编码正文逻辑字节，发送缓冲归还后即归还此额度。</summary>
+    private long _pendingBodyBytes, _cancelBodyBytes, _openingBodyBytes;
 
     /// <summary>
     /// 当前物理连接独占的 UASC 状态。
     /// </summary>
-    private readonly UaSecureConversation _secure = new(UaEncodingLimits.Default.MaxMessageLength);
+    private UaSecureConversation _secure = null!;
 
     /// <summary>
     /// 线请求编号即使超过 int.MaxValue 也不直接作为等待池签名。
@@ -88,7 +95,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     private readonly UaMetadataTextCache _metadataTexts = new();
 
     /// <summary>并发响应共享有界短节点身份，字符串独立于接收缓冲且释放后不再进入缓存。</summary>
-    private readonly UaNodeIdTextCache _nodeIdTexts = new(concurrent: true);
+    private readonly UaDecodedTextCache _nodeIdTexts = new(concurrent: true);
 
     /// <summary>
     /// 本实例创建的 Foundation 配置与通道，在异步释放中回收。
@@ -168,7 +175,15 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     public UaClientSecurityOptions? Security { get; init; }
 
     /// <summary>
-    /// 可选用户名身份，空值沿用匿名；只有显式验证服务器证书的安全连接才可发送凭据。
+    /// 显式允许在 None 通道发送 UTF-8 用户名密码，默认关闭；服务端仍须公布对应用户策略。
+    /// </summary>
+    public bool AllowUnsecuredUserName { get; init; }
+
+    /// <summary>None通道加密用户名的接收方约束，默认不允许向发现证书发送密码。</summary>
+    public UaClientUserNameTokenSecurityOptions? UserNameTokenSecurity { get; init; }
+
+    /// <summary>
+    /// 可选用户名身份，空值沿用匿名；None通道须显式配置接收信任或允许非加密用户名。
     /// </summary>
     public UaUserNameIdentity? UserIdentity { get; init; }
 
@@ -194,15 +209,36 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     /// <summary>可观察标准首次改密提示；没有成功激活的会话返回BadSessionNotActivated。</summary>
     public uint SessionActivationStatus => Volatile.Read(ref _sessionActivationStatus);
 
+    /// <summary>服务器修订的会话闲置期限，单位毫秒；没有当前会话时为零。</summary>
+    public double RevisedSessionTimeout => Volatile.Read(ref _session)?.Timeout ?? 0;
+
     /// <summary>
     /// 服务等待期限，单位毫秒，连接握手使用相同预算。
     /// </summary>
     public int OperationTimeout { get; init; } = 10000;
 
+    /// <summary>在原请求期限内完成已开始的普通服务消息，再响应调用方取消；默认保留发送中取消退役通道的行为。</summary>
+    public bool CompleteMessageOnCancellation { get; init; }
+
+    /// <summary>可选完整请求与正文预算；未指定时保留原数量和容量行为，超额请求在编码前拒绝而不增加等待队列。</summary>
+    public UaClientRequestLimits? RequestLimits { get; init; }
+
     /// <summary>
     /// 客户端应用 URI，同时用于服务器会话描述。
     /// </summary>
     public string ApplicationUri { get; init; } = "urn:TGateway.OpcUa:Client";
+
+    /// <summary>创建会话时发送的客户端应用名称，由本实例独占配置。</summary>
+    public string ApplicationName { get; init; } = "TGateway.OpcUa";
+
+    /// <summary>创建会话时发送的产品 URI，使用绝对 URI 标识客户端产品。</summary>
+    public string ProductUri { get; init; } = "urn:TGateway.OpcUa";
+
+    /// <summary>可选会话显示名称，未指定时采用本实例的应用 URI。</summary>
+    public string? SessionName { get; init; }
+
+    /// <summary>申请的会话闲置期限，单位毫秒；服务器可在响应中修订为自己的合法范围。</summary>
+    public double RequestedSessionTimeout { get; init; } = 60000;
 
     /// <summary>
     /// 客户端使用 Foundation TCP 主动连接通道。
@@ -221,6 +257,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         if (endpoint.Scheme != "opc.tcp" || endpoint.Port < 1)
             throw new ArgumentException("Expected an opc.tcp endpoint with a port.", nameof(endpointUrl));
         ArgumentOutOfRangeException.ThrowIfLessThan(OperationTimeout, 1);
+        RequestLimits?.Validate();
         ArgumentNullException.ThrowIfNull(TimeProvider);
         await _connectionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -271,6 +308,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         if (Security != null && Security.ServerApplicationUri != serverApplicationUri)
             throw new UaException(UaStatusCodes.BadCertificateUriInvalid, "The reverse server URI does not match the configured security identity.");
         ArgumentOutOfRangeException.ThrowIfLessThan(OperationTimeout, 1);
+        RequestLimits?.Validate();
         ArgumentNullException.ThrowIfNull(TimeProvider);
         await _connectionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -284,6 +322,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                 lifetime = (_reverseConnectCancellation ??= new CancellationTokenSource()).Token;
             }
             ConfigureConnectionSecurity(endpoint);
+            _receiveChunkLength = Math.Min(_receiveChunkLength, listener.MaximumChunkLength);
             Endpoint = endpoint;
             using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime);
             budget.CancelAfter(OperationTimeout);
@@ -341,6 +380,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         Func<UaClient, Uri, CancellationToken, ValueTask> reconnectTransport, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(OperationTimeout, 1);
+        RequestLimits?.Validate();
         ArgumentNullException.ThrowIfNull(TimeProvider);
         await _connectionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -374,6 +414,8 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     /// </summary>
     private void ConfigureConnectionSecurity(Uri endpoint)
     {
+        _secure = new UaSecureConversation(Limits, MaximumMessageChunks);
+        _receiveChunkLength = MaximumChunkLength;
         if (Security == null) return;
         ArgumentNullException.ThrowIfNull(Security.CertificateValidator);
         var policy = UaSecurityPolicy.Resolve(Security.SecurityPolicyUri);
@@ -418,7 +460,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         {
             if (onlyIfRequired && !_secure.RenewalRequired)
                 return;
-            if (_secure.ChannelId == 0)
+            if (Channel is not { Online: true } || _secure.ChannelId == 0)
                 throw new UaException(UaStatusCodes.BadSecureChannelClosed, "UA secure channel is not open.");
             await this.OpenSecureChannelAsync(new OpenSecureChannelRequest
             {
@@ -444,12 +486,12 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         try
         {
             var buffer = new ArrayBufferWriter<byte>();
-            var writer = new UaBinaryWriter(buffer);
+            var writer = new UaBinaryWriter(buffer, Limits);
             writer.WriteUInt32(0);
-            writer.WriteUInt32((uint)MaximumChunkLength);
-            writer.WriteUInt32((uint)MaximumChunkLength);
-            writer.WriteUInt32((uint)UaEncodingLimits.Default.MaxMessageLength);
-            writer.WriteUInt32(1024);
+            writer.WriteUInt32((uint)_receiveChunkLength);
+            writer.WriteUInt32((uint)_receiveChunkLength);
+            writer.WriteUInt32((uint)Limits.MaxMessageLength);
+            writer.WriteUInt32((uint)MaximumMessageChunks);
             writer.WriteString(Endpoint!.AbsoluteUri);
             var bytes = new byte[8 + buffer.WrittenCount];
             new UaTcpHeader(UaTcpMessageType.Hello, (byte)'F', bytes.Length).Write(bytes);
@@ -495,7 +537,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                 if (token == null || token.TokenType != requestedType || string.IsNullOrEmpty(token.PolicyId))
                     continue;
                 offered = true;
-                if (!UaEndpointSelector.IsUsableToken(endpoint, token, requestedType))
+                if (!UaEndpointSelector.IsUsableToken(endpoint, token, requestedType, AllowUnsecuredUserName, UserNameTokenSecurity != null))
                     continue;
                 selected ??= token;
             }
@@ -507,6 +549,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     /// <summary>
     /// 按显式身份和匹配端点公布的策略建立会话；密码或证书证明绑定受信服务器及本次会话挑战。
     /// </summary>
+    [SuppressMessage("Roslynator", "RCS1075:Avoid empty catch clause that catches System.Exception", Justification = "会话建立失败后的通道关闭是补偿清理，不能覆盖原始建立异常。")]
     public async ValueTask OpenSessionAsync(CancellationToken cancellationToken = default)
     {
         await _connectionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -519,9 +562,12 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                 throw new InvalidOperationException("UA secure channel is not open.");
             if (!AuthenticationToken.IsNull)
                 throw new InvalidOperationException("UA session is already active.");
+            if (string.IsNullOrWhiteSpace(ApplicationName) || !Uri.TryCreate(ProductUri, UriKind.Absolute, out _)
+                || !double.IsFinite(RequestedSessionTimeout) || RequestedSessionTimeout <= 0)
+                throw new ArgumentException("A non-empty application name, absolute product URI and positive finite session timeout are required.");
             if (UserIdentity != null && CertificateIdentity != null)
                 throw new InvalidOperationException("A session must select one explicit user identity.");
-            if ((UserIdentity != null || CertificateIdentity != null) && Security == null)
+            if (Security == null && (CertificateIdentity != null || UserIdentity != null && !AllowUnsecuredUserName && UserNameTokenSecurity == null))
                 throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "An explicit user identity requires a trusted secure channel.");
             establishing = true;
             var userPolicyUri = _identity?.Policy.Uri;
@@ -529,7 +575,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
             {
                 var endpoints = await this.GetEndpointsAsync(new GetEndpointsRequest { EndpointUrl = Endpoint.AbsoluteUri }, cancellationToken).ConfigureAwait(false);
                 var offered = SelectSessionToken(endpoints.Endpoints, UserTokenType.UserName);
-                userPolicyUri = string.IsNullOrEmpty(offered.SecurityPolicyUri) ? _identity!.Policy.Uri : offered.SecurityPolicyUri;
+                userPolicyUri = string.IsNullOrEmpty(offered.SecurityPolicyUri) ? _identity?.Policy.Uri ?? UaSecurityPolicies.None : offered.SecurityPolicyUri;
             }
             clientNonce = RandomNumberGenerator.GetBytes(_identity?.Policy.SessionNonceLength ?? UaBasic256Sha256Parameters.SessionNonceLength);
             var created = await this.CreateSessionAsync(new CreateSessionRequest
@@ -539,16 +585,16 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                 ClientDescription = new ApplicationDescription
                 {
                     ApplicationUri = ApplicationUri,
-                    ProductUri = "urn:TGateway.OpcUa",
-                    ApplicationName = new UaLocalizedText("TGateway.OpcUa"),
+                    ProductUri = ProductUri,
+                    ApplicationName = new UaLocalizedText(ApplicationName),
                     ApplicationType = ApplicationType.Client
                 },
                 EndpointUrl = Endpoint.AbsoluteUri,
-                SessionName = ApplicationUri,
+                SessionName = SessionName ?? ApplicationUri,
                 ClientNonce = clientNonce,
                 ClientCertificate = _identity?.Encoded.AsSpan().ToArray(),
-                RequestedSessionTimeout = 60000,
-                MaxResponseMessageSize = (uint)UaEncodingLimits.Default.MaxMessageLength
+                RequestedSessionTimeout = RequestedSessionTimeout,
+                MaxResponseMessageSize = (uint)Limits.MaxMessageLength
             }, cancellationToken).ConfigureAwait(false);
             if (Security != null)
             {
@@ -560,14 +606,17 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                     _identity.Encoded, created.ServerCertificate, clientNonce, created.ServerNonce);
                 _identity.Policy.VerifyApplication(_serverIdentity.Certificate, created.ServerSignature, proof.Prefix.Span, proof.Nonce.Span);
             }
-            if (created.SessionId.IsNull || created.AuthenticationToken.IsNull)
-                throw new UaException(UaStatusCodes.BadSessionIdInvalid, "The session response does not contain valid session and authentication identifiers.");
-            session = new UaClientSession(created.AuthenticationToken);
+            if (created.SessionId.IsNull || created.AuthenticationToken.IsNull || !double.IsFinite(created.RevisedSessionTimeout)
+                || created.RevisedSessionTimeout <= 0)
+                throw new UaException(UaStatusCodes.BadSessionIdInvalid, "The session response does not contain valid session identifiers or timeout.");
+            session = new UaClientSession(created.AuthenticationToken) { Timeout = created.RevisedSessionTimeout };
+            if (created.MaxRequestMessageSize != 0)
+                _secure.MaximumMessageLength = (int)Math.Min((uint)_secure.MaximumMessageLength, created.MaxRequestMessageSize);
             PublishSession(session);
             var requestedTokenType = CertificateIdentity != null ? UserTokenType.Certificate
                 : UserIdentity != null ? UserTokenType.UserName : UserTokenType.Anonymous;
             var selectedToken = SelectSessionToken(created.ServerEndpoints, requestedTokenType);
-            if (UserIdentity != null && (string.IsNullOrEmpty(selectedToken.SecurityPolicyUri) ? _identity!.Policy.Uri : selectedToken.SecurityPolicyUri) != userPolicyUri)
+            if (UserIdentity != null && (string.IsNullOrEmpty(selectedToken.SecurityPolicyUri) ? _identity?.Policy.Uri ?? UaSecurityPolicies.None : selectedToken.SecurityPolicyUri) != userPolicyUri)
                 throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "The session username policy differs from the authenticated endpoint selection.");
             using var recovery = new UaSessionRecovery(created, clientNonce, _identity?.Encoded.AsSpan().ToArray(), selectedToken,
                 Endpoint, ApplicationUri, Security?.SecurityMode ?? MessageSecurityMode.None, _identity?.Policy.Uri ?? UaSecurityPolicies.None);
@@ -638,7 +687,9 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                     || !originalServer.Certificate.RawDataMemory.Span.SequenceEqual(_serverIdentity!.Certificate.RawDataMemory.Span))
                     throw new UaException(UaStatusCodes.BadCertificateInvalid, "The recovery channel certificates do not identify the original applications.");
             }
-            session = new UaClientSession(owned.Metadata.AuthenticationToken);
+            session = new UaClientSession(owned.Metadata.AuthenticationToken) { Timeout = owned.Metadata.RevisedSessionTimeout };
+            if (owned.Metadata.MaxRequestMessageSize != 0)
+                _secure.MaximumMessageLength = (int)Math.Min((uint)_secure.MaximumMessageLength, owned.Metadata.MaxRequestMessageSize);
             PublishSession(session);
             var activated = await ActivateIdentityAsync(owned, cancellationToken).ConfigureAwait(false);
             owned.Update(activated);
@@ -661,8 +712,13 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     public async ValueTask<UaClient> ReconnectAsync(CancellationToken cancellationToken = default)
     {
         using var recovery = CaptureSessionRecovery();
-        var client = new UaClient { ApplicationUri = ApplicationUri, Security = Security, UserIdentity = UserIdentity,
-            CertificateIdentity = CertificateIdentity, OperationTimeout = OperationTimeout, TimeProvider = TimeProvider };
+        var client = new UaClient { ApplicationUri = ApplicationUri, ApplicationName = ApplicationName, ProductUri = ProductUri,
+            SessionName = SessionName, RequestedSessionTimeout = RequestedSessionTimeout, Security = Security, UserIdentity = UserIdentity,
+            CertificateIdentity = CertificateIdentity, AllowUnsecuredUserName = AllowUnsecuredUserName, UserNameTokenSecurity = UserNameTokenSecurity,
+            OperationTimeout = OperationTimeout, CompleteMessageOnCancellation = CompleteMessageOnCancellation,
+            RequestLimits = RequestLimits,
+            TimeProvider = TimeProvider, Limits = Limits,
+            MaximumChunkLength = MaximumChunkLength, MaximumMessageChunks = MaximumMessageChunks };
         try
         {
             if (_reconnectTransport is { } connect)
@@ -683,6 +739,8 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     /// </summary>
     private async ValueTask<ActivateSessionResponse> ActivateIdentityAsync(UaSessionRecovery recovery, CancellationToken cancellationToken)
     {
+        if (Security == null && (CertificateIdentity != null || UserIdentity != null && !AllowUnsecuredUserName && UserNameTokenSecurity == null))
+            throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "An explicit user identity requires a trusted secure channel or an enabled unsecured username policy.");
         var created = recovery.Metadata;
         var selectedToken = recovery.TokenPolicy;
         var clientSignature = new SignatureData();
@@ -695,13 +753,38 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         UserNameIdentityToken? userToken = null;
         if (UserIdentity != null)
         {
-            var uri = string.IsNullOrEmpty(selectedToken.SecurityPolicyUri) ? _identity!.Policy.Uri : selectedToken.SecurityPolicyUri;
-            var policy = uri == UaSecurityPolicies.None ? _identity!.Policy : UaSecurityPolicy.Resolve(uri);
-            var ephemeralKey = uri == UaSecurityPolicies.None ? Array.Empty<byte>()
-                : policy.ReadUserNameKey(created.ResponseHeader.AdditionalHeader, _serverIdentity!.Certificate);
-            userToken = policy.EncryptUserName(UserIdentity, selectedToken, _identity!.Certificate, recovery.ClientCertificate,
-                _serverIdentity!.Certificate, created.ServerNonce, Security!.SecurityMode, ephemeralKey, TimeProvider);
+            var uri = string.IsNullOrEmpty(selectedToken.SecurityPolicyUri) ? _identity?.Policy.Uri ?? UaSecurityPolicies.None : selectedToken.SecurityPolicyUri;
+            if (Security == null)
+            {
+                if (uri == UaSecurityPolicies.None)
+                    userToken = UaUserNameToken.Plaintext(UserIdentity, selectedToken.PolicyId, MessageSecurityMode.None, AllowUnsecuredUserName);
+                else
+                {
+                    var recipient = UserNameTokenSecurity
+                        ?? throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "An encrypted username requires explicit recipient trust.");
+                    using var expected = UaCertificateChain.Read(recipient.ServerCertificate);
+                    using var actual = UaCertificateChain.Read(created.ServerCertificate);
+                    if (!actual.Certificate.RawDataMemory.Span.SequenceEqual(expected.Certificate.RawDataMemory.Span))
+                        throw new UaException(UaStatusCodes.BadCertificateInvalid, "The username recipient differs from the selected server.");
+                    var policy = UaSecurityPolicy.Resolve(uri);
+                    if (policy is not UaRsaSecurityPolicy)
+                        throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "The independent username policy requires RSA.");
+                    recipient.CertificateValidator.ValidateChain(actual.Encoded, recipient.ServerApplicationUri, recovery.Endpoint.Host, uri);
+                    policy.ValidateSessionNonce(created.ServerNonce, null);
+                    userToken = policy.EncryptUserName(UserIdentity, selectedToken, actual.Certificate, default,
+                        actual.Certificate, created.ServerNonce, MessageSecurityMode.None, default, TimeProvider);
+                }
+            }
+            else
+            {
+                var policy = uri == UaSecurityPolicies.None ? _identity!.Policy : UaSecurityPolicy.Resolve(uri);
+                var ephemeralKey = uri == UaSecurityPolicies.None ? Array.Empty<byte>()
+                    : policy.ReadUserNameKey(created.ResponseHeader.AdditionalHeader, _serverIdentity!.Certificate);
+                userToken = policy.EncryptUserName(UserIdentity, selectedToken, _identity!.Certificate, recovery.ClientCertificate,
+                    _serverIdentity!.Certificate, created.ServerNonce, Security.SecurityMode, ephemeralKey, TimeProvider);
+            }
         }
+        UaExtensionObject encodedIdentity = default;
         try
         {
             var userSignature = new SignatureData();
@@ -721,10 +804,11 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                     CertificateData = CertificateIdentity.Certificate.RawDataMemory.ToArray() };
             }
             else identityToken = userToken ?? (IUaEncodable)new AnonymousIdentityToken { PolicyId = selectedToken.PolicyId };
+            encodedIdentity = UaMessageEncoding.EncodeExtension(identityToken);
             var activated = await this.ActivateSessionAsync(new ActivateSessionRequest
             {
                 ClientSignature = clientSignature,
-                UserIdentityToken = UaMessageEncoding.EncodeExtension(identityToken),
+                UserIdentityToken = encodedIdentity,
                 UserTokenSignature = userSignature
             }, cancellationToken).ConfigureAwait(false);
             if (Security != null) _identity!.Policy.ValidateSessionNonce(activated.ServerNonce, created.ServerNonce);
@@ -733,6 +817,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         finally
         {
             if (userToken?.Password != null) CryptographicOperations.ZeroMemory(userToken.Password);
+            if (userToken != null && encodedIdentity.Body != null) CryptographicOperations.ZeroMemory(encodedIdentity.Body);
         }
     }
 
@@ -803,8 +888,74 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         UaNodeId authenticationToken, CancellationToken cancellationToken) where T : IUaServiceResponse
         => InvokeCoreAsync(request, decoder, null, channel, authenticationToken, true, cancellationToken);
 
+    /// <summary>超额请求在调用公开编码器和租用响应源之前拒绝，不将它们转存为无界排队对象。</summary>
+    internal void EnterRequest(UaClientRequestKind kind)
+    {
+        lock (_pendingGate)
+        {
+            var count = kind switch { UaClientRequestKind.Open => _activeOpens, UaClientRequestKind.Cancel => _activeCancels, _ => _activeRequests };
+            var maximum = kind == UaClientRequestKind.Service
+                ? RequestLimits!.MaximumPendingRequests : RequestLimits!.MaximumControlRequestsPerKind;
+            if (count >= maximum)
+                throw new UaException(UaStatusCodes.BadTooManyOperations, "The UA pending request capacity has been reached.");
+            if (kind == UaClientRequestKind.Open) _activeOpens++;
+            else if (kind == UaClientRequestKind.Cancel) _activeCancels++;
+            else _activeRequests++;
+        }
+    }
+
+    /// <summary>原请求及其内部清理全部结束后归还数量资格，等待响应期间仍保持占用。</summary>
+    internal void ReleaseRequest(UaClientRequestKind kind)
+    {
+        lock (_pendingGate)
+        {
+            if (kind == UaClientRequestKind.Open) _activeOpens--;
+            else if (kind == UaClientRequestKind.Cancel) _activeCancels--;
+            else _activeRequests--;
+        }
+    }
+
+    /// <summary>按实际请求类型固定控制职责，外部编码编号不能占用内部开通或取消资格。</summary>
+    private static UaClientRequestKind RequestKind(IUaServiceRequest request) => request switch
+    {
+        OpenSecureChannelRequest => UaClientRequestKind.Open,
+        CancelRequest => UaClientRequestKind.Cancel,
+        _ => UaClientRequestKind.Service
+    };
+
+    /// <summary>原请求同步写入前申请逻辑正文增量；业务和控制分别计费，失败不先扩容正文缓冲。</summary>
+    internal int ReserveRequestBody(int minimum, int preferred, UaClientRequestKind kind)
+    {
+        lock (_pendingGate)
+        {
+            var current = kind switch { UaClientRequestKind.Open => _openingBodyBytes, UaClientRequestKind.Cancel => _cancelBodyBytes, _ => _pendingBodyBytes };
+            var maximum = kind == UaClientRequestKind.Service
+                ? RequestLimits!.MaximumPendingBodyBytes : RequestLimits!.MaximumControlBodyBytesPerKind;
+            var available = maximum - current;
+            if (minimum > available)
+                throw new UaException(UaStatusCodes.BadResourceUnavailable, "The UA pending request body budget has been reached.");
+            var bytes = (int)Math.Min(available, preferred);
+            if (kind == UaClientRequestKind.Open) _openingBodyBytes += bytes;
+            else if (kind == UaClientRequestKind.Cancel) _cancelBodyBytes += bytes;
+            else _pendingBodyBytes += bytes;
+            return bytes;
+        }
+    }
+
+    /// <summary>实际缓冲结束借用后归还逻辑正文增量，响应仍在途时继续保留请求数量资格。</summary>
+    internal void ReleaseRequestBody(int bytes, UaClientRequestKind kind)
+    {
+        lock (_pendingGate)
+        {
+            if (kind == UaClientRequestKind.Open) _openingBodyBytes -= bytes;
+            else if (kind == UaClientRequestKind.Cancel) _cancelBodyBytes -= bytes;
+            else _pendingBodyBytes -= bytes;
+        }
+    }
+
     /// <summary>认证、响应关联和取消共用请求状态机；返回的 ValueTask 消费后归还框架池，结果模型仍由调用方独占。</summary>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
+    [SuppressMessage("Roslynator", "RCS1075:Avoid empty catch clause that catches System.Exception", Justification = "开通失败的安全通道需要关闭，清理失败不能覆盖原始请求或取消结果。")]
     private async ValueTask<T> InvokeCoreAsync<T>(IUaServiceRequest request, UaResponseDecoder<T> decoder,
         UaClientSession? expectedSession, IClientChannel? expectedChannel, UaNodeId? accessToken, bool channelSession, CancellationToken cancellationToken) where T : IUaServiceResponse
     {
@@ -815,28 +966,33 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         if (expectedChannel != null && !ReferenceEquals(channel, expectedChannel))
             throw new UaException(UaStatusCodes.BadSecureChannelClosed, "The captured secure channel is no longer current.");
         cancellationToken.ThrowIfCancellationRequested();
+        using var admission = RequestLimits == null ? null : new UaClientRequestLease(this, RequestKind(request));
         if (request is not OpenSecureChannelRequest && _secure.RenewalRequired)
             await RenewChannelAsync(true, cancellationToken).ConfigureAwait(false);
         var session = accessToken.HasValue ? null : Volatile.Read(ref _session);
         if (expectedSession != null && session?.AuthenticationToken != expectedSession.AuthenticationToken)
             throw new UaException(UaStatusCodes.BadSessionClosed, "The captured logical session is no longer active on this client.");
+        var expires = TUtility.Runtime.TickCount64 + OperationTimeout;
         using var wait = channel.WaitHandlePool.GetWaitDataAsync(out var sign, OperationTimeout);
         uint requestId;
+        var requestEncodingId = request.BinaryEncodingId;
         lock (_pendingGate)
         {
             do
             {
                 requestId = unchecked((uint)++_requestCounter);
-            } while (requestId == 0 || !_pending.TryAdd(requestId, sign));
+            } while (requestId == 0 || _pending.ContainsKey(requestId));
+            _pending.Add(requestId, UaPendingResponse.Create(requestEncodingId, requestId, decoder, session?.Texts, wait));
         }
         var submitted = false;
         var completed = false;
         var opening = false;
+        var completeMessage = CompleteMessageOnCancellation && request is not (OpenSecureChannelRequest or CancelRequest);
         try
         {
             if (request is OpenSecureChannelRequest open)
             {
-                await _openGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                await WaitForRequestGateAsync(_openGate, wait, expires, cancellationToken, channel.ClosedToken).ConfigureAwait(false);
                 opening = true;
                 if (open.SecurityMode != (Security?.SecurityMode ?? MessageSecurityMode.None) || open.ClientProtocolVersion != 0
                     || open.RequestType != (_secure.ChannelId == 0 ? SecurityTokenRequestType.Issue : SecurityTokenRequestType.Renew))
@@ -872,18 +1028,21 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                 AuditEntryId = suppliedHeader?.AuditEntryId,
                 AdditionalHeader = suppliedHeader?.AdditionalHeader ?? default
             };
-            var requestEncodingId = request.BinaryEncodingId;
             var type = request is OpenSecureChannelRequest ? UaTcpMessageType.Open : UaTcpMessageType.Message;
-            var body = UaMessageEncoding.EncodeRequestBuffer(request, in header);
+            var body = admission == null ? UaMessageEncoding.EncodeRequestBuffer(request, in header, Limits)
+                : admission.Encode(request, in header, Limits);
             try
             {
-                await SendServiceAsync(channel, type, requestId, body, cancellationToken).ConfigureAwait(false);
+                await SendServiceAsync(channel, type, requestId, body, wait, expires,
+                    completeMessage, cancellationToken).ConfigureAwait(false);
             }
             finally
             {
-                UaMessageEncoding.ReturnEncodingBuffer(body);
+                if (admission == null) UaMessageEncoding.ReturnEncodingBuffer(body);
+                else admission.ReleaseBody();
             }
             submitted = true;
+            if (completeMessage) cancellationToken.ThrowIfCancellationRequested();
             await wait.WaitAsync(cancellationToken, channel.ClosedToken).ConfigureAwait(false);
             var response = wait.TakeCompletedData() ?? throw new UaException(UaStatusCodes.BadSecureChannelClosed, "UA response was not available.");
             T result;
@@ -891,13 +1050,8 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
             {
                 if (response.Exception != null)
                     throw response.Exception;
-                result = response switch
-                {
-                    UaSegmentedResponse segmented => DecodeResponse(segmented.Body, requestEncodingId, requestId, decoder),
-                    UaTcpMessage frame => DecodeResponse(frame.ResponseBody, requestEncodingId, requestId, decoder,
-                        deferExtensionBodies: !frame.HasBorrowedResponse),
-                    _ => throw new UaException(UaStatusCodes.BadSecureChannelClosed, "UA response was not available.")
-                };
+                result = response is UaTcpMessage { Response: T decoded } ? decoded
+                    : throw new UaException(UaStatusCodes.BadSecureChannelClosed, "UA response was not available.");
             }
             catch (UaException exception) when (exception.StatusCode is UaStatusCodes.BadSessionClosed or UaStatusCodes.BadSessionIdInvalid or UaStatusCodes.BadSecureChannelIdInvalid)
             {
@@ -938,6 +1092,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                 await CancelSubmittedRequestAsync(requestId, session, accessToken.HasValue ? channel : null, accessToken, channel.ClosedToken).ConfigureAwait(false);
             }
 
+            if (completeMessage) cancellationToken.ThrowIfCancellationRequested();
             throw;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -975,6 +1130,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     /// <summary>
     /// 本地取消已提交服务时发送有界的标准 Cancel；取消失败不覆盖调用方原有的取消结果。
     /// </summary>
+    [SuppressMessage("Roslynator", "RCS1075:Avoid empty catch clause that catches System.Exception", Justification = "远端取消为有界的尽力操作，其失败不能覆盖调用方原有的取消结果。")]
     private async ValueTask CancelSubmittedRequestAsync(uint requestHandle, UaClientSession? session,
         IClientChannel? channel, UaNodeId? authenticationToken, CancellationToken closed)
     {
@@ -996,21 +1152,24 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     /// 验证服务编号、句柄及服务状态；ServiceFault 与逐项失败分别处理。
     /// </summary>
     private T DecodeResponse<T>(ReadOnlyMemory<byte> body, uint requestEncodingId, uint requestHandle, UaResponseDecoder<T> decoder,
-        bool deferExtensionBodies = true) where T : IUaServiceResponse
+        bool deferExtensionBodies = true, UaDecodedTextCache? textCache = null) where T : IUaServiceResponse
     {
-        var reader = new UaBinaryReader(body, null, deferExtensionBodies, _metadataTexts, _nodeIdTexts);
+        var reader = new UaBinaryReader(body, Limits, deferExtensionBodies, _metadataTexts, _nodeIdTexts, textCache);
         return DecodeResponse(ref reader, requestEncodingId, requestHandle, decoder);
     }
 
-    /// <summary>直接解码由独占帧组成的稳定正文，跨段字段由读取器局部连接，避免合并整个响应。</summary>
-    private T DecodeResponse<T>(ReadOnlySequence<byte> body, uint requestEncodingId, uint requestHandle, UaResponseDecoder<T> decoder) where T : IUaServiceResponse
+    /// <summary>在接收回调中解码借用正文，可变字段和扩展正文立即取得独立存储。</summary>
+    private IUaServiceResponse DecodeResponse(UaSecureMessage message, in UaPendingResponse pending)
     {
-        var reader = new UaBinaryReader(body, cache: _nodeIdTexts, metadataTextCache: _metadataTexts);
-        return DecodeResponse(ref reader, requestEncodingId, requestHandle, decoder);
+        var reader = message.Segments is { } segments
+            ? new UaBinaryReader(segments, Limits, cache: _nodeIdTexts, deferExtensionBodies: false,
+                metadataTextCache: _metadataTexts, responseTextCache: pending.Texts)
+            : new UaBinaryReader(message.Body!.Value, Limits, false, _metadataTexts, _nodeIdTexts, pending.Texts);
+        return pending.Read(ref reader);
     }
 
     /// <summary>连续与分段输入复用完全相同的服务身份、请求句柄、状态和尾随字节校验。</summary>
-    private static T DecodeResponse<T>(ref UaBinaryReader reader, uint requestEncodingId, uint requestHandle, UaResponseDecoder<T> decoder) where T : IUaServiceResponse
+    internal static T DecodeResponse<T>(ref UaBinaryReader reader, uint requestEncodingId, uint requestHandle, UaResponseDecoder<T> decoder) where T : IUaServiceResponse
     {
         var typeId = reader.ReadNodeId();
         if (typeId.Kind != 0 || typeId.NamespaceIndex != 0)
@@ -1021,16 +1180,21 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
             reader.EnsureEnd();
             if (fault.ResponseHeader.RequestHandle != requestHandle || (fault.ResponseHeader.ServiceResult & UaStatusCodeMasks.BadSeverity) == 0)
                 throw new UaException(UaStatusCodes.BadDecodingError, "UA ServiceFault has an invalid request handle or status.");
-            throw new UaException(fault.ResponseHeader.ServiceResult, "UA server returned a ServiceFault.");
+            throw new UaException(fault.ResponseHeader.ServiceResult, "UA server returned a ServiceFault.") { IsServiceResponse = true };
         }
         if (typeId.NumericIdentifier != UaServiceCatalog.ResponseEncodingId(requestEncodingId))
             throw new UaException(UaStatusCodes.BadDecodingError, "UA response type does not match the pending request.");
+        var source = reader;
         var response = decoder(ref reader);
         reader.EnsureEnd();
         if (response.ResponseHeader.RequestHandle != requestHandle)
             throw new UaException(UaStatusCodes.BadDecodingError, "UA response request handle does not match.");
         if ((response.ResponseHeader.ServiceResult & UaStatusCodeMasks.BadSeverity) != 0)
-            throw new UaException(response.ResponseHeader.ServiceResult, "UA service failed.");
+            throw new UaException(response.ResponseHeader.ServiceResult, "UA service failed.")
+            {
+                IsServiceResponse = UaMessageEncoding.MatchesServiceError(ref source, typeId.NumericIdentifier,
+                    requestHandle, response.ResponseHeader.ServiceResult)
+            };
         return response;
     }
 
@@ -1038,9 +1202,11 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     /// 保持一条消息所有分块的顺序；已推进序号后的提交失败结束连接，发送许可不覆盖等待响应阶段。
     /// </summary>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
-    private async ValueTask SendServiceAsync(IClientChannel channel, UaTcpMessageType type, uint requestId, ByteBlock bodyBuffer, CancellationToken cancellationToken)
+    [SuppressMessage("Roslynator", "RCS1075:Avoid empty catch clause that catches System.Exception", Justification = "发送失败已记录为通道故障，关闭失败不能替换原始发送异常。")]
+    private async ValueTask SendServiceAsync(IClientChannel channel, UaTcpMessageType type, uint requestId, ByteBlock bodyBuffer,
+        AsyncWaitData<DeviceMessage> wait, long expires, bool completeMessage, CancellationToken cancellationToken)
     {
-        await _sendGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await WaitForRequestGateAsync(_sendGate, wait, expires, cancellationToken, channel.ClosedToken).ConfigureAwait(false);
         try
         {
             var bodyLength = bodyBuffer.Length;
@@ -1054,30 +1220,46 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
             var frameConstructed = false;
             var reuseBody = bodyLength <= capacity && (type != UaTcpMessageType.Open || !_secure.IsProtected);
             using var frameBuffer = reuseBody || type == UaTcpMessageType.Open && _secure.IsProtected ? null : UaMessageEncoding.CreateBuffer();
+            using var completionDeadline = completeMessage && type == UaTcpMessageType.Message
+                ? CancellationTokenSource.CreateLinkedTokenSource(channel.ClosedToken) : null;
+            if (completionDeadline != null)
+                completionDeadline.CancelAfter((int)Math.Clamp(expires - TUtility.Runtime.TickCount64, 1, int.MaxValue));
+            var sendToken = completionDeadline?.Token ?? cancellationToken;
             try
             {
                 for (var offset = 0; offset < bodyLength;)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!frameConstructed) CheckRequestDeadline(wait, expires, cancellationToken);
+                    sendToken.ThrowIfCancellationRequested();
                     var length = Math.Min(capacity, bodyLength - offset);
                     var chunk = offset + length == bodyLength ? (byte)'F' : (byte)'C';
                     var frame = reuseBody ? _secure.EncodeSingleChunk(type, requestId, bodyBuffer)
                         : _secure.EncodeBorrowedChunk(type, chunk, requestId, bodyBuffer.Span.Slice(offset, length), frameBuffer);
                     frameConstructed = true;
-                    await SendFrameAsync(channel, frame, cancellationToken).ConfigureAwait(false);
+                    await SendFrameAsync(channel, frame, sendToken).ConfigureAwait(false);
                     offset += length;
                 }
             }
-            catch (Exception exception) when (frameConstructed)
+            catch (Exception exception)
             {
-                OnTransportFault(exception);
-                try
+                var expired = completionDeadline?.IsCancellationRequested == true
+                    && !channel.ClosedToken.IsCancellationRequested && !cancellationToken.IsCancellationRequested;
+                if (frameConstructed)
                 {
-                    channel.WaitHandlePool.CancelAll();
-                    await CloseTransportAsync(channel, "UA message submission did not complete.").ConfigureAwait(false);
+                    OnTransportFault(exception);
+                    try
+                    {
+                        channel.WaitHandlePool.CancelAll();
+                        await CloseTransportAsync(channel, "UA message submission did not complete.").ConfigureAwait(false);
+                    }
+                    catch (Exception)
+                    {
+                    }
                 }
-                catch (Exception)
+                if (exception is OperationCanceledException)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (expired) throw new TimeoutException("UA request expired while submitting a message.", exception);
                 }
                 throw;
             }
@@ -1088,6 +1270,45 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         }
     }
 
+    /// <summary>发送与开通排队共用原请求期限；无争用直接取得许可，仅真实等待时使用信号量的有界等待。</summary>
+    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
+    private static async ValueTask WaitForRequestGateAsync(SemaphoreSlim gate, AsyncWaitData<DeviceMessage> wait,
+        long expires, CancellationToken cancellationToken, CancellationToken closed)
+    {
+        var acquired = gate.Wait(0, cancellationToken);
+        try
+        {
+            if (!acquired)
+            {
+                CheckRequestDeadline(wait, expires, cancellationToken);
+                var remaining = (int)Math.Clamp(expires - TUtility.Runtime.TickCount64, 0, int.MaxValue);
+                using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, closed);
+                try { acquired = await gate.WaitAsync(remaining, cancellation.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    throw;
+                }
+            }
+            CheckRequestDeadline(wait, expires, cancellationToken);
+            if (!acquired) throw new TimeoutException();
+        }
+        catch
+        {
+            if (acquired) gate.Release();
+            throw;
+        }
+    }
+
+    /// <summary>构包前复核期限和等待租约，调用方取消优先；通道取消沿用原错误分类，不向失效请求发送正文。</summary>
+    private static void CheckRequestDeadline(AsyncWaitData<DeviceMessage> wait, long expires, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var status = wait.Status;
+        if (status == WaitDataStatus.Canceled) throw new OperationCanceledException();
+        if (status == WaitDataStatus.Overtime || TUtility.Runtime.TickCount64 >= expires) throw new TimeoutException();
+    }
+
     /// <summary>
     /// 校验每个安全分块，在完成时用独立等待签名投递稳定正文。
     /// </summary>
@@ -1095,7 +1316,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     {
         if (message.Header.Type == UaTcpMessageType.Acknowledge)
         {
-            var reader = new UaBinaryReader(message.Content.Span[8..]);
+            var reader = new UaBinaryReader(message.Content.Span[8..], Limits);
             var protocolVersion = reader.ReadUInt32();
             var receiveSize = reader.ReadUInt32();
             var sendSize = reader.ReadUInt32();
@@ -1103,7 +1324,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
             var maximumChunks = reader.ReadUInt32();
             reader.EnsureEnd();
             if (_helloSign < 0 || protocolVersion != 0 || receiveSize < MinimumChunkLength || sendSize < MinimumChunkLength
-                || receiveSize > MaximumChunkLength || sendSize > MaximumChunkLength)
+                || receiveSize > _receiveChunkLength || sendSize > _receiveChunkLength)
                 throw new UaException(UaStatusCodes.BadTcpMessageTooLarge, "Invalid or unexpected UA acknowledgement.");
             _secure.SendChunkLength = (int)receiveSize;
             _receiveChunkLength = (int)sendSize;
@@ -1118,7 +1339,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         }
         if (message.Header.Type == UaTcpMessageType.Error)
         {
-            var reader = new UaBinaryReader(message.Content.Span[8..]);
+            var reader = new UaBinaryReader(message.Content.Span[8..], Limits);
             var status = reader.ReadUInt32();
             var reason = reader.ReadString();
             throw new UaException(status, reason ?? "UA transport error.");
@@ -1131,17 +1352,16 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         }
 
         ByteBlock? receiveBuffer = message.Header.Type != UaTcpMessageType.Open && _secure.UsesEncryptedMessages
-            ? UaMessageEncoding.CreateBuffer() : null;
+            ? UaMessageEncoding.RentEncodingBuffer() : null;
         try
         {
-            var secure = receiveBuffer == null ? _secure.DecodeChunk(message, retainSegments: true)
-                : _secure.DecodeChunkToBuffer(message, receiveBuffer);
+            using var secure = _secure.DecodeBorrowedChunk(message, receiveBuffer);
             if (message.Header.Type == UaTcpMessageType.Open && secure.RequestId != _openingRequestId)
                 throw new UaException(UaStatusCodes.BadSecurityChecksFailed, "An unsolicited secure channel opening response was received.");
-            int sign;
+            UaPendingResponse pendingResponse;
             bool pending;
             lock (_pendingGate)
-                pending = _pending.TryGetValue(secure.RequestId, out sign);
+                pending = _pending.TryGetValue(secure.RequestId, out pendingResponse);
             if ((secure.Body != null || secure.Segments != null || secure.Abort != null) && pending)
             {
                 if (message.Header.Type == UaTcpMessageType.Open && secure.Body != null)
@@ -1172,27 +1392,27 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                         CryptographicOperations.ZeroMemory(_channelServerNonce);
                     _channelServerNonce = opened.ServerNonce?.AsSpan().ToArray();
                 }
-                if (secure.Segments is { } segments)
-                {
-                    client.WaitHandlePool.Set(new UaSegmentedResponse(sign, segments));
-                    return;
-                }
-                message.Sign = sign;
+                message.Sign = pendingResponse.Wait.Sign;
                 message.SecureChannelId = secure.ChannelId;
-                message.ResponseBody = secure.Body ?? ReadOnlyMemory<byte>.Empty;
                 message.Exception = secure.Abort;
-                if (receiveBuffer != null && message.ResponseBody.Span.Overlaps(receiveBuffer.TotalMemory.Span))
+                if (secure.Abort == null)
                 {
-                    message.SetBorrowedResponse(message.ResponseBody, receiveBuffer);
-                    receiveBuffer = null;
+                    try
+                    {
+                        message.Response = DecodeResponse(secure, in pendingResponse);
+                    }
+                    catch (Exception exception)
+                    {
+                        message.Exception = exception;
+                    }
                 }
-                if (!client.WaitHandlePool.Set(message))
+                if (!pendingResponse.Wait.Set(message))
                     message.Dispose();
             }
         }
         finally
         {
-            receiveBuffer?.Dispose();
+            UaMessageEncoding.ReturnEncodingBuffer(receiveBuffer);
         }
     }
 
@@ -1244,6 +1464,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         {
             return;
         }
+        _session?.Texts.Dispose();
         Volatile.Write(ref _sessionActivationStatus, UaStatusCodes.BadSessionNotActivated);
         Volatile.Write(ref _session, session);
         SessionContextChanged?.Invoke();
@@ -1256,7 +1477,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     {
         _transportFault ??= new UaException(UaStatusCodes.BadSecureChannelClosed, "UA transport was closed.");
         PublishSession(null);
-        _secure.Clear();
+        _secure?.Clear();
         if (_channelServerNonce != null)
             CryptographicOperations.ZeroMemory(_channelServerNonce);
         _channelServerNonce = null;
@@ -1288,14 +1509,10 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         if (Channel is IDisposable disposable)
             disposable.Dispose();
         _options?.Dispose();
-        _secure.Clear();
+        _secure?.Clear();
         _identity?.Dispose();
         _serverIdentity?.Dispose();
         reverseCancellation?.Dispose();
     }
 }
 
-/// <summary>
-/// 认证标识及其引用身份共同标识一次客户端会话，普通业务请求只借用该不可变代次而不分配快照。
-/// </summary>
-internal sealed record UaClientSession(UaNodeId AuthenticationToken);

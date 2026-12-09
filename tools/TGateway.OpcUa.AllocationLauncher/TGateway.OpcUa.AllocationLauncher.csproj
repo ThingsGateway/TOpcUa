@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 与原入口共用运行与停止逻辑，目录仅由本项目白名单生成。 -->
+    <Compile Include="..\TGateway.OpcUa.PerformanceLauncher\Program.cs;..\TGateway.OpcUa.PerformanceLauncher\ProfileCase.cs;..\TGateway.OpcUa.PerformanceLauncher\ProfileWorkload.cs;..\TGateway.OpcUa.PerformanceLauncher\SyncMicroWorkload.cs;..\TGateway.OpcUa.PerformanceLauncher\TransportWorkload.cs" Link="Host\%(Filename)%(Extension)" />
+    <Compile Include="..\TGateway.OpcUa.PerformanceLauncher\EventFieldDecodingBenchmarks.cs;..\TGateway.OpcUa.PerformanceLauncher\LocalizedTextDecodingBenchmarks.cs;..\TGateway.OpcUa.PerformanceLauncher\NodeIdentityDecodingBenchmarks.cs;..\TGateway.OpcUa.PerformanceLauncher\DiagnosticInfoBenchmarks.cs;..\TGateway.OpcUa.PerformanceLauncher\UnicodeDecodingBenchmarks.cs;..\TGateway.OpcUa.PerformanceLauncher\StringLifetimeDecodingBenchmarks.cs" Link="Workloads\%(Filename)%(Extension)" />
+    <Compile Include="..\..\benchmarks\transport\CandidateHost\Candidate*.cs" Link="Transport\%(Filename)%(Extension)" />
+    <Compile Include="..\..\benchmarks\transport\Common\TransportContract.cs;..\..\benchmarks\transport\Common\HistoryContract.cs;..\..\benchmarks\transport\Common\ITransportBenchmarkClient.cs;..\..\benchmarks\transport\Common\TransportSecurity.cs;..\..\benchmarks\transport\Common\TransportCertificates.cs" Link="Transport\%(Filename)%(Extension)" />
+    <ProjectReference Include="..\..\src\TGateway.OpcUa\TGateway.OpcUa.csproj" />
+    <ProjectReference Include="..\..\benchmarks\Generators\TGateway.OpcUa.BenchmarkGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <AdditionalFiles Include="..\..\benchmarks\EventFieldDecodingBenchmarks.cs;..\..\benchmarks\LocalizedTextDecodingBenchmarks.cs;..\..\benchmarks\NodeIdentityDecodingBenchmarks.cs;..\..\benchmarks\DiagnosticInfoBenchmarks.cs;..\..\benchmarks\UnicodeDecodingBenchmarks.cs;..\..\benchmarks\StringLifetimeDecodingBenchmarks.cs" />
+    <AdditionalFiles Include="HighAllocationProfiles.xml" />
+    <AdditionalFiles Include="..\..\benchmarks\transport\Common\TransportBenchmarks.xml" />
+    <AdditionalFiles Include="..\..\benchmarks\transport\Common\AggregateBenchmarks.xml" />
+  </ItemGroup>
+</Project>

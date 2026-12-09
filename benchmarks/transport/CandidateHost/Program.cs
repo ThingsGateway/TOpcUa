@@ -22,33 +22,8 @@ internal static class Program
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
             if (args.Length == 3 && args[0] == "server")
             {
-                using var identity = security.IsProtected ? new CandidateSecurity(security, true) : null;
-                using var history = HistoryContract.IsWorkload(args[2]) ? new UaMemoryHistoryStore(new UaHistoryOptions
-                    { MaximumNodes = 2, MaximumValuesPerNode = HistoryContract.SampleCount
-                        * (HistoryContract.IsMutation(args[2]) ? 3 : HistoryContract.IsModified(args[2]) ? 2 : 1) }) : null;
-                await using (var server = new UaServer(TransportContract.ServerUri)
-                {
-                    Security = identity?.CreateServerOptions(),
-                    HistoryStore = history,
-                    SubscriptionOptions = new UaSubscriptionOptions
-                    {
-                        MinimumInterval = (int)TransportContract.PublishingInterval,
-                        MaximumNotificationsPerPublish = TransportContract.VariableCount,
-                        MaximumRetransmissionMessages = TransportContract.RetransmissionCapacity,
-                        MaximumQueueSize = TransportContract.NotificationQueueCapacity,
-                        MaximumPublishRequests = TransportContract.PublishRequestCapacity,
-                        MaximumSubscriptions = TransportContract.SubscriptionCapacity,
-                        MaximumMonitoredItemsPerSubscription = TransportContract.MonitoredItemCapacity,
-                        MaximumMonitoredItems = TransportContract.TotalMonitoredItemCapacity
-                    }
-                })
-                {
-                    server.Diagnostics.Enabled = TransportContract.DiagnosticsEnabled;
-                    CandidateModel.Install(server, args[2]);
-                    if (history != null) CandidateHistoryModel.Install(server, args[2]);
-                    await server.StartAsync(args[1], timeout.Token);
+                await using (var server = await CandidateServer.StartAsync(args[1], args[2], security, timeout.Token))
                     await TransportMeasurement.ServeAsync(timeout.Token, security);
-                }
                 TransportMeasurement.Write(new TransportMessage("server-closed", TransportMeasurement.Collect()));
             }
             else if (args.Length == 5 && args[0] == "client")

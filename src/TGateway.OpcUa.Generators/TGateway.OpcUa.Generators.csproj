@@ -1,13 +1,16 @@
-<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishTrimmed">
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishTrimmed;PublishAot">
   <Import Project="..\..\PackNuget.props" />
 
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
+    <!-- 声明本项目的 AOT 配置开关，公共 targets 按目标框架决定是否应用。 -->
+    <EnableAot>true</EnableAot>
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <Description>Compile-time OPC UA protocol and business model generation for TGateway.OpcUa.</Description>
-    <!-- 生成器由编译器加载，不进入消费者的运行时依赖或发布裁剪。 -->
+    <!-- 生成器由编译器加载，不进入消费者的运行时依赖、发布裁剪或本机编译。 -->
     <PublishTrimmed>false</PublishTrimmed>
+    <PublishAot>false</PublishAot>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <NoPackageAnalysis>true</NoPackageAnalysis>

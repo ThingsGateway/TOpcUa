@@ -155,11 +155,19 @@ public sealed class UaUserManager
         && Volatile.Read(ref _users).TryGetValue(proven.Credential.UserName, out var current)
         && (current.Credential.Flags & UserConfigurationMask.MustChangePassword) != 0;
 
-    /// <summary>发布停止状态后排空已准入管理提交并释放文件租约，不能由重入回调中途释放正在使用的存储。</summary>
+    /// <summary>发布停止状态后排空已准入管理提交，再解除凭据目录与文件租约；重入停止由提交的退出阶段完成。</summary>
     internal void Stop()
     {
         Volatile.Write(ref _stopped, 1);
-        lock (_gate) { if (!_writing) _store?.Dispose(); }
+        lock (_gate) { if (!_writing) ReleaseResources(); }
+    }
+
+    /// <summary>在目录锁内、管理提交退出后移除最终目录根，已被读者取得的不可变凭据仍由读者保留。</summary>
+    private void ReleaseResources()
+    {
+        if (_users.Count != 0)
+            Volatile.Write(ref _users, new(StringComparer.Ordinal));
+        _store?.Dispose();
     }
 
     /// <summary>完整候选与盐散列在发布前准备，拒绝重复和容量超限不会生成半个账户。</summary>
@@ -252,7 +260,7 @@ public sealed class UaUserManager
                 else { RequireCurrent(current, context); token.ThrowIfCancellationRequested(); }
                 Volatile.Write(ref _users, candidate.Next); revoked = candidate.Revoked;
             }
-            finally { _writing = false; if (Volatile.Read(ref _stopped) != 0) _store?.Dispose(); }
+            finally { _writing = false; if (Volatile.Read(ref _stopped) != 0) ReleaseResources(); }
         }
         if (revoked != null) _server.RetireManagedUser(revoked);
     }

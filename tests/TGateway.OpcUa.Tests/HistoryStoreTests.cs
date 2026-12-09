@@ -29,6 +29,37 @@ public sealed class HistoryStoreTests
     /// </summary>
     internal static readonly UaHistoryUpdateContext Context = new("operator", Origin.AddDays(1));
 
+    /// <summary>纯内存逐点删除只为归档和结果分配，预热后的持久化空钩子不能按点创建详情与数组。</summary>
+    [Test]
+    [NonParallelizable]
+    public async Task MemoryTimestampDeletionAvoidsPersistenceAllocations()
+    {
+        const int count = 256;
+        const int bytesPerArchivedValueBudget = 100;
+        const int resultBudget = 4096;
+        using var store = new UaMemoryHistoryStore();
+        var values = Enumerable.Range(1, count).Select(static index => Value(index, index)).ToArray();
+        var update = new UpdateDataDetails { NodeId = NodeId, PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = values };
+        var delete = new DeleteAtTimeDetails { NodeId = NodeId, ReqTimes = values.Select(static value => value.SourceTimestamp!.Value).ToArray() };
+        await store.UpdateAsync(update, Context);
+        await store.UpdateAsync(delete, Context);
+        await store.UpdateAsync(new DeleteRawModifiedDetails
+        {
+            NodeId = NodeId, IsDeleteModified = true, StartTime = Origin, EndTime = Origin.AddSeconds(count + 1)
+        }, Context);
+        await store.UpdateAsync(update, Context);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var result = store.UpdateAsync(delete, Context).GetAwaiter().GetResult();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(result.OperationResults, Has.Length.EqualTo(count));
+        Assert.That(result.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
+        Assert.That(allocated, Is.LessThanOrEqualTo(count * bytesPerArchivedValueBudget + resultBudget));
+        using var history = await store.OpenReaderAsync(NodeId, Range(0, count + 1, modified: true));
+        var page = await history.ReadAsync(count);
+        Assert.That(page.DataValues.Select(static value => value.Value!.Value.GetInt32()), Is.EqualTo(Enumerable.Range(1, count)));
+        Assert.That(page.ModificationInfos!.Select(static value => value.UpdateType), Is.All.EqualTo(HistoryUpdateType.Delete));
+    }
+
     /// <summary>
     /// 插入、替换和更新的逐值错误不能覆盖原值，修改读取返回被替换与被删除的旧版本。
     /// </summary>

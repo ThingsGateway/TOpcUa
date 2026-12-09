@@ -221,9 +221,10 @@ public sealed class AlarmSuppressionTests
         Assert.DoesNotThrow(() => engine.Dispose());
     }
 
-    /// <summary>来源期间发生模型修改时拒绝本次混合目录，恢复下一次评估后新旧成员按同一图快照应用。</summary>
-    [Test]
-    public async Task ModelChangesDuringSamplingCannotCommitAMixedMemberSnapshot()
+    /// <summary>来源期间发生事务或直接引用修改时拒绝本次混合目录，下一次评估按完整的新成员关系应用。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ModelChangesDuringSamplingCannotCommitAMixedMemberSnapshot(bool directReference)
     {
         await using var server = new UaServer();
         var one = Alarm(server, "graph-one");
@@ -233,7 +234,12 @@ public sealed class AlarmSuppressionTests
         using var engine = new UaAlarmSuppressionEngine(server.Conditions);
         engine.RegisterSuppressionGroup(group, () =>
         {
-            if (mutate) { mutate = false; group.AddMember(two); }
+            if (mutate)
+            {
+                mutate = false;
+                if (directReference) server.AddressSpace.AddReference(group.NodeId, UaNodeIds.AlarmGroupMember, two.NodeId);
+                else group.AddMember(two);
+            }
             return true;
         });
         var oneBefore = one.Current.EventId.ToArray();

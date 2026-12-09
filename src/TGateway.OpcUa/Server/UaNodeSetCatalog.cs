@@ -21,9 +21,9 @@ internal sealed class UaNodeSetCatalog
     private readonly Dictionary<string, UaAddressSpaceModel> _models;
 
     /// <summary>
-    /// 所有权还固定实际节点实例，直接删除后同身份新建的手工节点不能被旧模型卸载误删。
+    /// 活跃节点固定实际实例；删除后以空值保留模型编号归属，既释放旧实例又避免误删同编号的手工节点。
     /// </summary>
-    private readonly Dictionary<UaNodeId, UaNode> _instances;
+    private readonly Dictionary<UaNodeId, UaNode?> _instances;
 
     /// <summary>
     /// 首次装载才创建独占目录。
@@ -47,6 +47,15 @@ internal sealed class UaNodeSetCatalog
     /// 外部只能观察独占清单，不能取得内部可变字典。
     /// </summary>
     internal IReadOnlyList<UaAddressSpaceModel> GetModels() => Array.AsReadOnly(_models.Values.ToArray());
+
+    /// <summary>
+    /// 只释放当前退役的原实例；替换事务已登记的新实例继续保持所有权，模型编号直到卸载才解除预留。
+    /// </summary>
+    internal void ReleaseInstance(UaNode node)
+    {
+        if (_instances.TryGetValue(node.NodeId, out var current) && ReferenceEquals(current, node))
+            _instances[node.NodeId] = null;
+    }
 
     /// <summary>
     /// 所有文档先登记 URI，再建立跨文件类型目录，最后以完整节点和规范化引用准备一次替换。

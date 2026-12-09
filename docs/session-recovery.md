@@ -28,9 +28,46 @@ await using var next = await second.ReconnectAsync(cancellationToken);
 
 `ReconnectAsync` 返回新 `UaClient`，沿用原实例的配置。调用方分别拥有旧、新客户端，应释放旧实例，并将后续业务及通知消费绑定到新实例。恢复失败释放本次创建的新客户端；不会自动创建替代 Session，也不会重放读写或方法调用。取消可能与服务器完成激活竞争，调用方应重新确认状态，不把超时等同于服务器未执行。
 
+消息、字段及分块的实例配置见 [TCP 与 UACP 传输配额](transport-limits.md)。
+
+显式启用的 None 用户名会话也可恢复。`ReconnectAsync` 保留 `AllowUnsecuredUserName`；手工创建恢复客户端时必须重新显式设置该选项，并提供相同用户名和有效密码。恢复快照不保存密码或该许可，默认客户端不能仅凭快照发送明文凭据。
+
 `UaSessionRecovery` 是可释放的独占快照，不含密码和私钥，包含认证 Token、公共证书和挑战，应作为会话恢复凭据保管。成功激活会轮换挑战，需要从新客户端重新捕获快照；旧快照不能再次接管会话。断线保留本地恢复输入，显式关闭、会话失效或释放客户端会清除其拥有的输入，调用方已捕获的独立副本不受影响。
 
+## 取消与服务错误
+
+需要取消长时间等待的 Publish，同时保留通道继续替换订阅时，可显式设置：
+
+```csharp
+await using var client = new UaClient
+{
+    CompleteMessageOnCancellation = true
+};
+```
+
+默认值为 `false`，保留消息发送中取消后退役通道的行为。启用后，编码或排队阶段仍响应调用方取消；普通服务消息开始构帧后，在原请求剩余期限及连接有效期内完成全部帧，再取消响应等待。真实发送失败、期限耗尽和连接关闭仍可终止发送。这个选项不用于 OpenSecureChannel 或显式 Cancel；`ReconnectAsync` 会保留该选项。
+
+`UaException.IsServiceResponse` 为 `true` 表示 SDK 已完整验证对端返回的坏服务状态，包括请求句柄及正文。调用方可据此处理 `StatusCode` 并继续使用有效会话；该属性不表示操作成功。畸形正文、错句柄、传输异常和调用方转换产生的错误不会被标记为已确认的服务响应。逐项状态仍从 Read、Write 等服务的结果列表处理。
+
 ## 服务端期限与资源
+
+TCP 客户端可按实例设置创建会话的描述和申请期限：
+
+```csharp
+await using var client = new UaClient
+{
+    ApplicationUri = "urn:factory:client",
+    ApplicationName = "Factory client",
+    ProductUri = "https://runtime.thingsgateway.cn/",
+    SessionName = "Production line",
+    RequestedSessionTimeout = 600000
+};
+await client.ConnectAsync(endpoint, cancellationToken);
+await client.OpenSessionAsync(cancellationToken);
+var actualTimeout = client.RevisedSessionTimeout;
+```
+
+`RequestedSessionTimeout` 和 `RevisedSessionTimeout` 的单位均为毫秒。申请值须为有限正数，服务器可按自身范围修订；成功会话返回的实际期限可从 `RevisedSessionTimeout` 读取。`ApplicationName` 默认 `TGateway.OpcUa`，`ProductUri` 默认 `urn:TGateway.OpcUa`，`SessionName` 未指定时使用 `ApplicationUri`，申请期限默认 60000。名称须非空白，产品 URI 须为绝对 URI。独立客户端配置互不影响；`ReconnectAsync` 保留这些配置，恢复原会话沿用原修订期限，之后新建会话仍发送该实例的申请值。
 
 `UaServer.MaximumSessions` 默认 1024，包含在线和离线但未到期的 Session。容量满时先清理到期项；普通请求仍检查精确单调期限，错误认证不刷新期限。首个 Session 才启动一个非重入维护任务，目录为空停止任务，服务器停止回收全部 Session。普通服务使用当前绑定，不增加每请求目录查找。
 

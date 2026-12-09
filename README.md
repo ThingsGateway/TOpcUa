@@ -41,8 +41,10 @@ python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Rele
 
 | 功能 | 文档 |
 | --- | --- |
+| 固定 PID、编号选择与分配调用栈采样 | [交互性能采样](tools/TGateway.OpcUa.PerformanceLauncher/README.md) |
 | 独立宿主、配置与依赖注入 | [Hosting](docs/hosting.md) |
 | 客户端端点选择与会话恢复 | [端点选择](docs/endpoint-selection.md)、[会话恢复](docs/session-recovery.md) |
+| TCP、UACP 的消息、字段和分块配额 | [传输配额](docs/transport-limits.md) |
 | 业务模型、复杂类型与节点值 | [源生成](docs/source-generation.md)、[复杂类型](docs/complex-types.md)、[节点值](docs/node-values.md) |
 | HTTPS 与 WebApi | [HTTPS 客户端](docs/https-client.md)、[应用安全](docs/https-application-security.md)、[WebApi](docs/webapi.md)、[Sessionless](docs/sessionless.md) |
 | WebSocket 与反向 WSS | [TouchSocket 原生 UACP、UAJSON、OpenAPI 与完整示例](docs/websocket.md) |
@@ -52,6 +54,7 @@ python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Rele
 | 订阅与历史 | [订阅方法](docs/subscription-methods.md)、[持久订阅](docs/durable-subscriptions.md)、[历史](docs/history.md)、[实时聚合](docs/aggregate-monitoring.md) |
 | 告警与状态机 | [条件与告警](docs/conditions.md)、[状态机](docs/state-machines.md)、[Programs](docs/programs.md) |
 | 文件与标准对象 | [文件系统](docs/file-system.md)、[临时传输](docs/temporary-files.md)、[服务器模型](docs/server-model.md)、[诊断](docs/server-diagnostics.md) |
+| 变量业务写入 | [异步处理、权限和取消](docs/async-value-write.md) |
 
 历史读取支持完整模型与源生成的逐项消费入口。只遍历值、事件或修改记录时，可直接处理当前页，避免创建整页结果数组；用法见[历史读取](docs/history.md)。
 
@@ -112,5 +115,7 @@ HTTPS 与 WSS 宿主可通过 `UaServerConfigurationOptions.HttpsCertificate` �
 已知标量类型可使用生成的 `UaVariant.From...` / `Get...` 入口，避免通用对象访问带来的装箱；本地化消息示例见[读取本地化文本](docs/node-values.md#读取本地化文本)。
 
 发送标准结构或服务详情时，`UaExtensionObject.FromModel(model)` 可以将源生成模型直接写入发送缓冲，调用方须在本次发送完成前保持模型及其字段稳定。需要立即取得独占二进制快照时使用 `UaMessageEncoding.EncodeExtension(model)`；两种入口的生命周期与用法见[标准类型](docs/standard-types.md#发送标准模型)。
+
+读取已知的 Binary 扩展类型时，可使用 `UaBinaryReader.ReadExtensionObject` 的源生成委托重载直接取得模型，示例见[直接读取扩展正文](docs/standard-types.md#直接读取已知的-binary-扩展正文)。
 
 NativeAOT 发布需要目标平台的原生编译工具链。安全、历史、配置和 HTTPS 的宿主用法分别见上方指南；性能测量工具见[基准说明](benchmarks/README.md)。

@@ -203,7 +203,7 @@ internal static partial class UaFilterConversions
             UaBuiltInType.ExpandedNodeId when value.Value is UaExpandedNodeId node => FormatExpanded(node),
             UaBuiltInType.QualifiedName when value.Value is UaQualifiedName name => name.NamespaceIndex == 0 ? name.Name
                 : name.NamespaceIndex.ToString(CultureInfo.InvariantCulture) + ":" + name.Name,
-            UaBuiltInType.LocalizedText when value.Value is UaLocalizedText text => text.Text,
+            UaBuiltInType.LocalizedText when value.TryGetLocalizedText(out var text) => text.Text,
             _ => null
         };
     }

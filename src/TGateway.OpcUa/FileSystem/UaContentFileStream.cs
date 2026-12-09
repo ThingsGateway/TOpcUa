@@ -168,12 +168,14 @@ internal sealed class UaContentFileStream : Stream
     }
 
     /// <summary>先发布关闭任务再执行外部回调，不在生命周期门内运行宿主代码。</summary>
+    /// <remarks>关闭后禁止普通写入；容量恰好等于有效长度时移交底层数组，其余情况保留裁切后的独占正文。</remarks>
     private async Task CloseCoreAsync()
     {
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         if ((_mode & UaFileOpenMode.Write) != 0)
         {
-            _pending ??= _buffer.ToArray();
+            _pending ??= _buffer.TryGetBuffer(out var buffer) && buffer.Offset == 0 && buffer.Count == buffer.Array!.Length
+                ? buffer.Array! : _buffer.ToArray();
             await _owner.CommitAsync(_pending).ConfigureAwait(false);
         }
         _buffer.Dispose();

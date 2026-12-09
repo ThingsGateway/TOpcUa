@@ -185,7 +185,7 @@ public sealed class AggregateExtrapolationTests
     }
 
     /// <summary>
-    /// 历史积分与实时共用外推；正反向完整区间不带Partial，被查询终点截短的区间仍带Partial。
+    /// 历史积分与实时共用外推；正反向完整区间和按请求截短的尾部都不因长度附加Partial。
     /// </summary>
     [TestCase(UaNodeIdValues.AggregateFunctionTimeAverage, false, false, 30, 50, TestName = "HistoryExtrapolation_TimeAverage_Forward")]
     [TestCase(UaNodeIdValues.AggregateFunctionTimeAverage, true, false, 50, 30, TestName = "HistoryExtrapolation_TimeAverage_Reverse")]
@@ -193,7 +193,7 @@ public sealed class AggregateExtrapolationTests
     [TestCase(UaNodeIdValues.AggregateFunctionTotal, true, false, 100, 60, TestName = "HistoryExtrapolation_Total_Reverse")]
     [TestCase(UaNodeIdValues.AggregateFunctionTimeAverage, false, true, 30, 45, TestName = "HistoryExtrapolation_TimeAverage_Truncated")]
     [TestCase(UaNodeIdValues.AggregateFunctionTotal, false, true, 60, 45, TestName = "HistoryExtrapolation_Total_Truncated")]
-    public async Task ProcessedHistoryKeepsDirectionAndOnlyMarksActuallyTruncatedIntervalsPartial(uint function, bool reverse,
+    public async Task ProcessedHistoryKeepsDirectionAndDoesNotMarkRequestedShortIntervalsPartial(uint function, bool reverse,
         bool truncated, double first, double second)
     {
         using var history = new UaMemoryHistoryStore(new UaHistoryOptions
@@ -217,8 +217,7 @@ public sealed class AggregateExtrapolationTests
         Assert.That(values.Select(value => value.Value!.Value.GetDouble()), Is.EqualTo(new[] { first, second }));
         Assert.That(values.Select(value => value.Value!.Value.Type), Is.All.EqualTo(UaBuiltInType.Double));
         Assert.That(values[0].StatusCode, Is.EqualTo(UaStatusCodes.UncertainDataSubNormal | Calculated));
-        Assert.That(values[1].StatusCode, Is.EqualTo(UaStatusCodes.UncertainDataSubNormal | Calculated
-            | (truncated ? UaStatusCodeMasks.HistorianPartial : 0)));
+        Assert.That(values[1].StatusCode, Is.EqualTo(UaStatusCodes.UncertainDataSubNormal | Calculated));
         Assert.That(values.Select(value => value.SourceTimestamp), Is.EqualTo(reverse ? new[] { end, end.AddSeconds(-2) }
             : new[] { _origin.AddSeconds(2), _origin.AddSeconds(4) }));
         Assert.That(values.Select(value => value.ServerTimestamp), Is.EqualTo(values.Select(value => value.SourceTimestamp)));

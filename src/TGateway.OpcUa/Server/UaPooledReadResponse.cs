@@ -1,5 +1,6 @@
 using System;
-using System.Buffers;
+using System.Numerics;
+using System.Threading;
 
 using TGateway.OpcUa.Protocol;
 
@@ -11,9 +12,13 @@ namespace TGateway.OpcUa;
 internal sealed class UaPooledReadResponse : ReadResponse, IDisposable
 {
     /// <summary>
-    /// 每档最多保留一个已清空数组，容量以服务操作上限封顶，避免按连接累计闲置结果。
+    /// 每个二次幂区间只保留一个已清空数组，未命中时按实际项数分配，不扩大并发请求的存储。
     /// </summary>
-    private static readonly ArrayPool<UaDataValue> Pool = ArrayPool<UaDataValue>.Create(UaServerConnection.MaximumServiceOperations, 1);
+    private static readonly UaDataValue[]?[] Buffers = new UaDataValue[
+        BitOperations.Log2(BitOperations.RoundUpToPowerOf2(UaServerConnection.MaximumServiceOperations)) + 1][];
+
+    /// <summary>所属缓存区间固定于构造时，空结果及超出服务上限的内部结果不进入缓存。</summary>
+    private readonly int _slot;
 
     /// <summary>
     /// 当前响应的独占数组，释放后不再保留值正文或租赁容量。
@@ -31,7 +36,10 @@ internal sealed class UaPooledReadResponse : ReadResponse, IDisposable
     internal UaPooledReadResponse(int count)
     {
         _count = count;
-        _buffer = Pool.Rent(count);
+        _slot = count > 0 && count <= UaServerConnection.MaximumServiceOperations
+            ? BitOperations.Log2(BitOperations.RoundUpToPowerOf2((uint)count)) : -1;
+        var buffer = _slot < 0 ? null : Interlocked.Exchange(ref Buffers[_slot], null);
+        _buffer = buffer != null && buffer.Length >= count ? buffer : new UaDataValue[count];
     }
 
     /// <summary>
@@ -45,8 +53,9 @@ internal sealed class UaPooledReadResponse : ReadResponse, IDisposable
     public override void Encode(ref UaBinaryWriter writer)
     {
         ObjectDisposedException.ThrowIf(_buffer == null, this);
-        UaProtocolCodec.WriteReadResponseSequence(ref writer, ResponseHeader, _count, index => Buffer[index],
-            DiagnosticInfos?.Length ?? -1, index => DiagnosticInfos![index]);
+        UaProtocolCodec.WriteReadResponseSequence(ref writer, this, ResponseHeader, _count,
+            static (response, index) => response.Buffer[index],
+            DiagnosticInfos?.Length ?? -1, static (response, index) => response.DiagnosticInfos![index]);
     }
 
     /// <summary>
@@ -56,6 +65,8 @@ internal sealed class UaPooledReadResponse : ReadResponse, IDisposable
     {
         var buffer = _buffer;
         _buffer = null;
-        if (buffer != null) Pool.Return(buffer, clearArray: true);
+        if (buffer == null) return;
+        Array.Clear(buffer);
+        if (_slot >= 0) Interlocked.CompareExchange(ref Buffers[_slot], buffer, null);
     }
 }

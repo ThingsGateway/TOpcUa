@@ -404,7 +404,8 @@ public sealed class UaRoleManager
     /// <summary>生成一组独占运行时节点，标准实例使用冻结身份，自定义实例保留相同线合同。</summary>
     private UaRoleState Create(UaRoleOwner owner, UaQualifiedName browseName, UaRoleSnapshot snapshot, bool wellKnown)
     {
-        var nodes = new List<UaNode>(); var rootClass = owner.Id == UaRoleIds.RoleType ? NodeClass.ObjectType : NodeClass.Object;
+        var nodes = new List<UaNode>(1 + UaRoleDeclarations.Fields.Length + owner.Methods.Length + owner.Inputs.Length);
+        var rootClass = owner.Id == UaRoleIds.RoleType ? NodeClass.ObjectType : NodeClass.Object;
         nodes.Add(new(owner.Id, rootClass, browseName, new(browseName.Name), typeDefinition: rootClass == NodeClass.Object ? UaRoleIds.RoleType : default,
             options: RootOptions()));
         for (var index = 0; index < UaRoleDeclarations.Fields.Length; index++)
@@ -434,7 +435,9 @@ public sealed class UaRoleManager
     /// <summary>将生成的字段、方法和参数身份连接成完整图，声明可选性只加在类型或占位成员上。</summary>
     private static List<UaModelReference> References(UaRoleState state)
     {
-        var owner = state.Owner; var result = new List<UaModelReference>();
+        var owner = state.Owner;
+        var result = new List<UaModelReference>(owner.Fields.Length * (owner.Declaration ? 2 : 1)
+            + owner.Methods.Length * (owner.Declaration ? 3 : 2));
         for (var index = 0; index < owner.Fields.Length; index++)
         {
             result.Add(new(owner.Id, UaNodeIds.HasProperty, owner.Fields[index]));

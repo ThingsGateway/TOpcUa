@@ -44,6 +44,12 @@ public sealed record UaJsonEncodingOptions
     public bool IgnoreDefaultValues { get; init; } = true;
 
     /// <summary>
+    /// 自描述Variant和DataValue省略可空内置类型的默认Value；数组保留形状，数值零和false仍写出。
+    /// 启用时空GUID正文写为null，裸日期正文仍保留时间文本；默认关闭以保留既有输出。
+    /// </summary>
+    public bool OmitDefaultVariantValues { get; init; }
+
+    /// <summary>
     /// 枚举使用声明宽度的数值，否则写入名称提示和完整数值后缀。
     /// </summary>
     public bool EnumerationAsNumber { get; init; } = true;

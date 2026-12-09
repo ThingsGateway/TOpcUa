@@ -2,6 +2,11 @@
   <PropertyGroup>
     <!-- 只有显式导入本文件的产品库参与打包，测试与示例保持不可打包。 -->
     <IsPackable>true</IsPackable>
+    <!-- 产品库生成 XML API 文档，包版本沿用统一发布版本。 -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageVersion>$(Version)</PackageVersion>
+    <!-- 产品库随构建生成 NuGet 包，可通过全局属性显式关闭。 -->
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <!-- 验证构建沿用任务输出根，普通构建写入工作区共用的 NuGet 目录。 -->
     <PackageOutputPath Condition="'$(PackageOutputPath)' == '' AND '$(OpcUaArtifacts)' != ''">$(OpcUaArtifacts)\packages</PackageOutputPath>
     <PackageOutputPath Condition="'$(PackageOutputPath)' == ''">$(MSBuildThisFileDirectory)..\nupkgs</PackageOutputPath>
@@ -13,11 +18,24 @@
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
   </PropertyGroup>
 
+  <!-- 打包规则作为项目维护输入展示，不进入发布包。 -->
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)PackNuget.props" Pack="false" PackagePath="\" />
+  </ItemGroup>
+
   <!-- 使用包根目录中的说明、许可证和品牌资源，安装时不复制到消费者项目。 -->
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" />
     <None Include="$(MSBuildThisFileDirectory)LICENSE" Pack="true" PackagePath="\" />
     <None Include="$(MSBuildThisFileDirectory)favicon.png" Pack="true" PackagePath="\" />
     <None Include="$(MSBuildThisFileDirectory)logo.svg" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <!-- 编译期运行 Roslynator 检查，不向 NuGet 消费者传播分析器依赖。 -->
+  <ItemGroup>
+    <PackageReference Include="Roslynator.Analyzers" Version="5.0.1">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
   </ItemGroup>
 </Project>

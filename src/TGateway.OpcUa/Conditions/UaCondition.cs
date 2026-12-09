@@ -79,10 +79,16 @@ public sealed class UaCondition
     private UaTrustListAlarmOptions? _trustListAlarm;
     /// <summary>偏差连续计时只属于同一目标，目标改变或恢复容差内时重新建立基线。</summary>
     private bool _hasDiscrepancy;
-    /// <summary>仅显式安装指标后才解析通知范围，模型代次不变时复用来源图。</summary>
-    private HashSet<UaNodeId>? _metricSources;
-    /// <summary>缓存与真实模型代次绑定，标准引用修改不能让指标沿用旧通知范围。</summary>
+    /// <summary>重复的单范围判断只保存最后查询身份，完整通知图仍由地址空间的有界目录拥有。</summary>
+    private UaNodeId _metricNotifier;
+    /// <summary>最后查询的局部范围结果随模型结构变化失效，不持有通知图。</summary>
+    private bool _metricNotifierIncluded;
+    /// <summary>来源存在性与最近范围判断共用代次，Server范围无需遍历或复制局部图。</summary>
+    private bool _metricSourceExists;
+    /// <summary>批次提交版本参与失效，整批替换不能继续使用旧范围判断。</summary>
     private long _metricSourceVersion = -1;
+    /// <summary>低层节点与引用修改也参与失效，直接构建模型不会沿用已删除来源的结果。</summary>
+    private long _metricSourceMutation = -1;
     /// <summary>本次目标偏差开始的单调时刻，不因墙钟校正提前或推迟。</summary>
     private long _discrepancyStart;
     /// <summary>上一次成功采纳的目标用于识别新命令，失败评估不覆盖原目标。</summary>
@@ -95,7 +101,7 @@ public sealed class UaCondition
     private int _defaultResponse = NoResponse, _okResponse = NoResponse, _cancelResponse = NoResponse, _lastResponse = NoResponse;
     /// <summary>只有活动对话接受Respond，重复回应不会再次触发副作用。</summary>
     private bool _dialogActive;
-    /// <summary>审批期间禁止本实例的重入写入，读取仍可观察最后完整状态。</summary>
+    /// <summary>审批及宿主导入提交期间禁止本实例的重入写入，读取仍可观察最后完整状态。</summary>
     private bool _approvingOperation;
 
     /// <summary>构造私有节点清单和初始快照，不报告事件或提前修改地址空间。</summary>
@@ -115,6 +121,7 @@ public sealed class UaCondition
         var fields = new List<UaConditionField>();
         foreach (var field in UaConditionDeclarations.Fields)
             if (!field.TypeOnly && manager.Server.AddressSpace.IsSubtypeOf(options.EventType, field.Owner)
+                && (options.SupportsConfirmation || field.Path != "ConfirmedState" && !field.Path.StartsWith("ConfirmedState/", StringComparison.Ordinal))
                 && (standardLayout == null || standardLayout.Members.ContainsKey(field.Path))) fields.Add(field);
         _fields = fields.ToArray();
         foreach (var field in _fields)
@@ -125,8 +132,9 @@ public sealed class UaCondition
             typeDefinition: options.EventType, options: options.SupportsFilteredRetain
                 ? (options.NodeOptions ?? new UaNodeOptions()) with { ConditionFilteredRetain = true } : options.NodeOptions);
         _nodes.Add(Node);
-        if (standardLayout == null || standardLayout.Instance) _references.Add(new(options.SourceNode, UaNodeIds.HasCondition, options.NodeId));
-        _references.Add(new(options.SourceNode, UaNodeIds.HasComponent, options.NodeId));
+        if (standardLayout == null || standardLayout.Instance)
+            _references.Add(new(options.ConditionSourceNode.IsNull ? options.SourceNode : options.ConditionSourceNode, UaNodeIds.HasCondition, options.NodeId));
+        _references.Add(new(options.ParentNode.IsNull ? options.SourceNode : options.ParentNode, UaNodeIds.HasComponent, options.NodeId));
         if (standardLayout is { Instance: false }) _references.Add(new(options.NodeId, UaNodeIds.HasModellingRule, UaNodeIds.ModellingRuleOptional));
         foreach (var field in _fields)
         {
@@ -150,6 +158,7 @@ public sealed class UaCondition
         foreach (var method in manager.Methods)
         {
             if (method.Id == UaNodeIds.ConditionTypeConditionRefresh || method.Id == UaNodeIds.ConditionTypeConditionRefresh2) continue;
+            if (!options.SupportsConfirmation && method.Id == UaNodeIds.AcknowledgeableConditionTypeConfirm) continue;
             if (standardLayout != null && !standardLayout.Members.ContainsKey(StandardMethodPath(method))) continue;
             if (method.Owner == UaNodeIds.ShelvedStateMachineType)
             {
@@ -183,6 +192,12 @@ public sealed class UaCondition
     public UaConditionSnapshot Current
     {
         get { lock (_manager.Gate) { _manager.Require(this); return Snapshot(_current); } }
+    }
+
+    /// <summary>按已发布事件身份读取其所属分支的当前快照；身份过期或实例退场时明确拒绝。</summary>
+    public UaConditionSnapshot GetSnapshot(ReadOnlySpan<byte> eventId)
+    {
+        lock (_manager.Gate) { _manager.Require(this); return Snapshot(EventBranch(eventId)); }
     }
 
     /// <summary>配置正的重新告警间隔表示宿主启用了策略，实际计时与触发仍由宿主拥有。</summary>
@@ -347,6 +362,71 @@ public sealed class UaCondition
             if (!IsAlarm) throw new UaException(UaStatusCodes.BadTypeDefinitionInvalid, "Activation requires an AlarmConditionType instance.");
             SetActiveCore(active, message, severity, quality);
             return Snapshot(_current);
+        }
+    }
+
+    /// <summary>原子导入宿主完整告警状态。空EventId更新当前输入并允许新激活；已有EventId只更新其原代次，不能重新激活已恢复的代次。取消只在提交前生效。</summary>
+    public UaConditionSnapshot ImportState(UaConditionUpdate update, ReadOnlySpan<byte> eventId = default, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        ArgumentNullException.ThrowIfNull(update.SourceName);
+        ValidateText(update.Message);
+        ValidateText(update.Comment);
+        ValidateSeverity(update.Severity);
+        if (update.SourceName.Length > MaximumTextLength || update.Time.Kind != DateTimeKind.Utc || update.ReceiveTime.Kind != DateTimeKind.Utc)
+            throw Failure(UaStatusCodes.BadInvalidArgument);
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_manager.Gate)
+        lock (_manager.Server.EventReportGate)
+        {
+            _manager.Server.RequireEventReports();
+            RequireAlarmControl();
+            var branch = eventId.IsEmpty ? _current : EventBranch(eventId);
+            var current = ReferenceEquals(branch, _current);
+            if (update.Active && (!current || !eventId.IsEmpty && !branch.Active)) throw Failure(UaStatusCodes.BadInvalidState);
+            var confirmed = update.Confirmed ?? !_options.RequiresConfirmation;
+            if (!_options.RequiresConfirmation && !confirmed)
+                throw Failure(UaStatusCodes.BadInvalidState);
+            var starting = current && eventId.IsEmpty && update.Active && !_inputActive;
+            var latched = (!starting && branch.Latched) || update.Active && _options.Latching;
+            var requiredRetention = update.Active || !update.Acked || !confirmed || current && latched;
+            if (!update.Retain && requiredRetention) throw Failure(UaStatusCodes.BadInvalidState);
+            var preservePrevious = !_current.Acked || !_current.Confirmed || _current.ManualRetain;
+            if (starting) EnsureActivationBudget(true);
+            var space = _manager.Server.AddressSpace;
+            if (!space.TryGetNode(_options.SourceNode, out _)) throw Failure(UaStatusCodes.BadNodeIdUnknown);
+            if (!space.TryGetNode(_options.EventType, out var type) || type!.NodeClass != NodeClass.ObjectType
+                || !space.IsSubtypeOf(_options.EventType, UaNodeIds.BaseEventType)) throw Failure(UaStatusCodes.BadTypeDefinitionInvalid);
+            cancellationToken.ThrowIfCancellationRequested();
+            _approvingOperation = true;
+            try
+            {
+                var previous = starting ? StartActivation(preservePrevious, false) : null;
+                if (starting) branch = _current;
+                if (current) _inputActive = update.Active;
+                branch.Active = update.Active;
+                branch.Acked = update.Acked;
+                branch.Confirmed = confirmed;
+                branch.Latched = latched;
+                branch.ManualRetain = update.Retain && !requiredRetention;
+                branch.SourceName = update.SourceName;
+                branch.Message = update.Message;
+                if (starting || branch.Comment != update.Comment) branch.CommentTime = update.Time;
+                branch.Comment = update.Comment;
+                if (starting || branch.Quality != update.Quality) branch.QualityTime = update.Time;
+                branch.Quality = update.Quality;
+                if (branch.Severity != update.Severity) branch.LastSeverity = branch.Severity;
+                if (starting || branch.Severity != update.Severity) branch.SeverityTime = update.Time;
+                branch.Severity = update.Severity;
+                if (current && !update.Active) ClearOneShot();
+                var value = CaptureReport(branch, eventTime: update.Time, receiveTime: update.ReceiveTime);
+                if (previous != null) Report(previous, _enabled);
+                if (_enabled) _manager.Server.ReportEvent(value);
+                var snapshot = Snapshot(branch);
+                if (!current && !NeedsRetention(branch)) RemoveBranch(branch);
+                return snapshot;
+            }
+            finally { _approvingOperation = false; }
         }
     }
 
@@ -647,22 +727,40 @@ public sealed class UaCondition
         => _alarm && _enabled && !Node.IsDeleted && _manager.Server.AddressSpace.TryGetNode(_options.SourceNode, out _)
             && (parent == UaNodeIds.Server || sources?.Contains(_options.SourceNode) == true);
 
-    /// <summary>只有仍启用的真实告警来源参与统计，通知路由采用与事件订阅相同的标准图。</summary>
-    internal bool InMetricsScope(UaNodeId notifier)
-        => _enabled && InAlarmNotifierScope(notifier);
+    /// <summary>指标拥有按通知对象收集的来源集合，条件只判断来源身份和当前启用状态。</summary>
+    internal bool InMetricsScope(UaNodeId notifier, HashSet<UaNodeId>? sources)
+        => _enabled && HasAlarmSource()
+            && (notifier == UaNodeIds.Server || sources?.Contains(_options.SourceNode) == true);
 
-    /// <summary>转换的Enable效果必须能找到已禁用告警，来源通知图与指标共用模型代次缓存。</summary>
+    /// <summary>转换的Enable效果覆盖已禁用告警；Server接收有效来源，局部通知范围按模型代次复用。</summary>
     internal bool InAlarmNotifierScope(UaNodeId notifier)
+    {
+        if (!HasAlarmSource()) return false;
+        if (notifier == UaNodeIds.Server) return true;
+        if (_metricNotifier != notifier)
+        {
+            _metricNotifierIncluded = _manager.Server.AddressSpace.EventNotifiers(_options.SourceNode).Contains(notifier);
+            _metricNotifier = notifier;
+        }
+        return _metricNotifierIncluded;
+    }
+
+    /// <summary>同一模型代次只查询一次来源存在性，统计范围和状态机效果共用失效依据。</summary>
+    private bool HasAlarmSource()
     {
         if (!_alarm || Node.IsDeleted) return false;
         var space = _manager.Server.AddressSpace;
         var version = space.ModelVersion;
-        if (_metricSourceVersion != version)
+        var mutation = space.ModelMutationStamp;
+        if (_metricSourceVersion != version || _metricSourceMutation != mutation)
         {
-            _metricSources = space.TryGetNode(_options.SourceNode, out _) ? space.EventNotifiers(_options.SourceNode) : null;
+            _metricNotifier = default;
+            _metricNotifierIncluded = false;
+            _metricSourceExists = space.TryGetNode(_options.SourceNode, out _);
             _metricSourceVersion = version;
+            _metricSourceMutation = mutation;
         }
-        return _metricSources?.Contains(notifier) == true;
+        return _metricSourceExists;
     }
 
     /// <summary>整批效果提交前验证实际告警和来源，审批中的同实例不能通过状态机效果重入写入。</summary>
@@ -716,14 +814,23 @@ public sealed class UaCondition
         return new UaDataValue(UaVariant.FromDouble(remaining), SourceTimestamp: Now);
     }
 
-    /// <summary>移除前对所有曾保留分支报告最终禁用状态，使客户端有机会清除缓存。</summary>
+    /// <summary>移除时报告全部保留分支的最终禁用状态，完成或失败后均解除事件与通知图缓存。</summary>
     internal void Retire()
     {
         _enabled = false;
         _enabledTime = Now;
-        Report(_current, completedRemoval: true);
-        foreach (var branch in _branches) Report(branch, completedRemoval: true);
-        _events.Clear();
+        try
+        {
+            Report(_current, completedRemoval: true);
+            foreach (var branch in _branches) Report(branch, completedRemoval: true);
+        }
+        finally
+        {
+            _events.Clear();
+            _metricNotifier = default;
+            _metricNotifierIncluded = false;
+            _metricSourceExists = false;
+        }
     }
 
     /// <summary>私有实例身份使用完整NodeId和固定路径，字符串分隔符不会混淆数值、GUID或字节身份。</summary>
@@ -884,7 +991,7 @@ public sealed class UaCondition
     /// <summary>有界分支准入发生在任何输入、限值位或注释修改之前，满载不静默丢弃未确认状态。</summary>
     private void EnsureActivationBudget(bool active)
     {
-        if (!active || _inputActive || _current.Acked && _current.Confirmed) return;
+        if (!active || _inputActive || _current.Acked && _current.Confirmed && !_current.ManualRetain) return;
         if (_branches.Count >= _options.MaximumBranches) throw Failure(UaStatusCodes.BadResourceUnavailable);
         _manager.CheckBranchBudget(_options.MaximumEventIdsPerBranch);
     }
@@ -893,21 +1000,11 @@ public sealed class UaCondition
     private void SetActiveCore(bool active, UaLocalizedText message, ushort? severity, uint quality, bool changed = false,
         UaConditionLimitState? limits = null, bool alarm = true)
     {
+        var preservePrevious = !_current.Acked || !_current.Confirmed || _current.ManualRetain;
         EnsureActivationBudget(active);
         if (active && !_inputActive)
         {
-            if (!_current.Acked || !_current.Confirmed)
-            {
-                _manager.ReserveBranch(_options.MaximumEventIdsPerBranch);
-                _current.Id = new UaNodeId(Guid.NewGuid(), NodeId.NamespaceIndex);
-                _branches.Add(_current);
-                Report(_current, _enabled);
-            }
-            else ForgetEvents(_current);
-            _current = NewBranch();
-            _current.Acked = !_acknowledgeable;
-            _current.Confirmed = !_acknowledgeable || !_options.RequiresConfirmation;
-            _silenced = false;
+            StartActivation(preservePrevious);
             changed = true;
         }
         changed |= _inputActive != active || _current.Quality != quality || severity.HasValue && severity.Value != _current.Severity
@@ -929,6 +1026,26 @@ public sealed class UaCondition
         if (changed) Report(_current, _enabled);
     }
 
+    /// <summary>全部激活入口共用原分支身份及预算；导入可延后报告，使重入读取只看见完整的新状态。</summary>
+    private UaConditionBranch? StartActivation(bool preservePrevious, bool reportPrevious = true)
+    {
+        UaConditionBranch? previous = null;
+        if (preservePrevious)
+        {
+            _manager.ReserveBranch(_options.MaximumEventIdsPerBranch);
+            _current.Id = new UaNodeId(Guid.NewGuid(), NodeId.NamespaceIndex);
+            _branches.Add(_current);
+            previous = _current;
+            if (reportPrevious) Report(previous, _enabled);
+        }
+        else ForgetEvents(_current);
+        _current = NewBranch();
+        _current.Acked = !_acknowledgeable;
+        _current.Confirmed = !_acknowledgeable || !_options.RequiresConfirmation;
+        _silenced = false;
+        return previous;
+    }
+
     /// <summary>每个新代次从一致的空闲品质和时间开始，不继承上一轮的用户注释或确认。</summary>
     private UaConditionBranch NewBranch() => new()
     {
@@ -948,10 +1065,14 @@ public sealed class UaCondition
     /// <summary>身份只有准确16字节且位于本实例的有界目录中才有效，不能使用其他条件事件冒充。</summary>
     private UaConditionBranch EventBranch(UaVariant value)
     {
-        if (value.Value is not byte[] { Length: EventIdBytes } bytes || !_events.TryGetValue(Convert.ToHexString(bytes), out var branch))
-            throw Failure(UaStatusCodes.BadEventIdUnknown);
-        return branch;
+        if (value.Value is not byte[] bytes) throw Failure(UaStatusCodes.BadEventIdUnknown);
+        return EventBranch(bytes);
     }
+
+    /// <summary>宿主延迟更新和标准方法按相同事件目录定位，错误长度及已淘汰身份均明确拒绝。</summary>
+    private UaConditionBranch EventBranch(ReadOnlySpan<byte> eventId)
+        => eventId.Length == EventIdBytes && _events.TryGetValue(Convert.ToHexString(eventId), out var branch)
+            ? branch : throw Failure(UaStatusCodes.BadEventIdUnknown);
 
     /// <summary>当前激活、活动对话和未完成确认均需要保留；历史分支只由其确认状态决定。</summary>
     private bool Retain(UaConditionBranch branch) => _enabled && NeedsRetention(branch);
@@ -963,24 +1084,33 @@ public sealed class UaCondition
     /// <summary>报告先固定快照再更新变量及指标；启用范围变化只重建基线，不能算作新的物理激活，历史分支不修改当前变量。</summary>
     private void Report(UaConditionBranch branch, bool deliver = true, bool completedRemoval = false, bool countActivation = true)
     {
-        var value = CreateEvent(branch, completedRemoval);
+        var value = CaptureReport(branch, completedRemoval, countActivation);
+        if (deliver) _manager.Server.ReportEvent(value);
+    }
+
+    /// <summary>先提交完整事件、变量和统计，再允许订阅授权回调观察；事件投递仍沿原报告路径执行。</summary>
+    private UaEvent CaptureReport(UaConditionBranch branch, bool completedRemoval = false, bool countActivation = true,
+        DateTime? eventTime = null, DateTime? receiveTime = null)
+    {
+        var value = CreateEvent(branch, completedRemoval, eventTime, receiveTime);
         _manager.InvalidateRetained();
         branch.LastEvent = value;
         if (ReferenceEquals(branch, _current)) PublishVariables(value);
         _manager.ObserveMetrics(this, branch, countActivation);
         _manager.ObserveSummaries(this, branch);
-        if (deliver) _manager.Server.ReportEvent(value);
+        return value;
     }
 
     /// <summary>事件选择路径全部来自源生成声明，刷新复用本快照而不重新生成身份。</summary>
-    private UaEvent CreateEvent(UaConditionBranch branch, bool completedRemoval = false)
+    private UaEvent CreateEvent(UaConditionBranch branch, bool completedRemoval = false, DateTime? eventTime = null, DateTime? receiveTime = null)
     {
+        var time = eventTime ?? Now;
         ObserveStateMetadata(branch);
         var fields = new List<UaEventField>(_fields.Length);
         foreach (var field in _fields)
             if (field.Class == NodeClass.Variable) fields.Add(new(field.BrowsePath, Value(field.Path, branch)));
-        var value = new UaEvent(Node, _options.EventType, _options.SourceNode, _standardLayout?.SourceName ?? _options.Name, Now, branch.Message, branch.Severity,
-            fields.ToArray(), completedRemoval);
+        var value = new UaEvent(Node, _options.EventType, _options.SourceNode, branch.SourceName ?? _standardLayout?.SourceName ?? _options.Name, time, branch.Message, branch.Severity,
+            fields.ToArray(), completedRemoval, receiveTime, _options.AllowZeroSeverity);
         var id = (byte[])value.Read(UaEvent.FieldKey(new[] { new UaQualifiedName(0, "EventId") }, UaAttributeIds.Value)).Value!;
         var key = Convert.ToHexString(id);
         if (branch.EventIds.Count == _options.MaximumEventIdsPerBranch) _events.Remove(branch.EventIds.Dequeue());
@@ -1224,9 +1354,9 @@ public sealed class UaCondition
     }
 
     /// <summary>严重程度只在标准闭区间内采纳，非法输入在状态改变前失败。</summary>
-    private static void ValidateSeverity(ushort? severity)
+    private void ValidateSeverity(ushort? severity)
     {
-        if (severity is < UaEvent.MinimumSeverity or > UaEvent.MaximumSeverity) throw Failure(UaStatusCodes.BadOutOfRange);
+        if (severity > UaEvent.MaximumSeverity || severity == 0 && !_options.AllowZeroSeverity) throw Failure(UaStatusCodes.BadOutOfRange);
     }
 
     /// <summary>对话配置允许负一表示无对应按钮，实际回应只能是存在的零基索引。</summary>

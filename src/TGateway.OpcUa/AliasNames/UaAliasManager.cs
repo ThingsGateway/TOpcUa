@@ -351,6 +351,7 @@ public sealed class UaAliasManager
     /// <summary>
     /// 目录和模型共用同一快照语义，整个查询共享模式工作预算和输出上限，不在每个别名上重新编译模式。
     /// </summary>
+    /// <remarks>无通配和转义的本地名称按分类命名空间查索引；外部来源仍匹配全部命名空间，预算按实际检查工作消耗。</remarks>
     private List<(UaNodeId CategoryId, UaAliasEntry Entry)> Find(UaNodeId categoryId, string? text, UaNodeId referenceType, CancellationToken token,
         UaAliasSearchSources? sources = null)
     {
@@ -363,14 +364,28 @@ public sealed class UaAliasManager
         var budget = limits.MaximumSearchSteps;
         if (text.Length > limits.MaximumNameLength || !UaLikePattern.TryCompile(text, ref budget, out var pattern))
             throw new UaException(UaStatusCodes.BadInvalidArgument, "The alias search pattern is invalid or exceeds its budget.");
+        var literal = text.AsSpan().IndexOfAny('%', '_', '[') < 0 && !text.Contains('\\') ? text : null;
         foreach (var category in catalog.Categories.Values)
         {
             token.ThrowIfCancellationRequested();
             if (--budget < 0) throw SearchBudget();
             if (!Descendant(catalog, category.Options.Id, categoryId)) continue;
             if (category.Options.Id != categoryId) Category(catalog, category.Options.Id, _server.AddressSpace);
-            IEnumerable<UaAliasEntry> entries = sources != null && sources.Owners.TryGetValue(category.Options.Id, out var owned) ? owned : category.Entries.Values;
-            CollectMatches(category.Options.Id, entries, referenceType, pattern!, limits.MaximumResults, result, ref budget, token);
+            if (literal != null && (sources == null || !sources.Owners.ContainsKey(category.Options.Id)))
+            {
+                if (--budget < 0) throw SearchBudget();
+                if (category.Entries.TryGetValue(new(category.Options.BrowseName.NamespaceIndex, literal), out var entry)
+                    && _server.AddressSpace.IsReferenceSubtype(entry.ReferenceType, referenceType))
+                {
+                    if (result.Count == limits.MaximumResults) throw new UaException(UaStatusCodes.BadTooManyMatches, "The alias search result budget is exhausted.");
+                    result.Add((category.Options.Id, entry));
+                }
+            }
+            else
+            {
+                IEnumerable<UaAliasEntry> entries = sources != null && sources.Owners.TryGetValue(category.Options.Id, out var owned) ? owned : category.Entries.Values;
+                CollectMatches(category.Options.Id, entries, referenceType, pattern!, limits.MaximumResults, result, ref budget, token);
+            }
             if (sources != null && sources.Contributors.TryGetValue(category.Options.Id, out var contributed))
                 CollectMatches(category.Options.Id, contributed, referenceType, pattern!, limits.MaximumResults, result, ref budget, token);
         }

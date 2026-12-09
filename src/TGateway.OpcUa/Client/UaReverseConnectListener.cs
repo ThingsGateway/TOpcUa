@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -267,6 +268,7 @@ public sealed class UaReverseConnectListener : UaTcpDevice
     /// <summary>
     /// 只扫描尚未完成RHE的连接，已交接的长会话不受初始握手预算影响。
     /// </summary>
+    [SuppressMessage("Roslynator", "RCS1075:Avoid empty catch clause that catches System.Exception", Justification = "拒绝的连接均会尝试关闭，单个坏连接不能中断其他过期握手的回收。")]
     private async Task SweepAsync(object? state)
     {
         List<IClientChannel>? expired = null;

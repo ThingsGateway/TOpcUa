@@ -47,6 +47,6 @@ var extension = model.EncodeMeasurement(copy);
 
 [SampleJsonCodec](SampleJsonCodec.cs) 演示 `UaJsonEncoding.EncodeVariant/DecodeVariant` 和标准 `ReadRequest/ReadResponse` 消息：UInt64矩阵保持极值及维度，NodeId保存业务URI，未知内联JSON在来源缓冲被修改后仍可独立重写。业务部分分别用生成模型和动态目录读取独立黄金JSON，核对UInt64最高位、NaN、结构位集合、可选null和数组独占性。
 
-上述 NodeSet2/BSD/C# 三个网络示例把实际读回值交给 `EncodeXJson`、`UaComplexTypeRegistry.DecodeJson/EncodeJson` 和 `DecodeXJson` 互读，文本上下文绑定真实 NamespaceArray。静态字段路径直接访问业务属性，动态字段路径固定同代目录，均不以Binary往返实现JSON。示例另外显式注册 `IUaJsonModelCodec`，通过通用Variant入口在生成模型和线上发现目录之间逐一运行Compact/Verbose/RawData，检查抽象类型身份、统一NativeAOT验收在全部功能完成后执行。
+上述 NodeSet2/BSD/C# 三个网络示例把实际读回值交给 `EncodeXJson`、`UaComplexTypeRegistry.DecodeJson/EncodeJson` 和 `DecodeXJson` 互读，文本上下文绑定真实 NamespaceArray。静态字段路径直接访问业务属性，动态字段路径固定同代目录，均不以Binary往返实现JSON。示例另外显式注册 `IUaJsonModelCodec`，通过通用Variant入口在生成模型和线上发现目录之间逐一运行Compact/Verbose/RawData，检查抽象类型身份。
 
 [SampleXmlCodec](SampleXmlCodec.cs) 在业务 namespace 安装后注册三份 `IUaXmlModelCodec`。NodeSet2、BSD 和 C# 示例分别运行 `EncodeXXml/DecodeXXml`，在线发现准确 XML 编码 ID，并通过真实 TCP 请求 `Default XML` 与 `Default Binary`。静态绑定和动态目录分别将 XML 转回准确 Binary 正文，同时检查存储不变和独占输出。标准服务、UInt64 矩阵、逐项错误以及 XML 字典声明提取也由示例运行；完整用法和字典读取边界见 [XML 编码](../../docs/xml-encoding.md)。

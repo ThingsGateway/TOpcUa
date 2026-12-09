@@ -21,6 +21,37 @@ public sealed class NodeVersionTests
     private static readonly UaNodeId Owner = new("version-owner", 1), Peer = new("version-peer", 1),
         Other = new("version-other", 1), Version = new("version-owner.property", 1), PeerVersion = new("version-peer.property", 1);
 
+    /// <summary>大量反向边不改变版本属性的正向顺序，属性改名、恢复及移除后仍按当前图选择。</summary>
+    [Test]
+    public void HighFanoutVersionLookupFollowsCurrentOrderedForwardReferences()
+    {
+        var space = CreateSpace();
+        for (var index = 0; index < 64; index++)
+        {
+            var incoming = new UaNodeId("incoming-" + index, 1);
+            space.AddNode(Object(incoming));
+            space.AddReference(incoming, UaNodeIds.HasComponent, Owner);
+        }
+        var first = Attach(space, Owner, Version);
+        var second = Attach(space, Owner, PeerVersion);
+        var beforeFirst = Read(first);
+        var beforeSecond = Read(second);
+        space.AddReference(Owner, UaNodeIds.Organizes, Peer);
+        Assert.That(Read(first), Is.EqualTo(beforeFirst + 1));
+        Assert.That(Read(second), Is.EqualTo(beforeSecond));
+        Assert.That(space.UpdateMetadata(first, new() { BrowseName = new UaQualifiedName(1, "BusinessVersion") }), Is.EqualTo(UaStatusCodes.Good));
+        space.AddReference(Owner, UaNodeIds.Organizes, Other);
+        Assert.That(Read(first), Is.EqualTo(beforeFirst + 1));
+        Assert.That(Read(second), Is.EqualTo(beforeSecond + 1));
+        Assert.That(space.UpdateMetadata(first, new() { BrowseName = new UaQualifiedName(0, "NodeVersion") }), Is.EqualTo(UaStatusCodes.Good));
+        space.ApplyUpdate(new UaAddressSpaceUpdate(removedReferences: new[] { new UaModelReference(Owner, UaNodeIds.Organizes, Other) }));
+        Assert.That(Read(first), Is.EqualTo(beforeFirst + 2));
+        Assert.That(Read(second), Is.EqualTo(beforeSecond + 1));
+        space.ApplyUpdate(new UaAddressSpaceUpdate(removedNodes: new[] { Version }));
+        Assert.That(first.Read(UaAttributeIds.Value).StatusCode, Is.EqualTo(UaStatusCodes.BadNodeIdUnknown));
+        Assert.That(Read(second), Is.EqualTo(beforeSecond + 2));
+    }
+
     /// <summary>
     /// 一批多边只推进一次，失败、取消及删后重建相同引用的净空事务不改属性或原节点。
     /// </summary>

@@ -36,7 +36,7 @@ public sealed class SegmentedRequestTests
         };
         var wire = UaMessageEncoding.EncodeRequest(source, new RequestHeader { AuditEntryId = "审计🙂", RequestHandle = 7 });
         var segments = Split(wire, chunkSize);
-        var decoded = (WriteRequest)UaServerConnection.DecodeRequest(segments, cache: new UaNodeIdTextCache());
+        var decoded = (WriteRequest)UaServerConnection.DecodeRequest(segments, cache: new UaDecodedTextCache());
         var decodedBytes = (byte[])decoded.NodesToWrite![0].Value.Value!.Value.Value!;
         var decodedExtension = (UaExtensionObject)decoded.NodesToWrite[1].Value.Value!.Value.Value!;
         Assert.That(decodedExtension.DeferredBody, Is.Null);
@@ -59,7 +59,7 @@ public sealed class SegmentedRequestTests
         var source = new ReadRequest { NodesToRead = expected.Select(static id => new ReadValueId
             { NodeId = id, AttributeId = UaAttributeIds.Value }).ToArray() };
         var wire = UaMessageEncoding.EncodeRequest(source, new RequestHeader());
-        var cache = new UaNodeIdTextCache();
+        var cache = new UaDecodedTextCache();
         var first = (ReadRequest)UaServerConnection.DecodeRequest(Split(wire, 11), cache: cache);
         var second = (ReadRequest)UaServerConnection.DecodeRequest(Split(wire, 17), cache: cache);
         Assert.That(second.NodesToRead!.Select(static value => value.NodeId), Is.EqualTo(expected));

@@ -65,6 +65,9 @@ public sealed class UaReverseServerConnection : UaTcpDevice
             throw new ArgumentException("The reverse listener does not match its selected transport.", nameof(listenerEndpoint));
         ArgumentOutOfRangeException.ThrowIfLessThan(operationTimeout, 1);
         _server = server;
+        Limits = server.Limits;
+        MaximumChunkLength = server.MaximumChunkLength;
+        MaximumMessageChunks = server.MaximumMessageChunks;
         _serverEndpoint = serverEndpoint;
         ListenerEndpoint = listenerEndpoint;
         _operationTimeout = operationTimeout;

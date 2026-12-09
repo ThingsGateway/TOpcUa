@@ -72,6 +72,7 @@ public sealed class UaModelGenerator : IIncrementalGenerator
                 var files = new List<KeyValuePair<string, string>>();
                 var names = new HashSet<string>(StringComparer.Ordinal);
                 var documents = UaNodeSetModel.ParseAll(models.Select(model => model.Text), output.CancellationToken, batch.Left.Right, binary);
+                UaTypedModelIndex? typedIndex = null;
                 for (var modelIndex = 0; modelIndex < models.Count; modelIndex++)
                 {
                     var input = models[modelIndex];
@@ -85,7 +86,8 @@ public sealed class UaModelGenerator : IIncrementalGenerator
                     {
                         throw new InvalidOperationException("Duplicate generated UA model class name.");
                     }
-                    files.Add(new KeyValuePair<string, string>(input.Name + ".g.cs", Emit(input, documents[modelIndex], models, documents, batch.Right)));
+                    typedIndex ??= new UaTypedModelIndex(models, documents);
+                    files.Add(new KeyValuePair<string, string>(input.Name + ".g.cs", Emit(input, documents[modelIndex], typedIndex, batch.Right)));
                 }
                 for (var index = 0; index < files.Count; index++)
                 {
@@ -108,7 +110,7 @@ public sealed class UaModelGenerator : IIncrementalGenerator
     /// 一次绑定当前会话 URI 索引并构造全部描述器；业务编解码复用同一计划，不执行 XML 解析。
     /// </summary>
     private static string Emit(UaModelInput input, UaNodeSetModel model,
-        IReadOnlyList<UaModelInput> inputs, IReadOnlyList<UaNodeSetModel> models, IEnumerable<INamedTypeSymbol> declarations)
+        UaTypedModelIndex typedIndex, IEnumerable<INamedTypeSymbol> declarations)
     {
         var names = new HashSet<string>(StringComparer.Ordinal) { input.Name, "NamespaceUris", "Descriptors", "_boundNamespaceUris", "ValidateJsonContext", "Equals", "GetHashCode",
             "GetType", "ToString", "MemberwiseClone", "Finalize" };
@@ -230,7 +232,7 @@ public sealed class UaModelGenerator : IIncrementalGenerator
             .Append("            if (!string.Equals(context.NamespaceUris[index], _boundNamespaceUris[index], StringComparison.Ordinal))\n")
             .Append("                throw new UaException(UaStatusCodes.BadTypeMismatch, \"JSON context does not match the generated model namespace binding.\");\n")
             .Append("        }\n    }\n\n");
-        UaTypedModelEmitter.Append(builder, input, model, inputs, models, names);
+        UaTypedModelEmitter.Append(builder, input, model, typedIndex, names);
         UaClassValueBindingEmitter.Append(builder, input, model, declarations, names);
         return builder.Append("}\n").ToString();
     }

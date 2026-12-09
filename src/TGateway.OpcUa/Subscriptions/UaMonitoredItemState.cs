@@ -90,6 +90,13 @@ internal sealed class UaMonitoredItemState
     /// 标准ResendData的单次待发送资格，与采样基线分开，空队列也能重发最后输出。
     /// </summary>
     private bool _resendData;
+
+    /// <summary>同步发布保留与内层已提交触发的独立状态位，使用一个字节保存。</summary>
+    private const byte PublicationReservedFlag = 1, PublicationTriggeredFlag = 2;
+
+    /// <summary>从授权前到提交后保留本项，内层触发单独合并而不覆盖外层队列归属。</summary>
+    private byte _publicationState;
+
     /// <summary>
     /// 单调采样时间与首次采样标记，不使用墙钟判断周期。
     /// </summary>
@@ -103,7 +110,7 @@ internal sealed class UaMonitoredItemState
     /// </summary>
     private DataChangeTrigger _trigger;
     /// <summary>
-    /// 当前死区类型与有效绝对阈值，不在采样热路径解码扩展对象。
+    /// 当前死区类型；百分比阈值随每次采样读取的工程范围计算。
     /// </summary>
     private uint _deadbandType;
     /// <summary>
@@ -283,16 +290,18 @@ internal sealed class UaMonitoredItemState
                 {
                     if (deadband > 100)
                         throw new UaException(UaStatusCodes.BadDeadbandFilterInvalid, "The percent deadband must be between zero and one hundred.");
+                    UaNode? rangeNode = null;
                     foreach (var reference in _addressSpace.Browse(new BrowseDescription
                     {
                         NodeId = _node.NodeId, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasProperty,
                         IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.BrowseName
                     }))
                         if (reference.BrowseName == new UaQualifiedName(0, "EURange"))
-                            _addressSpace.TryGetNode(reference.NodeId.NodeId, out engineeringRange);
-                    if (engineeringRange == null)
+                            _addressSpace.TryGetNode(reference.NodeId.NodeId, out rangeNode);
+                    if (rangeNode == null)
                         throw new UaException(UaStatusCodes.BadMonitoredItemFilterUnsupported, "A percent deadband requires an EURange property.");
-                    ReadEngineeringSpan(engineeringRange);
+                    UaEngineeringRange.Read(rangeNode, _authorization);
+                    engineeringRange = rangeNode;
                 }
                 if (deadbandType != (uint)DeadbandType.None && _node.Read(_attributeId, _range).Value is { } value)
                     UaValueOperations.NumericDifferenceExceeds(value, value, deadband);
@@ -334,26 +343,37 @@ internal sealed class UaMonitoredItemState
     }
 
     /// <summary>
-    /// 单调时间到达后读取独占快照，只保留符合状态、数值和来源时标条件的采样。
+    /// 以单调刻度保留迟到采样的周期余量，读取实际时刻的独占快照并按数据变化条件入队。
     /// </summary>
     internal bool Sample(TimeProvider clock, long now)
     {
         if (RefreshAccess() != UaStatusCodes.Good) return false;
-        if (_events != null || Mode == MonitoringMode.Disabled || _sampled && clock.GetElapsedTime(_lastSample, now).TotalMilliseconds
-            < Math.Max(SamplingInterval, _attributeId == UaAttributeIds.Value ? _node.MinimumSamplingInterval : 0))
-            return false;
-        _lastSample = now;
-        _sampled = true;
+        if (_events != null || Mode == MonitoringMode.Disabled) return false;
+        var interval = Math.Max(SamplingInterval, _attributeId == UaAttributeIds.Value ? _node.MinimumSamplingInterval : 0);
+        if (_sampled)
+        {
+            var elapsed = unchecked(now - _lastSample);
+            var ticks = Math.Ceiling(interval * clock.TimestampFrequency / UaSubscriptionSnapshot.MillisecondsPerSecond);
+            if (ticks >= long.MaxValue) return false;
+            var period = (long)ticks;
+            if (elapsed < period) return false;
+            _lastSample = unchecked(now - elapsed % period);
+        }
+        else
+        {
+            _lastSample = now;
+            _sampled = true;
+        }
         UaDataValue value;
         var threshold = _deadband;
         try
         {
             if (_engineeringRange != null)
-                threshold = ReadEngineeringSpan(_engineeringRange) * (_deadband / 100);
+                threshold = UaEngineeringRange.Read(_engineeringRange, _authorization) * (_deadband / 100);
             var current = _node.ReadAuthorized(_attributeId, _authorization, _range);
             if (IsAnnotationCount && !CanReadInitialHistory)
                 current = new UaDataValue(null, UaStatusCodes.BadUserAccessDenied, SourceTimestamp: clock.GetUtcNow().UtcDateTime);
-            value = (_aggregate == null ? UaValueOperations.Clone(current) : current) with { ServerTimestamp = clock.GetUtcNow().UtcDateTime };
+            value = (_aggregate == null ? UaValueOperations.CloneForComparison(current, _lastValue) : current) with { ServerTimestamp = clock.GetUtcNow().UtcDateTime };
             if (_deadbandType != (uint)DeadbandType.None && value.Value is { } number
                 && number.Type is < UaBuiltInType.SByte or > UaBuiltInType.Double)
                 throw new UaException(UaStatusCodes.BadTypeMismatch, "The monitored value no longer supports a numeric deadband.");
@@ -449,21 +469,6 @@ internal sealed class UaMonitoredItemState
     }
 
     /// <summary>
-    /// 工程量范围使用源生成 Range 解码器，坏质量、错误模型或非有限边界不能产生静默死区。
-    /// </summary>
-    private double ReadEngineeringSpan(UaNode node)
-    {
-        var value = node.ReadAuthorized(UaAttributeIds.Value, _authorization);
-        if ((value.StatusCode & UaStatusCodeMasks.BadSeverity) != 0)
-            throw new UaException(value.StatusCode, "The EURange property cannot be read by the current session.");
-        if ((value.StatusCode & UaStatusCodeMasks.BadSeverity) != 0 || value.Value is not { Type: UaBuiltInType.ExtensionObject, IsArray: false } variant
-            || variant.Value is not UaExtensionObject extension || UaMessageEncoding.DecodeExtension(extension) is not Protocol.Range range
-            || !double.IsFinite(range.Low) || !double.IsFinite(range.High) || range.High < range.Low || !double.IsFinite(range.High - range.Low))
-            throw new UaException(UaStatusCodes.BadDeadbandFilterInvalid, "The EURange property does not contain valid finite bounds.");
-        return range.High - range.Low;
-    }
-
-    /// <summary>
     /// 满队列始终保留最新采样；多槽位的丢失位置附加标准溢出信息，单槽位不设置溢出位。
     /// </summary>
     private void Enqueue(UaDataValue value)
@@ -501,6 +506,10 @@ internal sealed class UaMonitoredItemState
     /// 提取一个具有报告资格的最早通知，归还槽位并按此项合同裁剪时标。
     /// </summary>
     internal MonitoredItemNotification Take()
+        => Take(new MonitoredItemNotification());
+
+    /// <summary>将最早通知写入发布批次独占的编码对象；输出正文完成后可清空并复用该对象。</summary>
+    internal MonitoredItemNotification Take(MonitoredItemNotification notification)
     {
         if (!HasNotifications)
             throw new InvalidOperationException("No reportable monitored item notification is available.");
@@ -520,7 +529,92 @@ internal sealed class UaMonitoredItemState
             value = value with { SourceTimestamp = null, SourcePicoseconds = 0 };
         if (Timestamps is TimestampsToReturn.Source or TimestampsToReturn.Neither)
             value = value with { ServerTimestamp = null, ServerPicoseconds = 0 };
-        return new MonitoredItemNotification { ClientHandle = ClientHandle, Value = value };
+        notification.ClientHandle = ClientHandle;
+        notification.Value = value;
+        return notification;
+    }
+
+    /// <summary>建立本轮局部游标，数据正文与事件引用仍由原队列持有。</summary>
+    internal UaMonitoredItemPublication PreparePublication()
+        => new(this, _count, _count == 0 && _resendData && _lastValue.HasValue,
+            _events?.HasNotifications == true ? _events.PreparePublication() : null);
+
+    /// <summary>授权或事件来源回调执行前取得本项，所有退出路径由本轮发布释放。</summary>
+    internal bool TryReservePublication()
+    {
+        if ((_publicationState & PublicationReservedFlag) != 0) return false;
+        _publicationState |= PublicationReservedFlag;
+        return true;
+    }
+
+    /// <summary>释放同步预览的独占资格，不消费队列，也不撤回内层已经提交的触发。</summary>
+    internal void ReleasePublication()
+    {
+        _events?.ReleasePublication();
+        _publicationState = 0;
+    }
+
+    /// <summary>继续预览时接收内层新触发，之后正常排空仍可结束该资格。</summary>
+    internal bool TakePublicationTrigger()
+    {
+        var triggered = (_publicationState & PublicationTriggeredFlag) != 0;
+        _publicationState &= PublicationReservedFlag;
+        return triggered;
+    }
+
+    /// <summary>内层成功消息的触发单独合并，外层仍拥有原队列的消费权。</summary>
+    internal void TriggerPublication()
+    {
+        Triggered = true;
+        if ((_publicationState & PublicationReservedFlag) != 0) _publicationState |= PublicationTriggeredFlag;
+    }
+
+    /// <summary>每轮选择仍复核动态权限；通知代次已被撤权重建时，调用者放弃旧游标。</summary>
+    internal bool RefreshPublicationAccess()
+    {
+        var previous = _accessStatus;
+        RefreshAccess();
+        return previous != _accessStatus;
+    }
+
+    /// <summary>逐个检查当前预览位置的来源、类型和实例权限，拒绝项不产生字段投影。</summary>
+    internal int PrunePublication(UaEventPublicationCursor cursor, int consumed, ref List<int>? discarded)
+        => _authorization == null ? 0 : _events!.PrunePublication(cursor, _authorization, consumed, ref discarded);
+
+    /// <summary>编码失败仍提交动态拒绝事件的丢弃，保留其它未交付事件和原相对顺序。</summary>
+    internal void DiscardPublicationEvents(List<int> discarded) => _events!.DiscardPublication(discarded);
+
+    /// <summary>读取本轮第几个数据通知，直到成功提交前不清空槽位或消费重发资格。</summary>
+    internal void PreviewData(int offset, MonitoredItemNotification notification)
+    {
+        var value = offset < _count ? _queue[(_head + offset) % _queue.Length] : _lastValue!.Value;
+        if (Timestamps is TimestampsToReturn.Server or TimestampsToReturn.Neither)
+            value = value with { SourceTimestamp = null, SourcePicoseconds = 0 };
+        if (Timestamps is TimestampsToReturn.Source or TimestampsToReturn.Neither)
+            value = value with { ServerTimestamp = null, ServerPicoseconds = 0 };
+        notification.ClientHandle = ClientHandle;
+        notification.Value = value;
+    }
+
+    /// <summary>事件预览沿原过滤计划投影，访问证明仍绑定原来源与实例。</summary>
+    internal EventFieldList PreviewEvent(UaEventPublicationCursor cursor, List<UaNotificationAccess> access)
+        => _events!.Preview(cursor, ClientHandle, access);
+
+    /// <summary>提交已成功编码的原通知，保持空队列重发及触发关联的既有结束条件。</summary>
+    internal void CommitPublication(int count, bool triggered)
+    {
+        if (_events != null) _events.CommitPublication(count);
+        else if (count != 0)
+        {
+            for (var index = 0; index < count && _count != 0; index++)
+            {
+                _queue[_head] = default;
+                _head = (_head + 1) % _queue.Length;
+                _count--;
+            }
+            _resendData = false;
+        }
+        Triggered = triggered || (_publicationState & PublicationTriggeredFlag) != 0;
     }
 
     /// <summary>
@@ -665,6 +759,7 @@ internal sealed class UaMonitoredItemState
         _resendData = false;
         _sampled = false;
         Triggered = false;
+        _publicationState &= PublicationReservedFlag;
     }
 
     /// <summary>监控项删除、订阅退休及服务器停止时释放通知和共享范围预算，外部持有旧项不能继续占用目录。</summary>

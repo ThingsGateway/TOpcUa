@@ -23,6 +23,70 @@ public sealed class AddressSpaceUpdateTests
     /// <summary>一次稀疏引用增删包含节点、事务和变更通知，分配预算不随稳定父节点的扇出线性增长。</summary>
     private const int MaximumSparseReferenceAllocation = 128 * 1024;
 
+    /// <summary>大目录中的同批删除恢复不报告伪删除，真正的新增与移除仍保留各自节点和方向。</summary>
+    [Test]
+    public void HighFanoutMixedChangesReportOnlyFinalReferenceDifferences()
+    {
+        var space = new UaAddressSpace("urn:mixed-reference-changes");
+        var parent = new UaNode(ValueId, NodeClass.Object, new(1, "Parent"), default);
+        var children = Enumerable.Range(0, 65).Select(static index => new UaNode(new UaNodeId("Child" + index, 1),
+            NodeClass.Object, new UaQualifiedName(1, "Child" + index), default)).ToArray();
+        var edges = children.Select(static child => new UaModelReference(ValueId, UaNodeIds.HasComponent, child.NodeId)).ToArray();
+        space.ApplyUpdate(new UaAddressSpaceUpdate(children.Append(parent), addedReferences: edges.Take(64)));
+        var added = space.ApplyUpdate(new UaAddressSpaceUpdate(addedReferences: new[] { edges[0], edges[64] },
+            removedReferences: new[] { edges[0] }));
+        Assert.That(added.Changes.Select(static change => (change.Affected, change.Verb)), Is.EquivalentTo(new[]
+        {
+            (ValueId, ModelChangeStructureVerbMask.ReferenceAdded),
+            (children[64].NodeId, ModelChangeStructureVerbMask.ReferenceAdded)
+        }));
+        var unchanged = space.ApplyUpdate(new UaAddressSpaceUpdate(addedReferences: new[] { edges[1] },
+            removedReferences: new[] { edges[1] }));
+        Assert.That(unchanged.Changes, Is.Empty);
+        Assert.That(unchanged.Version, Is.EqualTo(added.Version));
+        var removed = space.ApplyUpdate(new UaAddressSpaceUpdate(removedReferences: new[] { edges[64] }));
+        Assert.That(removed.Changes.Select(static change => (change.Affected, change.Verb)), Is.EquivalentTo(new[]
+        {
+            (ValueId, ModelChangeStructureVerbMask.ReferenceDeleted),
+            (children[64].NodeId, ModelChangeStructureVerbMask.ReferenceDeleted)
+        }));
+        Assert.That(space.Browse(new BrowseDescription { NodeId = ValueId, ReferenceTypeId = UaNodeIds.HasComponent })
+            .Select(static reference => reference.NodeId.NodeId), Is.EquivalentTo(children.Take(64).Select(static child => child.NodeId)));
+    }
+
+    /// <summary>模型事务等待准备结果时，节点查找仍读取已发布实例，不能等待模型锁而阻塞持有节点锁的授权路径。</summary>
+    [Test]
+    public async Task NodeLookupDoesNotWaitForModelUpdate()
+    {
+        var space = new UaAddressSpace("urn:concurrent-lookup");
+        var original = Variable(ValueId, 7);
+        space.AddNode(original);
+        using var entered = new ManualResetEventSlim();
+        using var resume = new ManualResetEventSlim();
+        var timeout = TimeSpan.FromSeconds(10);
+        var update = Task.Run(() => space.ApplyManagedUpdate(_ =>
+        {
+            entered.Set();
+            if (!resume.Wait(timeout + timeout)) throw new TimeoutException();
+            return new UaAddressSpaceUpdate(new[] { Variable(OtherId, 8) });
+        }, static () => { }));
+        Task<UaNode?>? lookup = null;
+        try
+        {
+            Assert.That(entered.Wait(timeout), Is.True);
+            lookup = Task.Run(() => space.TryGetNode(ValueId, out var current) ? current : null);
+            Assert.That(await lookup.WaitAsync(timeout), Is.SameAs(original));
+        }
+        finally
+        {
+            resume.Set();
+            await update.WaitAsync(timeout);
+            if (lookup != null) await lookup.WaitAsync(timeout);
+        }
+        Assert.That(space.TryGetNode(OtherId, out var added), Is.True);
+        Assert.That(added!.Read(UaAttributeIds.Value).Value!.Value.GetUInt32(), Is.EqualTo(8));
+    }
+
     /// <summary>
     /// 变量先于其类型出现仍可完整安装，提交一次版本并保留准确类型、引用和事件字段身份。
     /// </summary>

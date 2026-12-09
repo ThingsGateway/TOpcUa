@@ -212,7 +212,9 @@ internal sealed class UaEphemeralMessageProtection : UaMessageProtection
     /// </summary>
     protected override UaProtectedChunk DecodeOpen(ReadOnlyMemory<byte> wire)
     {
-        var reader = new UaBinaryReader(wire.Span[UaSecureConversation.BaseHeaderLength..]);
+        var header = wire.Span[UaSecureConversation.BaseHeaderLength..];
+        var expectedHeaderLength = 3 * sizeof(int) + Policy.EncodedUri.Length + _peerCertificate.Length + _localThumbprint.Length;
+        var reader = new UaBinaryReader(header[..Math.Min(header.Length, expectedHeaderLength)]);
         if (!reader.ReadRaw(reader.ReadInt32()).SequenceEqual(Policy.EncodedUri))
             throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "Unexpected UA asymmetric security policy.");
         if (!reader.ReadRaw(reader.ReadInt32()).SequenceEqual(_peerCertificate))

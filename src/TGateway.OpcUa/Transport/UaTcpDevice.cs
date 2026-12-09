@@ -27,9 +27,35 @@ public abstract class UaTcpDevice : ReceivedDeviceBase
     internal const int MinimumChunkLength = 8192;
 
     /// <summary>
-    /// 每个物理连接的分块接收上限。
+    /// 每个物理连接的分块接收上限，必须在连接建立前配置。
     /// </summary>
-    protected int MaximumChunkLength { get; }
+    public int MaximumChunkLength
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, MinimumChunkLength);
+            field = value;
+        }
+    }
+
+    /// <summary>单条消息的编码与解码限额；配置对象不可变，不在多个实例之间共享可写状态。</summary>
+    public UaEncodingLimits Limits
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = UaEncodingLimits.Default;
+
+    /// <summary>单条消息允许的分块数，包含最后一块；与字节限额分别校验。</summary>
+    public int MaximumMessageChunks
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            field = value;
+        }
+    } = UaChunkReassembler.DefaultMaximumChunks;
 
     /// <summary>
     /// 配置 UA 收发配额；自动重连由 UA 会话状态机负责。
@@ -42,7 +68,7 @@ public abstract class UaTcpDevice : ReceivedDeviceBase
     }
 
     /// <summary>
-    /// 为每个 Foundation 连接创建独立的有界流适配器。
+    /// 为每个 Foundation 连接创建独立的有界流适配器；手工解析须在下一次解析及输入失效前消费帧。
     /// </summary>
     public override DataHandlingAdapter GetDataAdapter()
     {
@@ -69,7 +95,7 @@ public abstract class UaTcpDevice : ReceivedDeviceBase
     }
 
     /// <summary>
-    /// 固定帧所有权并将协议错误交给所属连接关闭流程。
+    /// 在借用输入仍有效时处理完整协议帧，将协议错误交给所属连接关闭流程。
     /// </summary>
     protected override async ValueTask ChannelReceived(IClientChannel client, ReceivedDataEventArgs e, bool last)
     {

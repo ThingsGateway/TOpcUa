@@ -83,7 +83,7 @@ internal sealed class UaDiscoveryRegistration
     /// <summary>
     /// 在任何监听器创建前检查选项并复制公共链，同时获得独占私钥身份。
     /// </summary>
-    internal UaDiscoveryRegistration(UaDiscoveryRegistrationOptions options, string applicationUri, Uri endpoint, TimeProvider clock,
+    internal UaDiscoveryRegistration(UaDiscoveryRegistrationOptions options, string applicationUri, IReadOnlyList<Uri> endpoints, TimeProvider clock,
         UaServerInformation? information = null)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -119,13 +119,15 @@ internal sealed class UaDiscoveryRegistration
         };
         _clock = clock;
         _retryDelay = options.InitialRetryDelay;
+        var discoveryUrls = new string[endpoints.Count];
+        for (var index = 0; index < discoveryUrls.Length; index++) discoveryUrls[index] = endpoints[index].AbsoluteUri;
         _server = new RegisteredServer
         {
             ServerUri = applicationUri,
             ProductUri = information.ProductUri,
             ServerNames = names,
             ServerType = ApplicationType.Server,
-            DiscoveryUrls = new[] { endpoint.AbsoluteUri }
+            DiscoveryUrls = discoveryUrls
         };
         UaClientSecurityOptions? security = null;
         try

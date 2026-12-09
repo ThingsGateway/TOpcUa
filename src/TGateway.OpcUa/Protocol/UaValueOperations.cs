@@ -97,6 +97,37 @@ public static partial class UaValueOperations
         return CloneDataValue(ref context, value);
     }
 
+    /// <summary>采样元数据不变时完整校验当前值，平坦正文相同才复用已有快照；可能入队的新通知仍取得独立正文。</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal static UaDataValue CloneForComparison(UaDataValue value, UaDataValue? previous)
+    {
+        if (value.Value is not { } current || !current.IsArray && current.Type != UaBuiltInType.ByteString)
+            return Clone(value);
+        if (previous is not { } prior || value.StatusCode != prior.StatusCode
+            || value.SourceTimestamp != prior.SourceTimestamp || value.SourcePicoseconds != prior.SourcePicoseconds
+            || prior.Value is not { } baseline)
+            return Clone(value);
+        return value with { Value = CloneComparedVariant(current, baseline) };
+    }
+
+    /// <summary>候选正文沿用DataValue与Variant的两层深度和一次预算，普通标量不进入此慢路径。</summary>
+    private static UaVariant CloneComparedVariant(UaVariant value, UaVariant previous)
+    {
+        var context = new UaValueOperationContext();
+        context.EnterStructure();
+        try
+        {
+            context.EnterStructure();
+            try
+            {
+                ValidateVariant(value, context.Limits);
+                return CloneComparedBody(ref context, value, previous);
+            }
+            finally { context.ExitStructure(); }
+        }
+        finally { context.ExitStructure(); }
+    }
+
     /// <summary>
     /// 比较类型、标量或数组形状及完整内容，浮点遵循数值相等语义，空引用与空数组分别保留。
     /// </summary>

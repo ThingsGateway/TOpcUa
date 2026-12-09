@@ -16,6 +16,8 @@ public sealed class UaAlarmGroup
     internal UaNode Node { get; }
     /// <summary>模型目录变更时才重新浏览，普通值更新不重复分配成员目录。</summary>
     private long _memberVersion = -1;
+    /// <summary>直接引用增删也使快照失效，不仅依赖整批模型提交。</summary>
+    private long _memberMutation = -1;
     /// <summary>内部只读借用浏览结果，对外仅交付独占身份数组。</summary>
     private ReferenceDescription[] _members = Array.Empty<ReferenceDescription>();
 
@@ -99,17 +101,19 @@ public sealed class UaAlarmGroup
     {
         Require();
         var space = Manager.Server.AddressSpace;
-        if (_memberVersion == space.ModelVersion) return _members;
+        if (_memberVersion == space.ModelVersion && _memberMutation == space.ModelMutationStamp) return _members;
         for (var attempt = 0; attempt < 8; attempt++)
         {
             var version = space.ModelVersion;
+            var mutation = space.ModelMutationStamp;
             var members = space.Browse(new BrowseDescription { NodeId = NodeId, BrowseDirection = BrowseDirection.Forward,
                 ReferenceTypeId = UaNodeIds.AlarmGroupMember, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All });
             Require();
-            if (version != space.ModelVersion) continue;
+            if (version != space.ModelVersion || mutation != space.ModelMutationStamp) continue;
             if (members.Length > MaximumMembers) throw new UaException(UaStatusCodes.BadResourceUnavailable, "The alarm group member capacity has been exceeded.");
             _members = members;
             _memberVersion = version;
+            _memberMutation = mutation;
             return members;
         }
         throw new UaException(UaStatusCodes.BadResourceUnavailable, "The alarm group changed during member capture.");

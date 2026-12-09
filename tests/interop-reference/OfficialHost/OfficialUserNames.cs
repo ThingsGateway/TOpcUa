@@ -37,7 +37,7 @@ internal static class OfficialUserNames
     }
 
     /// <summary>
-    /// 底层服务测试也通过官方处理器构造令牌，不以手工 RSA 封装替代官方协议行为。
+    /// 底层服务测试通过官方处理器构造令牌；None 密码另持有副本，避免清理处理器明文时改写待发送内容。
     /// </summary>
     internal static async Task<ExtensionObject> EncodeAsync(UserTokenPolicy policy, OfficialCertificate? receiver, ByteString nonce,
         string channelPolicyUri, IServiceMessageContext context, CancellationToken cancellationToken, bool incorrectPassword = false)
@@ -46,10 +46,13 @@ internal static class OfficialUserNames
             return new ExtensionObject(new AnonymousIdentityToken { PolicyId = policy.PolicyId });
         var handler = new UserNameIdentityTokenHandler(UserName, incorrectPassword ? "rejected-official-test-password"u8 : Password);
         handler.UpdatePolicy(policy);
+        var effectivePolicy = string.IsNullOrEmpty(policy.SecurityPolicyUri) ? channelPolicyUri : policy.SecurityPolicyUri;
         try
         {
             await handler.EncryptAsync(receiver!, nonce.ToArray()!,
-                string.IsNullOrEmpty(policy.SecurityPolicyUri) ? channelPolicyUri : policy.SecurityPolicyUri, context, ct: cancellationToken);
+                effectivePolicy, context, ct: cancellationToken);
+            if (effectivePolicy == SecurityPolicies.None && handler.Token is UserNameIdentityToken userName)
+                userName.Password = userName.Password.Copy();
             Console.WriteLine("IdentityVerification: UserName; official token encryption completed.");
             return new ExtensionObject(handler.Token);
         }

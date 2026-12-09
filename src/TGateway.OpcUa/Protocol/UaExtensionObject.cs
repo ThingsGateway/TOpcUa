@@ -26,12 +26,19 @@ public readonly record struct UaExtensionObject(UaNodeId EncodingId, byte Encodi
     internal UaExtensionBody? DeferredBody => _body as UaExtensionBody;
 
     /// <summary>接收者只对自身独占且保持有效的正文创建延后载体，不接受可复用通道缓冲。</summary>
-    internal static UaExtensionObject FromOwnedBody(UaNodeId encodingId, byte encoding, ReadOnlyMemory<byte> body)
-        => new(encodingId, encoding, new UaExtensionBody(body));
+    internal static UaExtensionObject FromOwnedBody(UaNodeId encodingId, byte encoding, ReadOnlyMemory<byte> body,
+        WeakReference<UaDecodedTextCache>? textCache = null)
+        => new(encodingId, encoding, new UaExtensionBody(body, textCache));
+
+    /// <summary>同步复制后的正文保留原数组身份，并将弱关联的会话作用域交给后续扩展解码。</summary>
+    internal static UaExtensionObject FromOwnedBody(UaNodeId encodingId, byte encoding, byte[] body,
+        WeakReference<UaDecodedTextCache> textCache)
+        => new(encodingId, encoding, new UaExtensionBody(body, textCache));
 
     /// <summary>跨帧正文继续持有独占数组组成的序列，首次公开Body时才建立连续副本。</summary>
-    internal static UaExtensionObject FromOwnedBody(UaNodeId encodingId, byte encoding, ReadOnlySequence<byte> body)
-        => new(encodingId, encoding, new UaExtensionBody(body));
+    internal static UaExtensionObject FromOwnedBody(UaNodeId encodingId, byte encoding, ReadOnlySequence<byte> body,
+        WeakReference<UaDecodedTextCache>? textCache = null)
+        => new(encodingId, encoding, new UaExtensionBody(body, textCache));
 
     /// <summary>
     /// 持有源生成模型并在发送时直接编码；发送完成前调用方不得修改模型。

@@ -11,7 +11,6 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Deterministic>true</Deterministic>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <IsPackable>false</IsPackable>
     <NuGetAuditMode>all</NuGetAuditMode>
@@ -30,4 +29,8 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);$(MSBuildProjectDirectory)\bin\**;$(MSBuildProjectDirectory)\obj\**</DefaultItemExcludes>
     <CompilerGeneratedFilesOutputPath Condition="'$(OpcUaArtifacts)' != ''">$(OpcUaArtifacts)\generated\$(MSBuildProjectName)</CompilerGeneratedFilesOutputPath>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- 项目树显示共用构建配置，发布包不包含该文件。 -->
+    <None Include="$(MSBuildThisFileDirectory)Directory.Build.props" Pack="false" PackagePath="\" />
+  </ItemGroup>
 </Project>

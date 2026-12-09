@@ -29,6 +29,21 @@ public static class UaMessageEncoding
     /// </summary>
     private static ByteBlock? _cachedBuffer;
 
+    /// <summary>仅在自定义解码结果为坏状态时复核原始标准消息，完整正文及响应头一致才确认对端错误。</summary>
+    internal static bool MatchesServiceError(ref UaBinaryReader source, uint encodingId, uint handle, uint status)
+    {
+        try
+        {
+            var response = UaProtocolCodec.Decode(encodingId, ref source) as IUaServiceResponse;
+            source.EnsureEnd();
+            return response?.ResponseHeader is { } header && header.RequestHandle == handle && header.ServiceResult == status;
+        }
+        catch (UaException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// 编码类型编号及正文，返回自有数组用于跨异步传输。
     /// </summary>
@@ -113,12 +128,7 @@ public static class UaMessageEncoding
         var buffer = RentEncodingBuffer();
         try
         {
-            var writer = new UaBinaryWriter(buffer, limits);
-            writer.WriteNodeId(new UaNodeId(request.BinaryEncodingId));
-            if (request is IUaBinaryRequest binary)
-                binary.Encode(ref writer, in requestHeader);
-            else
-                request.Encode(ref writer, requestHeader.ToModel());
+            WriteRequest(request, in requestHeader, buffer, limits);
             return buffer;
         }
         catch
@@ -126,6 +136,18 @@ public static class UaMessageEncoding
             ReturnEncodingBuffer(buffer);
             throw;
         }
+    }
+
+    /// <summary>普通和有预算输出共用唯一请求编码入口，保留生成快照与外部请求独占头的原合同。</summary>
+    internal static void WriteRequest(IUaServiceRequest request, in UaRequestHeaderSnapshot requestHeader,
+        IBufferWriter<byte> output, UaEncodingLimits? limits = null)
+    {
+        var writer = new UaBinaryWriter(output, limits);
+        writer.WriteNodeId(new UaNodeId(request.BinaryEncodingId));
+        if (request is IUaBinaryRequest binary)
+            binary.Encode(ref writer, in requestHeader);
+        else
+            request.Encode(ref writer, requestHeader.ToModel());
     }
 
     /// <summary>
@@ -211,7 +233,7 @@ public static class UaMessageEncoding
             return null;
         if (value.Encoding == UaExtensionObjectEncodings.Binary && value.DeferredBody is { } deferred && deferred.TryGetSequence(out var sequence))
         {
-            var segmented = new UaBinaryReader(sequence, limits);
+            var segmented = new UaBinaryReader(sequence, limits, responseTextCache: deferred.TextCache);
             var decoded = UaProtocolCodec.Decode(value.EncodingId.NumericIdentifier, ref segmented);
             if (decoded != null) segmented.EnsureEnd();
             return decoded;
@@ -225,7 +247,7 @@ public static class UaMessageEncoding
             return xmlValue;
         }
         if (value.Encoding != UaExtensionObjectEncodings.Binary) return null;
-        var reader = new UaBinaryReader(body.Span, limits);
+        var reader = new UaBinaryReader(body, limits, false, responseTextCache: value.DeferredBody?.TextCache);
         var result = UaProtocolCodec.Decode(value.EncodingId.NumericIdentifier, ref reader);
         if (result != null)
             reader.EnsureEnd();

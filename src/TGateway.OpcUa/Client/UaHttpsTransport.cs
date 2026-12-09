@@ -286,13 +286,17 @@ public sealed class UaHttpsTransport : IUaServiceTransport, IAsyncDisposable
             reader.EnsureEnd();
             if (fault.ResponseHeader == null || fault.ResponseHeader.RequestHandle != handle || (fault.ResponseHeader.ServiceResult & UaStatusCodeMasks.BadSeverity) == 0)
                 throw new UaException(UaStatusCodes.BadDecodingError, "The HTTPS ServiceFault has an invalid request handle or severity.");
-            throw new UaException(fault.ResponseHeader.ServiceResult, "The HTTPS peer returned a UA ServiceFault.");
+            throw new UaException(fault.ResponseHeader.ServiceResult, "The HTTPS peer returned a UA ServiceFault.") { IsServiceResponse = true };
         }
         if (id.NumericIdentifier != UaServiceCatalog.ResponseEncodingId(requestEncoding))
             throw new UaException(UaStatusCodes.BadDecodingError, "The HTTPS response type does not match its request.");
+        var source = reader;
         var result = decoder(ref reader);
         reader.EnsureEnd();
-        return ValidateResponse(result, handle);
+        return ValidateResponse(result, handle, result?.ResponseHeader != null
+            && ((result.ResponseHeader.ServiceResult & UaStatusCodeMasks.BadSeverity) == 0
+                || UaMessageEncoding.MatchesServiceError(ref source, id.NumericIdentifier,
+                    handle, result.ResponseHeader.ServiceResult)));
     }
 
     /// <summary>按现代数据类型信封验证真实响应，普通服务直接使用模型；显式Binary委托仍消费准确正文且缓冲清零。</summary>
@@ -308,12 +312,12 @@ public sealed class UaHttpsTransport : IUaServiceTransport, IAsyncDisposable
         {
             if (fault.ResponseHeader == null || fault.ResponseHeader.RequestHandle != handle || (fault.ResponseHeader.ServiceResult & UaStatusCodeMasks.BadSeverity) == 0)
                 throw new UaException(UaStatusCodes.BadDecodingError, "The HTTPS JSON ServiceFault has an invalid request handle or severity.");
-            throw new UaException(fault.ResponseHeader.ServiceResult, "The HTTPS peer returned a UA ServiceFault.");
+            throw new UaException(fault.ResponseHeader.ServiceResult, "The HTTPS peer returned a UA ServiceFault.") { IsServiceResponse = true };
         }
         if (response.BinaryEncodingId != UaServiceCatalog.ResponseEncodingId(requestEncoding))
             throw new UaException(UaStatusCodes.BadDecodingError, "The HTTPS JSON response type does not match its request.");
         ValidateResponse(response, handle);
-        if (responseConverter != null) return ValidateResponse(responseConverter(response), handle);
+        if (responseConverter != null) return ValidateResponse(responseConverter(response), handle, false);
         var buffer = new ArrayBufferWriter<byte>();
         try
         {
@@ -322,18 +326,18 @@ public sealed class UaHttpsTransport : IUaServiceTransport, IAsyncDisposable
             var reader = new UaBinaryReader(buffer.WrittenSpan, _options.Limits);
             var result = decoder(ref reader);
             reader.EnsureEnd();
-            return ValidateResponse(result, handle);
+            return ValidateResponse(result, handle, false);
         }
         finally { buffer.Clear(); }
     }
 
     /// <summary>解码或自定义转换都不能绕过准确关联与服务错误检查，模型必须拥有完整有效响应头。</summary>
-    private static T ValidateResponse<T>(T result, uint handle) where T : IUaServiceResponse
+    private static T ValidateResponse<T>(T result, uint handle, bool serviceResponse = true) where T : IUaServiceResponse
     {
         if (result?.ResponseHeader == null || result.ResponseHeader.RequestHandle != handle)
             throw new UaException(UaStatusCodes.BadDecodingError, "The HTTPS response handle does not match its request.");
         if ((result.ResponseHeader.ServiceResult & UaStatusCodeMasks.BadSeverity) != 0)
-            throw new UaException(result.ResponseHeader.ServiceResult, "The HTTPS UA service failed.");
+            throw new UaException(result.ResponseHeader.ServiceResult, "The HTTPS UA service failed.") { IsServiceResponse = serviceResponse };
         return result;
     }
 

@@ -23,6 +23,9 @@ public sealed class UaFileHistoryStore : UaMemoryHistoryStore
     /// </summary>
     private const int LengthBytes = sizeof(int), HashBytes = SHA256.HashSizeInBytes;
 
+    /// <summary>DataValue 的值存在位及 Variant 的内置类型位，供已编码归档选择非递归路径。</summary>
+    private const byte ValuePresentMask = 1, VariantTypeMask = 0x3f;
+
     /// <summary>
     /// 当前实例独占写句柄，FileShare.Read 允许只读诊断但禁止第二个写入者。
     /// </summary>
@@ -101,11 +104,21 @@ public sealed class UaFileHistoryStore : UaMemoryHistoryStore
     }
 
     /// <summary>
-    /// 已编码归档值只在实际持久化时解码为标准详情，内存实现不产生额外值图副本。
+    /// 非递归归档值直接复用独占正文，递归类型仍经完整解码与编码验证外层增加的深度。
     /// </summary>
     protected override void PersistValue(UaNodeId nodeId, PerformUpdateType mode, ReadOnlySpan<byte> body, UaHistoryUpdateContext context)
     {
         if (_replaying) return;
+        if ((body[0] & ValuePresentMask) == 0 || (UaBuiltInType)(body[1] & VariantTypeMask) < UaBuiltInType.DataValue)
+        {
+            ValidateNamespace(nodeId);
+            using var output = UaMessageEncoding.CreateBuffer();
+            var writer = new UaBinaryWriter(output);
+            var position = WriteHeader(ref writer, UaBinaryEncodingIds.UpdateDataDetails, context);
+            UaProtocolCodec.WriteUpdateDataDetailsEncodedDataValue(ref writer, nodeId, mode, body);
+            Commit(output.TotalMemory.Span[..writer.WrittenCount], position);
+            return;
+        }
         var reader = new UaBinaryReader(body);
         var value = reader.ReadDataValue();
         reader.EnsureEnd();
@@ -119,25 +132,37 @@ public sealed class UaFileHistoryStore : UaMemoryHistoryStore
     {
         ValidateNamespace(details);
         if (_replaying) return;
-        if (_faulted)
-            throw new UaException(UaStatusCodes.BadResourceUnavailable, "The history journal is in a failed state.");
         using var output = UaMessageEncoding.CreateBuffer();
         var writer = new UaBinaryWriter(output);
+        var position = WriteHeader(ref writer, details.BinaryEncodingId, context);
+        details.Encode(ref writer);
+        Commit(output.TotalMemory.Span[..writer.WrittenCount], position);
+    }
+
+    /// <summary>普通详情与已编码值共用故障状态和日志外壳，在正文后回填同一个长度位置。</summary>
+    private int WriteHeader(ref UaBinaryWriter writer, uint encodingId, UaHistoryUpdateContext context)
+    {
+        if (_faulted)
+            throw new UaException(UaStatusCodes.BadResourceUnavailable, "The history journal is in a failed state.");
         writer.WriteDateTime(context.ModificationTime);
         writer.WriteString(context.UserName);
-        writer.WriteNodeId(new UaNodeId(details.BinaryEncodingId));
+        writer.WriteNodeId(new UaNodeId(encodingId));
         writer.WriteByte((byte)UaExtensionObjectEncodings.Binary);
         var lengthPosition = writer.WrittenCount;
         writer.WriteInt32(0);
-        var bodyPosition = writer.WrittenCount;
-        details.Encode(ref writer);
-        var bodyLength = writer.WrittenCount - bodyPosition;
+        return lengthPosition;
+    }
+
+    /// <summary>同一正文限额和提交边界用于两种来源，追加成功前不发布内存记录。</summary>
+    private void Commit(Span<byte> record, int lengthPosition)
+    {
+        var bodyLength = record.Length - lengthPosition - LengthBytes;
         if (bodyLength > UaEncodingLimits.Default.MaxByteStringLength)
             throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The history update body exceeds the encoding limit.");
-        BinaryPrimitives.WriteInt32LittleEndian(output.TotalMemory.Span.Slice(lengthPosition, LengthBytes), bodyLength);
+        BinaryPrimitives.WriteInt32LittleEndian(record.Slice(lengthPosition, LengthBytes), bodyLength);
         try
         {
-            Append(output.Span);
+            Append(record);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -216,6 +241,12 @@ public sealed class UaFileHistoryStore : UaMemoryHistoryStore
             UpdateEventDetails value => value.NodeId, DeleteEventDetails value => value.NodeId,
             DeleteAtTimeDetails value => value.NodeId, DeleteRawModifiedDetails value => value.NodeId,
             _ => throw new UaException(UaStatusCodes.BadHistoryOperationUnsupported, "The journal update type is not supported.") };
+        ValidateNamespace(id);
+    }
+
+    /// <summary>顶层节点必须属于日志头固定的命名空间表，原始值和完整详情沿用相同检查。</summary>
+    private void ValidateNamespace(UaNodeId id)
+    {
         if (id.NamespaceIndex >= _namespaceCount)
             throw new UaException(UaStatusCodes.BadNodeIdInvalid, "The history node namespace is not present in the journal header.");
     }

@@ -128,7 +128,9 @@ public sealed class UaAlarmSuppressionEngine : IDisposable
         _plan.Clear();
         _nextSuppressed.Clear();
         _nextFirst.Clear();
-        var modelVersion = _manager.Server.AddressSpace.ModelVersion;
+        var space = _manager.Server.AddressSpace;
+        var modelVersion = space.ModelVersion;
+        var modelMutation = space.ModelMutationStamp;
         foreach (var rule in _rules.Values)
         {
             var retired = clear || rule.Group.NodeId == excludedGroup || rule.Group.Node.IsDeleted || rule.FirstAlarm != null && !_manager.Owns(rule.FirstAlarm);
@@ -138,7 +140,7 @@ public sealed class UaAlarmSuppressionEngine : IDisposable
             rule.Group.CollectAlarms(_nextSuppressed, rule.FirstAlarm);
             if (rule.FirstAlarm != null) _nextFirst.Add(rule.FirstAlarm);
         }
-        if (modelVersion != _manager.Server.AddressSpace.ModelVersion)
+        if (modelVersion != space.ModelVersion || modelMutation != space.ModelMutationStamp)
             throw new UaException(UaStatusCodes.BadInvalidState, "The alarm model changed while suppression sources were being sampled.");
         _affected.Clear();
         _affected.UnionWith(_suppressed);

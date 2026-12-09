@@ -14,6 +14,11 @@ internal sealed class EncodingInputFilter : IFilter
         (Environment.GetEnvironmentVariable("OPCUA_BENCHMARK_INPUTS") ?? string.Empty)
             .Split(';', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
 
+    /// <summary>共同入口排除必须借助外部模型才能解码的正文，交互菜单与自动作业保持相同边界。</summary>
+    internal static bool IsSupported(object? input, string methodName)
+        => input is not TextEncodingInput { RequiresMetadata: true }
+            || !methodName.EndsWith("Decode", StringComparison.Ordinal);
+
     /// <summary>基准参数携带准确的元数据要求，过滤结果同时由运行器的操作身份合同核对。</summary>
     public bool Predicate(BenchmarkCase benchmarkCase)
     {
@@ -21,8 +26,7 @@ internal sealed class EncodingInputFilter : IFilter
         {
             if (parameter.Name == "Input" && _selectedInputs.Count != 0
                 && !_selectedInputs.Contains(parameter.Value.ToString()!)) return false;
-            if (parameter.Value is TextEncodingInput { RequiresMetadata: true }
-                && benchmarkCase.Descriptor.WorkloadMethod.Name.EndsWith("Decode", StringComparison.Ordinal)) return false;
+            if (!IsSupported(parameter.Value, benchmarkCase.Descriptor.WorkloadMethod.Name)) return false;
         }
         return true;
     }

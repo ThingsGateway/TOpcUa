@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Text;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace TGateway.OpcUa;
 
@@ -9,6 +10,9 @@ namespace TGateway.OpcUa;
 /// </summary>
 public readonly struct UaNodeId : IEquatable<UaNodeId>
 {
+    /// <summary>数值身份仅含命名空间与 UInt32，可作为不可变装箱跨读取器复用。</summary>
+    internal const byte NumericKind = 0;
+
     /// <summary>
     /// GUID 标识在节点值中的形式编号，供解码器识别可安全共享的不可变身份。
     /// </summary>
@@ -20,14 +24,19 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
     internal const byte OpaqueKind = 3;
 
     /// <summary>
-    /// 非数值形式的稳定标识，GUID 仅在构造时装箱一次。
+    /// 非数值形式的稳定标识，GUID 的后十二字节可由相邻身份共享不可变装箱。
     /// </summary>
     private readonly object? _identifier;
 
     /// <summary>
-    /// 数值标识，默认值对应 ns=0;i=0。
+    /// 数值身份或 GUID 的前四字节，公开数值属性只对数值身份暴露此字段。
     /// </summary>
-    public uint NumericIdentifier { get; }
+    private readonly uint _numericIdentifier;
+
+    /// <summary>
+    /// 数值标识，其他身份形式返回零，默认值对应 ns=0;i=0。
+    /// </summary>
+    public uint NumericIdentifier => Kind == NumericKind ? _numericIdentifier : 0;
 
     /// <summary>
     /// 当前会话内的命名空间索引。
@@ -47,7 +56,16 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
     /// <summary>
     /// GUID 标识；其他标识形式返回空 GUID。
     /// </summary>
-    public Guid GuidIdentifier => _identifier is Guid value ? value : default;
+    public Guid GuidIdentifier
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get
+        {
+            if (_identifier is not Guid value) return default;
+            Unsafe.As<Guid, uint>(ref value) = _numericIdentifier;
+            return value;
+        }
+    }
 
     /// <summary>
     /// 只读字节标识，底层存储归节点值所有。
@@ -70,7 +88,7 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
     /// </summary>
     public UaNodeId(uint identifier, ushort namespaceIndex = 0)
     {
-        NumericIdentifier = identifier;
+        _numericIdentifier = identifier;
         NamespaceIndex = namespaceIndex;
         Kind = 0;
         _identifier = null;
@@ -90,11 +108,41 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
     /// <summary>
     /// 构造 GUID 节点标识。
     /// </summary>
-    public UaNodeId(Guid identifier, ushort namespaceIndex = 0)
+    public UaNodeId(Guid identifier, ushort namespaceIndex = 0) : this(identifier, namespaceIndex, default)
     {
-        _identifier = identifier;
+    }
+
+    /// <summary>
+    /// GUID 首字段内联保存；相邻节点仅在其余十二字节完全相同时共享旧装箱，命名空间保持独立。
+    /// </summary>
+    internal UaNodeId(Guid identifier, ushort namespaceIndex, UaNodeId previous)
+    {
         NamespaceIndex = namespaceIndex;
         Kind = GuidKind;
+        _numericIdentifier = Unsafe.As<Guid, uint>(ref identifier);
+        if (previous.Kind == GuidKind && previous.HasGuidSuffix(identifier))
+        {
+            _identifier = previous._identifier;
+            return;
+        }
+        _identifier = identifier;
+    }
+
+    /// <summary>完整 GUID 比较先核对内联首字段，再直接读取不可变后缀，避免在缓存探测中重建临时 GUID。</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool HasGuidIdentifier(Guid identifier)
+        => Kind == GuidKind && _numericIdentifier == Unsafe.As<Guid, uint>(ref identifier)
+            && HasGuidSuffix(identifier);
+
+    /// <summary>仅供已确认 GUID 形式的内部路径使用，以两个原始字段比较全部十二字节后缀。</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool HasGuidSuffix(Guid identifier)
+    {
+        ref var stored = ref Unsafe.Unbox<Guid>(_identifier!);
+        return Unsafe.Add(ref Unsafe.As<Guid, uint>(ref stored), 1)
+                == Unsafe.Add(ref Unsafe.As<Guid, uint>(ref identifier), 1)
+            && Unsafe.Add(ref Unsafe.As<Guid, ulong>(ref stored), 1)
+                == Unsafe.Add(ref Unsafe.As<Guid, ulong>(ref identifier), 1);
     }
 
     /// <summary>
@@ -127,41 +175,48 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
     public static UaNodeId Parse(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return ParseText(text.AsSpan());
+        UaGuidNodeIdCache guidNodeIds = default;
+        return ParseText(text.AsSpan(), ref guidNodeIds);
     }
 
     /// <summary>
     /// 同步解析借用文本中的命名空间和标识，让外层前缀解析复用同一规则而无需复制切片。
     /// </summary>
-    internal static UaNodeId ParseText(ReadOnlySpan<char> value)
+    internal static UaNodeId ParseText(ReadOnlySpan<char> value, ref UaGuidNodeIdCache guidNodeIds)
     {
         ushort ns = 0;
         if (value.StartsWith("ns=", StringComparison.Ordinal))
         {
             var separator = value.IndexOf(';');
             if (separator < 0 || !ushort.TryParse(value[3..separator], NumberStyles.None, CultureInfo.InvariantCulture, out ns))
-                throw new FormatException("Invalid NodeId namespace index.");
+                throw new UaNodeIdParseException(UaNodeIdParseError.InvalidNamespaceIndex, "Invalid NodeId namespace index.");
             value = value[(separator + 1)..];
         }
-        return ParseIdentifier(value, ns);
+        return ParseIdentifier(value, ns, ref guidNodeIds);
     }
 
     /// <summary>
     /// 在已解析的命名空间中构造四种身份，不因标识正文为零或空而丢弃非标准命名空间。
     /// </summary>
-    internal static UaNodeId ParseIdentifier(ReadOnlySpan<char> value, ushort namespaceIndex)
+    internal static UaNodeId ParseIdentifier(ReadOnlySpan<char> value, ushort namespaceIndex, ref UaGuidNodeIdCache guidNodeIds)
     {
         if (value.Length < 2 || value[1] != '=')
         {
-            throw new FormatException("Invalid NodeId identifier.");
+            if (value.StartsWith("nsu=", StringComparison.Ordinal))
+                throw new UaNodeIdParseException(UaNodeIdParseError.NamespaceUriNotSupported, "A namespace URI requires a text encoding context.");
+            throw new UaNodeIdParseException(UaNodeIdParseError.IdentifierMissing, "Invalid NodeId identifier.");
         }
         return value[0] switch
         {
-            'i' => new UaNodeId(uint.Parse(value[2..], NumberStyles.None, CultureInfo.InvariantCulture), namespaceIndex),
+            'i' => uint.TryParse(value[2..], NumberStyles.None, CultureInfo.InvariantCulture, out var numeric)
+                ? new UaNodeId(numeric, namespaceIndex)
+                : throw new UaNodeIdParseException(UaNodeIdParseError.InvalidNumericIdentifier, "Invalid numeric NodeId identifier."),
             's' => new UaNodeId(value[2..].ToString(), namespaceIndex),
-            'g' => new UaNodeId(Guid.ParseExact(value[2..], "D"), namespaceIndex),
+            'g' => Guid.TryParseExact(value[2..], "D", out var guid)
+                ? guidNodeIds.GetOrCreate(guid, namespaceIndex)
+                : throw new UaNodeIdParseException(UaNodeIdParseError.InvalidGuidIdentifier, "Invalid GUID NodeId identifier."),
             'b' => FromOwnedOpaque(ParseOpaqueIdentifier(value[2..]), namespaceIndex),
-            _ => throw new FormatException("Unsupported NodeId identifier kind.")
+            _ => throw new UaNodeIdParseException(UaNodeIdParseError.InvalidIdentifierType, "Unsupported NodeId identifier kind.")
         };
     }
 
@@ -171,12 +226,19 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
     private static byte[] ParseOpaqueIdentifier(ReadOnlySpan<char> text)
     {
         if (!Base64.IsValid(text, out var length))
-            return Convert.FromBase64String(text.ToString());
+        {
+            try { return Convert.FromBase64String(text.ToString()); }
+            catch (FormatException exception)
+            {
+                throw new UaNodeIdParseException(UaNodeIdParseError.InvalidOpaqueIdentifier,
+                    "Invalid NodeId Base64 identifier.", exception);
+            }
+        }
         if (length == 0)
             return Array.Empty<byte>();
         var bytes = new byte[length];
         if (!Convert.TryFromBase64Chars(text, bytes, out var written) || written != length)
-            throw new FormatException("Invalid NodeId Base64 identifier.");
+            throw new UaNodeIdParseException(UaNodeIdParseError.InvalidOpaqueIdentifier, "Invalid NodeId Base64 identifier.");
         return bytes;
     }
 
@@ -214,6 +276,8 @@ public readonly struct UaNodeId : IEquatable<UaNodeId>
             hash.AddBytes(OpaqueIdentifier.Span);
         else if (Kind == 0)
             hash.Add(NumericIdentifier);
+        else if (Kind == GuidKind)
+            hash.Add(GuidIdentifier);
         else
             hash.Add(_identifier);
         return hash.ToHashCode();

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 
 using TGateway.OpcUa.Protocol;
 
@@ -30,9 +31,9 @@ internal sealed class UaRolePermissions
     private readonly Dictionary<UaNodeId, PermissionType> _permissions;
 
     /// <summary>
-    /// 编译后缓存独占编码，读取属性时再复制正文，外部响应不能污染已安装的权限声明。
+    /// 首次属性读取时缓存独占编码；普通授权只查询权限表，外部响应不能改写已发布的正文。
     /// </summary>
-    private readonly UaExtensionObject[] _encoded;
+    private UaExtensionObject[]? _encoded;
 
     /// <summary>
     /// 保留空声明与属性缺失的区别，权限选择时空声明仍回退默认值。
@@ -54,10 +55,6 @@ internal sealed class UaRolePermissions
             _permissions.TryGetValue(value.RoleId, out var previous);
             _permissions[value.RoleId] = previous | value.Permissions;
         }
-        _encoded = new UaExtensionObject[_permissions.Count];
-        var index = 0;
-        foreach (var entry in _permissions)
-            _encoded[index++] = UaMessageEncoding.EncodeExtension(new RolePermissionType { RoleId = entry.Key, Permissions = entry.Value });
     }
 
     /// <summary>
@@ -70,9 +67,28 @@ internal sealed class UaRolePermissions
     /// </summary>
     internal UaExtensionObject[] Encode()
     {
-        var values = new UaExtensionObject[_encoded.Length];
+        var encoded = Volatile.Read(ref _encoded) ?? CreateEncoded();
+        var values = new UaExtensionObject[encoded.Length];
         for (var index = 0; index < values.Length; index++)
-            values[index] = _encoded[index] with { Body = _encoded[index].Body?.AsSpan().ToArray() };
+            values[index] = encoded[index] with { Body = encoded[index].Body?.AsSpan().ToArray() };
         return values;
+    }
+
+    /// <summary>首次读取在私有权限表锁内发布完整正文，后续读取只需取得已发布数组。</summary>
+    private UaExtensionObject[] CreateEncoded()
+    {
+        lock (_permissions)
+        {
+            var encoded = _encoded;
+            if (encoded == null)
+            {
+                encoded = _permissions.Count == 0 ? Array.Empty<UaExtensionObject>() : new UaExtensionObject[_permissions.Count];
+                var index = 0;
+                foreach (var entry in _permissions)
+                    encoded[index++] = UaMessageEncoding.EncodeExtension(new RolePermissionType { RoleId = entry.Key, Permissions = entry.Value });
+                Volatile.Write(ref _encoded, encoded);
+            }
+            return encoded;
+        }
     }
 }

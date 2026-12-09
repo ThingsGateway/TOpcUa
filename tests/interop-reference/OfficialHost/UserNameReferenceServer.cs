@@ -32,21 +32,25 @@ internal sealed class UserNameReferenceServer : StandardServer
     {
         base.OnServerStarted(server);
         if (OfficialUserNames.Enabled)
-            server.IdentityRegistry.Register(new UserNamePasswordAuthenticator(ValidateAsync));
+            server.IdentityRegistry.Register(new UserNamePasswordAuthenticator((token, cancellationToken) =>
+                ValidateAsync(token, server.MessageContext, cancellationToken)));
         if (_certificateAuthenticator != null)
             server.IdentityRegistry.Register(_certificateAuthenticator);
     }
 
     /// <summary>
-    /// 错误凭据精确返回权限拒绝；正确凭据由官方 UserIdentity 表示，不调用新驱动代码。
+    /// 全 None 端点由官方处理器展开未加密令牌，再验证独立凭据；安全令牌沿用服务器已解密的结果。
     /// </summary>
-    private static ValueTask<IUserIdentity> ValidateAsync(UserNameIdentityTokenHandler token, CancellationToken cancellationToken)
+    private static async ValueTask<IUserIdentity> ValidateAsync(UserNameIdentityTokenHandler token, IServiceMessageContext context,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (token.DecryptedPassword == null)
+            await token.DecryptAsync(null!, null!, SecurityPolicies.None, context, ct: cancellationToken);
         if (token.UserName != OfficialUserNames.UserName || token.DecryptedPassword == null
             || !token.DecryptedPassword.AsSpan().SequenceEqual(OfficialUserNames.Password))
             throw new ServiceResultException(StatusCodes.BadUserAccessDenied);
         Console.WriteLine("IdentityVerification: UserName; official server validated exact credentials.");
-        return ValueTask.FromResult<IUserIdentity>(new UserIdentity(token));
+        return new UserIdentity(token);
     }
 }

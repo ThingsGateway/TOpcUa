@@ -10,16 +10,41 @@ namespace TGateway.OpcUa.Generators;
 internal static class UaStandardTypeEmitter
 {
     /// <summary>
-    /// 节点先于父链发布；每个地址空间独占自己的元数据，已有基础节点不被重复替换。
+    /// 节点先于父链发布；固定定义正文只读共享，已有基础节点不被重复替换。
     /// </summary>
     internal static string Emit(ProtocolModel model)
     {
-        var builder = new StringBuilder("#nullable enable\nusing System;\nusing TGateway.OpcUa.Protocol;\n\nnamespace TGateway.OpcUa;\n\n")
-            .Append("/// <summary>\n/// 源生成的标准数据类型节点及独立编码节点，只包含冻结 NodeSet 实际声明的地址空间类型。\n/// </summary>\ninternal static class UaStandardDataTypes\n{\n")
-            .Append("    /// <summary>\n    /// 安装当前标准类型及可发现的定义和编码，不扫描程序集或读取外部模型文件。\n    /// </summary>\n")
-            .Append("    internal static void Install(UaAddressSpace space)\n    {\n");
+        var builder = new StringBuilder("#nullable enable\nusing System;\nusing System.Collections.Generic;\nusing TGateway.OpcUa.Protocol;\n\nnamespace TGateway.OpcUa;\n\n")
+            .Append("/// <summary>\n/// 源生成的标准数据类型节点及独立编码节点，只包含冻结 NodeSet 实际声明的地址空间类型。\n/// </summary>\ninternal static class UaStandardDataTypes\n{\n");
+        builder.Append("    /// <summary>标准类型父关系的数量，用于一次预留索引容量。</summary>\n    internal const int ParentCount = ")
+            .Append(model.AddressSpaceTypes.Count(item => model.ParentDataTypeIds[item.Value.DataTypeId] != 0)).Append(";\n\n")
+            .Append("    /// <summary>标准二进制和XML编码节点的数量，用于一次预留编码索引容量。</summary>\n    internal const int EncodingCount = ")
+            .Append(model.Types.Where(type => model.AddressSpaceTypes.ContainsKey(type.Name)).Sum(type => type.XmlId == 0 ? 1 : 2)).Append(";\n\n");
         foreach (var item in model.AddressSpaceTypes)
-            builder.Append("        Add").Append(item.Key).Append("(space);\n");
+        {
+            var type = model.Types.SingleOrDefault(type => type.Name == item.Key);
+            if (type == null && !model.Enums.ContainsKey(item.Key)) continue;
+            builder.Append("    /// <summary>").Append(item.Key)
+                .Append(" 的固定正文只编码一次，节点读回复制正文，避免长期保留完整定义对象图。</summary>\n    private static readonly UaExtensionObject Definition")
+                .Append(item.Key).Append(" = UaMessageEncoding.EncodeExtension(");
+            if (type != null) AppendStructureDefinition(builder, model, type);
+            else AppendEnumDefinition(builder, item.Value);
+            builder.Append(");\n\n");
+        }
+        builder.Append("    /// <summary>\n    /// 安装当前标准类型及可发现的定义和编码，不扫描程序集或读取外部模型文件。\n    /// </summary>\n")
+            .Append("    internal static void Install(UaAddressSpace space)\n    {\n")
+            .Append("        var nodes = new List<UaNode>(").Append(model.AddressSpaceTypes.Count).Append(" + EncodingCount);\n");
+        foreach (var item in model.AddressSpaceTypes)
+            builder.Append("        Add").Append(item.Key).Append("(space, nodes);\n");
+        builder.Append("        space.AddNodes(nodes);\n");
+        foreach (var type in model.Types.Where(type => model.AddressSpaceTypes.ContainsKey(type.Name)))
+        {
+            builder.Append("        space.AddReference(new UaNodeId(UaDataTypeIds.").Append(type.Name)
+                .Append("), UaNodeIds.HasEncoding, new UaNodeId(UaBinaryEncodingIds.").Append(type.Name).Append("));\n");
+            if (type.XmlId != 0)
+                builder.Append("        space.AddReference(new UaNodeId(UaDataTypeIds.").Append(type.Name)
+                    .Append("), UaNodeIds.HasEncoding, UaXmlEncodingIds.").Append(type.Name).Append(");\n");
+        }
         foreach (var item in model.AddressSpaceTypes)
         {
             var parent = model.ParentDataTypeIds[item.Value.DataTypeId];
@@ -33,14 +58,17 @@ internal static class UaStandardTypeEmitter
         {
             var type = model.Types.SingleOrDefault(type => type.Name == item.Key);
             builder.Append("    /// <summary>\n    /// 发布 ").Append(item.Key).Append(" 的标准声明，已有实例保持其所有权和生命周期。\n    /// </summary>\n")
-                .Append("    private static void Add").Append(item.Key).Append("(UaAddressSpace space)\n    {\n")
+                .Append("    private static void Add").Append(item.Key).Append("(UaAddressSpace space, List<UaNode> nodes)\n    {\n")
                 .Append("        var id = new UaNodeId(UaDataTypeIds.").Append(item.Key).Append(");\n")
                 .Append("        if (!space.TryGetNode(id, out _))\n        {\n")
-                .Append("            space.AddNode(new UaNode(id, NodeClass.DataType, new UaQualifiedName(0, \"").Append(item.Key)
-                .Append("\"), new UaLocalizedText(\"").Append(item.Key).Append("\"),\n                options: new UaNodeOptions { IsAbstract = ")
-                .Append(item.Value.IsAbstract ? "true" : "false").Append(" }");
-            if (type != null) AppendStructureDefinition(builder, model, type);
-            else if (model.Enums.ContainsKey(item.Key)) AppendEnumDefinition(builder, item.Value);
+                .Append("            nodes.Add(new UaNode(id, ");
+            if (type == null && !model.Enums.ContainsKey(item.Key)) builder.Append("NodeClass.DataType, ");
+            builder.Append("new UaQualifiedName(0, \"").Append(item.Key)
+                .Append("\"), new UaLocalizedText(\"").Append(item.Key).Append("\")");
+            if (type != null || model.Enums.ContainsKey(item.Key))
+                builder.Append(", ").Append(item.Value.IsAbstract ? "true" : "false").Append(", Definition").Append(item.Key);
+            else if (item.Value.IsAbstract)
+                builder.Append(",\n                options: new UaNodeOptions { IsAbstract = true }");
             builder.Append("));\n        }\n");
             if (type != null)
             {
@@ -61,7 +89,7 @@ internal static class UaStandardTypeEmitter
         var kind = fields.Any(field => field.IsOptional) ? "StructureWithOptionalFields" : type.Name == "Union" ? "Union" : "Structure";
         var parent = model.ParentDataTypeIds[type.DataTypeId];
         var parentName = model.DataTypeIds.Single(item => item.Value == parent).Key;
-        builder.Append(",\n                dataTypeDefinition: new StructureDefinition\n                {\n")
+        builder.Append("new StructureDefinition\n                {\n")
             .Append("                    BaseDataType = new UaNodeId(UaDataTypeIds.").Append(parentName).Append("),\n")
             .Append("                    DefaultEncodingId = new UaNodeId(UaBinaryEncodingIds.").Append(type.Name).Append("),\n")
             .Append("                    StructureType = StructureType.").Append(kind).Append(",\n")
@@ -83,7 +111,7 @@ internal static class UaStandardTypeEmitter
     /// </summary>
     private static void AppendEnumDefinition(StringBuilder builder, ProtocolNode node)
     {
-        builder.Append(",\n                dataTypeDefinition: new EnumDefinition { Fields = new EnumField[]\n                {\n");
+        builder.Append("new EnumDefinition { Fields = new EnumField[]\n                {\n");
         foreach (var value in node.Values)
             builder.Append("                    new EnumField { Name = \"").Append(value.Name).Append("\", Value = ").Append(value.Number)
                 .Append("L, DisplayName = new UaLocalizedText(\"").Append(value.Name).Append("\") },\n");
@@ -99,9 +127,8 @@ internal static class UaStandardTypeEmitter
         builder.Append("        var ").Append(variable).Append(" = ").Append(xml ? "UaXmlEncodingIds." : "new UaNodeId(UaBinaryEncodingIds.")
             .Append(name).Append(xml ? ";\n" : ");\n")
             .Append("        if (!space.TryGetNode(").Append(variable).Append(", out _))\n")
-            .Append("            space.AddNode(new UaNode(").Append(variable).Append(", NodeClass.Object, new UaQualifiedName(0, UaXmlNames.")
+            .Append("            nodes.Add(new UaNode(").Append(variable).Append(", NodeClass.Object, new UaQualifiedName(0, UaXmlNames.")
             .Append(xml ? "DefaultXml" : "DefaultBinary").Append("), new UaLocalizedText(UaXmlNames.").Append(xml ? "DefaultXml" : "DefaultBinary")
-            .Append("), typeDefinition: UaNodeIds.DataTypeEncodingType));\n")
-            .Append("        space.AddReference(id, UaNodeIds.HasEncoding, ").Append(variable).Append(");\n");
+            .Append("), typeDefinition: UaNodeIds.DataTypeEncodingType));\n");
     }
 }

@@ -119,6 +119,33 @@ public class LocalizedTextDecodingBenchmarks
         return sum;
     }
 
+    /// <summary>消费相同的语言和正文，通过强类型访问器保留无装箱路径。</summary>
+    public int FoundationDecodeTyped()
+    {
+        var reader = new UaBinaryReader(_encoded);
+        var sum = 0;
+        for (var index = 0; index < Count; index++)
+        {
+            var text = reader.ReadVariant().GetLocalizedText();
+            sum += (text.Text?.Length ?? 0) + (text.Locale?.Length ?? 0);
+        }
+        reader.EnsureEnd();
+        return sum;
+    }
+
+    /// <summary>官方同样经过通用对象入口再拆箱，与候选保留相同的调用方行为。</summary>
+    public int OfficialDecodeObject()
+    {
+        using var reader = new Opc.Ua.BinaryDecoder(_encoded, _context);
+        var sum = 0;
+        for (var index = 0; index < Count; index++)
+        {
+            var text = (Opc.Ua.LocalizedText)reader.ReadVariant(null).AsBoxedObject(Opc.Ua.Variant.BoxingBehavior.Legacy)!;
+            sum += (text.Text?.Length ?? 0) + (text.Locale?.Length ?? 0);
+        }
+        return sum;
+    }
+
     /// <summary>
     /// 官方解码相同标量流并消费相同字段，包含读取器创建和释放。
     /// </summary>

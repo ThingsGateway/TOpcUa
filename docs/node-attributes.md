@@ -72,6 +72,22 @@ if (response.Results![0] != UaStatusCodes.Good)
 
 撤回SubscribeToEvents会退休已排队事件和重传，恢复后只接纳新事件。撤回HistoryRead会拒绝新开读、在途打开/页面及续点交付，同时释放快照；旧续点在恢复后仍失效。HistoryWrite独立控制更新和删除，不妨碍合法读取。
 
+服务端所有者可通过 `UaAddressSpace.UpdateMetadata` 原位更新 Object 或 View 的事件能力，保留节点与已有监控项。`EventNotifier` 省略时保持原值，零值清除全部事件能力；无效位或错误节点类别使整次更新失败，其他字段也不提交。这个入口不改变客户端的 `WriteMask`。
+
+```csharp
+if (server.AddressSpace.TryGetNode(UaNodeIds.Server, out var serverNode))
+{
+    var status = server.AddressSpace.UpdateMetadata(serverNode!, new UaNodeMetadataUpdate
+    {
+        EventNotifier = EventNotifierType.SubscribeToEvents | EventNotifierType.HistoryRead
+    });
+    if (status != UaStatusCodes.Good)
+        throw new UaException(status, "The event metadata update failed.");
+}
+```
+
+历史能力位声明允许执行的操作，实际历史数据仍由已配置的 `HistoryStore` 提供。
+
 ```powershell
 python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 -- attributes-roundtrip opc.tcp://127.0.0.1:48493/attributes
 ```

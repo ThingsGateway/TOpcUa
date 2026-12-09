@@ -31,6 +31,21 @@ internal sealed class UaApplicationIdentity : IDisposable
     /// <summary>复制独立私钥句柄而复用不可变公共链，不重新解析或重复执行本地证书验证。</summary>
     internal UaApplicationIdentity Copy() => new(this);
 
+    /// <summary>为同一证书的另一策略验证私钥能力，独占新句柄并保留共同证书代次。</summary>
+    internal UaApplicationIdentity ForPolicy(UaSecurityPolicy policy, string applicationUri, string? hostName, TimeProvider timeProvider)
+        => new(this, policy, applicationUri, hostName, timeProvider);
+
+    /// <summary>仅在发布策略组前转换身份，公共链和代次不会因策略选择而改变。</summary>
+    private UaApplicationIdentity(UaApplicationIdentity source, UaSecurityPolicy policy, string applicationUri, string? hostName, TimeProvider timeProvider)
+    {
+        UaCertificateValidator.ValidateLocalIdentity(source.Certificate, applicationUri, hostName, timeProvider, policy);
+        using var certificate = X509CertificateLoader.LoadCertificate(source.Certificate.RawDataMemory.Span);
+        Certificate = policy.CreateIdentity(source.Certificate, certificate);
+        Policy = policy;
+        Encoded = source.Encoded;
+        Epoch = source.Epoch;
+    }
+
     /// <summary>仅服务器生命周期门内复制已验证身份，旧句柄在复制完成前不能被轮换释放。</summary>
     private UaApplicationIdentity(UaApplicationIdentity source)
     {

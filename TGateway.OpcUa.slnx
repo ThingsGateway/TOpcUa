@@ -49,6 +49,10 @@
     <!-- 分配诊断工具保持独立项目入口，供本地采集和离线分析使用。 -->
     <Project Path="eng/AllocationProbe/AllocationProbe.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/TGateway.OpcUa.PerformanceLauncher/TGateway.OpcUa.PerformanceLauncher.csproj" />
+    <Project Path="tools/TGateway.OpcUa.AllocationLauncher/TGateway.OpcUa.AllocationLauncher.csproj" />
+  </Folder>
   <Folder Name="/props/">
     <File Path=".editorconfig" />
     <File Path=".gitignore" />

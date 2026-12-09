@@ -11,6 +11,36 @@ namespace TGateway.OpcUa.Tests;
 /// <summary>同一响应类型反复经历成功、故障和取消，检查请求状态复用不会串接结果或取消来源。</summary>
 public sealed class ClientRequestReuseTests
 {
+    /// <summary>自定义解码器在接收回调内抛出的原异常只结束本次请求，后继请求和已返回模型继续有效。</summary>
+    [Test]
+    public async Task CustomResponseDecoderFailurePreservesFollowingRequests()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var peer = new UaTcpTestServer();
+        await using var client = new UaClient();
+        await peer.ConnectAsync(client, timeout.Token);
+        var expected = new InvalidOperationException("The custom decoder rejected the response.");
+        var rejected = client.InvokeAsync<GetEndpointsResponse>(new GetEndpointsRequest { EndpointUrl = "rejected" },
+            (ref UaBinaryReader reader) =>
+            {
+                _ = UaProtocolCodec.ReadGetEndpointsResponse(ref reader);
+                throw expected;
+            }, timeout.Token).AsTask();
+        await peer.ReplyEndpointsAsync(await peer.ReadRequestAsync(timeout.Token), timeout.Token);
+        var actual = await Assert.ThrowsAsync<InvalidOperationException>(async () => await rejected);
+        Assert.That(actual, Is.SameAs(expected));
+        var recovered = client.InvokeAsync(new GetEndpointsRequest { EndpointUrl = "recovered" },
+            static (ref UaBinaryReader reader) => UaProtocolCodec.ReadGetEndpointsResponse(ref reader), timeout.Token).AsTask();
+        await peer.ReplyEndpointsAsync(await peer.ReadRequestAsync(timeout.Token), timeout.Token);
+        var response = await recovered;
+        Assert.That(response.Endpoints![0].EndpointUrl, Is.EqualTo("recovered"));
+        var next = client.GetEndpointsAsync(new GetEndpointsRequest { EndpointUrl = "next" }, timeout.Token).AsTask();
+        await peer.ReplyEndpointsAsync(await peer.ReadRequestAsync(timeout.Token), timeout.Token);
+        Assert.That((await next).Endpoints![0].EndpointUrl, Is.EqualTo("next"));
+        Assert.That(response.Endpoints[0].EndpointUrl, Is.EqualTo("recovered"));
+        Assert.That(client.Channel!.Online, Is.True);
+    }
+
     /// <summary>同一请求并发发送时，各头独立关联响应；后续修改调用方选项不污染已经编码的头。</summary>
     [Test]
     public async Task SharedRequestPreservesIndependentInFlightHeaders()
@@ -119,6 +149,7 @@ public sealed class ClientRequestReuseTests
             }, timeout.Token);
             var fault = await Assert.ThrowsAsync<UaException>(async () => await pending);
             Assert.That(fault!.StatusCode, Is.EqualTo(UaStatusCodes.BadNotSupported));
+            Assert.That(fault.IsServiceResponse, Is.True);
 
             pending = client.GetEndpointsAsync(new GetEndpointsRequest { EndpointUrl = "wrong-handle" }, timeout.Token);
             if (convertToTask) pending = new(pending.AsTask());
@@ -130,6 +161,7 @@ public sealed class ClientRequestReuseTests
             }, timeout.Token);
             var decoding = await Assert.ThrowsAsync<UaException>(async () => await pending);
             Assert.That(decoding!.StatusCode, Is.EqualTo(UaStatusCodes.BadDecodingError));
+            Assert.That(decoding.IsServiceResponse, Is.False);
 
             var identity = "success-" + round;
             pending = client.GetEndpointsAsync(new GetEndpointsRequest { EndpointUrl = identity }, timeout.Token);

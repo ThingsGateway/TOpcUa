@@ -15,6 +15,30 @@ namespace TGateway.OpcUa.Tests;
 /// </summary>
 public sealed class HistoryDataSequenceTests
 {
+    /// <summary>空页也必须保留正确正文，但稳定读取不为逐项回调重复创建闭包和委托。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    [NonParallelizable]
+    public void EncodedPageCallbacksHaveNoPerReadAllocation(bool modified)
+    {
+        const int iterations = 128;
+        const int warmupIterations = 64;
+        const int rawPageBudget = 64;
+        const int modifiedPageBudget = 112;
+        using var source = new UaMemoryHistoryReader(Array.Empty<UaHistoryRecord>(), modified);
+        for (var index = 0; index < warmupIterations; index++) source.ReadEncoded(1, static value => value);
+        var bytes = 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var index = 0; index < iterations; index++)
+        {
+            var page = source.ReadEncoded(1, static value => value);
+            bytes += page.Body.Body!.Length;
+        }
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(bytes, Is.EqualTo(iterations * (modified ? sizeof(int) * 2 : sizeof(int))));
+        Assert.That(allocated, Is.LessThanOrEqualTo(iterations * (modified ? modifiedPageBudget : rawPageBudget)));
+    }
+
     /// <summary>
     /// 继承字段保持标准数组顺序，缺失、空数组及不同长度由生成编码器原样表示。
     /// </summary>
@@ -215,9 +239,9 @@ public sealed class HistoryDataSequenceTests
         {
             var value = new UaHistoryRecord(HistoryStoreTests.Value(index + 1, index * 10) with
                 { SourcePicoseconds = (ushort)(index + 1), ServerPicoseconds = (ushort)(index + 2) });
-            records[index] = modified ? new UaHistoryRecord(value,
+            records[index] = modified ? new UaHistoryRecord(value, new UaHistoryModification(
                 new UaHistoryUpdateContext("author " + index, HistoryStoreTests.Origin.AddDays(index + 1)),
-                index % 2 == 0 ? HistoryUpdateType.Replace : HistoryUpdateType.Delete) : value;
+                index % 2 == 0 ? HistoryUpdateType.Replace : HistoryUpdateType.Delete)) : value;
         }
         return records;
     }

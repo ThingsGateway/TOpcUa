@@ -12,8 +12,11 @@ public readonly partial record struct UaVariant
     /// </summary>
     private const ulong ArrayFlag = 1UL << 8;
 
-    /// <summary>仅含文本的本地化标量直接保存字符串，类型和存在状态由独立标志保留。</summary>
+    /// <summary>紧凑本地化标量直接保存正文，语言编号与类型、存在状态共用元数据位。</summary>
     private const ulong TextOnlyLocalizedTextFlag = 1UL << 9;
+
+    /// <summary>低十位保留类型和形态，稳定语言编号只使用引用值的高位。</summary>
+    private const int LocalizedTextLocaleShift = 10;
 
     /// <summary>
     /// 空 Variant 的存在标记只由 DataValue 使用，不为每个显式空值分配对象。

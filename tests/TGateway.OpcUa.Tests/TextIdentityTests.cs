@@ -234,6 +234,13 @@ public sealed class TextIdentityTests
         {
             Assert.Throws<FormatException>(() => context.ParseNodeId(text));
         }
+        else if (scenario is "NamespaceOverflow" or "NegativeNamespace" or "DuplicateNamespace" or "DuplicateServer")
+        {
+            var exception = Assert.Throws<UaNodeIdParseException>(() => context.ParseExpandedNodeId(text))!;
+            var expected = scenario is "NamespaceOverflow" or "NegativeNamespace"
+                ? UaNodeIdParseError.InvalidNamespaceIndex : UaNodeIdParseError.IdentifierMissing;
+            Assert.That(exception.Error, Is.EqualTo(expected));
+        }
         else
         {
             Assert.Throws<FormatException>(() => context.ParseExpandedNodeId(text));

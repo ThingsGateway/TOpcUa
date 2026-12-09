@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 仅登记实测高于官方且尚未解决的具体输入；排序决定独立诊断入口的编号。 -->
+<Profiles>
+  <Transport Id="Client.Browse" Workload="Browse" Batch="1" />
+  <Transport Id="Client.HistoryModified.1000" Workload="HistoryModified" Batch="1000" />
+  <Transport Id="Client.HistoryEvents.1000" Workload="HistoryEvents" Batch="1000" />
+  <Transport Id="Client.Events.1000" Workload="Events" Batch="1000" />
+  <Transport Id="Client.HistoryDeleteRangeLifecycle.1000" Workload="HistoryDeleteRangeLifecycle" Batch="1000" />
+  <Transport Id="Client.HistoryDeleteAtTimeLifecycle.1000" Workload="HistoryDeleteAtTimeLifecycle" Batch="1000" />
+  <Micro Id="Event.Typed.256.Unique" Type="EventFieldDecodingBenchmarks" Method="FoundationDecodeTyped" Count="256" MessageShape="Unique" />
+  <Micro Id="Event.Object.256.Unique" Type="EventFieldDecodingBenchmarks" Method="FoundationDecode" Count="256" MessageShape="Unique" />
+  <Micro Id="Event.Typed.256.Alternating" Type="EventFieldDecodingBenchmarks" Method="FoundationDecodeTyped" Count="256" MessageShape="Alternating" />
+  <Micro Id="Event.Typed.1.Unique" Type="EventFieldDecodingBenchmarks" Method="FoundationDecodeTyped" Count="1" MessageShape="Unique" />
+  <Micro Id="Localized.Typed.256.UniqueBoth" Type="LocalizedTextDecodingBenchmarks" Method="FoundationDecodeTyped" Count="256" Shape="UniqueBoth" />
+  <Micro Id="Localized.Typed.256.UniqueText" Type="LocalizedTextDecodingBenchmarks" Method="FoundationDecodeTyped" Count="256" Shape="UniqueText" />
+  <Micro Id="Strings.256.Ascii.StableUnique.Contiguous" Type="StringLifetimeDecodingBenchmarks" Method="FoundationDecode" Count="256" Alphabet="Ascii" Shape="StableUnique" Segmentation="Contiguous" />
+  <Micro Id="Strings.256.Ascii.StableUnique.Fragmented" Type="StringLifetimeDecodingBenchmarks" Method="FoundationDecode" Count="256" Alphabet="Ascii" Shape="StableUnique" Segmentation="Fragmented" />
+  <Micro Id="Strings.256.Unicode.StableUnique.Contiguous" Type="StringLifetimeDecodingBenchmarks" Method="FoundationDecode" Count="256" Alphabet="Unicode" Shape="StableUnique" Segmentation="Contiguous" />
+  <Micro Id="Strings.256.Unicode.StableUnique.Fragmented" Type="StringLifetimeDecodingBenchmarks" Method="FoundationDecode" Count="256" Alphabet="Unicode" Shape="StableUnique" Segmentation="Fragmented" />
+  <Micro Id="Strings.256.Ascii.RotatingUnique.Contiguous" Type="StringLifetimeDecodingBenchmarks" Method="FoundationDecode" Count="256" Alphabet="Ascii" Shape="RotatingUnique" Segmentation="Contiguous" />
+  <Micro Id="Strings.256.Ascii.RotatingUnique.Fragmented" Type="StringLifetimeDecodingBenchmarks" Method="FoundationDecode" Count="256" Alphabet="Ascii" Shape="RotatingUnique" Segmentation="Fragmented" />
+  <Micro Id="Strings.256.Unicode.RotatingUnique.Contiguous" Type="StringLifetimeDecodingBenchmarks" Method="FoundationDecode" Count="256" Alphabet="Unicode" Shape="RotatingUnique" Segmentation="Contiguous" />
+  <Micro Id="NodeIdentity.256.GuidStreaming" Type="NodeIdentityDecodingBenchmarks" Method="FoundationDecode" Count="256" Shape="GuidStreaming" />
+  <Micro Id="NodeIdentity.256.GuidCollision" Type="NodeIdentityDecodingBenchmarks" Method="FoundationDecode" Count="256" Shape="GuidCollision" />
+  <Micro Id="NodeIdentity.256.GuidMixed" Type="NodeIdentityDecodingBenchmarks" Method="FoundationDecode" Count="256" Shape="GuidMixed" />
+  <Micro Id="DiagnosticInfo.Nested" Type="DiagnosticInfoBenchmarks" Method="FoundationDecode" Shape="Nested" />
+  <Micro Id="Unicode.AsciiUnique" Type="UnicodeDecodingBenchmarks" Method="FoundationDecode" Shape="AsciiUnique" />
+  <Micro Id="Unicode.UnicodeUnique" Type="UnicodeDecodingBenchmarks" Method="FoundationDecode" Shape="UnicodeUnique" />
+</Profiles>

@@ -16,7 +16,8 @@ public static class UaWebSocketServerExtensions
         tls ??= new();
         return server.ConnectReverseAsync(endpoint.AbsoluteUri,
             owner => new UaWebSocketChannel(endpoint, operationTimeout, owner.ReceiveExternalFrameAsync,
-                owner.ExternalChannelStoppedAsync, new(UaWebSocketProfiles.UacpSubProtocol, tls)), operationTimeout, cancellationToken);
+                owner.ExternalChannelStoppedAsync, new(UaWebSocketProfiles.UacpSubProtocol, tls),
+                maximumChunkLength: server.MaximumChunkLength), operationTimeout, cancellationToken);
     }
 
     /// <summary>持续WSS目标复用原非重入TimerX、封顶退避及根排空；每次失败都销毁本次真实连接。</summary>

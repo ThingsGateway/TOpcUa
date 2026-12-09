@@ -24,6 +24,11 @@ public sealed class UaCertificateValidationOptions
     public ReadOnlyMemory<byte>[] RevocationLists { get; init; } = Array.Empty<ReadOnlyMemory<byte>>();
 
     /// <summary>
+    /// 显式接纳完整且有效但未受信的证书链；仍检查身份、期限、用途、密钥、签名及配置的撤销规则，默认关闭。
+    /// </summary>
+    public bool AcceptUntrustedCertificates { get; init; }
+
+    /// <summary>
     /// 默认要求每个非自签链成员有有效完整 CRL；显式关闭时仍执行所有其它验证。
     /// </summary>
     public bool CheckRevocation { get; init; } = true;

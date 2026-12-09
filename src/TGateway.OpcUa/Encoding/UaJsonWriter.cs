@@ -16,6 +16,21 @@ namespace TGateway.OpcUa;
 public sealed class UaJsonWriter : IDisposable
 {
     /// <summary>
+    /// 十进制六十四位整数最多占二十字节，包含有符号最小值的负号。
+    /// </summary>
+    private const int IntegerTextCapacity = 20;
+
+    /// <summary>
+    /// UTC时间包含七位小数和末尾Z时最多占二十八个ASCII字节。
+    /// </summary>
+    private const int TimestampTextCapacity = 28;
+
+    /// <summary>
+    /// D格式GUID的三十二个十六进制字符和四个连字符共占三十六字节。
+    /// </summary>
+    private const int GuidTextCapacity = 36;
+
+    /// <summary>
     /// 标准命名空间上下文不包含会话业务URI，可安全供无自定义身份的消息共用。
     /// </summary>
     private static readonly UaTextEncodingContext StandardContext = new(new[] { UaBinarySchema.UaNamespaceUri });
@@ -222,12 +237,24 @@ public sealed class UaJsonWriter : IDisposable
     /// <summary>
     /// Int64使用十进制字符串，避免JavaScript数值精度损失。
     /// </summary>
-    public void WriteInt64(long value) => WriteString(value.ToString(CultureInfo.InvariantCulture));
+    public void WriteInt64(long value)
+    {
+        Span<byte> text = stackalloc byte[IntegerTextCapacity];
+        if (!value.TryFormat(text, out var written, provider: CultureInfo.InvariantCulture))
+            throw new UaException(UaStatusCodes.BadEncodingError, "The JSON integer could not be formatted.");
+        WriteFormattedString(text[..written]);
+    }
 
     /// <summary>
     /// UInt64极值按完整十进制字符串保存。
     /// </summary>
-    public void WriteUInt64(ulong value) => WriteString(value.ToString(CultureInfo.InvariantCulture));
+    public void WriteUInt64(ulong value)
+    {
+        Span<byte> text = stackalloc byte[IntegerTextCapacity];
+        if (!value.TryFormat(text, out var written, provider: CultureInfo.InvariantCulture))
+            throw new UaException(UaStatusCodes.BadEncodingError, "The JSON integer could not be formatted.");
+        WriteFormattedString(text[..written]);
+    }
 
     /// <summary>
     /// 枚举符号只是提示；未知值仍输出完整整数，宽枚举保留十进制字符串的精度合同。
@@ -307,14 +334,32 @@ public sealed class UaJsonWriter : IDisposable
     public void WriteDateTime(DateTime value)
     {
         var utc = value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc);
-        WriteString(utc == DateTime.MaxValue ? "9999-12-31T23:59:59Z"
-            : utc.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", CultureInfo.InvariantCulture));
+        if (utc == DateTime.MaxValue)
+        {
+            WriteString("9999-12-31T23:59:59Z");
+            return;
+        }
+        Span<byte> text = stackalloc byte[TimestampTextCapacity];
+        if (!utc.TryFormat(text, out var written, "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", CultureInfo.InvariantCulture))
+            throw new UaException(UaStatusCodes.BadEncodingError, "The JSON timestamp could not be formatted.");
+        WriteFormattedString(text[..written]);
     }
 
     /// <summary>
     /// GUID采用标准带连字符表示，不使用Binary字序文本。
     /// </summary>
-    public void WriteGuid(Guid value) => WriteString(value.ToString("D", CultureInfo.InvariantCulture));
+    public void WriteGuid(Guid value)
+    {
+        if (Options.OmitDefaultVariantValues && value == Guid.Empty)
+        {
+            WriteNull();
+            return;
+        }
+        Span<byte> text = stackalloc byte[GuidTextCapacity];
+        if (!value.TryFormat(text, out var written, "D"))
+            throw new UaException(UaStatusCodes.BadEncodingError, "The JSON GUID could not be formatted.");
+        WriteFormattedString(text[..written]);
+    }
 
     /// <summary>
     /// 字节串预算按解码后字节数判断，JSON中的base64扩张仍计入消息预算。
@@ -485,7 +530,16 @@ public sealed class UaJsonWriter : IDisposable
             if (value.Encoding == UaExtensionObjectEncodings.Binary)
                 WriteByteString(value.Body);
             else
-                WriteString(UaJsonReader.DecodeUtf8(value.Body, Limits));
+            {
+                UaJsonReader.ValidateXmlBytes(value.Body, Limits);
+                if (value.Body == null)
+                    WriteNull();
+                else
+                {
+                    Writer.WriteStringValue(value.Body);
+                    CheckWritten();
+                }
+            }
         }
         EndObject();
     }
@@ -557,8 +611,11 @@ public sealed class UaJsonWriter : IDisposable
             WriteProperty("UaType");
             WriteByte((byte)value.Type);
         }
-        WriteProperty("Value");
-        UaJsonVariantCodec.WriteBody(this, value);
+        if (!includeType || !Options.OmitDefaultVariantValues || !IsDefaultVariantValue(value))
+        {
+            WriteProperty("Value");
+            UaJsonVariantCodec.WriteBody(this, value);
+        }
         if (value.Dimensions is { } shape)
         {
             WriteProperty("Dimensions");
@@ -567,6 +624,28 @@ public sealed class UaJsonWriter : IDisposable
                 WriteInt32(dimension);
             EndArray();
         }
+    }
+
+    /// <summary>
+    /// 只省略可由UaType恢复的空标量；数组和显式DataValue保留正文，非法存储已由外层校验拒绝。
+    /// </summary>
+    private static bool IsDefaultVariantValue(UaVariant value)
+    {
+        if (value.IsArray)
+            return false;
+        return value.Type switch
+        {
+            UaBuiltInType.DateTime => value.GetDateTime() == default,
+            UaBuiltInType.Guid => (Guid)value.Value! == Guid.Empty,
+            UaBuiltInType.String or UaBuiltInType.ByteString or UaBuiltInType.XmlElement => value.Value == null,
+            UaBuiltInType.NodeId => ((UaNodeId)value.Value!).IsNull,
+            UaBuiltInType.ExpandedNodeId => (UaExpandedNodeId)value.Value! is { NodeId.IsNull: true, NamespaceUri: null, ServerIndex: 0 },
+            UaBuiltInType.QualifiedName => (UaQualifiedName)value.Value! is { NamespaceIndex: 0 } name && string.IsNullOrEmpty(name.Name),
+            UaBuiltInType.LocalizedText => value.GetLocalizedText() is var text
+                && string.IsNullOrEmpty(text.Text) && string.IsNullOrEmpty(text.Locale),
+            UaBuiltInType.ExtensionObject => (UaExtensionObject)value.Value! is { EncodingId.IsNull: true, Encoding: (byte)UaExtensionObjectEncodings.None, Body: null },
+            _ => false
+        };
     }
 
     /// <summary>
@@ -627,6 +706,17 @@ public sealed class UaJsonWriter : IDisposable
     {
         if (!UaBinaryFieldValidation.IsValid(value, Limits))
             throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The JSON string is invalid or exceeds its UTF8 limit.");
+    }
+
+    /// <summary>
+    /// 内部格式化产生合法UTF8，按有效字节数检查字段配额并同步写入，不保留栈缓冲。
+    /// </summary>
+    private void WriteFormattedString(ReadOnlySpan<byte> value)
+    {
+        if (value.Length > Limits.MaxByteStringLength)
+            throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The JSON string is invalid or exceeds its UTF8 limit.");
+        Writer.WriteStringValue(value);
+        CheckWritten();
     }
 
     /// <summary>

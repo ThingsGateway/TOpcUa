@@ -81,7 +81,21 @@ internal sealed class UaHistorySession : IDisposable
             throw new UaException(UaStatusCodes.BadTimestampsToReturnInvalid, "Data history requires source, server or both timestamps.");
         if (details is ReadProcessedDetails processed && processed.AggregateType?.Length != request.NodesToRead!.Length)
             throw new UaException(UaStatusCodes.BadAggregateListMismatch, "The aggregate function list must match the history node list.");
+        if (!request.ReleaseContinuationPoints && _server.HistoryStore is IUaHistoryRequestValidator validator)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            lock (_gate)
+                if (_disposed) throw new UaException(UaStatusCodes.BadSessionClosed, "The history session has closed.");
+            foreach (var item in request.NodesToRead!)
+                if (item.ContinuationPoint is not { Length: > 0 })
+                {
+                    await validator.ValidateReadAsync(details, cancellationToken).ConfigureAwait(false);
+                    break;
+                }
+            cancellationToken.ThrowIfCancellationRequested();
+        }
         var results = new HistoryReadResult[request.NodesToRead!.Length];
+        var exceedsAtTimeBudget = CheckAtTimeBudget(request, details, results, cancellationToken);
         for (var index = 0; index < results.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -89,13 +103,29 @@ internal sealed class UaHistorySession : IDisposable
                 if (_disposed) throw new UaException(UaStatusCodes.BadSessionClosed, "The history session has closed.");
             try
             {
+                if (exceedsAtTimeBudget && results[index] == null)
+                {
+                    try
+                    {
+                        ValidateNode(request.NodesToRead[index].NodeId, AccessLevelType.HistoryRead);
+                        cancellationToken.ThrowIfCancellationRequested();
+                        results[index] = new HistoryReadResult { StatusCode = UaStatusCodes.BadTooManyOperations };
+                        continue;
+                    }
+                    catch (UaException exception)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        results[index] = new HistoryReadResult { StatusCode = exception.StatusCode };
+                    }
+                }
+                if (results[index] != null && request.NodesToRead[index].ContinuationPoint is not { Length: > 0 }) continue;
                 var selected = details is ReadProcessedDetails processing ? new ReadProcessedDetails
                 {
                     StartTime = processing.StartTime, EndTime = processing.EndTime, ProcessingInterval = processing.ProcessingInterval,
                     AggregateType = new[] { processing.AggregateType![index] }, AggregateConfiguration = processing.AggregateConfiguration
                 } : details;
                 results[index] = await ReadOneAsync(request.NodesToRead[index], selected, request.TimestampsToReturn,
-                    request.ReleaseContinuationPoints, cancellationToken).ConfigureAwait(false);
+                    request.ReleaseContinuationPoints, results[index], cancellationToken).ConfigureAwait(false);
             }
             catch (UaException exception)
             {
@@ -106,10 +136,39 @@ internal sealed class UaHistorySession : IDisposable
     }
 
     /// <summary>
-    /// 先校验节点和 Token 绑定，再取独占页；完整响应编码成功后才公布后继 Token。
+    /// 仅在全部节点可能超量时固定有效项集合；失败项保留原状态，成功项在实际读取前仍复核当前权限。
+    /// </summary>
+    private bool CheckAtTimeBudget(HistoryReadRequest request, HistoryReadDetails details,
+        HistoryReadResult[] results, CancellationToken cancellationToken)
+    {
+        var maximum = _server.HistoryOptions.MaximumAtTimeValuesPerRequest;
+        if (request.ReleaseContinuationPoints || maximum == 0 || details is not ReadAtTimeDetails atTime) return false;
+        var times = atTime.ReqTimes?.Length ?? 0;
+        if (times != 0 && (long)times * results.Length <= maximum) return false;
+        var accepted = 0;
+        for (var index = 0; index < results.Length; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            lock (_gate)
+                if (_disposed) throw new UaException(UaStatusCodes.BadSessionClosed, "The history session has closed.");
+            try
+            {
+                ValidateNode(request.NodesToRead![index].NodeId, AccessLevelType.HistoryRead);
+                accepted++;
+            }
+            catch (UaException exception)
+            {
+                results[index] = new HistoryReadResult { StatusCode = exception.StatusCode };
+            }
+        }
+        return accepted != 0 && (times == 0 || (long)accepted * times > maximum);
+    }
+
+    /// <summary>
+    /// 先校验节点和 Token 绑定，再取独占页；固定准入拒绝仍消费并释放所属旧游标，完整编码成功后才公布后继 Token。
     /// </summary>
     private async ValueTask<HistoryReadResult> ReadOneAsync(HistoryReadValueId item, HistoryReadDetails details,
-        TimestampsToReturn timestamps, bool release, CancellationToken cancellationToken)
+        TimestampsToReturn timestamps, bool release, HistoryReadResult? admissionFailure, CancellationToken cancellationToken)
     {
         UaHistoryContinuation lease;
         lock (_gate)
@@ -147,7 +206,9 @@ internal sealed class UaHistorySession : IDisposable
                     throw new UaException(UaStatusCodes.BadNoContinuationPoints, "The history cursor capacity is exhausted.");
                 var requested = details switch { ReadRawModifiedDetails raw => raw.NumValuesPerNode, ReadEventDetails events => events.NumValuesPerNode, _ => 0u };
                 var providerLimit = isEvent ? _server.HistoryCapabilities?.MaxReturnEventValues ?? 0 : _server.HistoryCapabilities?.MaxReturnDataValues ?? 0;
-                var maximum = UaServerCapabilitiesModel.PageLimit(_server.HistoryOptions.PageSize, providerLimit);
+                var maximum = details is ReadAtTimeDetails && _server.HistoryOptions.AtTimePageSize > 0
+                    ? (uint)_server.HistoryOptions.AtTimePageSize
+                    : UaServerCapabilitiesModel.PageLimit(_server.HistoryOptions.PageSize, providerLimit);
                 lease = new UaHistoryContinuation { Node = node, IsEvent = isEvent, IndexRange = item.IndexRange, DataEncoding = item.DataEncoding,
                     Timestamps = timestamps, PageSize = (int)(requested == 0 ? maximum : Math.Min(requested, maximum)) };
                 _leases.Add(lease);
@@ -156,6 +217,7 @@ internal sealed class UaHistorySession : IDisposable
         var keep = false;
         try
         {
+            if (admissionFailure != null) return admissionFailure;
             ValidateLease(lease);
             if (lease.IsEvent && (!string.IsNullOrEmpty(item.IndexRange) || !string.IsNullOrEmpty(item.DataEncoding.Name)))
                 throw new UaException(UaStatusCodes.BadHistoryOperationInvalid, "Event history applies ranges through select clauses and has no data encoding override.");
@@ -192,6 +254,8 @@ internal sealed class UaHistorySession : IDisposable
             UaExtensionObject encoded;
             int count;
             bool hasMore;
+            if (lease.Reader is UaEventHistoryReader storedEvents) storedEvents.Authorization = _authorization;
+            else if (lease.Reader is UaExternalEventHistoryReader externalEvents) externalEvents.Authorization = _authorization;
             if (lease.IsEvent && lease.Reader is UaEventHistoryReader eventReader)
             {
                 (encoded, count, hasMore) = eventReader.ReadEncoded(lease.PageSize, cancellationToken);
@@ -201,7 +265,8 @@ internal sealed class UaHistorySession : IDisposable
             else if (!lease.IsEvent && lease.Reader is UaMemoryHistoryReader memoryReader)
             {
                 (encoded, count, hasMore) = memoryReader.ReadEncoded(lease.PageSize,
-                    value => ApplyReadOptions(value, range, item, timestamps), cancellationToken);
+                    (Session: this, Range: range, Item: item, Timestamps: timestamps),
+                    static (state, value) => state.Session.ApplyReadOptions(value, state.Range, state.Item, state.Timestamps), cancellationToken);
                 ValidateLease(lease);
                 ValidateContinuation(hasMore);
             }
@@ -213,6 +278,7 @@ internal sealed class UaHistorySession : IDisposable
                 hasMore = page.HasMore;
                 if (page.DataValues == null || lease.IsEvent != (page.Events != null) || lease.IsEvent && page.DataValues.Length != 0
                     || count > lease.PageSize || count == 0 && hasMore
+                        && lease.Reader is not UaExternalEventHistoryReader { PreserveSourcePages: true }
                     || page.ModificationInfos != null && page.ModificationInfos.Length != count)
                     throw new UaException(UaStatusCodes.BadUnexpectedError, "The history provider returned an invalid page.");
                 ValidateContinuation(hasMore);
@@ -239,7 +305,7 @@ internal sealed class UaHistorySession : IDisposable
                     keep = true;
                 }
                 return new HistoryReadResult { HistoryData = encoded, ContinuationPoint = next,
-                    StatusCode = count == 0 ? UaStatusCodes.GoodNoData : UaStatusCodes.Good };
+                    StatusCode = count == 0 && !hasMore ? UaStatusCodes.GoodNoData : UaStatusCodes.Good };
             }
         }
         finally
@@ -416,7 +482,7 @@ internal sealed class UaHistorySession : IDisposable
     }
 
     /// <summary>
-    /// 仅把声明类型、秩和维度合法的值提交存储，再恢复原始逐值结果顺序。
+    /// 完整合法批次直接交给存储；含无效值时只压紧有效项，并按原始位置恢复逐值结果。
     /// </summary>
     private async ValueTask<HistoryUpdateResult> UpdateValuesAsync(IUaHistoryStore store, UaNode node, UpdateDataDetails update,
         UaHistoryUpdateContext context, CancellationToken cancellationToken)
@@ -424,24 +490,37 @@ internal sealed class UaHistorySession : IDisposable
         var values = update.UpdateValues;
         if (values == null || values.Length == 0 || values.Length > 10000)
             return new HistoryUpdateResult { StatusCode = values == null || values.Length == 0 ? UaStatusCodes.BadNothingToDo : UaStatusCodes.BadTooManyOperations };
-        var results = new uint[values.Length];
-        var accepted = new List<UaDataValue>(values.Length);
-        var indices = new List<int>(values.Length);
+        uint[]? results = null;
+        var acceptedCount = values.Length;
         for (var index = 0; index < values.Length; index++)
         {
             if (values[index].Value is { } value
                 && !_server.AddressSpace.MatchesValue(value, node.DataType, node.ValueRank, node.DimensionLimits, 0))
-                results[index] = UaStatusCodes.BadTypeMismatch;
-            else { accepted.Add(values[index]); indices.Add(index); }
+            {
+                (results ??= new uint[values.Length])[index] = UaStatusCodes.BadTypeMismatch;
+                acceptedCount--;
+            }
         }
-        if (accepted.Count != 0)
+        if (acceptedCount != 0)
         {
-            var response = await store.UpdateAsync(new UpdateDataDetails { NodeId = node.NodeId,
-                PerformInsertReplace = update.PerformInsertReplace, UpdateValues = accepted.ToArray() }, context, cancellationToken).ConfigureAwait(false);
+            var accepted = update;
+            if (results != null)
+            {
+                var compacted = new UaDataValue[acceptedCount];
+                var position = 0;
+                for (var index = 0; index < values.Length; index++)
+                    if (results[index] != UaStatusCodes.BadTypeMismatch) compacted[position++] = values[index];
+                accepted = new UpdateDataDetails { NodeId = node.NodeId,
+                    PerformInsertReplace = update.PerformInsertReplace, UpdateValues = compacted };
+            }
+            var response = await store.UpdateAsync(accepted, context, cancellationToken).ConfigureAwait(false);
             if (response.StatusCode != UaStatusCodes.Good) return response;
-            if (response.OperationResults?.Length != accepted.Count)
+            if (response.OperationResults?.Length != acceptedCount)
                 throw new UaException(UaStatusCodes.BadUnexpectedError, "The history provider returned invalid update results.");
-            for (var index = 0; index < indices.Count; index++) results[indices[index]] = response.OperationResults[index];
+            if (results == null) return new HistoryUpdateResult { OperationResults = response.OperationResults };
+            var acceptedIndex = 0;
+            for (var index = 0; index < results.Length; index++)
+                if (results[index] != UaStatusCodes.BadTypeMismatch) results[index] = response.OperationResults[acceptedIndex++];
         }
         return new HistoryUpdateResult { OperationResults = results };
     }

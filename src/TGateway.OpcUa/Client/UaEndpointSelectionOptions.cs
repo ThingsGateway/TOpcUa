@@ -28,6 +28,14 @@ public sealed class UaEndpointSelectionOptions
     public UserTokenType UserTokenType { get; init; } = UserTokenType.Anonymous;
 
     /// <summary>
+    /// 显式允许选择 None 通道上的 None 用户名策略，默认关闭；建立会话的客户端须使用同样选择。
+    /// </summary>
+    public bool AllowUnsecuredUserName { get; init; }
+
+    /// <summary>允许选择None通道的RSA加密用户名；建立会话仍必须提供接收证书的显式信任约束。</summary>
+    public bool AllowEncryptedUserName { get; init; }
+
+    /// <summary>
     /// 可选服务器应用 URI 约束，匹配只用于选择，不能替代证书信任验证。
     /// </summary>
     public string? ServerApplicationUri { get; init; }

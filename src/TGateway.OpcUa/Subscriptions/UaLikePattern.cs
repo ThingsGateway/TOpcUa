@@ -19,6 +19,18 @@ internal sealed class UaLikePattern
     /// </summary>
     private UaLikePattern(UaLikeToken[] tokens) => _tokens = tokens;
 
+    /// <summary>包含固定令牌和各字符范围的保守数组开销，供历史游标准入使用。</summary>
+    internal long RetainedBytes
+    {
+        get
+        {
+            long bytes = 48L + (long)_tokens.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<UaLikeToken>();
+            foreach (var token in _tokens)
+                if (token.Ranges is { } ranges) bytes = checked(bytes + 24L + (long)ranges.Length * sizeof(int) * 2);
+            return bytes;
+        }
+    }
+
     /// <summary>
     /// 解析 Unicode 标量、通配符、转义和字符范围，非法反向范围及未闭合集合均失败。
     /// </summary>

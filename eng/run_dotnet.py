@@ -19,7 +19,7 @@ def task_root():
 
 
 def run_dotnet():
-    """仅修改子进程环境，所有命令原样传入并返回真实退出状态。"""
+    """隔离子进程环境和测试筛选默认设置，返回真实退出状态。"""
     root = Path(__file__).resolve().parents[1]
     scratch = task_root()
     environment = os.environ.copy()
@@ -36,6 +36,13 @@ def run_dotnet():
         location.mkdir(parents=True, exist_ok=True)
         environment[variable] = str(location)
     arguments = sys.argv[1:]
+    if arguments and arguments[0] == "vstest":
+        # 直接测试 DLL 时不会读取项目属性，沿用与 IDE 相同的 NUnit 筛选配置。
+        has_settings = any(argument.lower() in {"--settings", "/settings"}
+            or argument.lower().startswith(("--settings:", "/settings:")) for argument in arguments)
+        if not has_settings:
+            separator = arguments.index("--") if "--" in arguments else len(arguments)
+            arguments[separator:separator] = ["--Settings:" + str(root / "eng" / "NUnit.runsettings")]
     if arguments and arguments[0] in {"build", "test", "publish", "pack", "restore", "msbuild", "run"}:
         separator = arguments.index("--") if "--" in arguments else len(arguments)
         build_arguments = [f"-p:OpcUaArtifacts={scratch / 'artifacts'}", f"-p:RestoreFallbackFolders={environment['OPCUA_RESTORE_FALLBACK']}"]

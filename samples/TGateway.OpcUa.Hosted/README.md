@@ -12,4 +12,4 @@ python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.Hosted/TGateway
 
 `Program.cs` 演示完整代码：配置声明、`UaHostingJsonContext` 序列化、`UaHostingConfiguration.Parse`、`AddOpcUa`、`GetOpcUaClient`/`GetOpcUaServer`、启动/停止/异步释放。外部配置文件可先读取 UTF-8 字节再调用相同 Parse 入口，格式和所有权合同见 [独立配置与Hosting](../../docs/hosting.md)。
 
-Client 与 Server 的同名仅代表各自角色内的名字，两个角色拥有独立资源。使用显式工厂可装配证书、身份、业务节点和实际存储；不要把凭据或私钥放进本例 JSON。NativeAOT 由最终统一发布验收运行，当前 JIT 成功不代表 AOT 已完成。
+Client 与 Server 的同名仅代表各自角色内的名字，两个角色拥有独立资源。使用显式工厂可装配证书、身份、业务节点和实际存储；不要把凭据或私钥放进本例 JSON。

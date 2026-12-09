@@ -17,7 +17,8 @@ public static class UaWebSocketClientExtensions
         options ??= new();
         var dialer = new UaWebSocketConnection(UaWebSocketProfiles.UacpSubProtocol, options);
         var channel = new UaWebSocketChannel(endpoint, client.OperationTimeout, client.ReceiveReverseFrameAsync,
-            async current => { await client.ExternalChannelStoppedAsync(current).ConfigureAwait(false); }, dialer);
+            async current => { await client.ExternalChannelStoppedAsync(current).ConfigureAwait(false); }, dialer,
+            maximumChunkLength: client.MaximumChunkLength);
         try
         {
             await client.ConnectWebSocketAsync(endpoint, channel,

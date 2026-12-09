@@ -128,6 +128,7 @@ internal sealed class UaSecureTestServer : IDisposable
             ResponseHeader = new ResponseHeader { RequestHandle = create.RequestHeader.RequestHandle },
             AuthenticationToken = corruption == 6 ? default : new UaNodeId("InvalidServerAuthentication", 1),
             SessionId = corruption == 7 ? default : new UaNodeId("InvalidServerSession", 1),
+            RevisedSessionTimeout = create.RequestedSessionTimeout,
             ServerCertificate = certificate,
             ServerNonce = sessionNonce,
             ServerSignature = new SignatureData { Algorithm = corruption == 1 ? UaSecurityPolicies.None : UaBasic256Sha256Parameters.AsymmetricSignatureUri,
@@ -224,6 +225,7 @@ internal sealed class UaSecureTestServer : IDisposable
             ResponseHeader = new ResponseHeader { RequestHandle = create.RequestHeader.RequestHandle },
             AuthenticationToken = authentication,
             SessionId = new UaNodeId("PolicySession", 1),
+            RevisedSessionTimeout = create.RequestedSessionTimeout,
             ServerCertificate = certificate,
             ServerNonce = sessionNonce,
             ServerSignature = new SignatureData { Algorithm = UaBasic256Sha256Parameters.AsymmetricSignatureUri, Signature = signature },
@@ -333,6 +335,7 @@ internal sealed class UaSecureTestServer : IDisposable
             {
                 ResponseHeader = new ResponseHeader { RequestHandle = create.RequestHeader.RequestHandle, AdditionalHeader = additional },
                 AuthenticationToken = authentication, SessionId = new UaNodeId("EccOverrideSession", 1), ServerCertificate = certificate,
+                RevisedSessionTimeout = create.RequestedSessionTimeout,
                 ServerNonce = nonce, ServerEndpoints = new[] { endpoint },
                 ServerSignature = _policy.SignApplication(_serverCertificate, create.ClientCertificate, create.ClientNonce)
             }, cancellationToken);

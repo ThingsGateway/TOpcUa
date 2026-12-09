@@ -290,7 +290,7 @@ public sealed class HistoryAggregateTests
     }
 
     /// <summary>
-    /// 空归档不是零平均，单点总体/样本方差为零，截短查询的最终区间仍明确标记Partial。
+    /// 空归档不是零平均，单点总体/样本方差为零，实际覆盖完整的短尾区间不标记Partial。
     /// </summary>
     [Test]
     public async Task EmptySingletonAndShortFinalIntervalsRemainDistinct()
@@ -308,7 +308,7 @@ public sealed class HistoryAggregateTests
         var values = (await reader.ReadAsync(2)).DataValues;
         Assert.That(values.Select(value => value.Value!.Value.GetInt32()), Is.EqualTo(new[] { 1, 0 }));
         Assert.That(values[0].StatusCode, Is.EqualTo(Calculated));
-        Assert.That(values[1].StatusCode, Is.EqualTo(Calculated | UaStatusCodeMasks.HistorianPartial));
+        Assert.That(values[1].StatusCode, Is.EqualTo(Calculated));
         Assert.That(values[1].SourceTimestamp, Is.EqualTo(HistoryStoreTests.Origin.AddSeconds(6)));
     }
 

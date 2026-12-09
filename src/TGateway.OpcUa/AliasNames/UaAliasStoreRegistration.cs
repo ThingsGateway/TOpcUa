@@ -76,6 +76,11 @@ public sealed class UaAliasStoreRegistration : IDisposable
     internal Exception? UnsubscribeError;
 
     /// <summary>
+    /// 注册锁保护正在执行的解绑，同代租约的替代、释放与停机共享一次外部调用。
+    /// </summary>
+    internal bool Unsubscribing;
+
+    /// <summary>
     /// 等待当前已入队的首次物化或事件刷新；失败可由宿主观察，后续变更仍可重新刷新。
     /// </summary>
     public Task RefreshCompletion => _registry.CaptureRefreshCompletion(this);

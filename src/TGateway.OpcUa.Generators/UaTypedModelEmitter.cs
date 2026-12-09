@@ -21,50 +21,34 @@ internal sealed class UaTypedModelEmitter
     /// <summary>
     /// URI 稳定身份到类型声明及所属 CLR 绑定类的完整索引，跨文件引用不依赖源 namespace 索引。
     /// </summary>
-    private readonly Dictionary<string, UaModelType> _types = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, UaModelType> _types;
 
     /// <summary>
     /// 跨模型代码引用使用完整类型名，避免调用方 using 和同名类型改变解析结果。
     /// </summary>
-    private readonly Dictionary<string, string> _owners = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _owners;
 
     /// <summary>编译期计算含子类型字段的传递闭包，运行时只遍历这些分支，不保存额外模型目录。</summary>
-    private readonly HashSet<string> _subtypedTypes = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _subtypedTypes;
 
     /// <summary>
-    /// 建立编译期类型索引，不在生成结果中保留字典、XML 或反射信息。
+    /// 借用本批已完成的编译期类型索引，输出缓冲仍由各模型独占。
     /// </summary>
-    private UaTypedModelEmitter(StringBuilder output, IReadOnlyList<UaModelInput> inputs,
-        IReadOnlyList<UaNodeSetModel> models)
+    private UaTypedModelEmitter(StringBuilder output, UaTypedModelIndex index)
     {
         _output = output;
-        for (var index = 0; index < models.Count; index++)
-        {
-            foreach (var type in models[index].Types.Values)
-            {
-                _types.Add(type.DataTypeId.Key, type);
-                _owners.Add(type.DataTypeId.Key, "global::" + inputs[index].Namespace + "." + inputs[index].Name);
-            }
-        }
-        bool changed;
-        do
-        {
-            changed = false;
-            foreach (var type in _types.Values)
-            {
-                if (type.Fields.Any(field => field.AllowSubtypes || _subtypedTypes.Contains(field.DataType.Key)))
-                    changed |= _subtypedTypes.Add(type.DataTypeId.Key);
-            }
-        } while (changed);
+        _types = index.Types;
+        _owners = index.Owners;
+        _subtypedTypes = index.SubtypedTypes;
     }
 
     /// <summary>
     /// 在模型绑定类中追加值类型和专用 codec；成员冲突在输出任何源码之前报告。
     /// </summary>
     internal static void Append(StringBuilder output, UaModelInput input, UaNodeSetModel model,
-        IReadOnlyList<UaModelInput> inputs, IReadOnlyList<UaNodeSetModel> models, HashSet<string> names)
+        UaTypedModelIndex index, HashSet<string> names)
     {
-        var emitter = new UaTypedModelEmitter(output, inputs, models);
+        var emitter = new UaTypedModelEmitter(output, index);
         foreach (var type in model.Types.Values.Where(type => !type.IsAbstract && type.Kind != "ScalarAlias"))
         {
             var hasOptional = type.Fields.Any(field => field.IsOptional);

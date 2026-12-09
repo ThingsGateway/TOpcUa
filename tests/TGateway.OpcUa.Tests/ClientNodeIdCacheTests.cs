@@ -19,7 +19,7 @@ public sealed class ClientNodeIdCacheTests
     [TestCase(true)]
     public void BrowseResponsesShareOnlyImmutableNames(bool segmented)
     {
-        using var cache = new UaNodeIdTextCache(concurrent: true);
+        using var cache = new UaDecodedTextCache(concurrent: true);
         var expected = Enumerable.Range(0, 1000).Select(static index => "变量😀." + index).ToArray();
         var wire = Encode(expected);
         var first = Decode(wire, cache, segmented);
@@ -30,11 +30,34 @@ public sealed class ClientNodeIdCacheTests
             Assert.That(second[index].NodeId.NodeId.StringIdentifier, Is.SameAs(first[index].NodeId.NodeId.StringIdentifier));
             Assert.That(second[index].NodeId.NodeId.StringIdentifier, Is.EqualTo(expected[index]));
             Assert.That(second[index].BrowseName.Name, Is.SameAs(second[index].NodeId.NodeId.StringIdentifier));
+            Assert.That(second[index].DisplayName.Text, Is.SameAs(second[index].NodeId.NodeId.StringIdentifier));
+            Assert.That(second[index].DisplayName.Locale, Is.Null);
         }
         first[0].NodeId = new UaExpandedNodeId(new UaNodeId("changed", 1));
         Assert.That(second[0].NodeId.NodeId.StringIdentifier, Is.EqualTo(expected[0]));
         Array.Clear(wire);
         Assert.That(second[^1].NodeId.NodeId.StringIdentifier, Is.EqualTo(expected[^1]));
+    }
+
+    /// <summary>热态千项浏览只分配独占结果模型和数组，同一节点的显示文本不再重复解码。</summary>
+    [TestCase("Value.")]
+    [TestCase("变量😀.")]
+    [NonParallelizable]
+    public void WarmBrowseResponsesKeepDisplayNamesWithinAllocationBudget(string prefix)
+    {
+        const int count = 1000;
+        const long maximumResponseAllocation = 132 * 1024;
+        using var cache = new UaDecodedTextCache(concurrent: true);
+        var expected = Enumerable.Range(0, count).Select(index => prefix + index).ToArray();
+        var wire = Encode(expected);
+        for (var index = 0; index < 8; index++) _ = Decode(wire, cache, false);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var actual = Decode(wire, cache, false);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(actual, Has.Length.EqualTo(count));
+        Assert.That(actual[^1].DisplayName.Text, Is.EqualTo(expected[^1]));
+        Assert.That(allocated, Is.LessThanOrEqualTo(maximumResponseAllocation));
+        GC.KeepAlive(actual);
     }
 
     /// <summary>真实客户端的并发响应由各请求解码，分段和连续输入复用同一缓存且不会串值。</summary>
@@ -74,7 +97,7 @@ public sealed class ClientNodeIdCacheTests
     [TestCase(true)]
     public void WarmCacheKeepsInputValidation(bool segmented)
     {
-        using var cache = new UaNodeIdTextCache(concurrent: true);
+        using var cache = new UaDecodedTextCache(concurrent: true);
         var wire = Encode(["cached-identity"]);
         _ = Decode(wire, cache, segmented);
         var malformed = wire.ToArray();
@@ -123,9 +146,9 @@ public sealed class ClientNodeIdCacheTests
 
     /// <summary>准备独立栈帧中的弱引用，回收验证不受最后一个解码模型的局部变量影响。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (UaNodeIdTextCache Cache, WeakReference[] References) Populate()
+    private static (UaDecodedTextCache Cache, WeakReference[] References) Populate()
     {
-        var cache = new UaNodeIdTextCache(concurrent: true);
+        var cache = new UaDecodedTextCache(concurrent: true);
         var wire = Encode(Enumerable.Range(0, 100).Select(static index => "released-identity-" + index).ToArray());
         var decoded = Decode(wire, cache, false);
         return (cache, decoded.Select(static value => new WeakReference(value.NodeId.NodeId.StringIdentifier!)).ToArray());
@@ -148,7 +171,7 @@ public sealed class ClientNodeIdCacheTests
     private static byte[] Encode(string[] names) => UaMessageEncoding.EncodeExtension(Response(names)).Body!;
 
     /// <summary>连续或单字节段使用正式响应解码器，完整验证输入结束位置。</summary>
-    private static ReferenceDescription[] Decode(byte[] wire, UaNodeIdTextCache cache, bool segmented, UaEncodingLimits? limits = null)
+    private static ReferenceDescription[] Decode(byte[] wire, UaDecodedTextCache cache, bool segmented, UaEncodingLimits? limits = null)
     {
         UaBinaryReader reader;
         if (segmented)

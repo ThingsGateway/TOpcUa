@@ -1,13 +1,14 @@
 using System;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using System.Text;
 
 using TGateway.OpcUa.Protocol;
 
 namespace TGateway.OpcUa;
 
 /// <summary>
-/// 编解码绑定会话挑战的 RSA 用户密码；只消费已确认的证书密钥，不建立证书信任或保留明文。
+/// 按选定策略处理用户名密码；加密模式绑定会话挑战，明文模式校验显式许可并清理短期副本。
 /// </summary>
 internal static class UaUserNameToken
 {
@@ -87,16 +88,50 @@ internal static class UaUserNameToken
     }
 
     /// <summary>
-    /// 显式None用户令牌只允许放在已加密通道内，RSA和ECC通道共享同一预算及明文数组所有权。
+    /// None 用户令牌默认要求加密通道；显式开启的 None 通道还校验 UTF-8，返回可清零的独占密码副本。
     /// </summary>
-    internal static UserNameIdentityToken Plaintext(UaUserNameIdentity identity, string? policyId, MessageSecurityMode mode)
+    internal static UserNameIdentityToken Plaintext(UaUserNameIdentity identity, string? policyId, MessageSecurityMode mode, bool allowUnsecured = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(identity.UserName);
         if (identity.PasswordUtf8.Length > MaximumPasswordLength)
             throw new UaException(UaStatusCodes.BadIdentityTokenInvalid, "The user password exceeds the identity token byte limit.");
-        if (mode != MessageSecurityMode.SignAndEncrypt)
+        if (mode != MessageSecurityMode.SignAndEncrypt && !(mode == MessageSecurityMode.None && allowUnsecured))
             throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "An unencrypted password token requires an encrypted secure channel.");
+        if (mode == MessageSecurityMode.None)
+            ValidatePasswordEncoding(identity.PasswordUtf8.Span);
         return new UserNameIdentityToken { PolicyId = policyId, UserName = identity.UserName, Password = identity.PasswordUtf8.ToArray() };
+    }
+
+    /// <summary>
+    /// 在已明确允许的 None 用户名入口校验令牌和 UTF-8，再借给凭据验证器；所有退出路径清零独占副本。
+    /// </summary>
+    internal static void ValidateUnsecured(UserNameIdentityToken token, UaUserNameValidator? validator)
+    {
+        try
+        {
+            if (validator == null || token.PolicyId != "username" || string.IsNullOrEmpty(token.UserName) || !string.IsNullOrEmpty(token.EncryptionAlgorithm)
+                || token.Password == null || token.Password.Length > MaximumPasswordLength)
+                throw new UaException(UaStatusCodes.BadIdentityTokenInvalid, "The username token does not match the unsecured endpoint policy.");
+            ValidatePasswordEncoding(token.Password);
+            if (!validator(token.UserName, token.Password))
+                throw new UaException(UaStatusCodes.BadUserAccessDenied, "The session user credentials were rejected.");
+        }
+        finally
+        {
+            if (token.Password != null) CryptographicOperations.ZeroMemory(token.Password);
+        }
+    }
+
+    /// <summary>
+    /// None 用户名密码按 UTF-8 解释，只校验编码而不创建明文字符串。
+    /// </summary>
+    private static void ValidatePasswordEncoding(ReadOnlySpan<byte> password)
+    {
+        try { UaBinaryFieldValidation.Utf8.GetCharCount(password); }
+        catch (DecoderFallbackException exception)
+        {
+            throw new UaException(UaStatusCodes.BadIdentityTokenInvalid, "The unsecured user password must contain valid UTF-8 bytes.", exception);
+        }
     }
 
     /// <summary>

@@ -285,8 +285,10 @@ public sealed class UaStateMachine
                         Value: { Type: UaBuiltInType.ExtensionObject, IsArray: false, Value: UaExtensionObject encoded } })
                     throw Invalid("The expression guard requires a good ContentFilter value on its instance.");
                 if (!_guards.TryGetValue(guard.NodeId, out var cached) || cached.Encoded.EncodingId != encoded.EncodingId
+                    || cached.Encoded.Encoding != encoded.Encoding
                     || !cached.Encoded.Body.AsSpan().SequenceEqual(encoded.Body))
                 {
+                    encoded = encoded with { Body = encoded.Body?.AsSpan().ToArray() };
                     if (UaMessageEncoding.DecodeExtension(encoded) is not ContentFilter filter)
                         throw Invalid("The expression guard value is not a ContentFilter.");
                     cached = new(encoded, new(filter, _manager.Server.AddressSpace, NodeId, _type.NodeId, _variableBindings));
@@ -839,7 +841,7 @@ public sealed class UaStateMachine
 /// <summary>跨线程发布的单份动态视图，稳定数组仅由实例内部读取和编码。</summary>
 internal sealed record UaMachineView(UaStateMachineSnapshot Snapshot, UaVariant States, UaVariant Transitions);
 
-/// <summary>表达式缓存的正文身份与计划同代次保存，宿主替换Expression值会使缓存失效。</summary>
+/// <summary>表达式缓存独占已编译正文，编码身份或正文内容变化时重新编译计划。</summary>
 internal sealed record UaMachineGuardCache(UaExtensionObject Encoded, UaStateMachineGuardPlan Plan);
 
 /// <summary>实例成员的静态合同不包含可写值，模型变化时按原对象和结构完整校验。</summary>

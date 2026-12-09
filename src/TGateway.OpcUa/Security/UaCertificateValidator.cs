@@ -93,6 +93,11 @@ public sealed class UaCertificateValidator
     private readonly UaCertificateRevocationList[] _revocations;
 
     /// <summary>
+    /// 当前实例可显式放宽完整有效链的信任归属，不跳过其他证书约束。
+    /// </summary>
+    private readonly bool _acceptUntrustedCertificates;
+
+    /// <summary>
     /// 显式配置的撤销检查开关，默认开启。
     /// </summary>
     private readonly bool _checkRevocation;
@@ -106,7 +111,7 @@ public sealed class UaCertificateValidator
     internal object Epoch { get; } = new();
 
     /// <summary>
-    /// 构造独占快照；配置无效时不发布半份信任状态，也不接受未知证书。
+    /// 构造独占快照；配置无效时不发布半份信任状态，未明确选择时拒绝未知证书。
     /// </summary>
     public UaCertificateValidator(UaCertificateValidationOptions options)
     {
@@ -140,6 +145,7 @@ public sealed class UaCertificateValidator
                 throw new ArgumentException("A configured complete CRL is invalid or unsupported.", nameof(options), exception);
             }
         }
+        _acceptUntrustedCertificates = options.AcceptUntrustedCertificates;
         _checkRevocation = options.CheckRevocation;
         _timeProvider = options.TimeProvider;
     }
@@ -150,7 +156,7 @@ public sealed class UaCertificateValidator
         IssuerCertificates = Array.ConvertAll(_issuers, static item => item.AsSpan().ToArray()),
         TrustedCrls = Array.ConvertAll(_revocations, static item => item.Encoded.ToArray()), IssuerCrls = Array.Empty<byte[]>() };
 
-    /// <summary>从完整公开目录构造新不可变验证器，保留原撤销策略和时钟，不更改共享调用方实例。</summary>
+    /// <summary>从完整公开目录构造新不可变验证器，保留原信任选择、撤销策略和时钟，不更改共享调用方实例。</summary>
     internal UaCertificateValidator WithTrustList(TrustListDataType value, CancellationToken cancellationToken = default)
     {
         var trusted = LoadTrustCertificates(value.TrustedCertificates); X509Certificate2[] issuers = Array.Empty<X509Certificate2>();
@@ -161,7 +167,8 @@ public sealed class UaCertificateValidator
             var crls = new ReadOnlyMemory<byte>[checked(first.Length + second.Length)];
             for (var index = 0; index < first.Length; index++) crls[index] = first[index];
             for (var index = 0; index < second.Length; index++) crls[first.Length + index] = second[index];
-            var validator = new UaCertificateValidator(new() { TrustedCertificates = trusted, IssuerCertificates = issuers, RevocationLists = crls, CheckRevocation = _checkRevocation, TimeProvider = _timeProvider });
+            var validator = new UaCertificateValidator(new() { TrustedCertificates = trusted, IssuerCertificates = issuers, RevocationLists = crls,
+                AcceptUntrustedCertificates = _acceptUntrustedCertificates, CheckRevocation = _checkRevocation, TimeProvider = _timeProvider });
             validator.ValidateTrustContent(trusted, issuers, cancellationToken);
             return validator;
         }
@@ -662,7 +669,7 @@ public sealed class UaCertificateValidator
     }
 
     /// <summary>
-    /// 构建仅由当前实例输入组成的完整链，直接信任叶只允许最终根不受信，不跳过其它检查。
+    /// 构建仅由当前实例输入组成的完整链；接纳陌生链或直接信任叶只放宽根的信任归属，仍核对完整约束。
     /// </summary>
     /// <remarks>平台建链可能借用进程缓存；先逐项核对显式来源，再解释信任、用途和签名状态，缺失签发者始终准确报断链。</remarks>
     private void ValidateChain(X509Certificate2 certificate, DateTimeOffset now, bool server, ReadOnlySpan<X509Certificate2> additionalIssuers,
@@ -679,7 +686,8 @@ public sealed class UaCertificateValidator
             chain.ChainPolicy.VerificationTime = now.UtcDateTime;
             chain.ChainPolicy.UrlRetrievalTimeout = TimeSpan.Zero;
             chain.ChainPolicy.ApplicationPolicy.Add(new Oid(server ? UaCertificateOids.ServerAuthentication : UaCertificateOids.ClientAuthentication));
-            chain.ChainPolicy.VerificationFlags = directlyTrusted ? X509VerificationFlags.AllowUnknownCertificateAuthority : X509VerificationFlags.NoFlag;
+            chain.ChainPolicy.VerificationFlags = directlyTrusted || _acceptUntrustedCertificates
+                ? X509VerificationFlags.AllowUnknownCertificateAuthority : X509VerificationFlags.NoFlag;
             foreach (var encoded in _trusted)
             {
                 var trusted = X509CertificateLoader.LoadCertificate(encoded);
@@ -716,7 +724,7 @@ public sealed class UaCertificateValidator
                     throw new UaException(UaStatusCodes.BadCertificateChainIncomplete, "The chain requires a certificate outside the explicit issuer snapshot.");
                 }
             }
-            if (!directlyTrusted && !Contains(_trusted, terminal.RawDataMemory.Span))
+            if (!_acceptUntrustedCertificates && !directlyTrusted && !Contains(_trusted, terminal.RawDataMemory.Span))
             {
                 throw new UaException(UaStatusCodes.BadCertificateUntrusted, "The application certificate chain is not explicitly trusted.");
             }
@@ -736,7 +744,7 @@ public sealed class UaCertificateValidator
                     {
                         throw new UaException(UaStatusCodes.BadCertificateChainIncomplete, "The application certificate chain has a missing issuer.");
                     }
-                    if ((flags & X509ChainStatusFlags.UntrustedRoot) != 0 && !directlyTrusted)
+                    if ((flags & X509ChainStatusFlags.UntrustedRoot) != 0 && !directlyTrusted && !_acceptUntrustedCertificates)
                     {
                         throw new UaException(UaStatusCodes.BadCertificateUntrusted, "The application certificate chain has no explicitly trusted root.");
                     }

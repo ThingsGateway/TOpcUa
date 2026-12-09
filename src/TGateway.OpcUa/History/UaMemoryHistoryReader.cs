@@ -11,6 +11,15 @@ namespace TGateway.OpcUa;
 /// </summary>
 internal sealed class UaMemoryHistoryReader : IUaHistoryReader
 {
+    /// <summary>非空快照的游标实例与独占引用数组头部预留，元素引用另行计量。</summary>
+    private const int SnapshotStorageOverhead = 96;
+
+    /// <summary>记录实例、正文数组头及对齐空间，不包含正文内容和元素引用。</summary>
+    private const int RecordStorageOverhead = 80;
+
+    /// <summary>共享审计实例、作者字符串头和对齐空间，字符串内容另行计量。</summary>
+    private const int ModificationStorageOverhead = 72;
+
     /// <summary>
     /// 游标独占记录引用数组，释放后清空以允许旧正文回收。
     /// </summary>
@@ -38,9 +47,16 @@ internal sealed class UaMemoryHistoryReader : IUaHistoryReader
     {
         _records = records;
         _modified = modified;
-        long bytes = (long)records.Length * IntPtr.Size;
+        long bytes = records.Length == 0 ? 0 : SnapshotStorageOverhead + (long)records.Length * IntPtr.Size;
+        UaHistoryModification? previous = null;
         foreach (var record in records)
-            bytes = checked(bytes + record.Body.Length + 64L + (long)(record.Modification?.UserName?.Length ?? 0) * sizeof(char));
+        {
+            bytes = checked(bytes + record.Body.Length + RecordStorageOverhead);
+            var modification = record.Modification;
+            if (modification != null && !ReferenceEquals(modification, previous))
+                bytes = checked(bytes + ModificationStorageOverhead + (long)(modification.Context.UserName?.Length ?? 0) * sizeof(char));
+            previous = modification;
+        }
         RetainedBytes = bytes;
     }
 
@@ -76,32 +92,53 @@ internal sealed class UaMemoryHistoryReader : IUaHistoryReader
         Func<UaDataValue, UaDataValue> prepare, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(prepare);
+        return ReadEncoded(maximumValues, prepare, static (callback, value) => callback(value), cancellationToken);
+    }
+
+    /// <summary>
+    /// 读取参数按调用传入并由静态回调消费，重入编码不覆盖另一页的参数或位置快照。
+    /// </summary>
+    internal (UaExtensionObject Body, int Count, bool HasMore) ReadEncoded<TState>(int maximumValues,
+        TState prepareState, Func<TState, UaDataValue, UaDataValue> prepare, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(prepare);
         var count = PageCount(maximumValues, cancellationToken);
         var records = _records!;
-        Func<int, UaDataValue> read = index =>
+        var state = (Records: records, Offset: _offset, PrepareState: prepareState, Prepare: prepare, Cancellation: cancellationToken,
+            Change: _modified ? new ModificationInfo() : null);
+        var buffer = UaMessageEncoding.RentEncodingBuffer();
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            return prepare(records[_offset + index].Decode());
-        };
-        using var buffer = UaMessageEncoding.CreateBuffer();
-        var writer = new UaBinaryWriter(buffer);
-        if (_modified)
-        {
-            var change = new ModificationInfo();
-            UaProtocolCodec.WriteHistoryModifiedDataSequence(ref writer, count, read, count, index =>
+            var writer = new UaBinaryWriter(buffer);
+            if (_modified)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                SetModification(change, records[_offset + index]);
-                return change;
-            });
+                UaProtocolCodec.WriteHistoryModifiedDataSequence(ref writer, state, count, static (state, index) =>
+                {
+                    state.Cancellation.ThrowIfCancellationRequested();
+                    return state.Prepare(state.PrepareState, state.Records[state.Offset + index].Decode());
+                }, count, static (state, index) =>
+                {
+                    state.Cancellation.ThrowIfCancellationRequested();
+                    SetModification(state.Change!, state.Records[state.Offset + index]);
+                    return state.Change!;
+                });
+            }
+            else
+                UaProtocolCodec.WriteHistoryDataSequence(ref writer, state, count, static (state, index) =>
+                {
+                    state.Cancellation.ThrowIfCancellationRequested();
+                    return state.Prepare(state.PrepareState, state.Records[state.Offset + index].Decode());
+                });
+            var body = UaMessageEncoding.CopyExtensionBody(
+                _modified ? UaBinaryEncodingIds.HistoryModifiedData : UaBinaryEncodingIds.HistoryData, buffer.Span);
+            cancellationToken.ThrowIfCancellationRequested();
+            _offset += count;
+            return (body, count, _offset < records.Length);
         }
-        else
-            UaProtocolCodec.WriteHistoryDataSequence(ref writer, count, read);
-        var body = UaMessageEncoding.CopyExtensionBody(
-            _modified ? UaBinaryEncodingIds.HistoryModifiedData : UaBinaryEncodingIds.HistoryData, buffer.Span);
-        cancellationToken.ThrowIfCancellationRequested();
-        _offset += count;
-        return (body, count, _offset < records.Length);
+        finally
+        {
+            UaMessageEncoding.ReturnEncodingBuffer(buffer);
+        }
     }
 
     /// <summary>
@@ -120,9 +157,10 @@ internal sealed class UaMemoryHistoryReader : IUaHistoryReader
     /// </summary>
     private static void SetModification(ModificationInfo target, UaHistoryRecord record)
     {
-        var context = record.Modification!.Value;
+        var modification = record.Modification!;
+        var context = modification.Context;
         target.ModificationTime = context.ModificationTime;
-        target.UpdateType = record.UpdateType;
+        target.UpdateType = modification.UpdateType;
         target.UserName = context.UserName;
     }
 

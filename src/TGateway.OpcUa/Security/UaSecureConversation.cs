@@ -127,6 +127,9 @@ internal sealed class UaSecureConversation
     /// </summary>
     private readonly UaChunkReassembler _reassembly;
 
+    /// <summary>接收头和中止诊断使用本地字段限额，不受对端发送预算收紧影响。</summary>
+    private readonly UaEncodingLimits _receiveLimits = UaEncodingLimits.Default;
+
     /// <summary>
     /// 成功建立后的安全通道编号。
     /// </summary>
@@ -150,10 +153,17 @@ internal sealed class UaSecureConversation
     /// <summary>
     /// 建立连接独占状态，不跨物理连接复用序号。
     /// </summary>
-    internal UaSecureConversation(int maximumMessageLength)
+    internal UaSecureConversation(int maximumMessageLength, int maximumChunks = UaChunkReassembler.DefaultMaximumChunks)
     {
         MaximumMessageLength = maximumMessageLength;
-        _reassembly = new UaChunkReassembler(maximumMessageLength);
+        _reassembly = new UaChunkReassembler(maximumMessageLength, maximumChunks);
+    }
+
+    /// <summary>实际设备将同一不可变限额传入接收校验，消息字节预算与字段预算一起固定。</summary>
+    internal UaSecureConversation(UaEncodingLimits limits, int maximumChunks = UaChunkReassembler.DefaultMaximumChunks)
+        : this((limits ?? throw new ArgumentNullException(nameof(limits))).MaxMessageLength, maximumChunks)
+    {
+        _receiveLimits = limits;
     }
 
     /// <summary>
@@ -394,16 +404,20 @@ internal sealed class UaSecureConversation
     /// 校验安全头、通道与序号后重组正文，完整单块路径不增加正文复制。
     /// </summary>
     internal UaSecureMessage DecodeChunk(UaTcpMessage frame, bool retainSegments = false)
-        => DecodeChunkCore(frame, retainSegments, null);
+        => DecodeChunkCore(frame, retainSegments, null, false);
 
     /// <summary>
     /// 对称明文只借用调用方缓冲到同步解码结束；多块正文在当前调用内复制，原始帧始终保持完整。
     /// </summary>
     internal UaSecureMessage DecodeChunkToBuffer(UaTcpMessage frame, ByteBlock buffer)
-        => DecodeChunkCore(frame, true, buffer);
+        => DecodeChunkCore(frame, true, buffer, false);
+
+    /// <summary>接收回调内借用原帧或解密缓冲，多块正文接管池化数组并在同步消费结束时释放。</summary>
+    internal UaSecureMessage DecodeBorrowedChunk(UaTcpMessage frame, ByteBlock? buffer = null)
+        => DecodeChunkCore(frame, false, buffer, true);
 
     /// <summary>两种明文所有权共用认证、序号和重组提交，借用存储由外层接收者管理租期。</summary>
-    private UaSecureMessage DecodeChunkCore(UaTcpMessage frame, bool retainSegments, ByteBlock? buffer)
+    private UaSecureMessage DecodeChunkCore(UaTcpMessage frame, bool retainSegments, ByteBlock? buffer, bool borrowCompletion)
     {
         lock (_receiveGate)
         {
@@ -415,7 +429,10 @@ internal sealed class UaSecureConversation
                     throw new UaException(UaStatusCodes.BadTcpMessageTooLarge, "UA frame metadata does not match its wire header.");
                 }
                 ValidateMessageKind(frame.Header.Type, frame.Header.Chunk);
-                var reader = new UaBinaryReader(frame.Content.Span[TcpHeaderLength..]);
+                var header = frame.Content.Span[TcpHeaderLength..];
+                var prefixLength = frame.Header.Type == UaTcpMessageType.Open
+                    ? Math.Min(header.Length, _receiveLimits.MaxMessageLength) : Math.Min(header.Length, 2 * sizeof(uint));
+                var reader = new UaBinaryReader(header[..prefixLength], _receiveLimits);
                 var channelId = reader.ReadUInt32();
                 if (ChannelId != 0 && channelId != ChannelId || frame.Header.Type != UaTcpMessageType.Open && ChannelId == 0)
                 {
@@ -451,7 +468,7 @@ internal sealed class UaSecureConversation
                     }
                     decoded = new UaProtectedChunk(frame.Content[(TcpHeaderLength + reader.Position)..], null);
                 }
-                var content = new UaBinaryReader(decoded.Content.Span);
+                var content = new UaBinaryReader(decoded.Content.Span[..Math.Min(decoded.Content.Length, SequenceHeaderLength)], _receiveLimits);
                 var sequence = content.ReadUInt32();
                 var requestId = content.ReadUInt32();
                 var legacy = _protection?.LegacySequenceNumbers ?? true;
@@ -467,7 +484,7 @@ internal sealed class UaSecureConversation
                 var payload = decoded.Content[SequenceHeaderLength..];
                 if (frame.Header.Chunk == 'A')
                 {
-                    var abort = new UaBinaryReader(payload.Span);
+                    var abort = new UaBinaryReader(payload.Span, _receiveLimits);
                     var status = abort.ReadUInt32();
                     var reason = abort.ReadString();
                     abort.EnsureEnd();
@@ -482,7 +499,8 @@ internal sealed class UaSecureConversation
                     return new UaSecureMessage(channelId, requestId, null, new UaException(status, reason ?? "UA message aborted."));
                 }
                 var completed = _reassembly.Append(frame.Header.Type, frame.Header.Chunk, requestId, payload,
-                    retainSegments && _protection == null && frame.Header.Type == UaTcpMessageType.Message, out var segments);
+                    retainSegments && _protection == null && frame.Header.Type == UaTcpMessageType.Message,
+                    borrowCompletion, out var segments, out var rentedBody);
                 if (frame.Header.Type == UaTcpMessageType.Open)
                     _protection?.AcceptOpeningSignature(decoded.OpeningSignature);
                 _receivedSequence = sequence;
@@ -496,7 +514,7 @@ internal sealed class UaSecureConversation
                 {
                     decoded = default;
                 }
-                return new UaSecureMessage(channelId, requestId, completed, null, segments);
+                return new UaSecureMessage(channelId, requestId, completed, null, segments, rentedBody);
             }
             catch (UaException exception) when (_protection != null && exception.StatusCode == UaStatusCodes.BadDecodingError)
             {
@@ -561,7 +579,14 @@ internal sealed class UaSecureConversation
 }
 
 /// <summary>
-/// 安全分块处理结果，正文为空引用表示仍在等待后续块。
+/// 安全分块处理结果，正文为空引用表示等待后续块；同步租赁正文由取得结果的调用方释放一次。
 /// </summary>
 internal readonly record struct UaSecureMessage(uint ChannelId, uint RequestId, ReadOnlyMemory<byte>? Body, UaException? Abort,
-    ReadOnlySequence<byte>? Segments = null);
+    ReadOnlySequence<byte>? Segments = null, byte[]? RentedBody = null) : IDisposable
+{
+    /// <summary>同步解码完成或失败后清除整个租赁数组，独占正文和原始帧不受影响。</summary>
+    public void Dispose()
+    {
+        if (RentedBody != null) UaChunkReassembler.ReturnBody(RentedBody);
+    }
+}

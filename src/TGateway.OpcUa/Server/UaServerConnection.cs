@@ -53,7 +53,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     private readonly IClientChannel? _channel;
 
     /// <summary>单连接接收顺序独占短身份缓存，解码后的请求只保留不可变字符串。</summary>
-    private readonly UaNodeIdTextCache? _nodeIdTextCache;
+    private readonly UaDecodedTextCache? _nodeIdTextCache;
 
     /// <summary>HTTPS请求绑定的逻辑通道，空值表示真实Foundation TCP连接。</summary>
     private readonly UaHttpsServerTransport? _https;
@@ -82,12 +82,12 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     private UaServerSession? RequestSession => _currentRequest.Value?.Session;
 
     /// <summary>应用签名可由UASC或显式mTLS身份承担，HTTPS不会安装任何虚假UASC密钥或Token。</summary>
-    private bool HasApplicationProof => _secure.IsProtected || _https?.RequiresClientCertificate == true && _identity != null;
+    private bool HasApplicationProof => _secure?.IsProtected == true || _https?.RequiresClientCertificate == true && _identity != null;
 
     /// <summary>
-    /// 当前连接的 UASC 状态。
+    /// 仅TCP连接拥有UASC状态；HTTPS请求使用其TLS应用证明。
     /// </summary>
-    private readonly UaSecureConversation _secure = new(UaEncodingLimits.Default.MaxMessageLength);
+    private readonly UaSecureConversation? _secure;
 
     /// <summary>
     /// 确保响应序号按实际发送次序分配。
@@ -136,6 +136,9 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     /// 传输协商必须先于任何 UASC 服务。
     /// </summary>
     private bool _helloReceived;
+
+    /// <summary>HEL 选择的逻辑地址用于端点描述和授权匹配，反向连接尚未收到 HEL 时使用主地址。</summary>
+    private Uri? _endpoint;
 
     /// <summary>
     /// HEL 协商后的当前连接接收上限，不能只依赖设备适配器较大的本地能力。
@@ -189,6 +192,9 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     {
         _server = server;
         _channel = channel;
+        _secure = new(server.Limits, server.MaximumMessageChunks);
+        _receiveChunkLength = server.MaximumChunkLength;
+        _channelResponseLimits = server.Limits;
         _nodeIdTextCache = new();
         _closed = new();
         _boundSessions = new();
@@ -239,20 +245,25 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
         }
         if (!_helloReceived || frame.Header.Type is not (UaTcpMessageType.Open or UaTcpMessageType.Message or UaTcpMessageType.Close))
             throw new UaException(UaStatusCodes.BadTcpMessageTooLarge, "UA HEL is required before secure channel messages.");
-        if (frame.Header.Type == UaTcpMessageType.Open && _secure.ChannelId == 0)
+        if (frame.Header.Type == UaTcpMessageType.Open && _secure!.ChannelId == 0)
             SelectInitialSecurity(frame);
         uint requestId;
         IUaServiceRequest request;
-        using (var buffer = frame.Header.Type != UaTcpMessageType.Open && _secure.UsesEncryptedMessages
-            ? UaMessageEncoding.CreateBuffer() : null)
+        var receiveBuffer = frame.Header.Type != UaTcpMessageType.Open && _secure!.UsesEncryptedMessages
+            ? UaMessageEncoding.RentEncodingBuffer() : null;
+        try
         {
-            var secure = buffer == null ? _secure.DecodeChunk(frame, retainSegments: true) : _secure.DecodeChunkToBuffer(frame, buffer);
+            using var secure = _secure!.DecodeBorrowedChunk(frame, receiveBuffer);
             if (secure.Abort != null || secure.Body == null && secure.Segments == null)
                 return;
             requestId = secure.RequestId;
             request = secure.Segments is { } segments
-                ? DecodeRequest(segments, cache: _nodeIdTextCache)
-                : DecodeRequest(secure.Body!.Value.Span, cache: _nodeIdTextCache);
+                ? DecodeRequest(segments, _server.Limits, _nodeIdTextCache)
+                : DecodeRequest(secure.Body!.Value.Span, _server.Limits, _nodeIdTextCache);
+        }
+        finally
+        {
+            UaMessageEncoding.ReturnEncodingBuffer(receiveBuffer);
         }
         if (frame.Header.Type == UaTcpMessageType.Open)
         {
@@ -283,14 +294,14 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     /// <summary>
     /// 解析服务类型与完整正文，未知或非请求模型不能进入业务分派。
     /// </summary>
-    internal static IUaServiceRequest DecodeRequest(ReadOnlySpan<byte> body, UaEncodingLimits? limits = null, UaNodeIdTextCache? cache = null)
+    internal static IUaServiceRequest DecodeRequest(ReadOnlySpan<byte> body, UaEncodingLimits? limits = null, UaDecodedTextCache? cache = null)
     {
         var reader = cache == null ? new UaBinaryReader(body, limits) : new UaBinaryReader(body, limits, cache);
         return DecodeRequest(ref reader);
     }
 
     /// <summary>稳定分段只在同步解码期间借用，扩展正文和可变字段立即取得独立存储供异步服务使用。</summary>
-    internal static IUaServiceRequest DecodeRequest(ReadOnlySequence<byte> body, UaEncodingLimits? limits = null, UaNodeIdTextCache? cache = null)
+    internal static IUaServiceRequest DecodeRequest(ReadOnlySequence<byte> body, UaEncodingLimits? limits = null, UaDecodedTextCache? cache = null)
     {
         var reader = new UaBinaryReader(body, limits, cache, deferExtensionBodies: false);
         return DecodeRequest(ref reader);
@@ -313,7 +324,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     {
         if (_helloReceived)
             throw new UaException(UaStatusCodes.BadTcpMessageTooLarge, "Duplicate UA HEL message.");
-        var reader = new UaBinaryReader(frame.Content.Span[8..]);
+        var reader = new UaBinaryReader(frame.Content.Span[8..], _server.Limits);
         var version = reader.ReadUInt32();
         var receiveSize = reader.ReadUInt32();
         var sendSize = reader.ReadUInt32();
@@ -326,8 +337,9 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             || (_server.TransportProfileUri == UaWebSocketProfiles.UacpTransport
                 ? uri.Scheme is not ("wss" or "opc.wss") : uri.Scheme != "opc.tcp"))
             throw new UaException(UaStatusCodes.BadTcpMessageTooLarge, "Invalid UA HEL parameters.");
-        _receiveChunkLength = (int)Math.Min((uint)UaTcpDevice.DefaultMaximumChunkLength, sendSize);
-        _secure.SendChunkLength = (int)Math.Min((uint)UaTcpDevice.DefaultMaximumChunkLength, receiveSize);
+        _endpoint = _server.SelectEndpoint(uri);
+        _receiveChunkLength = (int)Math.Min((uint)_server.MaximumChunkLength, sendSize);
+        _secure!.SendChunkLength = (int)Math.Min((uint)_server.MaximumChunkLength, receiveSize);
         _maximumResponseChunks = maximumChunks;
         if (maximumMessage != 0)
             _secure.MaximumMessageLength = (int)Math.Min((uint)_secure.MaximumMessageLength, maximumMessage);
@@ -339,12 +351,12 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
 
         _channelResponseLimits = ResponseLimits(maximumBody);
         var buffer = new ArrayBufferWriter<byte>();
-        var writer = new UaBinaryWriter(buffer);
+        var writer = new UaBinaryWriter(buffer, _server.Limits);
         writer.WriteUInt32(0);
         writer.WriteUInt32((uint)_receiveChunkLength);
         writer.WriteUInt32((uint)_secure.SendChunkLength);
-        writer.WriteUInt32((uint)UaEncodingLimits.Default.MaxMessageLength);
-        writer.WriteUInt32(1024);
+        writer.WriteUInt32((uint)_server.Limits.MaxMessageLength);
+        writer.WriteUInt32((uint)_server.MaximumMessageChunks);
         var bytes = new byte[28];
         new UaTcpHeader(UaTcpMessageType.Acknowledge, (byte)'F', bytes.Length).Write(bytes);
         buffer.WrittenSpan.CopyTo(bytes.AsSpan(8));
@@ -357,18 +369,14 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     /// </summary>
     private void SelectInitialSecurity(UaTcpMessage frame)
     {
-        var reader = new UaBinaryReader(frame.Content.Span[UaSecureConversation.BaseHeaderLength..]);
+        var header = frame.Content.Span[UaSecureConversation.BaseHeaderLength..];
+        var reader = new UaBinaryReader(header[..Math.Min(header.Length, _server.Limits.MaxMessageLength)], _server.Limits);
         var policy = reader.ReadString();
         if (policy == UaSecurityPolicies.None)
             return;
-        if (_server.Security == null)
+        if (policy == null || _server.Security == null)
             throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "The requested secure channel policy is not configured.");
-        var identity = _server.CopyIdentity();
-        if (policy != identity.Policy.Uri)
-        {
-            identity.Dispose();
-            throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "The requested secure channel policy is not configured.");
-        }
+        var identity = _server.CopyIdentity(policy);
         UaCertificateChain? peer = null;
         UaMessageProtection? protection = null;
         try
@@ -380,7 +388,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             catch (UaException) { _server.Configuration?.RecordRejected(peer.Certificate.RawDataMemory.Span); throw; }
             protection = identity.Policy.CreateProtection(_server.Security.SecurityMode, identity.Certificate,
                 peer.Certificate, identity.Encoded, peer.Encoded);
-            _secure.ConfigureProtection(protection);
+            _secure!.ConfigureProtection(protection);
             protection = null;
             _identity = identity;
             _peerIdentity = peer;
@@ -390,7 +398,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             _channelMode = _server.Security.SecurityMode;
             if (_maximumResponseChunks != 0)
             {
-                _channelResponseLimits = ResponseLimits((int)Math.Min(_secure.MaximumMessageLength,
+                _channelResponseLimits = ResponseLimits((int)Math.Min(_secure!.MaximumMessageLength,
                     (long)_secure.PayloadCapacity(UaTcpMessageType.Message) * _maximumResponseChunks));
             }
         }
@@ -409,7 +417,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     private async ValueTask OpenChannelAsync(OpenSecureChannelRequest request, uint requestId)
     {
         if (request.SecurityMode != _channelMode || request.ClientProtocolVersion != 0 ||
-            _secure.ChannelId == 0 && request.RequestType != SecurityTokenRequestType.Issue ||
+            _secure!.ChannelId == 0 && request.RequestType != SecurityTokenRequestType.Issue ||
             _secure.ChannelId != 0 && request.RequestType != SecurityTokenRequestType.Renew)
             throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "Invalid UA secure channel opening parameters.");
         if (_secure.ChannelId == 0)
@@ -547,6 +555,10 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
         }
         finally
         {
+            if (_https == null && _channelMode == MessageSecurityMode.None && request is ActivateSessionRequest activation
+                && activation.UserIdentityToken.EncodingId == new UaNodeId(UaBinaryEncodingIds.UserNameIdentityToken)
+                && activation.UserIdentityToken.Body is { } identityBody)
+                CryptographicOperations.ZeroMemory(identityBody);
             pooledRead?.Dispose();
             deferredCall?.DeferredResponse?.Complete(deferredCall.Results, false);
             state.SessionlessAuthorization?.Retire(); state.SessionlessAuthorization = null; state.SessionlessIdentity = null;
@@ -666,7 +678,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
                     body = httpBody;
                 }
             }
-            var capacity = writeResponse == null ? _secure.PayloadCapacity(type) : body.Length;
+            var capacity = writeResponse == null ? _secure!.PayloadCapacity(type) : body.Length;
             if (body.Length > 0 && capacity == 0 || type == UaTcpMessageType.Open && body.Length > capacity)
                 throw new UaException(UaStatusCodes.BadResponseTooLarge, "UA response cannot fit the negotiated chunk buffer.");
             if (request != null)
@@ -683,14 +695,14 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             else
             {
                 var bodyLength = body.Length;
-                var reuseBody = buffer != null && bodyLength <= capacity && (type != UaTcpMessageType.Open || !_secure.IsProtected);
+                var reuseBody = buffer != null && bodyLength <= capacity && (type != UaTcpMessageType.Open || !_secure!.IsProtected);
                 if (reuseBody) body = default;
-                using var frameBuffer = reuseBody || type == UaTcpMessageType.Open && _secure.IsProtected ? null : UaMessageEncoding.CreateBuffer();
+                using var frameBuffer = reuseBody || type == UaTcpMessageType.Open && _secure!.IsProtected ? null : UaMessageEncoding.CreateBuffer();
                 for (var offset = 0; offset < bodyLength;)
                 {
                     var length = Math.Min(capacity, bodyLength - offset);
-                    var frame = reuseBody ? _secure.EncodeSingleChunk(type, requestId, buffer!)
-                        : _secure.EncodeBorrowedChunk(type, offset + length == bodyLength ? (byte)'F' : (byte)'C', requestId, body.Span.Slice(offset, length), frameBuffer);
+                    var frame = reuseBody ? _secure!.EncodeSingleChunk(type, requestId, buffer!)
+                        : _secure!.EncodeBorrowedChunk(type, offset + length == bodyLength ? (byte)'F' : (byte)'C', requestId, body.Span.Slice(offset, length), frameBuffer);
                     await _server.SendOwnedFrameAsync(_channel!, frame, cancellationToken).ConfigureAwait(false);
                     offset += length;
                 }
@@ -715,7 +727,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             throw new UaException(UaStatusCodes.BadTcpMessageTooLarge, "UA receive quota cannot contain a service response.");
         }
 
-        var defaults = _https?.Options.Limits ?? UaEncodingLimits.Default;
+        var defaults = _https?.Options.Limits ?? _server.Limits;
         return maximum == defaults.MaxMessageLength ? defaults : new UaEncodingLimits(maximum,
             Math.Min(maximum, defaults.MaxByteStringLength), defaults.MaxArrayLength, defaults.MaxDepth);
     }
@@ -790,7 +802,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
         state.SessionlessIdentity = identity;
         state.SessionlessAuthorization = new(_server.AddressSpace, _server.AuthorizationPolicy,
             new(identity?.TokenType ?? UserTokenType.Anonymous, identity?.Subject, null, default), _channelMode, _server.TimeProvider,
-            identity?.ExpiresAt.UtcDateTime ?? DateTime.MaxValue, new(new EndpointType { EndpointUrl = _server.Endpoint!.AbsoluteUri,
+            identity?.ExpiresAt.UtcDateTime ?? DateTime.MaxValue, new(new EndpointType { EndpointUrl = (_endpoint ?? _server.Endpoint)!.AbsoluteUri,
                 SecurityMode = _channelMode, SecurityPolicyUri = _identity?.Policy.Uri ?? UaSecurityPolicies.None,
                 TransportProfileUri = _server.TransportProfileUri }, false, null));
     }
@@ -903,13 +915,13 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     }
 
     /// <summary>发现和创建响应使用当前实际传输的端点声明，不把HTTPS请求广告成UA TCP。</summary>
-    private EndpointDescription DescribeEndpoint() => _https?.DescribeEndpoint(_identity) ?? _server.DescribeEndpoint(_identity);
+    private EndpointDescription DescribeEndpoint() => _https?.DescribeEndpoint(_identity) ?? _server.DescribeEndpoint(_identity, _endpoint);
 
     /// <summary>TCP使用通道摘要，HTTPS使用本次实际TLS双叶；在线轮换的增强证明不能回退到固定配置叶。</summary>
     private UaSessionSignatureData SessionProof(bool server, bool user, ReadOnlyMemory<byte> clientCertificate,
         ReadOnlyMemory<byte> serverCertificate, ReadOnlyMemory<byte> clientNonce, ReadOnlyMemory<byte> serverNonce)
     {
-        if (_https == null) return UaSessionSignatureData.Create(_identity!.Policy, server, user, _secure.ChannelThumbprint,
+        if (_https == null) return UaSessionSignatureData.Create(_identity!.Policy, server, user, _secure!.ChannelThumbprint,
             clientCertificate, serverCertificate, clientNonce, serverNonce);
         var tlsServer = _httpsRequestContext.TlsServerCertificate;
         if (tlsServer.IsEmpty)
@@ -941,7 +953,9 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     public ValueTask<FindServersResponse> FindServersAsync(FindServersRequest request, CancellationToken cancellationToken)
     {
         var include = request.ServerUris == null || request.ServerUris.Length == 0 || Array.IndexOf(request.ServerUris, _server.ApplicationUri) >= 0;
-        return ValueTask.FromResult(new FindServersResponse { Servers = include ? new[] { DescribeEndpoint().Server } : Array.Empty<ApplicationDescription>() });
+        var application = DescribeEndpoint().Server;
+        if (_https == null) application.DiscoveryUrls = _server.GetDiscoveryUrls();
+        return ValueTask.FromResult(new FindServersResponse { Servers = include ? new[] { application } : Array.Empty<ApplicationDescription>() });
     }
 
     /// <summary>
@@ -949,9 +963,11 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     /// </summary>
     public ValueTask<GetEndpointsResponse> GetEndpointsAsync(GetEndpointsRequest request, CancellationToken cancellationToken)
     {
-        var endpoint = DescribeEndpoint();
-        var include = request.ProfileUris == null || request.ProfileUris.Length == 0 || Array.IndexOf(request.ProfileUris, endpoint.TransportProfileUri) >= 0;
-        return ValueTask.FromResult(new GetEndpointsResponse { Endpoints = include ? new[] { endpoint } : Array.Empty<EndpointDescription>() });
+        var profile = _https?.ProfileUri ?? _server.TransportProfileUri;
+        var include = request.ProfileUris == null || request.ProfileUris.Length == 0 || Array.IndexOf(request.ProfileUris, profile) >= 0;
+        return ValueTask.FromResult(new GetEndpointsResponse { Endpoints = include
+            ? _https == null ? _server.DescribeEndpoints(requestedEndpoint: _endpoint) : new[] { _https.DescribeEndpoint(_identity) }
+            : Array.Empty<EndpointDescription>() });
     }
 
     /// <summary>
@@ -962,7 +978,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     {
         lock (_gate)
         {
-            if (_https == null && _server.Security != null && !_secure.IsProtected)
+            if (_https == null && _server.Security != null && !_secure!.IsProtected)
                 throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "An authenticated secure channel is required to create a session.");
             if (_boundSessions != null)
                 foreach (var existing in _boundSessions.Values)
@@ -976,7 +992,8 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             var signature = new SignatureData();
             byte[]? serverCertificate = null;
             UaCertificateValidator? httpsTrust = null;
-            using var certificateUserIdentity = !HasApplicationProof && _https?.CertificateUserPolicy != null ? _server.CopyIdentity() : null;
+            using var certificateUserIdentity = !HasApplicationProof
+                ? _https?.CertificateUserPolicy != null ? _server.CopyIdentity() : _server.CopyUserNameTokenIdentity() : null;
             if (HasApplicationProof)
             {
                 _identity!.Policy.ValidateSessionNonce(request.ClientNonce, _channelClientNonce);
@@ -1040,9 +1057,10 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
                 RevisedSessionTimeout = session.Timeout,
                 ServerNonce = serverNonce.AsSpan().ToArray(),
                 ServerCertificate = serverCertificate?.AsSpan().ToArray(),
-                ServerEndpoints = new[] { _https?.DescribeEndpoint(_identity ?? certificateUserIdentity) ?? _server.DescribeEndpoint(_identity) },
+                ServerEndpoints = _https == null ? _server.DescribeEndpoints(_identity, _endpoint)
+                    : new[] { _https.DescribeEndpoint(_identity ?? certificateUserIdentity) },
                 ServerSignature = signature,
-                MaxRequestMessageSize = (uint)(_https?.Options.Limits.MaxMessageLength ?? UaEncodingLimits.Default.MaxMessageLength)
+                MaxRequestMessageSize = (uint)(_https?.Options.Limits.MaxMessageLength ?? _server.Limits.MaxMessageLength)
             });
         }
     }
@@ -1092,13 +1110,31 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             var token = UaMessageEncoding.DecodeExtension(request.UserIdentityToken);
             switch (token)
             {
-                case AnonymousIdentityToken { PolicyId: "anonymous" } when _https == null || _https.Options.AllowAnonymous:
+                case AnonymousIdentityToken { PolicyId: "anonymous" } when (_https == null ? _server.AllowAnonymous : _https.Options.AllowAnonymous):
                     owner = new UaSubscriptionOwner(UserTokenType.Anonymous, session.ApplicationUri, HasApplicationProof);
                     break;
                 case UserNameIdentityToken user when _https != null && !HasApplicationProof:
                     managedIdentity = _server.UserManagement is { } httpsManager ? new UaUserSessionIdentity(httpsManager) : null;
                     ValidateHttpsUserName(user, managedIdentity == null ? _server.UserNameValidator : managedIdentity.Validate);
                     owner = new UaSubscriptionOwner(UserTokenType.UserName, user.UserName, true);
+                    break;
+                case UserNameIdentityToken user when _https == null && _channelMode == MessageSecurityMode.None
+                    && (_server.UserNameValidator != null || _server.UserManagement != null):
+                    managedIdentity = (_server.UserNameTokenSecurity != null || _server.AllowUnsecuredUserName)
+                        && _server.UserManagement is { } unsecuredManager ? new UaUserSessionIdentity(unsecuredManager) : null;
+                    using (var recipient = _server.CopyUserNameTokenIdentity())
+                    {
+                        if (recipient != null)
+                        {
+                            if (user.PolicyId != "username" || !recipient.Encoded.AsSpan().SequenceEqual(session.ServerCertificate))
+                                throw new UaException(UaStatusCodes.BadIdentityTokenInvalid, "The username recipient differs from the session identity.");
+                            recipient.Policy.ValidateUserName(user, recipient.Certificate, recipient.Certificate,
+                                session.ServerNonce, null, managedIdentity == null ? _server.UserNameValidator! : managedIdentity.Validate, _server.TimeProvider);
+                        }
+                        else UaUserNameToken.ValidateUnsecured(user, !_server.AllowUnsecuredUserName ? null
+                            : managedIdentity == null ? _server.UserNameValidator : managedIdentity.Validate);
+                    }
+                    owner = new UaSubscriptionOwner(UserTokenType.UserName, user.UserName, false);
                     break;
                 case UserNameIdentityToken { PolicyId: "username" } user when HasApplicationProof && (_server.UserNameValidator != null || _server.UserManagement != null):
                     managedIdentity = _server.UserManagement is { } manager ? new UaUserSessionIdentity(manager) : null;
@@ -1128,7 +1164,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             var nextNonce = RandomNumberGenerator.GetBytes(_identity?.Policy.SessionNonceLength
                 ?? _https?.CertificateUserPolicy?.SessionNonceLength ?? UaBasic256Sha256Parameters.SessionNonceLength);
             var roleIdentity = new UaRoleSessionIdentity(new EndpointType {
-                    EndpointUrl = _server.Endpoint?.AbsoluteUri, SecurityMode = _channelMode,
+                    EndpointUrl = (_endpoint ?? _server.Endpoint)?.AbsoluteUri, SecurityMode = _channelMode,
                     SecurityPolicyUri = session.SecurityPolicyUri, TransportProfileUri = session.TransportProfileUri },
                     HasApplicationProof, session.ApplicationUri, userCertificates?.ToArray());
             var certificateIdentity = userTrust != null && _server.Configuration?.UserTokenTrustList != null
@@ -1156,7 +1192,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
                 if (session.History != null)
                 {
                     var previousHistory = session.History;
-                    session.History = sameUser ? previousHistory.Resume(ApplyDataEncoding, authorization) : null;
+                    session.History = sameUser ? previousHistory.Resume(_server.AddressSpace.ApplyDataEncoding, authorization) : null;
                     previousHistory.Dispose();
                 }
                 session.Connection = _https == null ? this : null;
@@ -1290,7 +1326,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
                 try
                 {
                     value = !_server.AddressSpace.TryGetNode(item.NodeId, out var node) ? new UaDataValue(null, UaStatusCodes.BadNodeIdUnknown) :
-                        ApplyDataEncoding(node!.ReadAuthorized(item.AttributeId, Authorization, string.IsNullOrEmpty(item.IndexRange) ? null : UaNumericRange.Parse(item.IndexRange)),
+                        _server.AddressSpace.ApplyDataEncoding(node!.ReadAuthorized(item.AttributeId, Authorization, string.IsNullOrEmpty(item.IndexRange) ? null : UaNumericRange.Parse(item.IndexRange)),
                             item.AttributeId, item.DataEncoding);
                 }
                 catch (UaException exception)
@@ -1315,75 +1351,6 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     }
 
     /// <summary>
-    /// 指定 Binary/XML 编码只转换结果快照；已有目标正文直接复用，数组逐项准备成功后才提交完整结果。
-    /// </summary>
-    private UaDataValue ApplyDataEncoding(UaDataValue value, uint attributeId, UaQualifiedName encoding)
-    {
-        if (string.IsNullOrEmpty(encoding.Name) || (value.StatusCode & UaStatusCodeMasks.BadSeverity) != 0)
-        {
-            return value;
-        }
-        if (attributeId != UaAttributeIds.Value)
-        {
-            return new UaDataValue(null, UaStatusCodes.BadDataEncodingInvalid);
-        }
-        if (value.Value is not { } variant || variant.Type == UaBuiltInType.Null)
-        {
-            return value;
-        }
-        if (encoding.NamespaceIndex != 0)
-        {
-            return new UaDataValue(null, UaStatusCodes.BadDataEncodingUnsupported);
-        }
-        if (encoding.Name is not (UaXmlNames.DefaultBinary or UaXmlNames.DefaultXml))
-        {
-            return new UaDataValue(null, UaStatusCodes.BadDataEncodingInvalid);
-        }
-        if (variant.Type != UaBuiltInType.ExtensionObject)
-        {
-            return new UaDataValue(null, UaStatusCodes.BadDataEncodingUnsupported);
-        }
-        var requested = encoding.Name == UaXmlNames.DefaultBinary ? (byte)UaExtensionObjectEncodings.Binary : (byte)UaExtensionObjectEncodings.Xml;
-        try
-        {
-            if (!variant.IsArray)
-            {
-                var element = (UaExtensionObject)variant.Value!;
-                if (element.Encoding == UaExtensionObjectEncodings.None || element.Encoding == requested) return value;
-                var context = _server.AddressSpace.TextEncodingContext;
-                return value with { Value = new UaVariant(UaBuiltInType.ExtensionObject, ConvertDataEncoding(element, requested, context)) };
-            }
-            var source = (UaExtensionObject[]?)variant.Value;
-            if (source == null) return value;
-            UaExtensionObject[]? converted = null;
-            UaTextEncodingContext? snapshot = null;
-            for (var index = 0; index < source.Length; index++)
-            {
-                var element = source[index];
-                if (element.Encoding == UaExtensionObjectEncodings.None || element.Encoding == requested) continue;
-                snapshot ??= _server.AddressSpace.TextEncodingContext;
-                var result = ConvertDataEncoding(element, requested, snapshot);
-                converted ??= (UaExtensionObject[])source.Clone();
-                converted[index] = result;
-            }
-            return converted == null ? value : value with { Value = variant with { Value = converted } };
-        }
-        catch (UaException exception)
-        {
-            return new UaDataValue(null, exception.StatusCode == UaStatusCodes.BadDataEncodingUnsupported
-                ? exception.StatusCode : UaStatusCodes.BadTypeMismatch);
-        }
-    }
-
-    /// <summary>
-    /// 只对有准确静态类型与目标编码的正文执行转换，未知厂商正文不能用错误类型或编号伪装成已转换结果。
-    /// </summary>
-    private static UaExtensionObject ConvertDataEncoding(UaExtensionObject value, byte requested, UaTextEncodingContext context)
-    {
-        return UaXmlEncoding.ConvertExtension(value, requested, context);
-    }
-
-    /// <summary>
     /// 逐项写入变量值或标准可写元数据，权限、类型及失败均按本项隔离。
     /// </summary>
     public ValueTask<WriteResponse> WriteAsync(WriteRequest request, CancellationToken cancellationToken)
@@ -1391,13 +1358,17 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
         ValidateCount(request.NodesToWrite);
         var results = new uint[request.NodesToWrite!.Length];
         var now = _server.TimeProvider.GetUtcNow().UtcDateTime;
+        var authorization = Authorization;
         for (var index = 0; index < results.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var item = request.NodesToWrite[index];
             try
             {
-                results[index] = _server.AddressSpace.WriteAttribute(item, now, Authorization);
+                var pending = _server.AddressSpace.WriteAttributeAsync(item, now, authorization, cancellationToken);
+                if (!pending.IsCompletedSuccessfully)
+                    return CompleteWritesAsync(request, results, index, pending, now, authorization, cancellationToken);
+                results[index] = pending.Result;
             }
             catch (UaException exception)
             {
@@ -1405,6 +1376,22 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             }
         }
         return ValueTask.FromResult(new WriteResponse { Results = results });
+    }
+
+    /// <summary>只有未同步完成的业务值创建异步续体，恢复后仍按原请求顺序执行并隔离逐项协议错误。</summary>
+    private async ValueTask<WriteResponse> CompleteWritesAsync(WriteRequest request, uint[] results, int index,
+        ValueTask<uint> pending, DateTime timestamp, UaAuthorizationContext? authorization, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            try { results[index] = await pending.ConfigureAwait(false); }
+            catch (UaException exception) { results[index] = exception.StatusCode; }
+            if (++index == results.Length) break;
+            cancellationToken.ThrowIfCancellationRequested();
+            try { pending = _server.AddressSpace.WriteAttributeAsync(request.NodesToWrite![index], timestamp, authorization, cancellationToken); }
+            catch (UaException exception) { pending = ValueTask.FromResult(exception.StatusCode); }
+        }
+        return new WriteResponse { Results = results };
     }
 
     /// <summary>
@@ -1514,7 +1501,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
                     throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The browse node does not exist.");
                 var status = AuthorizeExisting(description.NodeId, PermissionType.Browse);
                 if (status != UaStatusCodes.Good) throw new UaException(status, "The session cannot browse this node.");
-                var references = _server.AddressSpace.Browse(description, view);
+                var references = _server.AddressSpace.CaptureBrowse(description, view, request.RequestedMaxReferencesPerNode);
                 results[index] = MakePage(root!, references, 0, request.RequestedMaxReferencesPerNode);
             }
             catch (UaException exception)
@@ -1564,7 +1551,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     /// <summary>
     /// 固定一页及剩余位置；完整且无需过滤时转交当前快照，其余结果保持独占，续点只引用未改写的原快照。
     /// </summary>
-    private BrowseResult MakePage(UaNode node, ReferenceDescription[] references, int offset, uint maximum)
+    private BrowseResult MakePage(UaNode node, UaBrowseSnapshot references, int offset, uint maximum)
     {
         if (node.IsDeleted || !_server.AddressSpace.TryGetNode(node.NodeId, out var current) || !ReferenceEquals(current, node))
             return new BrowseResult { StatusCode = UaStatusCodes.BadContinuationPointInvalid };
@@ -1576,19 +1563,20 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
         var next = offset;
         while (next < references.Length && count < capacity)
         {
-            var reference = references[next++];
-            if (reference.NodeId.ServerIndex == 0 && reference.NodeId.NamespaceUri == null
-                && (!_server.AddressSpace.TryGetNode(reference.NodeId.NodeId, out var target)
+            var position = next++;
+            var targetId = references.Target(position);
+            if (targetId.ServerIndex == 0 && targetId.NamespaceUri == null
+                && (!_server.AddressSpace.TryGetNode(targetId.NodeId, out var target)
                     || (Authorization?.Check(target!, PermissionType.Browse) ?? UaStatusCodes.Good) != UaStatusCodes.Good))
             {
                 if (page == null)
                 {
                     page = new ReferenceDescription[capacity];
-                    references.AsSpan(0, count).CopyTo(page);
+                    references.Descriptions!.AsSpan(0, count).CopyTo(page);
                 }
                 continue;
             }
-            if (page != null) page[count] = reference;
+            if (page != null) page[count] = references.Description(position);
             count++;
         }
         byte[]? continuation = null;
@@ -1604,7 +1592,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             }
         }
         if (count == 0) page = Array.Empty<ReferenceDescription>();
-        else if (page == null) page = references;
+        else if (page == null) page = references.Descriptions!;
         else if (page.Length != count) Array.Resize(ref page, count);
         return new BrowseResult
         {
@@ -1798,12 +1786,12 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     {
         ValidateCount(request.NodesToRead);
         using var independent = _sessionlessAuthorization == null && _currentRequest.Value?.SessionlessAuthorization == null ? null
-            : new UaHistorySession(_server, ApplyDataEncoding, Authorization, allowContinuationPoints: false);
+            : new UaHistorySession(_server, _server.AddressSpace.ApplyDataEncoding, Authorization, allowContinuationPoints: false);
         UaHistorySession history;
         lock (SessionGate)
         {
             ValidateSession(request.RequestHeader);
-            history = independent ?? (RequestSession!.History ??= new UaHistorySession(_server, ApplyDataEncoding, Authorization));
+            history = independent ?? (RequestSession!.History ??= new UaHistorySession(_server, _server.AddressSpace.ApplyDataEncoding, Authorization));
         }
         var response = await history.ReadAsync(request, cancellationToken).ConfigureAwait(false);
         lock (SessionGate) ValidateSession(request.RequestHeader, refreshActivity: false);
@@ -1817,13 +1805,13 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     {
         ValidateCount(request.HistoryUpdateDetails);
         using var independent = _sessionlessAuthorization == null && _currentRequest.Value?.SessionlessAuthorization == null ? null
-            : new UaHistorySession(_server, ApplyDataEncoding, Authorization, allowContinuationPoints: false);
+            : new UaHistorySession(_server, _server.AddressSpace.ApplyDataEncoding, Authorization, allowContinuationPoints: false);
         UaHistorySession history;
         string? userName;
         lock (SessionGate)
         {
             ValidateSession(request.RequestHeader);
-            history = independent ?? (RequestSession!.History ??= new UaHistorySession(_server, ApplyDataEncoding, Authorization));
+            history = independent ?? (RequestSession!.History ??= new UaHistorySession(_server, _server.AddressSpace.ApplyDataEncoding, Authorization));
             userName = independent == null ? SubscriptionOwner.Key : Authorization!.User.Subject;
         }
         return await history.UpdateAsync(request, userName, cancellationToken).ConfigureAwait(false);
@@ -1907,7 +1895,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
         {
         }
 
-        _secure.Clear();
+        _secure?.Clear();
         lock (_gate)
         {
             if (_boundSessions != null)
@@ -1929,4 +1917,4 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
 /// <summary>
 /// 同一会话中一次浏览的稳定结果和下一页位置。
 /// </summary>
-internal sealed record UaBrowseContinuation(UaNode Node, ReferenceDescription[] References, int Offset, uint PageSize);
+internal sealed record UaBrowseContinuation(UaNode Node, UaBrowseSnapshot References, int Offset, uint PageSize);

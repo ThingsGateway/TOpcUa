@@ -58,6 +58,15 @@ internal static class Program
                 await CreateSecurityIdentitiesAsync(args[1]);
                 return 0;
             }
+            if (args.Length == 3 && args[0] == "unsecured-session-client")
+            {
+                VerifyAssembly(typeof(BinaryEncoder).Assembly.Location, "Opc.Ua.Types");
+                VerifyAssembly(typeof(DiscoveryClient).Assembly.Location, "Opc.Ua.Core");
+                VerifyAssembly(typeof(Opc.Ua.Client.DefaultSessionFactory).Assembly.Location, "Opc.Ua.Client");
+                using var unsecuredTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(75));
+                await OfficialSessionClient.RunAsync(args[1], MessageSecurityMode.None, args[2], unsecuredTimeout.Token, SecurityPolicies.None);
+                return 0;
+            }
             if ((args.Length == 4 || args.Length == 5) && args[0] is "secure-server" or "secure-client" or "session-client")
             {
                 var mode = ParseSecurityMode(args[2]);
@@ -215,7 +224,8 @@ internal static class Program
         var certificateIdentity = OfficialCertificateUsers.Enabled
             ? await OfficialCertificateUsers.CreateAsync(pkiRoot!, application!.CertificateManager!.CertificateProvider, cancellationToken) : null;
         var (userToken, userSignature) = await CreateUserProofAsync(certificateIdentity, policy, serverCertificate,
-            created.ServerCertificate, created.ServerNonce, policyUri, channel.MessageContext, cancellationToken);
+            created.ServerCertificate, created.ServerNonce, securityMode == MessageSecurityMode.None ? SecurityPolicies.None : policyUri,
+            channel.MessageContext, cancellationToken);
         var activated = await channel.SendRequestAsync(new ActivateSessionRequest
         {
             RequestHeader = Header(token, ref handle),
@@ -326,7 +336,8 @@ internal static class Program
             DeleteSubscriptions = true
         }, cancellationToken);
         RequireGood(closed.ResponseHeader.ServiceResult);
-        await OfficialSessionLifecycle.VerifyAsync(channel, endpoint, policy.PolicyId, localCertificate, serverCertificate, policyUri, cancellationToken, certificateIdentity);
+        await OfficialSessionLifecycle.VerifyAsync(channel, endpoint, policy.PolicyId, localCertificate, serverCertificate,
+            securityMode == MessageSecurityMode.None ? SecurityPolicies.None : policyUri, cancellationToken, certificateIdentity);
         await channel.CloseAsync(cancellationToken);
     }
 

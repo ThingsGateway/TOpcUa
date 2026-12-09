@@ -1,17 +1,14 @@
 using System;
-using System.Threading;
-
-using TouchSocket.Core;
 
 namespace TGateway.OpcUa;
 
 /// <summary>
-/// Foundation 接收结果；完整帧和中间帧均持有独占存储，接收回调结束后内容仍然有效。
+/// Foundation 接收帧；Content 仅在接收回调内有效，手工解析须在下次解析及输入失效前使用，留存原文须显式复制。
 /// </summary>
 public sealed class UaTcpMessage : DeviceMessage, IDisposable
 {
     /// <summary>
-    /// 当前完整 TCP 消息头，与原始独占帧保持一致。
+    /// 当前完整 TCP 消息头，与回调期间的原始帧保持一致。
     /// </summary>
     public UaTcpHeader Header { get; internal set; }
 
@@ -20,14 +17,8 @@ public sealed class UaTcpMessage : DeviceMessage, IDisposable
     /// </summary>
     internal uint SecureChannelId { get; set; }
 
-    /// <summary>暂存待解码正文，消费或投递失败后清除引用；原始 Content 始终保留完整独占帧。</summary>
-    internal ReadOnlyMemory<byte> ResponseBody { get; set; }
-
-    /// <summary>已交给等待者的解密缓冲由本帧唯一归还，原始Content不引用这份租赁存储。</summary>
-    private ByteBlock? _responseBuffer;
-
-    /// <summary>借用解密缓冲时，响应读取器必须立即复制扩展正文，不能让结果模型保存租赁切片。</summary>
-    internal bool HasBorrowedResponse => _responseBuffer != null;
+    /// <summary>接收阶段已独立解码的响应，等待者无需持有原始帧或解密缓冲。</summary>
+    internal IUaServiceResponse? Response { get; set; }
 
     /// <summary>
     /// Foundation 通用流适配器需要公共无参构造入口。
@@ -37,7 +28,7 @@ public sealed class UaTcpMessage : DeviceMessage, IDisposable
     }
 
     /// <summary>
-    /// 绑定独占帧内容；服务响应可共享该稳定数组内的正文切片。
+    /// 绑定当前有效帧内容，观察器需要跨回调留存时调用 CopyContent。
     /// </summary>
     internal UaTcpMessage(UaTcpHeader header, ReadOnlyMemory<byte> bytes)
     {
@@ -48,17 +39,15 @@ public sealed class UaTcpMessage : DeviceMessage, IDisposable
         OperCode = null;
     }
 
-    /// <summary>投递前接管当前解密缓冲，等待者成功消费或放弃响应时均由本帧清空归还。</summary>
-    internal void SetBorrowedResponse(ReadOnlyMemory<byte> body, ByteBlock buffer)
-    {
-        ResponseBody = body;
-        _responseBuffer = buffer;
-    }
+    /// <summary>在原始输入有效期内取得完整帧的独占副本，供跟踪、存档或异步观察使用。</summary>
+    public byte[] CopyContent() => Content.ToArray();
 
-    /// <summary>消费及放弃响应共用一次归还，观察器保留的原始帧仍然有效。</summary>
+    /// <summary>接收分发完成后解除借用引用，已交付的业务模型具有自己的存储。</summary>
+    internal void ReleaseContent() => Content = default;
+
+    /// <summary>消费或放弃等待结果时清除响应模型，不改变接收回调的输入有效期。</summary>
     public void Dispose()
     {
-        ResponseBody = default;
-        Interlocked.Exchange(ref _responseBuffer, null)?.Dispose();
+        Response = null;
     }
 }

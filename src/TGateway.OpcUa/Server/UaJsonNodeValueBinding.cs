@@ -24,8 +24,7 @@ public static class UaJsonNodeValueBinding
     public static UaNodeValueBinding<JsonNode?> Structure(UaComplexTypeRegistry registry, UaNodeId dataTypeId, UaTextEncodingContext context)
     {
         ArgumentNullException.ThrowIfNull(registry); ArgumentNullException.ThrowIfNull(context);
-        var descriptors = new Dictionary<UaNodeId, UaTypeDescriptor>();
-        foreach (var descriptor in registry.GetDescriptors()) descriptors.Add(descriptor.DataTypeId, descriptor);
+        var descriptors = registry.CaptureTypeSnapshot();
         if (!descriptors.TryGetValue(dataTypeId, out var root) || root.IsAbstract
             || root.Kind is UaTypeKind.Enumeration or UaTypeKind.ScalarAlias or UaTypeKind.IntegerOptionSet)
             throw new ArgumentException("A JSON structure binding requires a registered concrete structure.", nameof(dataTypeId));

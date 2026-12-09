@@ -34,7 +34,7 @@ def source_inputs(root):
     paths = {root / "TGateway.OpcUa.slnx", *root.glob("*.props"), *root.glob("*.targets")}
     for directory in ["src", "schema", "tests", "samples", "eng", "benchmarks/transport", "benchmarks/Generators"]:
         for path in (root / directory).rglob("*"):
-            if path.suffix.lower() in {".cs", ".csproj", ".props", ".targets", ".xml", ".bsd", ".py", ".config", ".json"} and not {"obj", "bin", "__pycache__"}.intersection(path.parts):
+            if path.suffix.lower() in {".cs", ".csproj", ".props", ".targets", ".xml", ".bsd", ".py", ".config", ".json", ".runsettings"} and not {"obj", "bin", "__pycache__"}.intersection(path.parts):
                 paths.add(path)
     reference_schemas = root.parent / "opencode" / "UA-.NETStandard" / "src" / "Opc.Ua.Types" / "Schema"
     for name in ["UANodeSet.xsd", "OPCBinarySchema.xsd"]:

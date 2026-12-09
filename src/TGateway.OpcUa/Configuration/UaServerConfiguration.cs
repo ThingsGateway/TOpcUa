@@ -261,6 +261,24 @@ public sealed class UaServerConfiguration
         }
     }
 
+    /// <summary>按公开叶证书的十六进制 SHA-1 指纹从全部拒绝目录移除记录，后续验证失败仍可重新登记。</summary>
+    public bool RemoveRejectedCertificate(string thumbprint)
+    {
+        lock (_gate)
+        {
+            ThrowIfStopped(); RequireOwned();
+            if (thumbprint == null || thumbprint.Length != SHA1.HashSizeInBytes * 2)
+                throw new UaException(UaStatusCodes.BadInvalidArgument, "A certificate thumbprint requires a SHA1 identifier.");
+            byte[] identifier;
+            try { identifier = Convert.FromHexString(thumbprint); }
+            catch (FormatException) { throw new UaException(UaStatusCodes.BadInvalidArgument, "The certificate thumbprint is invalid."); }
+            var removed = RemoveRejected(_rejected, identifier);
+            removed |= RemoveRejected(_rejectedUsers, identifier);
+            removed |= RemoveRejected(_rejectedHttps, identifier);
+            return removed;
+        }
+    }
+
     /// <summary>可信宿主生成标准PKCS10请求，保留应用URI、DNS/IP及用途；新私钥不离开服务器。</summary>
     public byte[] CreateSigningRequest(UaNodeId certificateGroupId, UaNodeId certificateTypeId, string? subjectName = null,
         bool regeneratePrivateKey = false, byte[]? nonce = null, CancellationToken cancellationToken = default)
@@ -524,6 +542,21 @@ public sealed class UaServerConfiguration
             if (rejected.Count == _options.MaximumRejectedCertificates) rejected.RemoveAt(0);
             rejected.Add(certificate.ToArray());
         }
+    }
+
+    /// <summary>在配置锁内按证书指纹移除匹配项，保留其他记录的容量与先后顺序。</summary>
+    private static bool RemoveRejected(List<byte[]> rejected, ReadOnlySpan<byte> identifier)
+    {
+        Span<byte> hash = stackalloc byte[SHA1.HashSizeInBytes];
+        var removed = false;
+        for (var index = rejected.Count - 1; index >= 0; index--)
+        {
+            SHA1.HashData(rejected[index], hash);
+            if (!hash.SequenceEqual(identifier)) continue;
+            rejected.RemoveAt(index);
+            removed = true;
+        }
+        return removed;
     }
 
     /// <summary>CSR或证书变更只允许一个配置操作，所有生成结果在复核原授权后才接管资源。</summary>
@@ -1164,7 +1197,7 @@ public sealed class UaServerConfiguration
 
     /// <summary>准备和提交使用同一套本地证书规则，应用URI、用途、时间、主机和私钥不能被配置接口绕过。</summary>
     private UaApplicationIdentity CreateIdentity(X509Certificate2 certificate, ReadOnlyMemory<byte> chain, string? host)
-        => new(_server.Security!.SecurityMode, certificate, chain, _server.ApplicationUri, host, _server.TimeProvider, UaSecurityPolicy.Resolve(_server.Security.SecurityPolicyUri));
+        => _server.CreateApplicationIdentity(certificate, chain, host);
 
     /// <summary>默认应用组可由Null指定，不把未知或其它用途的组重定向到应用私钥。</summary>
     private void RequireGroup(UaNodeId group)

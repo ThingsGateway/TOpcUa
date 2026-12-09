@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
-using System.Text;
 
 namespace TGateway.OpcUa;
 
@@ -64,12 +64,12 @@ public sealed class UaEvent
     /// </summary>
     public UaEvent(UaNodeId eventType, UaNodeId sourceNode, string sourceName, DateTime time,
         UaLocalizedText message, ushort severity, ReadOnlySpan<UaEventField> fields = default,
-        UaNodeId instanceId = default, DateTime? receiveTime = null, ReadOnlySpan<byte> eventId = default)
+        UaNodeId instanceId = default, DateTime? receiveTime = null, ReadOnlySpan<byte> eventId = default, bool allowZeroSeverity = false)
     {
         if (eventType.IsNull || sourceNode.IsNull)
             throw new ArgumentException("Events require a type and a source node.");
         ArgumentNullException.ThrowIfNull(sourceName);
-        if (severity is < MinimumSeverity or > MaximumSeverity)
+        if (severity > MaximumSeverity || severity == 0 && !allowZeroSeverity)
             throw new ArgumentOutOfRangeException(nameof(severity), "Invalid event severity.");
         if (fields.Length > MaximumFields)
             throw new ArgumentOutOfRangeException(nameof(fields), "The event field count limit was exceeded.");
@@ -97,8 +97,8 @@ public sealed class UaEvent
 
     /// <summary>标准对象目录创建带原实例授权的事件，外部瞬态事件不能自行豁免节点删除。</summary>
     internal UaEvent(UaNode condition, UaNodeId eventType, UaNodeId source, string name, DateTime time, UaLocalizedText message, ushort severity,
-        ReadOnlySpan<UaEventField> fields, bool completedRemoval)
-        : this(eventType, source, name, time, message, severity, fields, condition.NodeId)
+        ReadOnlySpan<UaEventField> fields, bool completedRemoval, DateTime? receiveTime = null, bool allowZeroSeverity = false)
+        : this(eventType, source, name, time, message, severity, fields, condition.NodeId, receiveTime, allowZeroSeverity: allowZeroSeverity)
     {
         InstanceAccess = new UaNotificationAccess(condition, Protocol.PermissionType.ReceiveEvents, CompletedRemoval: completedRemoval);
     }
@@ -150,15 +150,28 @@ public sealed class UaEvent
                 throw new ArgumentException("Qualified event field names cannot be empty.", nameof(path));
             return string.Create(CultureInfo.InvariantCulture, $"{attribute}/{(int)name.NamespaceIndex}:{name.Name.Length}:{name.Name}");
         }
-        var text = new StringBuilder().Append(attribute.ToString(CultureInfo.InvariantCulture));
         foreach (var name in path)
-        {
             if (string.IsNullOrEmpty(name.Name))
                 throw new ArgumentException("Qualified event field names cannot be empty.", nameof(path));
-            text.Append('/').Append(name.NamespaceIndex.ToString(CultureInfo.InvariantCulture)).Append(':')
-                .Append(name.Name.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(name.Name);
+        var text = new DefaultInterpolatedStringHandler(0, 0, CultureInfo.InvariantCulture, stackalloc char[128]);
+        try
+        {
+            text.AppendFormatted(attribute);
+            foreach (var name in path)
+            {
+                text.AppendLiteral("/");
+                text.AppendFormatted((int)name.NamespaceIndex);
+                text.AppendLiteral(":");
+                text.AppendFormatted(name.Name!.Length);
+                text.AppendLiteral(":");
+                text.AppendFormatted(name.Name);
+            }
+            return text.ToString();
         }
-        return text.ToString();
+        finally
+        {
+            text.Clear();
+        }
     }
 
     /// <summary>

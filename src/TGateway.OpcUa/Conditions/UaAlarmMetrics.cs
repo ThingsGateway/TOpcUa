@@ -7,7 +7,7 @@ using TGateway.OpcUa.Protocol;
 
 namespace TGateway.OpcUa;
 
-/// <summary>按标准通知范围自动统计真实告警，分支索引只保留活动或未确认状态，读取不持有目录锁。</summary>
+/// <summary>按标准通知范围自动统计真实告警，分支索引只保留活动或未确认状态，稳定读取使用已发布视图。</summary>
 public sealed class UaAlarmMetrics
 {
     /// <summary>写入沿所属条件目录串行，节点读取仅访问易失发布的不可变视图。</summary>
@@ -24,6 +24,12 @@ public sealed class UaAlarmMetrics
     private readonly SortedSet<long> _activeStarts = new(), _unackStarts = new();
     /// <summary>同一刻度的并发状态共享树节点并分别计数，最早起点读取不创建树枚举器或临时栈。</summary>
     private readonly Dictionary<long, int> _activeCounts = new(), _unackCounts = new();
+    /// <summary>局部指标只拥有一份正向来源集合，不让每个条件重复保留整张通知图。</summary>
+    private HashSet<UaNodeId>? _sources;
+    /// <summary>完整统计视图对应的模型版本，批次提交后重新采纳全部分支。</summary>
+    private long _sourceVersion = -1;
+    /// <summary>直接节点或引用写入也使来源集合失效，不能只等待模型变更事件。</summary>
+    private long _sourceMutation = -1;
     /// <summary>单调时间起点只在构造时固定，Reset使用相同时间轴。</summary>
     private readonly long _origin;
     /// <summary>标准方法和实例方法共享源生成签名及准确的声明身份。</summary>
@@ -44,6 +50,8 @@ public sealed class UaAlarmMetrics
     private double _currentRate, _maximumRate;
     /// <summary>初始化和Reset只建立现有状态基线，不把历史活动重算为新发生告警。</summary>
     private bool _seeding, _retired;
+    /// <summary>同一批种子共享单调时刻，各分支的统计起点不会随遍历耗时偏移。</summary>
+    private long _seedTime;
     /// <summary>UTC起点供客户端解释统计范围，持续时间计算不使用它。</summary>
     private DateTime _startTime;
 
@@ -79,7 +87,7 @@ public sealed class UaAlarmMetrics
     /// <summary>原子取得独立值快照，读者不修改内部区间或持续时间索引。</summary>
     public UaAlarmMetricsSnapshot Current
     {
-        get { lock (_manager.Gate) { Require(); return Volatile.Read(ref _view).Read(Elapsed()); } }
+        get { lock (_manager.Gate) { Require(); RefreshSources(); return Volatile.Read(ref _view).Read(Elapsed()); } }
     }
 
     /// <summary>复位全部统计并以当前正在发生的状态重新建立计时基线，不清除告警本身的确认或活动状态。</summary>
@@ -115,10 +123,12 @@ public sealed class UaAlarmMetrics
     /// <summary>每次真实报告采纳分支边沿，普通同值报告不增加告警数量或重置连续计时。</summary>
     internal void Observe(UaCondition condition, UaConditionBranch branch, bool countActivation = true)
     {
-        var now = Elapsed();
+        if (!_seeding && SourcesChanged()) RefreshSources();
+        var now = _seeding ? _seedTime : Elapsed();
         Roll(now);
         _branches.TryGetValue(branch, out var previous);
-        var included = IsCurrent && (_parent.EventNotifier & EventNotifierType.SubscribeToEvents) != 0 && condition.InMetricsScope(_parent.NodeId);
+        var included = IsCurrent && (_parent.EventNotifier & EventNotifierType.SubscribeToEvents) != 0
+            && condition.InMetricsScope(_parent.NodeId, _sources);
         var active = included && branch.Active;
         var unack = included && !branch.Acked;
         var activeStart = ChangeState(_activeStarts, _activeCounts, previous.Active, active, previous.ActiveStart, now, ref _maximumActive);
@@ -138,7 +148,9 @@ public sealed class UaAlarmMetrics
     internal void BeginSeed()
     {
         _seeding = true;
-        var now = Elapsed();
+        if (SourcesChanged())
+            _sources = _parent.NodeId == UaNodeIds.Server ? null : _manager.Server.AddressSpace.EventSources(_parent.NodeId);
+        var now = _seedTime = Elapsed();
         foreach (var item in _branches)
             if (!_manager.Owns(item.Value.Owner))
             {
@@ -149,7 +161,23 @@ public sealed class UaAlarmMetrics
     }
 
     /// <summary>同一批种子状态全部采纳后再发布，让客户端只看到完整统计基线。</summary>
-    internal void EndSeed() { _seeding = false; Publish(); }
+    internal void EndSeed(long version, long mutation)
+    {
+        _seeding = false;
+        Publish();
+        Volatile.Write(ref _sourceVersion, version);
+        Volatile.Write(ref _sourceMutation, mutation);
+    }
+
+    /// <summary>读取只对比两个结构戳，稳定模型不遍历来源或重新计算统计。</summary>
+    private bool SourcesChanged() => Volatile.Read(ref _sourceVersion) != _manager.Server.AddressSpace.ModelVersion
+        || Volatile.Read(ref _sourceMutation) != _manager.Server.AddressSpace.ModelMutationStamp;
+
+    /// <summary>调用方持有条件目录锁，来源变化后统一采纳现有分支而不重计历史激活。</summary>
+    internal void RefreshSources()
+    {
+        if (!_seeding && SourcesChanged()) _manager.SeedMetrics(this);
+    }
 
     /// <summary>根或父对象被删除、替代时旧统计句柄永远失效。</summary>
     internal bool IsCurrent => !_retired && !Node.IsDeleted && !_parent.IsDeleted
@@ -157,7 +185,7 @@ public sealed class UaAlarmMetrics
         && _manager.Server.AddressSpace.TryGetNode(_parent.NodeId, out var parent) && ReferenceEquals(parent, _parent);
 
     /// <summary>外部删除或停机即释放全部分支与树节点引用，旧宿主句柄不保留活跃统计图。</summary>
-    internal void Retire() { Volatile.Write(ref _retired, true); _branches.Clear(); _activeStarts.Clear(); _unackStarts.Clear(); _activeCounts.Clear(); _unackCounts.Clear(); }
+    internal void Retire() { Volatile.Write(ref _retired, true); _sources = null; _branches.Clear(); _activeStarts.Clear(); _unackStarts.Clear(); _activeCounts.Clear(); _unackCounts.Clear(); }
     /// <summary>移除只传出内部只读节点目录，不能按文本身份误删替代对象。</summary>
     internal IReadOnlyList<UaNode> ModelNodes => _nodes;
 
@@ -175,6 +203,15 @@ public sealed class UaAlarmMetrics
     {
         if (Volatile.Read(ref _retired) || Node.IsDeleted || _parent.IsDeleted || _manager.IsStopped) return new UaDataValue(null, UaStatusCodes.BadNodeIdUnknown);
         if ((_parent.EventNotifier & EventNotifierType.SubscribeToEvents) == 0) return new UaDataValue(null, UaStatusCodes.BadNotSupported);
+        if (SourcesChanged())
+        {
+            lock (_manager.Gate)
+            {
+                if (_retired || Node.IsDeleted || _parent.IsDeleted || _manager.IsStopped)
+                    return new UaDataValue(null, UaStatusCodes.BadNodeIdUnknown);
+                RefreshSources();
+            }
+        }
         var value = Volatile.Read(ref _view).Read(Elapsed());
         var field = path switch
         {

@@ -13,6 +13,12 @@ public sealed record UaConditionOptions
     public UaNodeId EventType { get; init; } = UaNodeIds.OffNormalAlarmType;
     /// <summary>事件路由来源，宿主可以通过HasNotifier把来源连接到Server。</summary>
     public UaNodeId SourceNode { get; init; } = UaNodeIds.Server;
+    /// <summary>实例的层次父节点，未指定时沿用事件来源；自来源条件须显式提供已存在的父节点。</summary>
+    public UaNodeId ParentNode { get; init; }
+    /// <summary>HasCondition 关系的来源，未指定时沿用事件来源，可与层次父节点和事件来源分别配置。</summary>
+    public UaNodeId ConditionSourceNode { get; init; }
+    /// <summary>显式接纳宿主使用的零严重度，默认仍只接纳 1 到 1000。</summary>
+    public bool AllowZeroSeverity { get; init; }
     /// <summary>来源数据变量身份，未提供时保留标准空节点。</summary>
     public UaNodeId InputNode { get; init; }
     /// <summary>条件所属语义类别，由宿主提供真实标准或业务类别节点。</summary>
@@ -21,6 +27,8 @@ public sealed record UaConditionOptions
     public UaLocalizedText ConditionClassName { get; init; }
     /// <summary>是否在确认之后仍要求独立复核；关闭时ConfirmedState始终为真。</summary>
     public bool RequiresConfirmation { get; init; }
+    /// <summary>是否创建可选的 ConfirmedState 子树和 Confirm 方法；关闭时不能要求独立复核。</summary>
+    public bool SupportsConfirmation { get; init; } = true;
     /// <summary>锁存独立于Active，来源恢复正常、确认及按配置复核后才允许显式Reset清除。</summary>
     public bool Latching { get; init; }
     /// <summary>按每个客户端的事件where维护保留范围，离开范围时发一次Retain=false；开关不作为实例子节点。</summary>
@@ -69,8 +77,10 @@ public sealed record UaConditionOptions
     {
         if (NodeId.IsNull || NodeId.NamespaceIndex == 0 || EventType.IsNull || SourceNode.IsNull)
             throw new ArgumentException("A condition requires a business identity, event type, and source node.");
-        if (string.IsNullOrWhiteSpace(Name) || Name.Length > 256 || Severity is < UaEvent.MinimumSeverity or > UaEvent.MaximumSeverity)
+        if (string.IsNullOrWhiteSpace(Name) || Name.Length > 256 || Severity > UaEvent.MaximumSeverity || Severity == 0 && !AllowZeroSeverity)
             throw new ArgumentException("The condition name or severity is invalid.");
+        if (RequiresConfirmation && !SupportsConfirmation)
+            throw new ArgumentException("Required confirmation needs the optional confirmation model.");
         if (MaximumBranches is < 1 or > 1024 || MaximumEventIdsPerBranch is < 1 or > 4096
             || (long)(MaximumBranches + 1) * MaximumEventIdsPerBranch > 65536)
             throw new ArgumentOutOfRangeException(nameof(MaximumBranches), "The condition identity budget is invalid.");

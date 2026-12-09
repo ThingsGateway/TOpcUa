@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Runtime.CompilerServices;
 
 using NUnit.Framework;
 
@@ -77,6 +78,208 @@ public sealed class BinaryGuidNodeIdTests
         var bytes = Encode(node, node);
         Assert.That(Assert.Throws<UaException>(() => Decode(bytes[..^missingBytes]))!.StatusCode,
             Is.EqualTo(UaStatusCodes.BadDecodingError));
+    }
+
+    /// <summary>普通及扩展节点数组只为最终自有数组和两个近期 GUID 载体分配，分段输入保持相同预算。</summary>
+    [TestCase(false, false, "Repeated")]
+    [TestCase(false, true, "Alternating")]
+    [TestCase(false, false, "Namespace")]
+    [TestCase(false, true, "Empty")]
+    [TestCase(true, false, "Repeated")]
+    [TestCase(true, true, "Alternating")]
+    [TestCase(true, false, "Namespace")]
+    [TestCase(true, true, "Empty")]
+    [NonParallelizable]
+    public void GuidArraysKeepOnlyOwnedResultsAndRecentIdentifiers(bool expanded, bool segmented, string shape)
+    {
+        const int count = 4096;
+        var first = new UaNodeId(shape == "Empty" ? Guid.Empty : Guid.Parse("00112233-4455-6677-8899-aabbccddeeff"), 1);
+        var second = shape switch
+        {
+            "Alternating" => new UaNodeId(Guid.Parse("ffeeddcc-bbaa-9988-7766-554433221100"), 1),
+            "Namespace" => new UaNodeId(first.GuidIdentifier, ushort.MaxValue),
+            _ => first
+        };
+        var nodes = new UaNodeId[count];
+        var expandedNodes = new UaExpandedNodeId[count];
+        for (var index = 0; index < count; index++)
+        {
+            nodes[index] = index % 2 == 0 ? first : second;
+            expandedNodes[index] = new UaExpandedNodeId(nodes[index], null, (uint)(index % 3));
+        }
+        var output = new ArrayBufferWriter<byte>();
+        var writer = new UaBinaryWriter(output);
+        writer.WriteVariant(expanded ? new UaVariant(UaBuiltInType.ExpandedNodeId, expandedNodes, true)
+            : new UaVariant(UaBuiltInType.NodeId, nodes, true));
+        var wire = output.WrittenSpan.ToArray();
+        _ = DecodeArray(wire, segmented);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var actual = DecodeArray(wire, segmented);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Array.Clear(wire);
+        var elementSize = expanded ? Unsafe.SizeOf<UaExpandedNodeId>() : Unsafe.SizeOf<UaNodeId>();
+        var allocationBudget = count * (long)elementSize + 4096;
+        Assert.That(actual.Type, Is.EqualTo(expanded ? UaBuiltInType.ExpandedNodeId : UaBuiltInType.NodeId));
+        Assert.That(actual.IsArray, Is.True);
+        Assert.That(actual.Value, Is.EqualTo(expanded ? (object)expandedNodes : nodes));
+        Assert.That(allocated, Is.LessThanOrEqualTo(allocationBudget), $"GUID array decoding allocated {allocated} bytes.");
+    }
+
+    /// <summary>跨越近期容量的 GUID 和命名空间必须逐项保真，URI 与服务器索引不参与 GUID 载体复用。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ExpandedGuidArraysPreserveDistinctIdentitiesAndRouting(bool segmented)
+    {
+        var nodes = new UaExpandedNodeId[257];
+        for (var index = 0; index < nodes.Length; index++)
+            nodes[index] = new UaExpandedNodeId(new UaNodeId(new Guid(index, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10),
+                (ushort)(index % 3)), index % 2 == 0 ? "urn:guid:remote" : null, (uint)(index % 5));
+        var output = new ArrayBufferWriter<byte>();
+        var writer = new UaBinaryWriter(output);
+        writer.WriteVariant(new UaVariant(UaBuiltInType.ExpandedNodeId, nodes, true));
+        var wire = output.WrittenSpan.ToArray();
+        var decoded = (UaExpandedNodeId[])DecodeArray(wire, segmented).Value!;
+        Array.Clear(wire);
+        for (var index = 0; index < nodes.Length; index++)
+        {
+            var expected = nodes[index];
+            if (expected.NamespaceUri != null)
+                expected = expected with { NodeId = new UaNodeId(expected.NodeId.GuidIdentifier) };
+            Assert.That(decoded[index], Is.EqualTo(expected));
+        }
+    }
+
+    /// <summary>已命中的 GUID 仍完整读取后继节点，截断不能从近期结果恢复出伪造的完整值。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TruncatedGuidArrayIsRejected(bool expanded)
+    {
+        var node = new UaNodeId(Guid.Parse("00112233-4455-6677-8899-aabbccddeeff"), ushort.MaxValue);
+        var output = new ArrayBufferWriter<byte>();
+        var writer = new UaBinaryWriter(output);
+        writer.WriteVariant(expanded
+            ? new UaVariant(UaBuiltInType.ExpandedNodeId, new[] { new UaExpandedNodeId(node), new UaExpandedNodeId(node) }, true)
+            : new UaVariant(UaBuiltInType.NodeId, new[] { node, node }, true));
+        var truncated = output.WrittenSpan[..^1].ToArray();
+        Assert.That(Assert.Throws<UaException>(() => DecodeArray(truncated, false))!.StatusCode,
+            Is.EqualTo(UaStatusCodes.BadDecodingError));
+    }
+
+    /// <summary>长串唯一节点后仍须恢复重复身份复用，且缓存中的 GUID 不能覆盖新阶段的命名空间。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    [NonParallelizable]
+    public void RepeatedPhaseAfterUniqueNodesRestoresBoundedAllocation(bool expanded)
+    {
+        const int prefixCount = 257;
+        const int repeatedCount = 4096;
+        var first = new UaNodeId(Guid.Parse("00112233-4455-6677-8899-aabbccddeeff"), 1);
+        var second = new UaNodeId(first.GuidIdentifier, ushort.MaxValue);
+        var output = new ArrayBufferWriter<byte>();
+        var writer = new UaBinaryWriter(output);
+        for (var index = 0; index < prefixCount + repeatedCount; index++)
+        {
+            var node = index < prefixCount
+                ? new UaNodeId(new Guid(index, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10), 1)
+                : index % 2 == 0 ? first : second;
+            if (expanded) writer.WriteExpandedNodeId(new UaExpandedNodeId(node, ServerIndex: 3));
+            else writer.WriteNodeId(node);
+        }
+        var reader = new UaBinaryReader(output.WrittenSpan);
+        for (var index = 0; index < prefixCount; index++)
+        {
+            if (expanded) _ = reader.ReadExpandedNodeId();
+            else _ = reader.ReadNodeId();
+        }
+        var values = new UaNodeId[repeatedCount];
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var index = 0; index < repeatedCount; index++)
+            values[index] = expanded ? reader.ReadExpandedNodeId().NodeId : reader.ReadNodeId();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        reader.EnsureEnd();
+        for (var index = 0; index < values.Length; index++)
+            Assert.That(values[index], Is.EqualTo((index + prefixCount) % 2 == 0 ? first : second));
+        Assert.That(allocated, Is.LessThanOrEqualTo(4096), $"Repeated phase allocated {allocated} bytes.");
+    }
+
+    /// <summary>合并读取只适用于完整连续正文，任意截断处仍保留头和已完整命名空间的消费位置。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TruncatedGuidBodyKeepsFieldPosition(bool expanded)
+    {
+        var node = new UaNodeId(Guid.Parse("00112233-4455-6677-8899-aabbccddeeff"), ushort.MaxValue);
+        var output = new ArrayBufferWriter<byte>();
+        var writer = new UaBinaryWriter(output);
+        if (expanded) writer.WriteExpandedNodeId(new UaExpandedNodeId(node));
+        else writer.WriteNodeId(node);
+        for (var length = 1; length < output.WrittenCount; length++)
+        {
+            var reader = new UaBinaryReader(output.WrittenSpan[..length]);
+            uint? status = null;
+            try
+            {
+                if (expanded) _ = reader.ReadExpandedNodeId();
+                else _ = reader.ReadNodeId();
+            }
+            catch (UaException error) { status = error.StatusCode; }
+            Assert.That(status, Is.EqualTo(UaStatusCodes.BadDecodingError), $"length {length}");
+            Assert.That(reader.Position, Is.EqualTo(length < 3 ? 1 : 3), $"length {length}");
+        }
+    }
+
+    /// <summary>第二槽命中必须提升为最近身份，A、B、A、C 交错流只为被淘汰的 B 和 C 重新分配载体。</summary>
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    [NonParallelizable]
+    public void InterleavedNodesPromoteMostRecentIdentity(bool json, bool expanded)
+    {
+        const int count = 4096;
+        var first = new UaNodeId(Guid.Parse("00112233-4455-6677-8899-aabbccddeeff"), 1);
+        var second = new UaNodeId(Guid.Parse("ffeeddcc-bbaa-9988-7766-554433221100"), 1);
+        var third = new UaNodeId(Guid.Parse("01234567-89ab-cdef-0123-456789abcdef"), 1);
+        var nodes = new UaNodeId[count];
+        var expandedNodes = new UaExpandedNodeId[count];
+        for (var index = 0; index < count; index++)
+        {
+            nodes[index] = (index % 4) switch { 1 => second, 3 => third, _ => first };
+            expandedNodes[index] = new UaExpandedNodeId(nodes[index]);
+        }
+        var expected = new UaVariant(expanded ? UaBuiltInType.ExpandedNodeId : UaBuiltInType.NodeId,
+            expanded ? (object)expandedNodes : nodes, true);
+        var context = new UaTextEncodingContext(new[] { UaBinarySchema.UaNamespaceUri, "urn:guid:interleaved" });
+        var output = new ArrayBufferWriter<byte>();
+        var writer = new UaBinaryWriter(output);
+        writer.WriteVariant(expected);
+        var wire = json ? UaJsonEncoding.EncodeVariant(expected, context,
+            options: UaJsonEncodingOptions.Compact with { ForceNamespaceUri = false }) : output.WrittenSpan.ToArray();
+        _ = json ? UaJsonEncoding.DecodeVariant(wire, context) : DecodeArray(wire, false);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var actual = json ? UaJsonEncoding.DecodeVariant(wire, context) : DecodeArray(wire, false);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Array.Clear(wire);
+        Assert.That(actual.Type, Is.EqualTo(expected.Type));
+        Assert.That(actual.IsArray, Is.True);
+        Assert.That(actual.Value, Is.EqualTo(expected.Value));
+        var elementBytes = expanded ? Unsafe.SizeOf<UaExpandedNodeId>() : Unsafe.SizeOf<UaNodeId>();
+        var budget = count * (long)elementBytes + (count / 2 + 1L) * 32 + 256;
+        Assert.That(allocated, Is.LessThanOrEqualTo(budget), $"Interleaved GUID decoding allocated {allocated} bytes.");
+    }
+
+    /// <summary>同一公开 Variant 数组入口覆盖连续内存与真实分段读取，并确认消费完整正文。</summary>
+    private static UaVariant DecodeArray(byte[] wire, bool segmented)
+    {
+        var reader = new UaBinaryReader(wire);
+        if (segmented)
+        {
+            var first = new UaMessageSegment(wire.AsMemory(0, 12), 0);
+            var last = first.Append(wire.AsMemory(12));
+            reader = new UaBinaryReader(new ReadOnlySequence<byte>(first, 0, last, last.Memory.Length));
+        }
+        var result = reader.ReadVariant();
+        reader.EnsureEnd();
+        return result;
     }
 
     /// <summary>

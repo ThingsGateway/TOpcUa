@@ -16,6 +16,11 @@ public sealed class UaServerSecurityOptions
     public string SecurityPolicyUri { get; init; } = UaSecurityPolicies.Basic256Sha256;
 
     /// <summary>
+    /// 同一端点额外公布的策略；启动时复制并按主策略优先去重，空集合保留单策略行为。
+    /// </summary>
+    public string[] AdditionalSecurityPolicyUris { get; init; } = Array.Empty<string>();
+
+    /// <summary>
     /// 当前监听端点公布的消息保护模式，只接受 Sign 或 SignAndEncrypt。
     /// </summary>
     public MessageSecurityMode SecurityMode { get; init; } = MessageSecurityMode.SignAndEncrypt;

@@ -24,10 +24,12 @@ internal sealed class WebSocketReverseFixture : IAsyncDisposable
     internal Uri Endpoint => Listener.Endpoint!;
 
     /// <summary>只借用外层TLS证书，容量和首消息期限通过正式选项配置。</summary>
-    internal WebSocketReverseFixture(WebSocketFixture fixture, int maximumConnections = 64, int handshakeTimeout = 10000)
+    internal WebSocketReverseFixture(WebSocketFixture fixture, int maximumConnections = 64, int handshakeTimeout = 10000,
+        int maximumChunkLength = UaTcpDevice.DefaultMaximumChunkLength)
     {
         _fixture = fixture;
-        Listener = new() { MaximumConnections = maximumConnections, HandshakeTimeout = handshakeTimeout };
+        Listener = new() { MaximumConnections = maximumConnections, HandshakeTimeout = handshakeTimeout,
+            MaximumChunkLength = maximumChunkLength };
         _host = new(fixture.TlsCertificate);
         _host.Run((session, context) => _entry!.OnHttpRequest(session, new(context)));
     }

@@ -312,20 +312,37 @@ public sealed class JsonEncodingModeTests
     /// <summary>
     /// 状态符号由高位标准状态决定，信息位完整保留，Good无符号，厂商未知状态不猜测名称。
     /// </summary>
-    [TestCase(0, TestName = "JsonModes_CompactStatusCode")]
-    [TestCase(1, TestName = "JsonModes_VerboseStatusSymbol")]
-    [TestCase(2, TestName = "JsonModes_RawStatusSymbol")]
-    public void StatusSymbolsPreserveAllCodeBits(int mode)
+    [TestCase(0, UaStatusCodes.BadTypeMismatch, nameof(UaStatusCodes.BadTypeMismatch), TestName = "JsonModes_CompactStatusCode")]
+    [TestCase(1, UaStatusCodes.BadTypeMismatch, nameof(UaStatusCodes.BadTypeMismatch), TestName = "JsonModes_VerboseStatusSymbol")]
+    [TestCase(2, UaStatusCodes.BadTypeMismatch, nameof(UaStatusCodes.BadTypeMismatch), TestName = "JsonModes_RawStatusSymbol")]
+    [TestCase(0, UaStatusCodes.BadDeviceFailure, nameof(UaStatusCodes.BadDeviceFailure), TestName = "JsonModes_CompactDeviceFailure")]
+    [TestCase(1, UaStatusCodes.BadDeviceFailure, nameof(UaStatusCodes.BadDeviceFailure), TestName = "JsonModes_VerboseDeviceFailure")]
+    [TestCase(2, UaStatusCodes.BadDeviceFailure, nameof(UaStatusCodes.BadDeviceFailure), TestName = "JsonModes_RawDeviceFailure")]
+    [TestCase(0, UaStatusCodes.BadNotConnected, nameof(UaStatusCodes.BadNotConnected), TestName = "JsonModes_CompactNotConnected")]
+    [TestCase(1, UaStatusCodes.BadNotConnected, nameof(UaStatusCodes.BadNotConnected), TestName = "JsonModes_VerboseNotConnected")]
+    [TestCase(2, UaStatusCodes.BadNotConnected, nameof(UaStatusCodes.BadNotConnected), TestName = "JsonModes_RawNotConnected")]
+    public void StatusSymbolsPreserveAllCodeBits(int mode, uint code, string symbol)
     {
-        var status = UaStatusCodes.BadTypeMismatch | UaStatusCodeMasks.Overflow;
+        var status = code | UaStatusCodeMasks.Overflow;
         using var writer = new UaJsonWriter(options: Options(mode));
         writer.StartArray(3);
         writer.WriteStatusCode(status);
         writer.WriteStatusCode(UaStatusCodes.Good);
         writer.WriteStatusCode(uint.MaxValue);
         writer.EndArray();
-        AssertJson(writer.GetEncodedBytes(), "[{\"Code\":" + status + (mode == 0 ? "}" : ",\"Symbol\":\"BadTypeMismatch\"}")
+        var bytes = writer.GetEncodedBytes();
+        AssertJson(bytes, "[{\"Code\":" + status + (mode == 0 ? "}" : ",\"Symbol\":\"" + symbol + "\"}")
             + ",{}, {\"Code\":4294967295}]");
+        if (mode == 0)
+        {
+            using var defaultWriter = new UaJsonWriter();
+            defaultWriter.StartArray(3);
+            defaultWriter.WriteStatusCode(status);
+            defaultWriter.WriteStatusCode(UaStatusCodes.Good);
+            defaultWriter.WriteStatusCode(uint.MaxValue);
+            defaultWriter.EndArray();
+            Assert.That(defaultWriter.GetEncodedBytes(), Is.EqualTo(bytes));
+        }
         Assert.That(UaJsonEncoding.DecodeVariant(Encoding.UTF8.GetBytes("{\"UaType\":19,\"Value\":{\"Code\":" + status
             + ",\"Symbol\":\"UntrustedHint\"}}")).Value, Is.TypeOf<uint>().And.EqualTo(status));
     }

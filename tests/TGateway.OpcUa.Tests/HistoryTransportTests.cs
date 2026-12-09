@@ -202,6 +202,39 @@ public sealed class HistoryTransportTests
         Assert.That(probe.Released, Is.EqualTo(2));
     }
 
+    /// <summary>真实修改历史读取必须计入独立审计存储，预算拒绝后仍可在同会话读取空范围。</summary>
+    [TestCase(1)]
+    [TestCase(16)]
+    public async Task ModifiedSnapshotAuditBudgetRejectsAndReleases(int count)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var store = new UaMemoryHistoryStore();
+        var values = Enumerable.Range(1, count).Select(static index => HistoryStoreTests.Value(index, index)).ToArray();
+        await HistoryStoreTests.Update(store, PerformUpdateType.Insert, values);
+        using var raw = await store.OpenReaderAsync(HistoryStoreTests.NodeId, HistoryStoreTests.Range(0, count + 1));
+        var budget = raw.RetainedBytes + (HistoryStoreTests.Context.UserName?.Length ?? 0) * sizeof(char);
+        await store.UpdateAsync(new DeleteAtTimeDetails
+        {
+            NodeId = HistoryStoreTests.NodeId,
+            ReqTimes = values.Select(static value => value.SourceTimestamp!.Value).ToArray()
+        }, HistoryStoreTests.Context);
+        var probe = new HistoryProviderProbe(store);
+        await using var server = CreateServer(probe, new UaHistoryOptions
+        {
+            PageSize = 1, MaximumContinuationPoints = 1, MaximumRetainedBytesPerSession = budget
+        });
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, timeout.Token);
+        await using var client = await OpenClient(endpoint, timeout.Token);
+        var refused = (await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, count + 1, modified: true)), timeout.Token)).Results![0];
+        Assert.That(refused.StatusCode, Is.EqualTo(UaStatusCodes.BadNoContinuationPoints));
+        Assert.That(probe.Released, Is.EqualTo(1));
+        var empty = (await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(count + 2, count + 3)), timeout.Token)).Results![0];
+        Assert.That(empty.StatusCode, Is.EqualTo(UaStatusCodes.GoodNoData));
+        Assert.That(probe.Opened, Is.EqualTo(2));
+        Assert.That(probe.Released, Is.EqualTo(2));
+    }
+
     /// <summary>
     /// 已经准入的页读取故障也必须归还名额和预算，同会话后继正常读取不能被永久阻塞。
     /// </summary>

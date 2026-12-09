@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -477,6 +478,7 @@ internal sealed class UaLegacyTypeDiscovery
     /// <summary>
     /// 取消后的资源释放不沿用已取消令牌，连接不可用时保留原始业务异常。
     /// </summary>
+    [SuppressMessage("Roslynator", "RCS1075:Avoid empty catch clause that catches System.Exception", Justification = "连接不可用时归还续点可能失败，补偿清理不能覆盖原始发现异常。")]
     private async ValueTask ReleaseAsync(byte[]? continuation)
     {
         if (continuation is { Length: > 0 })

@@ -133,7 +133,10 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
                 var records = annotations ? AnnotationRecords(series) : series?.Current;
                 if (records?.Count > _options.MaximumProcessedRawValues)
                     throw new UaException(UaStatusCodes.BadTooManyOperations, "The aggregate raw-value budget is exhausted.");
-                return ValueTask.FromResult<IUaHistoryReader>(new UaProcessedHistoryReader(records?.ToArray() ?? Array.Empty<UaHistoryRecord>(),
+                var snapshot = records == null ? Array.Empty<UaHistoryRecord>()
+                    : processed.AggregateType is { Length: 1 } && processed.AggregateType[0] == UaNodeIds.AggregateFunctionCount
+                        ? SelectCount(records, processed.StartTime, processed.EndTime) : records.ToArray();
+                return ValueTask.FromResult<IUaHistoryReader>(new UaProcessedHistoryReader(snapshot,
                     processed, GetDataOptions(nodeId), cancellationToken, annotations,
                     series?.Current.Count > 0 ? series.Current[0].Timestamp : null,
                     series?.Current.Count > 0 ? series.Current[^1].Timestamp : null));
@@ -201,12 +204,13 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
         if (values == null || values.Length == 0 || values.Length > 10000)
             return new HistoryUpdateResult { StatusCode = values?.Length > 10000 ? UaStatusCodes.BadTooManyOperations : UaStatusCodes.BadNothingToDo };
         var results = new uint[values.Length];
+        UaHistoryModification? modification = null;
         for (var index = 0; index < values.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                results[index] = UpdateValue(update.NodeId, values[index], update.PerformInsertReplace, context);
+                results[index] = UpdateValue(update.NodeId, values[index], update.PerformInsertReplace, context, ref modification);
             }
             catch (UaException exception)
             {
@@ -219,7 +223,8 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
     /// <summary>
     /// 修改前检查时间、模式和容量，持久提交成功后才替换时间索引并保存被替换的旧值。
     /// </summary>
-    private uint UpdateValue(UaNodeId nodeId, UaDataValue value, PerformUpdateType mode, UaHistoryUpdateContext context)
+    private uint UpdateValue(UaNodeId nodeId, UaDataValue value, PerformUpdateType mode, UaHistoryUpdateContext context,
+        ref UaHistoryModification? modification)
     {
         if (nodeId.IsNull) return UaStatusCodes.BadNodeIdInvalid;
         if (value.SourceTimestamp is not { } time || time <= MinimumTimestamp || time.Kind == DateTimeKind.Local)
@@ -239,7 +244,8 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
         target.Current.EnsureCapacity(target.Current.Count + (exists ? 0 : 1));
         target.Modified.EnsureCapacity(target.Modified.Count + (exists ? 1 : 0));
         if (series == null) _series.EnsureCapacity(_series.Count + 1);
-        var prior = exists ? new UaHistoryRecord(target.Current[position], context, HistoryUpdateType.Replace) : null;
+        var prior = exists ? new UaHistoryRecord(target.Current[position],
+            modification ??= new UaHistoryModification(context, HistoryUpdateType.Replace)) : null;
         PersistValue(nodeId, mode, record.Body, context);
         if (series == null)
         {
@@ -266,6 +272,7 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
             return new HistoryUpdateResult { StatusCode = times?.Length > 10000 ? UaStatusCodes.BadTooManyOperations : UaStatusCodes.BadNothingToDo };
         var results = new uint[times.Length];
         _series.TryGetValue(delete.NodeId, out var series);
+        UaHistoryModification? modification = null;
         for (var index = 0; index < times.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -278,8 +285,10 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
                 try
                 {
                     series.Modified.EnsureCapacity(series.Modified.Count + 1);
-                    Persist(new DeleteAtTimeDetails { NodeId = delete.NodeId, ReqTimes = new[] { times[index] } }, context);
-                    ArchiveDelete(series, position, context);
+                    if (GetType() != typeof(UaMemoryHistoryStore))
+                        Persist(new DeleteAtTimeDetails { NodeId = delete.NodeId, ReqTimes = new[] { times[index] } }, context);
+                    ArchiveDelete(series, position,
+                        modification ??= new UaHistoryModification(context, HistoryUpdateType.Delete));
                 }
                 catch (UaException exception)
                 {
@@ -305,8 +314,10 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
         if (first == last) return new HistoryUpdateResult { StatusCode = UaStatusCodes.BadNoData };
         cancellationToken.ThrowIfCancellationRequested();
         if (!delete.IsDeleteModified) series.Modified.EnsureCapacity(series.Modified.Count + last - first);
-        Persist(new DeleteRawModifiedDetails { NodeId = delete.NodeId, IsDeleteModified = delete.IsDeleteModified,
-            StartTime = delete.StartTime, EndTime = delete.EndTime }, context);
+        if (GetType() != typeof(UaMemoryHistoryStore))
+            Persist(new DeleteRawModifiedDetails { NodeId = delete.NodeId, IsDeleteModified = delete.IsDeleteModified,
+                StartTime = delete.StartTime, EndTime = delete.EndTime }, context);
+        var modification = delete.IsDeleteModified ? null : new UaHistoryModification(context, HistoryUpdateType.Delete);
         for (var index = last - 1; index >= first; index--)
         {
             if (delete.IsDeleteModified)
@@ -314,7 +325,7 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
                 _encodedBytes -= records[index].Body.Length;
                 records.RemoveAt(index);
             }
-            else ArchiveDelete(series, index, context);
+            else ArchiveDelete(series, index, modification!);
         }
         return new HistoryUpdateResult();
     }
@@ -322,9 +333,9 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
     /// <summary>
     /// 原始删除不会丢失旧正文，记录总数和正文预算保持不变。
     /// </summary>
-    private static void ArchiveDelete(UaHistorySeries series, int position, UaHistoryUpdateContext context)
+    private static void ArchiveDelete(UaHistorySeries series, int position, UaHistoryModification modification)
     {
-        var prior = new UaHistoryRecord(series.Current[position], context, HistoryUpdateType.Delete);
+        var prior = new UaHistoryRecord(series.Current[position], modification);
         series.Modified.Insert(ModifiedPosition(series.Modified, prior), prior);
         series.Current.RemoveAt(position);
     }
@@ -545,6 +556,7 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
     /// <summary>
     /// EventId定位旧版本，允许Time变化后重新排序；持久化完整规范行成功后才改变任何索引。
     /// </summary>
+    /// <remarks>纯内存实例的完整逻辑配额已在归档时验证；派生实例仍经原扩展点取得独占完整行。</remarks>
     private uint UpdateEvent(UaNodeId nodeId, UaHistoryEventSchema schema, HistoryEventFieldList row, PerformUpdateType mode,
         UaHistoryUpdateContext context, UaAddressSpace? addressSpace)
     {
@@ -565,9 +577,12 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
         target.ModifiedEvents.EnsureCapacity(target.ModifiedEvents.Count + (exists ? 1 : 0));
         if (series == null) _series.EnsureCapacity(_series.Count + 1);
         var prior = exists ? new UaHistoryEventRecord(previous!, context, HistoryUpdateType.Replace) : null;
-        var persisted = record.Decode();
-        persisted.PerformInsertReplace = mode;
-        Persist(persisted, context);
+        if (GetType() != typeof(UaMemoryHistoryStore))
+        {
+            var persisted = record.Decode();
+            persisted.PerformInsertReplace = mode;
+            Persist(persisted, context);
+        }
         if (series == null) _series.Add(nodeId, target);
         if (exists)
         {
@@ -644,6 +659,20 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
             + (details.NumValuesPerNode > 0 ? 1 : 0);
         if (count < 2)
             throw new UaException(UaStatusCodes.BadHistoryOperationInvalid, "Raw history requires two of start, end and number of values.");
+    }
+
+    /// <summary>
+    /// Count只保留请求方向的半开区间；全库条数预算在调用前核对，全局覆盖时间单独交给游标。
+    /// </summary>
+    private static UaHistoryRecord[] SelectCount(List<UaHistoryRecord> records, DateTime start, DateTime end)
+    {
+        var reverse = start > end;
+        var first = reverse ? UpperBound(records, end) : LowerBound(records, start);
+        var last = reverse ? UpperBound(records, start) : LowerBound(records, end);
+        if (first == last) return Array.Empty<UaHistoryRecord>();
+        var selected = new UaHistoryRecord[last - first];
+        records.CopyTo(first, selected, 0, selected.Length);
+        return selected;
     }
 
     /// <summary>
@@ -739,6 +768,7 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
     /// </summary>
     private static int ModifiedPosition(List<UaHistoryRecord> records, UaHistoryRecord value)
     {
+        var modificationTime = value.Modification!.Context.ModificationTime;
         var low = 0;
         var high = records.Count;
         while (low < high)
@@ -747,7 +777,7 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
             var candidate = records[middle];
             var comparison = candidate.Timestamp.CompareTo(value.Timestamp);
             if (comparison == 0)
-                comparison = value.Modification!.Value.ModificationTime.CompareTo(candidate.Modification!.Value.ModificationTime);
+                comparison = modificationTime.CompareTo(candidate.Modification!.Context.ModificationTime);
             if (comparison <= 0) low = middle + 1;
             else high = middle;
         }

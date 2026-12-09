@@ -1,13 +1,14 @@
 using System;
 using System.Buffers;
 using System.Text;
+using System.Threading;
 
 namespace TGateway.OpcUa;
 
 /// <summary>
-/// 复用短 NodeId 文本，槽位和文本总字节都有上限；客户端并发读取可显式启用同步。
+/// 复用同一解码作用域的短文本，槽位和保留字节均有上限；并发读取可显式启用同步。
 /// </summary>
-internal sealed class UaNodeIdTextCache : IDisposable
+internal sealed class UaDecodedTextCache : IDisposable
 {
     /// <summary>小连接从少量槽位开始，仅随实际短身份数量增长。</summary>
     private const int InitialSlotCount = 64;
@@ -19,6 +20,10 @@ internal sealed class UaNodeIdTextCache : IDisposable
     private const int MaximumRetainedBytes = 128 * 1024;
     /// <summary>单次查找探测次数固定，冲突不能产生按缓存规模线性扫描。</summary>
     private const int MaximumProbes = 16;
+    /// <summary>至少观察一个批量读取窗口，再判断已满缓存是否长期没有复用。</summary>
+    private const int MinimumTrialReads = 1024;
+    /// <summary>低复用输入暂时直接解码；有限窗口结束后重新观察，允许后续固定输入恢复命中。</summary>
+    private const int BypassReads = 8192;
     /// <summary>FNV-1a按协议字节计算桶位置，完整文本比较负责处理散列冲突。</summary>
     private const uint HashOffset = 2166136261, HashPrime = 16777619;
     /// <summary>惰性创建的有界槽位只保存不可变文本，不引用接收帧。</summary>
@@ -29,6 +34,10 @@ internal sealed class UaNodeIdTextCache : IDisposable
     private int _retainedBytes;
     /// <summary>已占槽位数决定扩容，重复地址不会触发预分配。</summary>
     private int _count;
+    /// <summary>连续未命中计数在判断阈值处饱和，任意完整命中均重新开始观察。</summary>
+    private int _misses;
+    /// <summary>跳过无效查找的剩余短文本数，仍由严格编码器验证每个输入。</summary>
+    private int _bypassRemaining;
 
     /// <summary>客户端的并发响应共享同一缓存；服务端串行接收不创建同步对象。</summary>
     private readonly object? _gate;
@@ -36,15 +45,30 @@ internal sealed class UaNodeIdTextCache : IDisposable
     /// <summary>释放后的迟到解码只生成自己的字符串，不能重新保留远端身份。</summary>
     private bool _disposed;
 
+    /// <summary>延后解码正文只借用缓存的弱引用，保留响应不会延长整个会话文本表的寿命。</summary>
+    private WeakReference<UaDecodedTextCache>? _reference;
+
     /// <summary>串行接收使用无锁缓存，容量只随短节点身份数量增长。</summary>
-    internal UaNodeIdTextCache()
+    internal UaDecodedTextCache()
     {
     }
 
     /// <summary>并发响应开启互斥，完整查找和扩容在同一边界提交。</summary>
-    internal UaNodeIdTextCache(bool concurrent)
+    internal UaDecodedTextCache(bool concurrent)
     {
         if (concurrent) _gate = new();
+    }
+
+    /// <summary>同一作用域的扩展正文共享一个弱引用；并行首次访问只发布一个稳定引用。</summary>
+    internal WeakReference<UaDecodedTextCache> Reference
+    {
+        get
+        {
+            var reference = Volatile.Read(ref _reference);
+            if (reference != null) return reference;
+            var created = new WeakReference<UaDecodedTextCache>(this);
+            return Interlocked.CompareExchange(ref _reference, created, null) ?? created;
+        }
     }
 
     /// <summary>
@@ -62,14 +86,32 @@ internal sealed class UaNodeIdTextCache : IDisposable
     private string ReadCore(ReadOnlySpan<byte> bytes, Encoding encoding)
     {
         if (_disposed) return encoding.GetString(bytes);
+        if (_bypassRemaining > 0)
+        {
+            _bypassRemaining--;
+            return encoding.GetString(bytes);
+        }
         uint hash = HashOffset;
         foreach (var value in bytes) hash = unchecked((hash ^ value) * HashPrime);
         _texts ??= new string?[InitialSlotCount];
         _hashes ??= new uint[InitialSlotCount];
         var slot = FindSlot(bytes, hash, out var matched);
-        if (matched) return _texts[slot]!;
+        if (matched)
+        {
+            _misses = 0;
+            return _texts[slot]!;
+        }
         var decoded = encoding.GetString(bytes);
+        if (_misses < MinimumTrialReads) _misses++;
         var retained = RetainedBytes(decoded);
+        if (_misses >= MinimumTrialReads && (slot < 0 || retained > MaximumRetainedBytes - _retainedBytes))
+        {
+            Array.Clear(_texts);
+            _retainedBytes = 0;
+            _count = 0;
+            _bypassRemaining = BypassReads;
+            return decoded;
+        }
         if (retained > MaximumRetainedBytes - _retainedBytes)
         {
             Array.Clear(_texts);
@@ -114,6 +156,8 @@ internal sealed class UaNodeIdTextCache : IDisposable
         _hashes = null;
         _count = 0;
         _retainedBytes = 0;
+        _misses = 0;
+        _bypassRemaining = 0;
     }
 
     /// <summary>有限探测区分完整字节命中和可写空槽，冲突饱和时由请求独占新文本。</summary>

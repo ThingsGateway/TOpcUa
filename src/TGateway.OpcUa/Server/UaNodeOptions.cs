@@ -24,6 +24,11 @@ public sealed record UaNodeOptions
     internal Func<UaVariant, uint>? ValueWriter { get; init; }
     /// <summary>标准管理属性在业务提交前复核原认证代次，可信宿主写入的上下文为空。</summary>
     internal Func<UaVariant, UaAuthorizationContext?, uint>? ContextValueWriter { get; init; }
+    /// <summary>
+    /// 异步处理经过类型与权限校验的变量写入；成功后提交独立值快照，失败保持节点原值。
+    /// 委托在节点及模型锁外执行，返回前应完成真实业务写入并遵守请求取消。
+    /// </summary>
+    public UaValueWriteHandler? ValueWriterAsync { get; init; }
     /// <summary>诊断动态节点随会话重建，不参与持久订阅绑定的应用模型签名。</summary>
     internal bool VolatileDiagnostics { get; init; }
     /// <summary>条件根节点的过滤保留策略供共享事件和检查点复用，不向普通节点增加固定字段。</summary>
@@ -113,12 +118,6 @@ public sealed record UaNodeOptions
     /// 显式签名、加密或会话限制；null采用自定义命名空间默认，零明确不要求附加模式。
     /// </summary>
     public AccessRestrictionType? AccessRestrictions { get; init; }
-
-    /// <summary>线上模型改名的独占覆写，缺省仍采用构造时身份，不增加普通节点的额外对象。</summary>
-    internal UaQualifiedName? BrowseNameOverride { get; init; }
-
-    /// <summary>显示属性写入在同一元数据快照发布，缺省沿用构造时本地化名称。</summary>
-    internal UaLocalizedText? DisplayNameOverride { get; init; }
 
     /// <summary>运行时事件能力与监控、历史服务共用，缺省沿用宿主构造声明。</summary>
     internal EventNotifierType? EventNotifierOverride { get; init; }

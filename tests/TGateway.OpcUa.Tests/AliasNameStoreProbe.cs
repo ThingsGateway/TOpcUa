@@ -35,6 +35,7 @@ internal sealed class AliasNameStoreProbe : IUaAliasStore
         remove
         {
             Unsubscriptions++;
+            UnsubscribeHandler?.Invoke(Unsubscriptions);
             if (FailUnsubscribe) throw new InvalidOperationException("The alias test backend could not unsubscribe.");
             _changed -= value;
         }
@@ -49,6 +50,11 @@ internal sealed class AliasNameStoreProbe : IUaAliasStore
     /// 模拟宿主事件访问器清理失败，不依赖异常日志或反射执行。
     /// </summary>
     internal bool FailUnsubscribe { get; set; }
+
+    /// <summary>
+    /// 在测试拥有的解绑访问器中安排并发交错，验证重复清理与停机排空。
+    /// </summary>
+    internal Action<int>? UnsubscribeHandler { get; set; }
 
     /// <summary>
     /// 失败解绑也计入调用次数，验证停止不会因第一项异常而漏掉其余后端。

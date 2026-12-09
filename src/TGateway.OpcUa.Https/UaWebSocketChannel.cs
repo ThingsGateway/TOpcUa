@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -42,6 +43,9 @@ internal sealed class UaWebSocketChannel : TcpClientChannel, IClientChannel, IUa
     /// <summary>完整建连与未完成消息的有界期限。</summary>
     private readonly int _operationTimeout;
 
+    /// <summary>UA 设备在连接建立前固定的分块上限，真实 WebSocket 帧解析与核心 HEL 广告使用同一值。</summary>
+    private readonly int _maximumChunkLength;
+
     /// <summary>真实 WebSocket 与 TLS 传输必须成对发布，关闭只使用本连接资源。</summary>
     private IWebSocket? _socket;
 
@@ -68,11 +72,13 @@ internal sealed class UaWebSocketChannel : TcpClientChannel, IClientChannel, IUa
 
     /// <summary>构造有界通道合同，不在构造时联网；等待池仍由 Foundation 持有。</summary>
     internal UaWebSocketChannel(Uri endpoint, int operationTimeout, Func<IClientChannel, UaTcpMessage, ValueTask> receive,
-        Func<IClientChannel, ValueTask> stopped, UaWebSocketConnection? dialer = null, CancellationToken lifetime = default)
+        Func<IClientChannel, ValueTask> stopped, UaWebSocketConnection? dialer = null, CancellationToken lifetime = default,
+        int maximumChunkLength = UaTcpDevice.DefaultMaximumChunkLength)
         : base(new ChannelOptions { ChannelType = ChannelTypeEnum.TcpClient, MaxConcurrentCount = 128,
             RemoteUrl = endpoint.AbsoluteUri, ConnectTimeout = operationTimeout })
     {
         _endpoint = endpoint; _operationTimeout = operationTimeout; _receive = receive; _stopped = stopped; _dialer = dialer;
+        _maximumChunkLength = maximumChunkLength;
         _closedToken = _closed.Token; _lifetime = lifetime;
     }
 
@@ -153,12 +159,13 @@ internal sealed class UaWebSocketChannel : TcpClientChannel, IClientChannel, IUa
     }
 
     /// <summary>单消息一分块；关闭帧由原生发送并先排空，再结束本物理连接，关闭所有权不交给额外调度。</summary>
+    [SuppressMessage("Roslynator", "RCS1075:Avoid empty catch clause that catches System.Exception", Justification = "接收错误已转换为关闭状态，错误通知或关闭握手失败仍须继续关闭传输并通知资源退场。")]
     private async Task RunAsync(bool server)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(_closedToken, _byteTransport!.ClosedToken, _lifetime);
         using var opening = CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
         opening.CancelAfter(_operationTimeout);
-        var frames = new UaWebSocketFrames(_socket!, _byteTransport.Reader, server, UaTcpDevice.DefaultMaximumChunkLength,
+        var frames = new UaWebSocketFrames(_socket!, _byteTransport.Reader, server, _maximumChunkLength,
             TimeSpan.FromMilliseconds(_operationTimeout));
         var opened = false;
         var closeStatus = WebSocketCloseStatus.NormalClosure;
@@ -174,7 +181,7 @@ internal sealed class UaWebSocketChannel : TcpClientChannel, IClientChannel, IUa
                 }
                 if (Volatile.Read(ref _finishing) != 0)
                     throw new UaException(UaStatusCodes.BadTcpMessageTypeInvalid, "The WebSocket peer sent data after the connection was rejected.");
-                var header = UaTcpHeader.Read(bytes, UaTcpDevice.DefaultMaximumChunkLength);
+                var header = UaTcpHeader.Read(bytes, _maximumChunkLength);
                 if (header.Length != bytes.Length)
                     throw new UaException(UaStatusCodes.BadTcpMessageTooLarge, "A UACP WebSocket message must contain exactly one complete UA chunk.");
                 await _receive(this, new UaTcpMessage(header, bytes)).ConfigureAwait(false);
@@ -237,7 +244,7 @@ internal sealed class UaWebSocketChannel : TcpClientChannel, IClientChannel, IUa
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!Online) throw new UaException(UaStatusCodes.BadSecureChannelClosed, "The UA WebSocket is offline.");
-        var header = UaTcpHeader.Read(frame.Span, UaTcpDevice.DefaultMaximumChunkLength);
+        var header = UaTcpHeader.Read(frame.Span, _maximumChunkLength);
         if (header.Length != frame.Length) throw new UaException(UaStatusCodes.BadTcpMessageTooLarge, "The outgoing UACP chunk length is invalid.");
         var message = new WSDataFrame(frame) { Opcode = WSDataType.Binary, FIN = true };
         await _socket!.SendAsync(message, true, cancellationToken).ConfigureAwait(false);

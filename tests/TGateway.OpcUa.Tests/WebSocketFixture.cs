@@ -70,7 +70,8 @@ internal sealed class WebSocketFixture : IAsyncDisposable
     internal CancellationToken Token => _budget.Token;
 
     /// <summary>创建独立的当前 TLS 身份和可选 UASC 身份，不修改系统证书存储。</summary>
-    internal WebSocketFixture(MessageSecurityMode mode = MessageSecurityMode.None, string policy = UaSecurityPolicies.Basic256Sha256, TimeProvider? timeProvider = null)
+    internal WebSocketFixture(MessageSecurityMode mode = MessageSecurityMode.None, string policy = UaSecurityPolicies.Basic256Sha256,
+        TimeProvider? timeProvider = null, int maximumChunkLength = UaTcpDevice.DefaultMaximumChunkLength)
     {
         _mode = mode; _policy = policy;
         var now = DateTimeOffset.UtcNow;
@@ -81,7 +82,8 @@ internal sealed class WebSocketFixture : IAsyncDisposable
         try { TlsCertificate = X509CertificateLoader.LoadPkcs12(pfx, null, X509KeyStorageFlags.DefaultKeySet); }
         finally { pfx.AsSpan().Clear(); }
         Server = new(SecurityHandshakeFixture.ServerUri, timeProvider ?? _security.Clock)
-        { Security = mode == MessageSecurityMode.None ? null : _security.ServerOptions(mode, policyUri: policy) };
+        { Security = mode == MessageSecurityMode.None ? null : _security.ServerOptions(mode, policyUri: policy),
+            MaximumChunkLength = maximumChunkLength };
         Server.AddressSpace.AddNode(new(ValueId, NodeClass.Variable, new(1, "Value"), default, UaNodeIds.Int32,
             new(UaVariant.FromInt32(InitialValue)), writable: true));
         Server.AddressSpace.AddNode(new(TextId, NodeClass.Variable, new(1, "Text"), default, UaNodeIds.String,

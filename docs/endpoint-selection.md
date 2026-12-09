@@ -27,7 +27,40 @@ var selected = UaEndpointSelector.Select(discoveryUrl, response.Endpoints,
 
 ## 用户身份和快照
 
-候选必须有实际可用的目标身份策略及非空 PolicyId。匿名不要求用户密码算法；用户名和证书身份必须位于受保护通道。用户名 None 用户策略仅在 SignAndEncrypt 通道内允许，证书身份不能选择 None。空用户策略 URI 继承通道策略，未实现或本机不可用的用户算法会被跳过。身份筛选与 `UaClient.OpenSessionAsync` 共用同一业务判断，选择后仍由实际握手和激活校验凭据。
+候选必须有实际可用的目标身份策略及非空 PolicyId。匿名不要求用户密码算法；用户名和证书身份默认要求受保护通道。用户名 None 用户策略默认仅在 SignAndEncrypt 通道内允许，证书身份不能选择 None。空用户策略 URI 继承通道策略，未实现或本机不可用的用户算法会被跳过。身份筛选与 `UaClient.OpenSessionAsync` 共用同一业务判断，选择后仍由实际握手和激活校验凭据。
+
+需要在 None 通道使用用户名时，服务端、选择器和客户端分别显式开启 `AllowUnsecuredUserName`。该模式直接发送 UTF-8 密码；服务端仍须配置 `UserNameValidator` 或用户目录。三个选项默认都为 `false`，该选择不会允许 None 用户证书，也不改变 HTTPS 的独立配置。
+
+```csharp
+await using var server = new UaServer("urn:factory:server")
+{
+    AllowAnonymous = false,
+    AllowUnsecuredUserName = true,
+    UserNameValidator = ValidateUser
+};
+await server.StartAsync(endpoint, cancellationToken);
+
+var selected = await UaEndpointSelector.DiscoverAsync(new[] { endpoint },
+    new UaEndpointSelectionOptions
+    {
+        SecurityPolicies = new[] { UaSecurityPolicies.None },
+        SecurityModes = new[] { MessageSecurityMode.None },
+        UserTokenType = UserTokenType.UserName,
+        AllowUnsecuredUserName = true
+    }, cancellationToken);
+
+await using var client = new UaClient
+{
+    AllowUnsecuredUserName = true,
+    UserIdentity = credentials
+};
+await client.ConnectAsync(selected.ConnectUrl.AbsoluteUri, cancellationToken);
+await client.OpenSessionAsync(cancellationToken);
+```
+
+`ValidateUser` 是宿主提供的 `UaUserNameValidator`，`credentials` 是宿主持有的 `UaUserNameIdentity`。密码缓冲由调用方拥有；在会话创建、恢复和重连期间保持可用。客户端只为本次激活创建独占令牌副本并在结束后清零。None 密码最多为 1024 个有效 UTF-8 字节，空密码是否有效由凭据验证器决定。
+
+`UaServer.AllowAnonymous` 默认 `true`，同时控制 TCP 发现列表和实际匿名激活。设为 `false` 后，空身份或错误 PolicyId 不会回退为匿名。该选项也适用于安全 TCP 端点；HTTPS 使用 `UaHttpsServerTransportOptions.AllowAnonymous`。
 
 返回的 `UaEndpointSelection` 分别保留：
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -24,6 +24,36 @@ internal static class Program
     {
         try
         {
+            if (args.Length == 1 && args[0] == "json-defaults")
+            {
+                SampleJsonDefaults.Run();
+                return 0;
+            }
+            if (args.Length == 2 && args[0] == "node-metadata-roundtrip")
+            {
+                using var metadataTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+                await SampleNodeMetadata.RunAsync(args[1], metadataTimeout.Token);
+                return 0;
+            }
+            if (args.Length == 2 && args[0] == "async-write-roundtrip")
+            {
+                using var writeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+                await SampleAsyncValueWrite.RunAsync(args[1], writeTimeout.Token);
+                return 0;
+            }
+            if (args.Length is 4 or 5 && args[0] == "endpoint-options-roundtrip")
+            {
+                using var endpointTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+                await SampleEndpointConfiguration.RunAsync(args[1], args[2], args[3],
+                    args.Length == 5 && args[4] == "accept-untrusted", endpointTimeout.Token);
+                return 0;
+            }
+            if (args.Length == 2 && args[0] == "username-none-roundtrip")
+            {
+                using var userNameTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                await SampleEndpointConfiguration.RunUnsecuredAsync(args[1], userNameTimeout.Token);
+                return 0;
+            }
             if (args.Length is 5 or 6 && args[0] == "wss-reverse-roundtrip")
             {
                 using var reverseWebSocketTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
@@ -189,6 +219,18 @@ internal static class Program
             {
                 using var conditionTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
                 await SampleConditions.RunAsync(args[1], conditionTimeout.Token);
+                return 0;
+            }
+            if (args.Length == 2 && args[0] == "external-history-roundtrip")
+            {
+                using var historyTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+                await SampleExternalHistory.RunAsync(args[1], historyTimeout.Token);
+                return 0;
+            }
+            if (args.Length == 2 && args[0] == "condition-import-roundtrip")
+            {
+                using var conditionImportTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+                await SampleConditionImport.RunAsync(args[1], conditionImportTimeout.Token);
                 return 0;
             }
             if (args.Length == 4 && args[0] is "durable-write" or "durable-read")

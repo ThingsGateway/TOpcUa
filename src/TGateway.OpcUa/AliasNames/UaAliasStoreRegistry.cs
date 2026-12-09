@@ -15,7 +15,7 @@ namespace TGateway.OpcUa;
 public sealed class UaAliasStoreRegistry
 {
     /// <summary>
-    /// 同时限制注册及贡献者数量，避免通过空分类声明无限增加永久状态。
+    /// 同时限制注册及贡献者数量；满额替代最多借用一个名额，旧租约释放前不再接收其他注册。
     /// </summary>
     private const int MaximumRegistrations = 1024;
 
@@ -70,9 +70,9 @@ public sealed class UaAliasStoreRegistry
     private readonly Dictionary<(UaAliasStoreRegistration Registration, UaNodeId CategoryId), UaAliasRefreshRequest> _refreshes = new();
 
     /// <summary>
-    /// 后端事件解绑失败仍保留确切租约，预算包含这些未清理资源，停机逐个重试。
+    /// 订阅前预留确切租约，准备、已发布及解绑失败共享计费；只有成功解绑才能移除。
     /// </summary>
-    private readonly HashSet<UaAliasStoreRegistration> _unsubscribeFailures = new();
+    private readonly HashSet<UaAliasStoreRegistration> _leases = new();
 
     /// <summary>
     /// 只在首个外部所有者需要物化时创建，不影响纯内存目录或只读贡献者路径。
@@ -100,6 +100,14 @@ public sealed class UaAliasStoreRegistry
             if (id.IsNull || !categories.Add(id)) throw new ArgumentException("The alias store category list contains an invalid or duplicate identity.", nameof(store));
         var nodes = _manager.CaptureCategories(categories);
         var registration = new UaAliasStoreRegistration(this, ownerId, store, categories, nodes, contributor);
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_stopping, this);
+            var replacement = CheckRegistration(registration);
+            if (_leases.Count >= MaximumRegistrations + (replacement == null ? 0 : 1))
+                throw new UaException(UaStatusCodes.BadOutOfRange, "The alias store registration budget is exhausted.");
+            _leases.Add(registration);
+        }
         UaAliasStoreRegistration? replaced = null;
         try
         {
@@ -114,17 +122,13 @@ public sealed class UaAliasStoreRegistry
             {
                 ObjectDisposedException.ThrowIf(_stopping, this);
                 var current = _registrations;
-                foreach (var existing in current)
-                {
-                    if (existing.OwnerId == ownerId && existing.Contributor == contributor) { replaced = existing; continue; }
-                    if (!contributor && !existing.Contributor && !ReferenceEquals(existing.Store, store) && existing.Categories.Overlaps(categories))
-                        throw new UaException(UaStatusCodes.BadNodeIdExists, "Another alias store owns a requested category.");
-                }
-                if (current.Length + _unsubscribeFailures.Count - (replaced == null ? 0 : 1) >= MaximumRegistrations)
+                replaced = CheckRegistration(registration);
+                if (replaced == null && current.Length >= MaximumRegistrations)
                     throw new UaException(UaStatusCodes.BadOutOfRange, "The alias store registration budget is exhausted.");
-                var next = new List<UaAliasStoreRegistration>(current.Length + 1);
-                foreach (var existing in current) if (!ReferenceEquals(existing, replaced)) next.Add(existing);
-                next.Add(registration); Volatile.Write(ref _registrations, next.ToArray());
+                var next = new UaAliasStoreRegistration[current.Length + (replaced == null ? 1 : 0)];
+                var index = 0;
+                foreach (var existing in current) if (!ReferenceEquals(existing, replaced)) next[index++] = existing;
+                next[index] = registration; Volatile.Write(ref _registrations, next);
             }
         }
         catch { Unsubscribe(registration); throw; }
@@ -138,6 +142,24 @@ public sealed class UaAliasStoreRegistry
                 QueueRefresh(registration, categoryId);
             }
         return registration;
+    }
+
+    /// <summary>在注册锁内复核当前所有者，外部订阅和版本回调期间发生的目录变更也必须重新验证。</summary>
+    private UaAliasStoreRegistration? CheckRegistration(UaAliasStoreRegistration registration)
+    {
+        UaAliasStoreRegistration? replaced = null;
+        foreach (var existing in _registrations)
+        {
+            if (existing.OwnerId == registration.OwnerId && existing.Contributor == registration.Contributor)
+            {
+                replaced = existing;
+                continue;
+            }
+            if (!registration.Contributor && !existing.Contributor && !ReferenceEquals(existing.Store, registration.Store)
+                && existing.Categories.Overlaps(registration.Categories))
+                throw new UaException(UaStatusCodes.BadNodeIdExists, "Another alias store owns a requested category.");
+        }
+        return replaced;
     }
 
     /// <summary>
@@ -310,9 +332,15 @@ public sealed class UaAliasStoreRegistry
     {
         lock (_gate)
         {
-            var next = new List<UaAliasStoreRegistration>(_registrations.Length);
-            foreach (var current in _registrations) if (!ReferenceEquals(current, registration)) next.Add(current);
-            Volatile.Write(ref _registrations, next.ToArray());
+            var current = _registrations;
+            var index = Array.IndexOf(current, registration);
+            if (index >= 0)
+            {
+                var next = current.Length == 1 ? Array.Empty<UaAliasStoreRegistration>() : new UaAliasStoreRegistration[current.Length - 1];
+                Array.Copy(current, next, index);
+                Array.Copy(current, index + 1, next, index, current.Length - index - 1);
+                Volatile.Write(ref _registrations, next);
+            }
         }
         RetireRefreshes(registration);
         Unsubscribe(registration);
@@ -426,18 +454,27 @@ public sealed class UaAliasStoreRegistry
     }
 
     /// <summary>
-    /// 外部解绑失败不能隐藏已提交的新注册；错误保留给宿主，并计入容量直到后继成功清理。
+    /// 外部解绑失败继续占用容量；并发清理只借出一次调用，停机排空后由最终清理接管。
     /// </summary>
-    private Exception? Unsubscribe(UaAliasStoreRegistration registration)
+    private Exception? Unsubscribe(UaAliasStoreRegistration registration, bool draining = false)
     {
+        lock (_gate)
+        {
+            if (!_leases.Contains(registration) || registration.Unsubscribing
+                || _stopping && !draining && _stopTask?.IsCompleted != true) return null;
+            registration.Unsubscribing = true;
+            _operations++;
+        }
         Exception? failure = null;
         try { registration.Store.Changed -= registration.Handler; }
         catch (Exception error) { failure = error; }
-        Volatile.Write(ref registration.UnsubscribeError, failure);
         lock (_gate)
         {
-            if (failure == null) _unsubscribeFailures.Remove(registration);
-            else _unsubscribeFailures.Add(registration);
+            Volatile.Write(ref registration.UnsubscribeError, failure);
+            registration.Unsubscribing = false;
+            if (failure == null) _leases.Remove(registration);
+            _operations--;
+            if (_stopping && _operations == 0) _drained.TrySetResult();
         }
         return failure;
     }
@@ -472,7 +509,6 @@ public sealed class UaAliasStoreRegistry
         {
             if (_stopTask != null) return _stopTask;
             _stopping = true;
-            var registrations = new HashSet<UaAliasStoreRegistration>(_registrations); registrations.UnionWith(_unsubscribeFailures);
             Volatile.Write(ref _registrations, Array.Empty<UaAliasStoreRegistration>());
             _refreshTimer?.Dispose(); _refreshTimer = null;
             var cancelled = new List<(UaAliasStoreRegistration, UaNodeId)>();
@@ -483,23 +519,28 @@ public sealed class UaAliasStoreRegistry
                 }
             foreach (var key in cancelled) _refreshes.Remove(key);
             if (_operations == 0) _drained.TrySetResult();
-            _stopTask = StopCoreAsync(registrations); return _stopTask;
+            _stopTask = StopCoreAsync(); return _stopTask;
         }
     }
 
     /// <summary>
     /// 让出短锁后才运行外部取消和事件解绑，即使取消回调失败仍等待所有后端并释放内部资源。
     /// </summary>
-    private async Task StopCoreAsync(HashSet<UaAliasStoreRegistration> registrations)
+    private async Task StopCoreAsync()
     {
         await Task.Yield();
         var errors = new List<Exception>();
         try { await _lifetime.CancelAsync().ConfigureAwait(false); }
         catch (Exception error) { errors.Add(error); }
         await _drained.Task.ConfigureAwait(false);
-        lock (_gate) registrations.UnionWith(_unsubscribeFailures);
+        UaAliasStoreRegistration[] registrations;
+        lock (_gate)
+        {
+            registrations = new UaAliasStoreRegistration[_leases.Count];
+            _leases.CopyTo(registrations);
+        }
         foreach (var registration in registrations)
-            if (Unsubscribe(registration) is { } error) errors.Add(error);
+            if (Unsubscribe(registration, draining: true) is { } error) errors.Add(error);
         _lifetime.Dispose();
         if (errors.Count != 0) throw new AggregateException("Alias store shutdown failed.", errors);
     }

@@ -19,6 +19,8 @@ internal sealed class UaEventFilterPlan
     /// 所有 LIKE 元素共同消耗一次事件过滤的工作预算，不能通过拼接多个模式绕过限制。
     /// </summary>
     private const int MaximumLikeSteps = 1000000;
+    /// <summary>节点文本身份在UaNodeId中的形式编号。</summary>
+    private const byte StringIdentifierKind = 1;
     /// <summary>
     /// 所有高级目标共用一次过滤的图访问预算，链式关系不能按元素重新取得完整预算。
     /// </summary>
@@ -61,6 +63,66 @@ internal sealed class UaEventFilterPlan
     /// 已编译选择子句的固定数量，供同步编码者建立一行独占工作区。
     /// </summary>
     internal int SelectedFieldCount => _select.Length;
+
+    /// <summary>高级图操作会随实际模型增长工作区，历史游标为它保留独立的有限额度。</summary>
+    internal bool HasGraphWorkspace => _graph != null;
+
+    /// <summary>计划本体和已取得的图容量；服务器地址空间由宿主持有，不能重复算成游标的独占模型。</summary>
+    internal long RetainedBytes => checked(CalculateRetainedBytes() + (_graph?.RetainedBytes ?? 0));
+
+    /// <summary>外部历史游标把已保留的限额传给图工作区，普通订阅继续使用原有遍历预算。</summary>
+    internal void LimitRetainedBytes(long maximumBytes)
+    {
+        var fixedBytes = CalculateRetainedBytes();
+        if (maximumBytes < fixedBytes)
+            throw new UaException(UaStatusCodes.BadNoContinuationPoints, "The event filter exceeds its retained-byte budget.");
+        _graph?.LimitRetainedBytes(maximumBytes - fixedBytes);
+    }
+
+    /// <summary>仅历史游标准入时累加固定数组、范围、路径和字面量，不参与逐事件求值。</summary>
+    private long CalculateRetainedBytes()
+    {
+        long bytes = 384L + (long)_select.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<UaEventOperand>()
+            + (long)_elements.Length * (System.Runtime.CompilerServices.Unsafe.SizeOf<UaEventFilterElement>() + 1)
+            + (long)(_values.Length + _arguments.Length) * System.Runtime.CompilerServices.Unsafe.SizeOf<UaVariant>();
+        foreach (var operand in _select) bytes = checked(bytes + OperandBytes(operand));
+        foreach (var element in _elements)
+        {
+            bytes = checked(bytes + 24L + (long)element.Operands.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<UaEventOperand>()
+                + (element.Pattern?.RetainedBytes ?? 0));
+            foreach (var operand in element.Operands) bytes = checked(bytes + OperandBytes(operand));
+        }
+        bytes = checked(bytes + 24L + (long)(Result.SelectClauseResults?.Length ?? 0) * sizeof(uint));
+        foreach (var result in Result.WhereClauseResult.ElementResults ?? Array.Empty<ContentFilterElementResult>())
+            if (result != null) bytes = checked(bytes + 64L + (long)(result.OperandStatusCodes?.Length ?? 0) * sizeof(uint));
+        return bytes;
+    }
+
+    /// <summary>共享不可变身份仍保守重复计入，路径、范围与字面量正文不得遗漏。</summary>
+    private static long OperandBytes(UaEventOperand operand)
+    {
+        var bytes = UaValueOperations.RetainedBytes(operand.Literal)
+            + NodeBytes(operand.Type) + NodeBytes(operand.Start)
+            + (operand.Key == null ? 0 : 24L + (long)operand.Key.Length * sizeof(char))
+            + (operand.Range?.RetainedBytes ?? 0);
+        if (operand.Path is { } path)
+        {
+            bytes = checked(bytes + 24L + (long)path.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<UaFilterPathStep>());
+            foreach (var step in path)
+                bytes = checked(bytes
+                    + NodeBytes(step.ReferenceType) + (step.Name.Name == null ? 0 : 24L + (long)step.Name.Name.Length * sizeof(char)));
+        }
+        return bytes;
+    }
+
+    /// <summary>标识本体已内联在操作数中，仅计算不可变标识的引用载荷，避免预算检查临时装箱。</summary>
+    private static long NodeBytes(UaNodeId value) => value.Kind switch
+    {
+        UaNodeId.NumericKind => 0,
+        StringIdentifierKind => value.StringIdentifier == null ? 0 : 24L + (long)value.StringIdentifier.Length * sizeof(char),
+        UaNodeId.GuidKind => 32,
+        _ => 24L + value.OpaqueIdentifier.Length
+    };
 
     /// <summary>
     /// 成功时只保留执行计划，失败时按原字段和元素位置补全诊断，只有验证成功的实例才进入事件队列。

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -111,6 +112,7 @@ internal sealed class UaWebSocketJsonPeer : IAsyncDisposable
     }
 
     /// <summary>一个原生接收者分派完整响应，普通 Read 不会排在挂起 Publish 的响应等待之后。</summary>
+    [SuppressMessage("Roslynator", "RCS1075:Avoid empty catch clause that catches System.Exception", Justification = "接收错误已交给所有在途请求，关闭握手失败仍须关闭传输并释放接收者。")]
     private async Task ReceiveAsync()
     {
         var transport = _socket.ByteTransport;
@@ -191,6 +193,7 @@ internal sealed class UaWebSocketJsonPeer : IAsyncDisposable
     }
 
     /// <summary>先取消本连接再观察打开和接收任务，最后释放原生资源，原请求错误仍由各自等待项报告。</summary>
+    [SuppressMessage("Roslynator", "RCS1075:Avoid empty catch clause that catches System.Exception", Justification = "握手失败由原打开任务报告，停止仍须排空接收任务并释放连接和取消源。")]
     private async Task StopAsync()
     {
         await _shutdown.CancelAsync().ConfigureAwait(false);

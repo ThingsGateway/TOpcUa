@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -118,6 +119,7 @@ public sealed class UaNamespaceMetadataClient
     }
 
     /// <summary>属性与目录共用有界真实分页，失败和取消时用独立收尾令牌归还仍持有的续点。</summary>
+    [SuppressMessage("Roslynator", "RCS1075:Avoid empty catch clause that catches System.Exception", Justification = "归还服务器续点属于补偿清理，失败不能覆盖分页的原始结果或异常。")]
     private async ValueTask<List<ReferenceDescription>> BrowseAsync(UaNodeId owner, UaNodeId referenceType, NodeClass nodeClass,
         int maximum, CancellationToken cancellationToken)
     {

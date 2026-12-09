@@ -41,6 +41,23 @@ public sealed class AlarmGroupTests
         Assert.That(alarm.GetGroupMemberships(), Is.Empty);
     }
 
+    /// <summary>直接引用增删也使成员缓存失效，低层构建入口不发布批次版本时仍读取当前模型。</summary>
+    [Test]
+    public async Task DirectReferenceChangesInvalidateMemberSnapshots()
+    {
+        await using var server = new UaServer();
+        var alarm = server.Conditions.Create(new UaConditionOptions { NodeId = new("direct-member", 1), Name = "member" });
+        var group = server.Conditions.CreateGroup(new UaAlarmGroupOptions { NodeId = new("direct-group", 1), Name = "group" });
+        Assert.That(group.GetMemberIds(), Is.Empty);
+        server.AddressSpace.AddReference(group.NodeId, UaNodeIds.AlarmGroupMember, alarm.NodeId);
+        Assert.That(group.GetMemberIds(), Is.EqualTo(new[] { alarm.NodeId }));
+        Assert.That(server.AddressSpace.DeleteReference(new() { SourceNodeId = group.NodeId, ReferenceTypeId = UaNodeIds.AlarmGroupMember,
+            IsForward = true, TargetNodeId = new(alarm.NodeId), DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(group.GetMemberIds(), Is.Empty);
+        Assert.That(group.AddMember(alarm), Is.True);
+        Assert.That(group.GetMemberIds(), Is.EqualTo(new[] { alarm.NodeId }));
+    }
+
     /// <summary>普通组只组织告警，抑制组使用专用派生引用允许布尔标量；错误节点不留下成员关系。</summary>
     [TestCase(false)]
     [TestCase(true)]

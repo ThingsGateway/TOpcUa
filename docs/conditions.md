@@ -82,6 +82,33 @@ python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGat
 
 ## 创建与评估
 
+### 导入宿主权威状态
+
+宿主已经完成告警判定、确认或恢复时，可用 `ImportState` 一次提交完整状态。`Time` 与 `ReceiveTime` 都必须是 UTC，分别表示业务发生时刻和宿主接收时刻；改变的品质、严重程度及注释使用业务来源时间，标准控制状态的转换时钟保持服务器时间。`SourceName` 是显示名，条件身份仍由安装时的 `NodeId` 决定。
+
+```csharp
+var snapshot = alarm.ImportState(new UaConditionUpdate
+{
+    Active = true, Acked = false, Retain = true,
+    Time = businessTimeUtc, ReceiveTime = receivedTimeUtc,
+    SourceName = "Pump A", Severity = 800, Quality = UaStatusCodes.Good,
+    Message = new UaLocalizedText("Pressure exceeds the operating limit."),
+    Comment = new UaLocalizedText("Detected by the host.")
+});
+```
+
+单阶段确认时 `Confirmed` 保持真；需要独立复核的实例可显式提供宿主的 `Confirmed` 状态。例如重新告警可沿用已复核状态并重新要求确认，标准 `Confirm` 方法仍要求先确认。活动、未确认、未复核或当前锁存状态不能导入 `Retain=false`；历史分支仍按原确认状态完成，不受当前输入锁存控制。已确认且恢复正常但仍需宿主保留的状态，可以显式指定 `Retain=true`。禁用实例沿用标准的 `Retain=false` 和不投递行为，保留内部待处理状态。
+
+空 `eventId` 参数表示宿主明确更新当前周期；新激活仍会为未完成的旧周期保留历史分支。处理迟到消息时，应传入宿主保存的原 `snapshot.EventId.Span`，SDK只更新该身份所属的原分支；已退休、已淘汰或其他实例的身份拒绝，历史分支不能重新激活。业务时间的大小不用于猜测消息归属。输入非法、容量不足或提交前取消时不会部分采纳该状态；提交后的事件继续使用标准刷新、确认和通知路径。
+
+`OperationHandler` 可以把标准确认映射为宿主业务确认，但回调期间不能再次修改同一条件。将确认产生的业务通知加入宿主现有队列，在回调返回后再导入；不要在回调内等待一个需要同一条件锁的队列任务。`SourceName` 随原代次保存，后续标准确认仍保留该来源名称。
+
+[SampleConditionImport.cs](../samples/TGateway.OpcUa.QuickStart/SampleConditionImport.cs) 提供完整TCP调用例：
+
+```powershell
+python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- condition-import-roundtrip opc.tcp://127.0.0.1:48545/condition-import
+```
+
 ```csharp
 await using var server = new UaServer("urn:example:condition-server");
 var alarm = server.Conditions.Create(new UaConditionOptions

@@ -65,7 +65,8 @@ internal sealed class UaProcessedHistoryReader : IUaHistoryReader
     /// 验证函数、配置、时间、刻度及总区间数，再接管同一提交边界的记录快照。
     /// </summary>
     internal UaProcessedHistoryReader(UaHistoryRecord[] records, ReadProcessedDetails details, UaHistoryOptions options,
-        CancellationToken cancellationToken, bool annotations = false, DateTime? firstDataTime = null, DateTime? lastDataTime = null)
+        CancellationToken cancellationToken, bool annotations = false, DateTime? firstDataTime = null, DateTime? lastDataTime = null,
+        bool preserveSourceCoverage = false)
     {
         if (details.AggregateType is not { Length: 1 })
             throw new UaException(UaStatusCodes.BadAggregateListMismatch, "A history provider read requires exactly one aggregate function.");
@@ -90,8 +91,23 @@ internal sealed class UaProcessedHistoryReader : IUaHistoryReader
         _count = (int)count;
         _function = details.AggregateType[0].NumericIdentifier;
         _stepped = options.Stepped;
-        _configuration = UaAggregateOptions.Capture(details.AggregateConfiguration, options.AggregateConfiguration);
-        _timeline = new UaAggregateTimeline(records, cancellationToken);
+        var configuration = details.AggregateConfiguration;
+        if (options.UseHistorianAggregateConfiguration)
+        {
+            var useDefaults = configuration == null || configuration.UseServerCapabilitiesDefaults
+                || configuration.PercentDataBad == 0 && configuration.PercentDataGood == 0
+                    && !configuration.TreatUncertainAsBad && !configuration.UseSlopedExtrapolation;
+            var bad = useDefaults ? options.AggregateConfiguration.PercentDataBad : configuration!.PercentDataBad;
+            var good = useDefaults ? options.AggregateConfiguration.PercentDataGood : configuration!.PercentDataGood;
+            if (bad > 100 || good > 100 || good + bad < 100)
+                throw new UaException(UaStatusCodes.BadAggregateInvalidInputs, "Historical aggregate quality percentages must each be at most one hundred and sum to at least one hundred.");
+            _configuration = useDefaults ? options.AggregateConfiguration
+                : UaAggregateOptions.Capture(configuration!, options.AggregateConfiguration);
+        }
+        else _configuration = UaAggregateOptions.Capture(configuration, options.AggregateConfiguration);
+        _timeline = _function == UaNodeIdValues.AggregateFunctionCount || preserveSourceCoverage
+            ? new UaAggregateTimeline(records, cancellationToken, firstDataTime, lastDataTime)
+            : new UaAggregateTimeline(records, cancellationToken);
         _firstTime = _timeline.FirstTime;
         _lastTime = _timeline.LastTime;
         if (annotations)
@@ -143,8 +159,7 @@ internal sealed class UaProcessedHistoryReader : IUaHistoryReader
                 value = new UaDataValue { StatusCode = UaStatusCodes.BadTypeMismatch, SourceTimestamp = stamp, ServerTimestamp = stamp };
             }
             if (_function is not (UaNodeIdValues.AggregateFunctionAverage or UaNodeIdValues.AggregateFunctionInterpolative)
-                && (length < _interval && _function != UaNodeIdValues.AggregateFunctionAnnotationCount
-                    || _firstTime > early && _firstTime < late
+                && (_firstTime > early && _firstTime < late
                     || _lastTime >= early && _lastTime < late && !UaAggregateCalculator.UsesExtrapolation(_function, timeline, late)))
                 value = value with { StatusCode = value.StatusCode | UaStatusCodeMasks.DataValueInfoType | UaStatusCodeMasks.HistorianPartial };
             values[index] = value;

@@ -25,6 +25,8 @@ internal sealed class UaStateMachineHierarchy
     private readonly List<UaModelReference> _references = new();
     /// <summary>原节点只在地址空间模型代次改变后重查，普通转换及Guard回调不重复扫描整树。</summary>
     private long _lifecycleVersion = -1;
+    /// <summary>直接结构写入后重查原节点，避免批次版本未变化时延用旧所有权判断。</summary>
+    private long _lifecycleMutation = -1;
     /// <summary>所有权一旦失效就永久关闭，后续相同NodeId的新节点不能复活旧树。</summary>
     private bool _current = true;
     /// <summary>目录只把根作为树的公共创建结果，但所有子机都计入机器配额。</summary>
@@ -139,11 +141,14 @@ internal sealed class UaStateMachineHierarchy
         get
         {
             if (!_current) return false;
-            var version = _manager.Server.AddressSpace.ModelVersion;
-            if (_lifecycleVersion == version) return true;
+            var space = _manager.Server.AddressSpace;
+            var version = space.ModelVersion;
+            var mutation = space.ModelMutationStamp;
+            if (_lifecycleVersion == version && _lifecycleMutation == mutation) return true;
             foreach (var machine in _machines) if (!machine.IsCurrent) { _current = false; return false; }
             foreach (var declaration in _declarations) if (declaration.IsDeleted) { _current = false; return false; }
             _lifecycleVersion = version;
+            _lifecycleMutation = mutation;
             return _current;
         }
     }
@@ -151,7 +156,8 @@ internal sealed class UaStateMachineHierarchy
     /// <summary>模型代次变更只在写入口重新编译，先核对整树结构和签名，再替换所有图。</summary>
     internal void Require()
     {
-        if (Root.Graph.Version == _manager.Server.AddressSpace.ModelVersion) return;
+        var space = _manager.Server.AddressSpace;
+        if (Root.Graph.Version == space.ModelVersion && Root.Graph.Mutation == space.ModelMutationStamp) return;
         var pairs = new List<(UaStateMachine Machine, UaStateMachineGraph Graph)>();
         foreach (var machine in _machines)
             if (machine.Parent == null)

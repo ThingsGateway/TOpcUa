@@ -50,6 +50,27 @@ var dynamicCopy = registry.DecodeJson(model.MeasurementDataTypeId, rawModel,
 
 `ForceNamespaceUri = false` 使用当前目录索引；跨会话保存仍应采用默认URI形式。`IgnoreNullValues` 和 `IgnoreDefaultValues` 分别控制普通字段，任一启用都会省略普通null；可选存在值和选中Union分支始终保留。`IgnoreUnionSwitchField`、`IgnoreOptionalFieldEncodingMask` 控制相应制品，RawData强制省略；即使不写SwitchField仍检查非法选择器。`OmitStatusCodeSymbol` 不改变完整Code和信息位，Good始终为 `{}`，未知标准目录外状态不猜测Symbol。缩进、名称提示及符号的实际字节仍计入同一消息和UTF8配额。
 
+需要在自描述值中省略可空类型的默认正文时，显式开启 `OmitDefaultVariantValues`。它默认为 `false`，与普通结构字段的两个省略开关分别配置：
+
+```csharp
+var options = UaJsonEncodingOptions.Verbose with
+{
+    EnumerationAsNumber = true,
+    OmitDefaultVariantValues = true
+};
+var emptyGuid = new UaVariant(UaBuiltInType.Guid, Guid.Empty);
+byte[] json = UaJsonEncoding.EncodeVariant(emptyGuid, options: options);
+// {"UaType":14}
+```
+
+该选项保留 `UaType`，省略空字符串引用、空字节串引用、空XML引用、最小日期、空GUID、空节点身份、空限定名和空本地化文本的 `Value`。空字符串与零长度字节串仍有正文；数值零、`false`、Good状态和显式空DataValue也保留正文。数组始终保留 `Value` 和原维度，Variant数组内部的每个元素分别应用同一规则。标准结构、源生成业务结构、动态结构和嵌套DataValue共享本次写入器选项。
+
+具体裸值通过 `UaJsonWriter` 对应的类型方法写入：开启该选项时 `WriteGuid(Guid.Empty)` 输出 `null`，`WriteDateTime(default)` 仍输出 `"0001-01-01T00:00:00Z"`。未知扩展对象中的 `UaType`、`Value` 可以是业务字段，始终原样保留。完整示例：
+
+```powershell
+python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- json-defaults
+```
+
 标准消息使用相同对象内的 `UaTypeId` 与结构字段，身份是 DataType，而非 BinaryEncoding 节点：
 
 ```csharp

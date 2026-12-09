@@ -19,6 +19,8 @@
     <Identifier Name="BadAggregateConfigurationRejected" Value="0x80da0000" Description="聚合品质配置不能被当前存储接受。" />
     <Identifier Name="BadOutOfMemory" Value="0x80030000" Description="当前操作无法取得所需内存资源。" />
     <Identifier Name="BadCommunicationError" Value="0x80050000" Description="服务传输或响应流读取发生通信错误。" />
+    <Identifier Name="BadNotConnected" Value="0x808a0000" Description="变量应从另一变量接收值，但尚未配置该连接。" />
+    <Identifier Name="BadDeviceFailure" Value="0x808b0000" Description="设备运行发生失败。" />
     <Identifier Name="BadEncodingError" Value="0x80060000" Description="待编码数据不满足线格式合同。" />
     <Identifier Name="BadDecodingError" Value="0x80070000" Description="接收数据损坏、截断或无法解码。" />
     <Identifier Name="BadEncodingLimitsExceeded" Value="0x80080000" Description="编解码超过配置的资源限制。" />

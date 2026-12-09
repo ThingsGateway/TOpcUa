@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 using TGateway.OpcUa.Protocol;
 
 namespace TGateway.OpcUa;
@@ -5,7 +7,7 @@ namespace TGateway.OpcUa;
 /// <summary>安装源生成的条件类型、字段和可调用方法，所有标准身份仅来自具名常量。</summary>
 internal static class UaConditionModel
 {
-    /// <summary>仅在服务器构造期间调用，标准类型安装不会报告业务模型变更或创建调度器。</summary>
+    /// <summary>在服务器构造期间分批发布类型和字段，父类型关系先于字段绑定就绪；不报告业务模型变更。</summary>
     internal static void Install(UaAddressSpace space, UaMethodHandler handler)
     {
         foreach (var reference in new (UaNodeId Id, string Name, string Inverse)[]
@@ -44,29 +46,43 @@ internal static class UaConditionModel
         space.AddNode(new UaNode(UaNodeIds.AlarmSuppressionGroupMember, NodeClass.ReferenceType, new UaQualifiedName(0, "AlarmSuppressionGroupMember"),
             new UaLocalizedText("AlarmSuppressionGroupMember"), options: new UaNodeOptions { InverseName = new UaLocalizedText("MemberOfAlarmSuppressionGroup") }));
         space.AddReference(UaNodeIds.AlarmGroupMember, UaNodeIds.HasSubtype, UaNodeIds.AlarmSuppressionGroupMember);
+        var nodes = new List<UaNode>(UaConditionDeclarations.Fields.Length);
         foreach (var type in UaConditionDeclarations.Types)
-            space.AddNode(new UaNode(type.Id, type.Class, new UaQualifiedName(0, type.Name), new UaLocalizedText(type.Name),
-                type.Class == NodeClass.VariableType ? type.DataType : default, options: new UaNodeOptions { IsAbstract = type.Abstract }));
+            nodes.Add(new UaNode(type.Id, type.Class, new UaQualifiedName(0, type.Name), new UaLocalizedText(type.Name),
+                type.Class == NodeClass.VariableType ? type.DataType : default, options: type.Abstract ? new UaNodeOptions { IsAbstract = true } : null));
+        space.AddNodes(nodes);
+        nodes.Clear();
         foreach (var type in UaConditionDeclarations.Types) space.AddReference(type.Base, UaNodeIds.HasSubtype, type.Id);
         foreach (var field in UaConditionDeclarations.Fields)
         {
-            space.AddNode(new UaNode(field.Id, field.Class, new UaQualifiedName(0, field.Name), new UaLocalizedText(field.Name),
+            nodes.Add(new UaNode(field.Id, field.Class, new UaQualifiedName(0, field.Name), new UaLocalizedText(field.Name),
                 field.Class == NodeClass.Variable ? field.DataType : default,
                 value: field.Id == UaNodeIds.ConditionTypeSupportsFilteredRetain ? new UaDataValue(UaVariant.FromBoolean(true)) : default,
                 valueRank: field.Rank, typeDefinition: field.TypeDefinition));
-            space.AddReference(field.Parent, field.Reference, field.Id);
         }
+        space.AddNodes(nodes);
+        foreach (var field in UaConditionDeclarations.Fields) space.AddReference(field.Parent, field.Reference, field.Id);
         foreach (var method in UaConditionMethods.Create())
             space.AddMethod(method.Owner, new UaNode(method.Id, NodeClass.Method, new UaQualifiedName(0, method.Name), new UaLocalizedText(method.Name),
                 method: new UaMethod(method.Inputs, method.Outputs, handler)), method.InputId, method.OutputId);
         foreach (var method in UaProgramMethods.Declarations)
             space.AddMethod(UaNodeIds.ProgramStateMachineType, new UaNode(method.Id, NodeClass.Method, new UaQualifiedName(0, method.Name),
                 new UaLocalizedText(method.Name), method: new UaMethod(null, null, handler) { Executable = false }), default, default);
+        nodes.Clear();
         foreach (var state in UaConditionGraphs.States)
-            AddGraphNode(space, state.Owner, state.Id, state.NumberId, state.Name, state.Number, UaNodeIds.StateType, "StateNumber");
+            AddGraphNodes(nodes, state.Id, state.NumberId, state.Name, state.Number, UaNodeIds.StateType, "StateNumber");
+        foreach (var transition in UaConditionGraphs.Transitions)
+            AddGraphNodes(nodes, transition.Id, transition.NumberId, transition.Name, transition.Number, UaNodeIds.TransitionType, "TransitionNumber");
+        space.AddNodes(nodes);
+        foreach (var state in UaConditionGraphs.States)
+        {
+            space.AddReference(state.Owner, UaNodeIds.HasComponent, state.Id);
+            space.AddReference(state.Id, UaNodeIds.HasProperty, state.NumberId);
+        }
         foreach (var transition in UaConditionGraphs.Transitions)
         {
-            AddGraphNode(space, transition.Owner, transition.Id, transition.NumberId, transition.Name, transition.Number, UaNodeIds.TransitionType, "TransitionNumber");
+            space.AddReference(transition.Owner, UaNodeIds.HasComponent, transition.Id);
+            space.AddReference(transition.Id, UaNodeIds.HasProperty, transition.NumberId);
             space.AddReference(transition.Id, UaNodeIds.FromState, transition.From);
             space.AddReference(transition.Id, UaNodeIds.ToState, transition.To);
             foreach (var effect in transition.Effects)
@@ -78,13 +94,11 @@ internal static class UaConditionModel
         }
     }
 
-    /// <summary>标准状态及转换各自拥有真实只读编号属性，不把CurrentState的NodeId指向未安装节点。</summary>
-    private static void AddGraphNode(UaAddressSpace space, UaNodeId owner, UaNodeId id, UaNodeId numberId, string name, uint number, UaNodeId type, string property)
+    /// <summary>收集状态或转换及其只读编号属性，整图节点批量可见后再连接拥有者和跳转关系。</summary>
+    private static void AddGraphNodes(List<UaNode> nodes, UaNodeId id, UaNodeId numberId, string name, uint number, UaNodeId type, string property)
     {
-        space.AddNode(new UaNode(id, NodeClass.Object, new UaQualifiedName(0, name), new UaLocalizedText(name), typeDefinition: type));
-        space.AddReference(owner, UaNodeIds.HasComponent, id);
-        space.AddNode(new UaNode(numberId, NodeClass.Variable, new UaQualifiedName(0, property), new UaLocalizedText(property), UaNodeIds.UInt32,
+        nodes.Add(new UaNode(id, NodeClass.Object, new UaQualifiedName(0, name), new UaLocalizedText(name), typeDefinition: type));
+        nodes.Add(new UaNode(numberId, NodeClass.Variable, new UaQualifiedName(0, property), new UaLocalizedText(property), UaNodeIds.UInt32,
             new UaDataValue(UaVariant.FromUInt32(number)), typeDefinition: UaNodeIds.PropertyType));
-        space.AddReference(id, UaNodeIds.HasProperty, numberId);
     }
 }

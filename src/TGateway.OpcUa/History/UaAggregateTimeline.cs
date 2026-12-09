@@ -25,14 +25,14 @@ internal sealed class UaAggregateTimeline
     internal long RetainedBytes { get; }
 
     /// <summary>
-    /// 真实归档的首个时刻，空时间轴没有有效边界。
+    /// 原始归档覆盖的首个时刻，裁剪后的内部空窗仍保留其全局边界。
     /// </summary>
-    internal DateTime? FirstTime => _records.Length == 0 ? null : _records[0].Timestamp;
+    internal DateTime? FirstTime { get; }
 
     /// <summary>
     /// 真实归档的最后时刻，用于部分区间与外推的独立判断。
     /// </summary>
-    internal DateTime? LastTime => _records.Length == 0 ? null : _records[^1].Timestamp;
+    internal DateTime? LastTime { get; }
 
     /// <summary>
     /// 插值请求晚于最后非坏原始点时只能外推；坏尾点不能充当未来右边界。
@@ -45,8 +45,19 @@ internal sealed class UaAggregateTimeline
     /// 接收内部记录引用数组并计入全部保留正文，取消时不发布半成品索引。
     /// </summary>
     internal UaAggregateTimeline(UaHistoryRecord[] records, CancellationToken cancellationToken)
+        : this(records, cancellationToken, null, null)
+    {
+    }
+
+    /// <summary>
+    /// 接收裁剪记录及同一提交边界的全局首尾时间，仅扩展覆盖判断而不持有区间外的正文。
+    /// </summary>
+    internal UaAggregateTimeline(UaHistoryRecord[] records, CancellationToken cancellationToken, DateTime? firstTime, DateTime? lastTime)
     {
         _records = records;
+        FirstTime = firstTime ?? (records.Length == 0 ? null : records[0].Timestamp);
+        LastTime = lastTime ?? (records.Length == 0 ? null : records[^1].Timestamp);
+        cancellationToken.ThrowIfCancellationRequested();
         List<int>? usable = null;
         long bytes = (long)records.Length * (IntPtr.Size + sizeof(int));
         for (var index = 0; index < records.Length; index++)
@@ -78,6 +89,89 @@ internal sealed class UaAggregateTimeline
             result[index] = _records[first + index].Decode();
         }
         return result;
+    }
+
+    /// <summary>按相同半开边界只解码首条或末条记录，交付正文仍由当前调用独占。</summary>
+    internal UaDataValue? ReadEndpoint(DateTime early, DateTime late, bool includeEarly, bool includeLate, bool last,
+        CancellationToken cancellationToken)
+    {
+        var first = Locate(early, !includeEarly);
+        var end = Locate(late, includeLate);
+        if (first >= end) return null;
+        cancellationToken.ThrowIfCancellationRequested();
+        return _records[last ? end - 1 : first].Decode();
+    }
+
+    /// <summary>逐条验证半开区间正文并保留首末好品质有限数值，避免物化整窗数据值。</summary>
+    internal (UaVariant First, UaVariant Last, bool Skipped)? ReadGoodNumberEndpoints(DateTime early, DateTime late,
+        bool includeEarly, bool includeLate, CancellationToken cancellationToken)
+    {
+        var first = Locate(early, !includeEarly);
+        var end = Locate(late, includeLate);
+        var left = -1;
+        var right = -1;
+        UaVariant firstValue = default;
+        UaVariant lastValue = default;
+        for (var index = first; index < end; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var value = _records[index].Decode();
+            if (!UaAggregateRegions.IsGood(value.StatusCode) || value.Value is not { } variant
+                || !UaValueOperations.TryGetAggregateNumber(variant, out _)) continue;
+            if (left < 0)
+            {
+                left = index;
+                firstValue = variant;
+            }
+            right = index;
+            lastValue = variant;
+        }
+        return left < 0 ? null : (firstValue, lastValue, left != first || right != end - 1);
+    }
+
+    /// <summary>最坏品质只扫描已归档状态码，第二版仍计算缺失早端的真实边界并保留其失败语义。</summary>
+    internal (uint StatusCode, int Count) ReadWorstQuality(DateTime early, DateTime late, bool includeEarly, bool includeLate,
+        bool useBound, bool stepped, UaAggregateOptions configuration, CancellationToken cancellationToken)
+    {
+        var first = Locate(early, !includeEarly);
+        var end = Locate(late, includeLate);
+        if (first < end) cancellationToken.ThrowIfCancellationRequested();
+        uint? bound = useBound && (first >= end || _records[first].Timestamp != early)
+            ? Bound(early, true, stepped, true, configuration).StatusCode : null;
+        if (first >= end && bound == null) return default;
+        var worst = bound ?? _records[first].StatusCode;
+        var count = bound.HasValue ? 1 : 0;
+        for (var index = first; index < end; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var code = _records[index].StatusCode;
+            var severity = code & UaStatusCodeMasks.Severity;
+            var current = worst & UaStatusCodeMasks.Severity;
+            if (severity > current) { worst = code; count = 1; }
+            else if (severity == current) count++;
+        }
+        return (worst & UaStatusCodeMasks.CodeBits, count);
+    }
+
+    /// <summary>注释计数只定位半开区间，不为无需读取的已验证正文建立解码对象。</summary>
+    internal int CountRecords(DateTime early, DateTime late, bool includeEarly, bool includeLate, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Math.Max(0, Locate(late, includeLate) - Locate(early, !includeEarly));
+    }
+
+    /// <summary>Count只消费归档时固定的品质和时刻，逐条检查取消而不复制值载荷。</summary>
+    internal (int Total, int Good) CountQuality(DateTime early, DateTime late, bool includeEarly, bool includeLate, CancellationToken cancellationToken)
+    {
+        var first = Locate(early, !includeEarly);
+        var end = Locate(late, includeLate);
+        var good = 0;
+        for (var index = first; index < end; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (UaAggregateRegions.IsGood(_records[index].StatusCode)) good++;
+        }
+        return (Math.Max(0, end - first), good);
     }
 
     /// <summary>

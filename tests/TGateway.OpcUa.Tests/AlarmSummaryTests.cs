@@ -126,6 +126,84 @@ public sealed class AlarmSummaryTests
         Check(local, 1, 1, 0, 350, 350);
     }
 
+    /// <summary>直接引用写入只推进结构戳，读取与下一次报告仍须纳入此前已经活动的来源。</summary>
+    [TestCase(false, TestName = "AlarmSummaryDirectReference_HostRead")]
+    [TestCase(true, TestName = "AlarmSummaryDirectReference_NodeRead")]
+    public async Task DirectReferenceChangesRefreshExistingBranchesBeforeTheNextRead(bool nodeRead)
+    {
+        await using var server = new UaServer();
+        var parent = Source(server, "direct-parent");
+        var child = Source(server, "direct-child");
+        var summary = Summary(server, parent.NodeId);
+        var alarm = Alarm(server, "direct-child-alarm", 800, child.NodeId);
+        alarm.SetActive(true);
+        Check(summary, 0, 0, 0, 0, 0);
+        var version = server.AddressSpace.ModelVersion;
+        server.AddressSpace.AddReference(parent.NodeId, UaNodeIds.HasComponent, child.NodeId);
+        Assert.That(server.AddressSpace.ModelVersion, Is.EqualTo(version));
+        if (nodeRead) Assert.That(Read(server, summary, "ActiveCount").GetUInt32(), Is.EqualTo(1u));
+        Check(summary, 1, 1, 0, 800, 800);
+        alarm.SetActive(true, severity: 650);
+        Check(summary, 1, 1, 0, 650, 650);
+    }
+
+    /// <summary>无关告警先触发增量报告时也须刷新全部旧分支，不能只修正当前报告的贡献。</summary>
+    [Test]
+    public async Task DirectReferenceChangesRefreshAllBranchesBeforeAnUnrelatedReport()
+    {
+        await using var server = new UaServer();
+        var parent = Source(server, "direct-report-parent");
+        var child = Source(server, "direct-report-child");
+        var summary = Summary(server, parent.NodeId);
+        var inside = Alarm(server, "direct-report-alarm", 700, child.NodeId);
+        var outside = Alarm(server, "direct-report-outside", 900);
+        inside.SetActive(true);
+        Check(summary, 0, 0, 0, 0, 0);
+        server.AddressSpace.AddReference(parent.NodeId, UaNodeIds.HasComponent, child.NodeId);
+        outside.SetActive(true);
+        Check(summary, 1, 1, 0, 700, 700);
+    }
+
+    /// <summary>直接引用变化与节点读取并行时只能发布完整汇总，最后一次读取必须包含全部既有活动分支。</summary>
+    [Test]
+    public async Task ConcurrentDirectReferencesAndReadsKeepTheFinalSummary()
+    {
+        const int count = 16;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var server = new UaServer();
+        var parent = Source(server, "parallel-summary-parent");
+        var sources = new UaNode[count];
+        for (var index = 0; index < count; index++)
+        {
+            sources[index] = Source(server, "parallel-summary-source-" + index);
+            Alarm(server, "parallel-summary-alarm-" + index, 700, sources[index].NodeId).SetActive(true);
+        }
+        var summary = Summary(server, parent.NodeId);
+        var fieldId = AlarmTypeTestModel.Resolve(server, summary.NodeId, "ActiveCount");
+        Assert.That(server.AddressSpace.TryGetNode(fieldId, out var field), Is.True);
+        Check(summary, 0, 0, 0, 0, 0);
+        using var ready = new Barrier(2);
+        var updates = Task.Run(() =>
+        {
+            ready.SignalAndWait(timeout.Token);
+            foreach (var source in sources)
+                server.AddressSpace.AddReference(parent.NodeId, UaNodeIds.HasComponent, source.NodeId);
+        }, timeout.Token);
+        var reads = Task.Run(() =>
+        {
+            ready.SignalAndWait(timeout.Token);
+            for (var index = 0; index < count * 4; index++)
+            {
+                var value = field!.Read(UaAttributeIds.Value);
+                Assert.That(value.StatusCode, Is.EqualTo(UaStatusCodes.Good));
+                Assert.That(value.Value!.Value.GetUInt32(), Is.InRange(0u, (uint)count));
+            }
+        }, timeout.Token);
+        await Task.WhenAll(updates, reads).WaitAsync(timeout.Token);
+        Assert.That(field!.Read(UaAttributeIds.Value).Value!.Value.GetUInt32(), Is.EqualTo((uint)count));
+        Check(summary, count, count, 0, 700, 700);
+    }
+
     /// <summary>严重程度边界和类型过滤复用真实最新事件，空或null过滤均恢复全量，安装前已活动的告警也进入基线。</summary>
     [Test]
     public async Task FiltersFollowLatestEventsAndCanBeReplacedByEmptyOrNullFilters()

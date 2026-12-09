@@ -1,5 +1,11 @@
 # 独立 Client / Server 使用例子
 
+`async-write-roundtrip <TCP地址>` 演示变量等待异步业务确认、并发读取和拒绝写入。配置及回调所有权见[变量异步业务写入](../../docs/async-value-write.md)。
+
+`json-defaults` 演示 Variant 的可空默认值编码，保留数值零、数组与结构身份。用法见[JSON 编码](../../docs/json-encoding.md)。
+
+`endpoint-options-roundtrip <TCP地址一> <TCP地址二> <证书目录> [accept-untrusted]` 在同一服务器上启用两个地址和三种安全策略，关闭匿名并以用户名跨地址读写。先执行 `security-pki <新证书目录>`；可选末参显式接纳有效未受信证书。`username-none-roundtrip <TCP地址>` 演示两端明确允许 None 用户名。配置和命令见[监听地址、策略与身份](../../docs/endpoint-options.md)。
+
 `wss-uacp-client`、`wss-json-client`、`wss-openapi-client <WSS端点> [root.der]` 连接配套原生 TouchSocket 服务器，核对 42→43、读取、关闭及原捕获拒绝。JSON 模式还执行原 Session 再激活。`wss-reverse-roundtrip <server-wss> <listener-wss> <tls.pfx> <root.der> [密码]` 启动两个真实 TLS 入口并验证反向断线后的原会话恢复。完整服务端命令、URI 目录、证书及取消边界见 [WebSocket](../../docs/websocket.md)，源码见 [SampleWebSocket](SampleWebSocket.cs) 与 [SampleWebSocketReverse](SampleWebSocketReverse.cs)。
 
 `tcp-sessionless-roundtrip <endpoint> SignAndEncrypt <identity-directory> [policy]` 使用进程内一次性访问令牌，通过真实加密 TCP 和源生成服务验证 41→42 读写、通道续期、普通 Session 共存及 `SessionRequired` 拒绝。先执行 `security-pki <新目录> [policy]`；完整配置、并发限额与无会话取消语义见 [Sessionless](../../docs/sessionless.md#tcp)，源码为 [SampleTcpSessionless.cs](SampleTcpSessionless.cs)。
@@ -43,6 +49,8 @@ python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Rele
 `user-management-roundtrip <端点> SignAndEncrypt <证书目录> [策略]`通过源生成客户端执行标准用户四方法、显式可选首次改密、准确激活状态、真实角色限制与重新激活。先运行 `security-pki <新证书目录>`；完整命令和凭据生命周期见[用户管理](../../docs/user-management.md)，入口为[SampleUserManagement.cs](SampleUserManagement.cs)。普通账户默认不强制首次改密，示例管理员和演示密码均显式初始化。
 
 `roles-roundtrip <端点> SignAndEncrypt <证书目录> [策略]`通过源生成客户端执行八个角色方法、六属性、两标志、原会话撤权恢复和删除。先运行 `security-pki <新证书目录>`；准确命令与身份所有权见[标准角色管理](../../docs/roles.md)，入口为[SampleRoles.cs](SampleRoles.cs)。
+
+`node-metadata-roundtrip <端点>` 在原节点上发布 Double 标量和 Int32 数组，已有监控项继续接收值。入口为 [SampleNodeMetadata.cs](SampleNodeMetadata.cs)，字段、失败和外部供值边界见[节点元数据更新](../../docs/node-values.md#更新和模型边界)。
 
 `namespace-metadata-roundtrip <端点>`通过真实TCP读取自动及显式目录、撤销并恢复当前会话的命名空间权限、导出标准NamespaceFile并核对旧新读者快照和卸载。入口为[SampleNamespaceMetadata.cs](SampleNamespaceMetadata.cs)，用法见[命名空间元数据](../../docs/namespace-metadata.md)。
 
@@ -124,15 +132,15 @@ python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGat
 
 增强RSA-DH支持`RSA_DH_AesGcm`、`RSA_DH_ChaChaPoly`，使用相同的`security-pki`、`secure-*`、`username-*`和`certificate-*`入口。
 
-本例只引用 `TGateway.OpcUa`，由其依赖 Foundation 通道，不启动 Gateway。实现入口是 [Program.cs](Program.cs)，业务节点与方法安装在 [SampleModel.cs](SampleModel.cs)。所有命令在项目根目录执行。
+本例通过 `TGateway.OpcUa` 使用 Foundation 通道，通过 `TGateway.OpcUa.Https` 使用 HTTP/WebSocket 传输；业务 class 绑定由 `TGateway.OpcUa.Generators` 生成，不启动 Gateway。实现入口是 [Program.cs](Program.cs)，业务节点与方法安装在 [SampleModel.cs](SampleModel.cs)。所有命令在项目根目录执行。
 
-## 一次运行全部示例行为
+## 运行基本闭环示例
 
 ```powershell
 python eng/verify.py samples
 ```
 
-脚本在 net10.0 运行自动退出的 `roundtrip` 模式，使用临时回环端口，保存独立日志和 manifest。也可以明确指定目标框架：
+脚本在 net10.0 运行自动退出的 `roundtrip` 模式，包含读写、方法、复杂类型、订阅、事件及模型变更。其他独立入口使用各节列出的命令运行。也可以直接运行并明确指定目标框架：
 
 ```powershell
 python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- roundtrip
@@ -189,7 +197,7 @@ await server.StartAsync("opc.tcp://127.0.0.1:48491/quickstart", cancellationToke
 
 `Setpoint` 和 `Measurement` 显式添加从 Objects 出发的 Organizes 引用，因此普通客户端可从 Root 递归浏览发现它们；仅 AddNode 注册身份不会自动加入业务层级。官方原始 ConsoleReferenceClient 的实际浏览检查见 [应用验收](../../tests/reference-apps/README.md)。
 
-普通 `server` 公布 None / Anonymous；`secure-server` 显式选择已实现策略及 Sign 或 SignAndEncrypt。`username-server` 还公布显式用户名认证。完整用户权限及恢复仍在实施。
+普通 `server` 公布 None / Anonymous；`secure-server` 显式选择已实现策略及 Sign 或 SignAndEncrypt。`username-server` 还公布显式用户名认证。权限配置见[授权](../../docs/authorization.md)，断线恢复见[会话恢复](../../docs/session-recovery.md)。
 
 ## 显式证书和安全连接
 
@@ -215,7 +223,7 @@ python eng/verify.py samples --security all --policy all
 python eng/verify.py aot --security all --policy all
 ```
 
-`--policy` 也接受单个策略名称；`all` 同时运行五个 RSA 策略，`--security all` 同时运行两个模式。安全配置由 [SampleSecurity.cs](SampleSecurity.cs) 通过生产公开 API 的 `SecurityPolicyUri` 构建，不依赖官方 SDK 或测试夹具；安全服务端 URI 为 `urn:TGateway.OpcUa:SecureServer`，因此其业务命名空间一对应这个 URI。默认模式继续使用 `SampleModel.ApplicationUri`。
+`--policy` 也接受单个策略名称；`all` 逐项运行五个 RSA 策略和四个 ECC CBC 策略，`--security all` 逐项运行两个模式。ECC 需要本机密码提供程序支持对应曲线。安全配置由 [SampleSecurity.cs](SampleSecurity.cs) 通过生产公开 API 的 `SecurityPolicyUri` 构建，不依赖官方 SDK 或测试夹具；安全服务端 URI 为 `urn:TGateway.OpcUa:SecureServer`，因此其业务命名空间一对应这个 URI。默认模式继续使用 `SampleModel.ApplicationUri`。
 
 ## Client 读写及方法
 
@@ -293,6 +301,16 @@ var encoded = loader.Registry.Encode(value);
 
 需要查看跨实现的复杂模型用法时，见 [IndependentHost](../../tests/interop-independent/IndependentHost/Program.cs) 的 `VerifyComplexValuesAsync`：从官方 Server 在线发现三个类型，检查可选字段存在位及 null/空、切换 Union、修改嵌套结构和数组后写回。
 
+## 外部历史数据源
+
+```powershell
+python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 -- external-history-roundtrip opc.tcp://127.0.0.1:48546/external-history
+```
+
+[SampleExternalHistory](SampleExternalHistory.cs) 通过 TCP 读取两页时间点结果、四种聚合及筛选后的历史事件，并演示续点释放和整请求拒绝后的继续查询。[SampleExternalHistoryStore](SampleExternalHistoryStore.cs) 只负责固定标量档案与事件范围；插值、品质、聚合、字段选择和会话续点使用 SDK 的公开能力。
+
+本例借用宿主保持不变的内存档案，查询只创建有限页面。接入数据库时，把 [SampleHistoryDataSource](SampleHistoryDataSource.cs) 的范围和相邻值查询替换为同一只读事务，保留稳定排序及准确的 `RetainedBytes`。可变数组和扩展正文必须取得独占所有权，不能直接照搬本例标量值的浅复制。事件源使用不可变 `UaEvent`；页数组归组合游标，取消或失败后释放源。完整合同见[历史用法](../../docs/history.md#外部数据库计算与事件过滤)。
+
 ## 条件与告警
 
 ```powershell
@@ -300,6 +318,14 @@ python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGat
 ```
 
 [SampleConditions](SampleConditions.cs)建立真实TCP Session、事件监控项和现有Publish流，使用`UaConditionClient`及`UaConditionCache`完成显式刷新、确认、复核、再次激活、宿主重新告警、运行控制否决、转换元数据和删除清除。检查原EventId、条件身份和Retain；所有等待共用25秒期限，失败返回非零。容量、权限、搁置和当前剩余范围见[条件说明](../../docs/conditions.md)。
+
+宿主已掌握告警状态时，运行 [SampleConditionImport](SampleConditionImport.cs)：
+
+```powershell
+python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- condition-import-roundtrip opc.tcp://127.0.0.1:48545/condition-import
+```
+
+示例一次导入状态、业务时间、接收时间、消息和注释，通过标准刷新读取，再由标准确认回调通知宿主，回调结束后导入宿主确认结果，最后提交恢复完成状态。历史消息的原EventId及双阶段确认规则见[导入说明](../../docs/conditions.md#导入宿主权威状态)。
 
 ```powershell
 python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- alarm-groups-roundtrip opc.tcp://127.0.0.1:48499/alarm-groups

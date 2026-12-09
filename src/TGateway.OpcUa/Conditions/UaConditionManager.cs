@@ -12,7 +12,7 @@ namespace TGateway.OpcUa;
 /// <summary>独立服务器的有界条件目录，统一串行状态与单次到期调度，不给每个告警创建线程或轮询器。</summary>
 public sealed class UaConditionManager
 {
-    /// <summary>条件写入与模型提交共用协调锁，模型回调、条件安装和范围重采样保持同一锁序；动态节点读取不进入此锁。</summary>
+    /// <summary>条件写入与模型提交共用协调锁，模型回调、条件安装和失效范围重采样保持同一锁序。</summary>
     internal readonly object Gate;
     /// <summary>所属服务器拥有真实时间、地址空间及事件路由。</summary>
     internal readonly UaServer Server;
@@ -133,9 +133,11 @@ public sealed class UaConditionManager
     /// <summary>指标只读取本目录已安装的真实分支，整个批次结束后才发布不可变视图。</summary>
     internal void SeedMetrics(UaAlarmMetrics metrics)
     {
+        var version = Server.AddressSpace.ModelVersion;
+        var mutation = Server.AddressSpace.ModelMutationStamp;
         metrics.BeginSeed();
         try { foreach (var condition in _conditions.Values) condition.SeedMetrics(metrics); }
-        finally { metrics.EndSeed(); }
+        finally { metrics.EndSeed(version, mutation); }
     }
 
     /// <summary>报告路径不执行用户代码或创建隐藏订阅，未启用指标时不解析额外来源图。</summary>
@@ -169,9 +171,11 @@ public sealed class UaConditionManager
     /// <summary>仅采纳目录拥有的当前和历史分支，整个过滤及来源重建结束后一次发布。</summary>
     internal void SeedSummary(UaAlarmSummary summary)
     {
+        var version = Server.AddressSpace.ModelVersion;
+        var mutation = Server.AddressSpace.ModelMutationStamp;
         summary.BeginSeed();
         try { foreach (var condition in _conditions.Values) condition.SeedSummary(summary); }
-        finally { summary.EndSeed(); }
+        finally { summary.EndSeed(version, mutation); }
     }
 
     /// <summary>报告采用刚冻结的事件更新汇总，不创建隐藏订阅，也不在热路径重新编译过滤器。</summary>
@@ -364,8 +368,14 @@ public sealed class UaConditionManager
                 throw new UaException(UaStatusCodes.BadTypeDefinitionInvalid, "The alarm metadata does not match its declared alarm type.");
             if (options.DiscrepancyAlarm is { } discrepancy && (!space.TryGetNode(discrepancy.TargetValueNode, out var target) || target!.NodeClass != NodeClass.Variable))
                 throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The discrepancy target must be an existing variable.");
-            if (!space.TryGetNode(options.SourceNode, out var source) || source!.NodeClass is not (NodeClass.Object or NodeClass.Variable))
+            if (options.SourceNode != options.NodeId && (!space.TryGetNode(options.SourceNode, out var source) || source!.NodeClass is not (NodeClass.Object or NodeClass.Variable)))
                 throw new UaException(UaStatusCodes.BadParentNodeIdInvalid, "The condition source must be an existing object or variable.");
+            var parentId = options.ParentNode.IsNull ? options.SourceNode : options.ParentNode;
+            var conditionSourceId = options.ConditionSourceNode.IsNull ? options.SourceNode : options.ConditionSourceNode;
+            if (!space.TryGetNode(parentId, out var parent) || parent!.NodeClass is not (NodeClass.Object or NodeClass.Variable)
+                || conditionSourceId != options.NodeId && (!space.TryGetNode(conditionSourceId, out var conditionSource)
+                    || conditionSource!.NodeClass is not (NodeClass.Object or NodeClass.Variable)))
+                throw new UaException(UaStatusCodes.BadParentNodeIdInvalid, "The condition parent and relationship source must exist.");
             if (!space.TryGetNode(options.ConditionClassId, out var classification) || classification!.NodeClass != NodeClass.ObjectType
                 || !space.IsSubtypeOf(options.ConditionClassId, UaNodeIds.BaseConditionClassType))
                 throw new UaException(UaStatusCodes.BadTypeDefinitionInvalid, "The condition classification type does not exist.");
@@ -521,6 +531,8 @@ public sealed class UaConditionManager
         RequireActive();
         if (!_conditions.TryGetValue(condition.NodeId, out var current) || !ReferenceEquals(condition, current) || condition.Node.IsDeleted)
             throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The condition instance has been removed.");
+        if (_metrics != null)
+            foreach (var metrics in _metrics.Values) metrics.RefreshSources();
         if (ProcessDue()) Schedule();
     }
 

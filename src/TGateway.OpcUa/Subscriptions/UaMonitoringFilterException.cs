@@ -1,10 +1,12 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 
 namespace TGateway.OpcUa;
 
 /// <summary>
 /// 将失败过滤器的逐子句诊断传回创建或修改结果，不丢失失败正文，也不改变通用协议异常合同。
 /// </summary>
+[SuppressMessage("Roslynator", "RCS1194:Implement exception constructors", Justification = "监控过滤失败必须同时携带状态码和过滤诊断结果。")]
 internal sealed class UaMonitoringFilterException : Exception
 {
     /// <summary>

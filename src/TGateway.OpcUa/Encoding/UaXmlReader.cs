@@ -50,6 +50,9 @@ public sealed class UaXmlReader : IDisposable
     /// </summary>
     private readonly XmlReader _reader;
 
+    /// <summary>首次读取内联正文时建立有界视图，复用原词法器和消息绝对深度。</summary>
+    private UaXmlBodyReader? _bodyReader;
+
     /// <summary>
     /// 自闭合元素已被词法器越过，仍保留作用域防止把外层兄弟误读成其子元素。
     /// </summary>
@@ -548,19 +551,17 @@ public sealed class UaXmlReader : IDisposable
     }
 
     /// <summary>
-    /// 未知正文不做类型猜测，物化后仍验证其全部真实深度且登记独占字符串成本。
+    /// 未知正文不做类型猜测，在原词法器复制过程中检查全部真实深度并登记独占字符串成本。
     /// </summary>
     private string ReadRawElement()
     {
         if (!HasElement) throw Error("An XML body must contain an element.");
-        var outerDepth = _reader.Depth;
         string value;
-        try { value = _reader.ReadOuterXml(); }
+        try { value = (_bodyReader ??= new UaXmlBodyReader(_reader, Limits.MaxDepth)).ReadOuterXml(); }
         catch (XmlException exception) { throw Error("The XML body is not well formed.", exception); }
         ClaimAllocation(24L + value.Length * 2L);
-        try { UaXmlSyntaxValidator.Validate(value, Limits, outerDepth); }
-        catch (UaException exception) when (exception.StatusCode == UaStatusCodes.BadEncodingError)
-        { throw Error("The XML body is not well formed.", exception); }
+        if (UaXmlSyntaxValidator.Utf8.GetByteCount(value) > Limits.MaxMessageLength)
+            throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The XML body exceeds its byte limit.");
         CheckDepth();
         return value;
     }

@@ -82,6 +82,8 @@ public sealed class UaSessionRecovery : IDisposable
         {
             SessionId = created.SessionId,
             AuthenticationToken = created.AuthenticationToken,
+            RevisedSessionTimeout = created.RevisedSessionTimeout,
+            MaxRequestMessageSize = created.MaxRequestMessageSize,
             ServerCertificate = created.ServerCertificate?.AsSpan().ToArray(),
             ServerNonce = created.ServerNonce?.AsSpan().ToArray(),
             ResponseHeader = new ResponseHeader { AdditionalHeader = CloneExtension(created.ResponseHeader?.AdditionalHeader ?? default) }

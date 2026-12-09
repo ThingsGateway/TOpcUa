@@ -54,7 +54,7 @@ internal sealed class UaWebSocketFrames
         await transport.CompleteSendAsync(token).ConfigureAwait(false);
     }
 
-    /// <summary>完整消息取得独立数组；控制帧可穿插分片，错误和 EOF 不交付部分 UA 正文。</summary>
+    /// <summary>终片直接合并到独占结果，控制帧可穿插分片，错误和 EOF 不交付部分 UA 正文。</summary>
     internal async ValueTask<byte[]?> ReadAsync(WSDataType expected, CancellationToken token)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -90,9 +90,15 @@ internal sealed class UaWebSocketFrames
                 if (++count > MaximumFragments || frame.PayloadData.Length > _maximumLength - (fragments?.WrittenCount ?? 0))
                     throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The WebSocket message exceeds its byte or fragment budget.");
                 if (!started && frame.FIN) return frame.PayloadData.ToArray();
+                if (frame.FIN)
+                {
+                    var body = GC.AllocateUninitializedArray<byte>(fragments!.WrittenCount + frame.PayloadData.Length);
+                    fragments.WrittenSpan.CopyTo(body);
+                    frame.PayloadData.Span.CopyTo(body.AsSpan(fragments.WrittenCount));
+                    return body;
+                }
                 fragments ??= new ArrayBufferWriter<byte>(Math.Min(_maximumLength, Math.Max(256, frame.PayloadData.Length)));
                 fragments.Write(frame.PayloadData.Span);
-                if (frame.FIN) return fragments.WrittenSpan.ToArray();
                 started = true;
             }
         }

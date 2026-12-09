@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -22,6 +23,10 @@ internal sealed class UaSubscriptionManager : IDisposable
     /// 单个服务最多处理的操作数，先检查再分配结果数组。
     /// </summary>
     private const int MaximumOperations = 10000;
+    /// <summary>单个检查点编码缓冲最多保留4KiB，防止大快照长期占用托管堆。</summary>
+    private const int MaximumRetainedCheckpointCapacity = 4096;
+    /// <summary>仅在订阅状态锁内租出和归还，未使用持久模式时不分配缓冲。</summary>
+    private ArrayBufferWriter<byte>? _checkpointBuffer;
     /// <summary>
     /// 所有状态变更和调度共享此锁，不在锁中执行业务续体或网络发送。
     /// </summary>
@@ -908,10 +913,24 @@ internal sealed class UaSubscriptionManager : IDisposable
     /// <summary>
     /// 标准数组先按当前拥有者筛选再编码，孤立订阅仅可信宿主或加密管理员可见。
     /// </summary>
+    /// <remarks>空会话和单订阅会话直接使用现有会话目录，多订阅仍保留主目录枚举次序。</remarks>
     internal UaExtensionObject[] CaptureDiagnosticArray(UaAuthorizationContext? context, UaNodeId? session = null)
     {
         lock (_gate)
         {
+            if (session.HasValue)
+            {
+                if (!_sessionSubscriptions.TryGetValue(session.Value, out var owned) || owned.Count == 0)
+                    return Array.Empty<UaExtensionObject>();
+                if (owned.Count == 1)
+                {
+                    var subscription = owned[0];
+                    if (context != null && context.CheckDiagnostics(subscription.Session, false) != UaStatusCodes.Good)
+                        return Array.Empty<UaExtensionObject>();
+                    return new[] { UaMessageEncoding.EncodeExtension(subscription.CaptureDiagnostics(
+                        _diagnostics?.PublicSessionId(subscription.Session) ?? default)) };
+                }
+            }
             var values = new List<UaExtensionObject>();
             foreach (var subscription in _subscriptions.Values)
             {
@@ -950,7 +969,7 @@ internal sealed class UaSubscriptionManager : IDisposable
     /// <summary>
     /// 当前格式版本只用于本驱动检查点，不属于标准线上NodeId或状态码。
     /// </summary>
-    private const uint CheckpointVersion = 4;
+    private const uint CheckpointVersion = 5;
 
     /// <summary>
     /// 编解码共享实际正文上限，数组和变长字段不能越过整个检查点预算。
@@ -977,24 +996,36 @@ internal sealed class UaSubscriptionManager : IDisposable
             var count = 0;
             foreach (var subscription in _subscriptions.Values) if (subscription.Durable) count++;
             var limits = CheckpointLimits;
-            var output = new ArrayBufferWriter<byte>();
-            var writer = new UaBinaryWriter(output, limits);
-            writer.WriteUInt32(CheckpointVersion);
-            writer.WriteString(_addressSpace.LocalServerUri);
-            writer.WriteDateTime(_clock.GetUtcNow().UtcDateTime);
-            writer.WriteUInt32(_subscriptionId);
-            writer.WriteUInt32(_monitoredItemId);
-            writer.WriteUInt64(_selection);
-            writer.WriteInt32(count);
-            if (count != 0)
+            var output = _checkpointBuffer ?? new ArrayBufferWriter<byte>();
+            _checkpointBuffer = null;
+            try
             {
-                if (!_addressSpace.TryGetNode(UaNodeIds.NamespaceArray, out var namespaces)) throw UaSubscriptionSnapshot.Invalid();
-                writer.WriteDataValue(namespaces!.Read(UaAttributeIds.Value));
-                writer.WriteByteString(_addressSpace.DurableModelSignature(limits));
-                foreach (var subscription in _subscriptions.Values)
-                    if (subscription.Durable) subscription.WriteCheckpoint(ref writer, _clock, now);
+                var writer = new UaBinaryWriter(output, limits);
+                writer.WriteUInt32(CheckpointVersion);
+                writer.WriteString(_addressSpace.LocalServerUri);
+                writer.WriteDateTime(_clock.GetUtcNow().UtcDateTime);
+                writer.WriteUInt32(_subscriptionId);
+                writer.WriteUInt32(_monitoredItemId);
+                writer.WriteUInt64(_selection);
+                writer.WriteInt32(count);
+                if (count != 0)
+                {
+                    if (!_addressSpace.TryGetNode(UaNodeIds.NamespaceArray, out var namespaces)) throw UaSubscriptionSnapshot.Invalid();
+                    writer.WriteDataValue(namespaces!.Read(UaAttributeIds.Value));
+                    writer.WriteByteString(_addressSpace.DurableModelSignature(limits));
+                    foreach (var subscription in _subscriptions.Values)
+                        if (subscription.Durable) subscription.WriteCheckpoint(ref writer, _clock, now);
+                }
+                return output.WrittenSpan.ToArray();
             }
-            return output.WrittenSpan.ToArray();
+            finally
+            {
+                if (!_disposed && output.Capacity <= MaximumRetainedCheckpointCapacity)
+                {
+                    output.Clear();
+                    _checkpointBuffer = output;
+                }
+            }
         }
     }
 
@@ -1157,12 +1188,12 @@ internal sealed class UaSubscriptionManager : IDisposable
     }
 
     /// <summary>内部模型通知只在存在事件监控项时创建正文，检查与投递共用状态锁，新增或删除监听者不会穿过采样边界。</summary>
-    internal int ReportEvent(Func<UaEvent> create)
+    internal int ReportEvent<TState>(TState state, Func<TState, UaEvent> create)
     {
         lock (_gate)
         {
             ThrowIfDisposed();
-            return _eventItems.Count == 0 ? 0 : ReportEvent(create());
+            return _eventItems.Count == 0 ? 0 : ReportEvent(create(state));
         }
     }
 
@@ -1221,7 +1252,7 @@ internal sealed class UaSubscriptionManager : IDisposable
         return targets;
     }
 
-    /// <summary>全部目标准备及权限回调完成后无锁复查捕获版本；过期准备直接丢弃，成功时一起开始刷新。</summary>
+    /// <summary>仅为目标来源保存候选，全部目标准备及权限回调后复查捕获版本；过期准备丢弃，成功时一起开始刷新。</summary>
     internal bool RefreshConditions(UaNodeId session, uint subscriptionId, uint? monitoredItemId, UaEvent[] retained,
         UaConditionManager? conditions = null, long revision = 0, CancellationToken cancellationToken = default)
     {
@@ -1233,12 +1264,17 @@ internal sealed class UaSubscriptionManager : IDisposable
             var remaining = _options.MaximumConditionRefreshEvents;
             foreach (var current in _subscriptions.Values)
                 foreach (var item in current.Items.Values) remaining -= item.RefreshSlots;
-            var candidates = new Dictionary<UaNodeId, List<UaEvent>>();
+            var candidates = new Dictionary<UaNodeId, List<UaEvent>?>();
+            if (retained.Length != 0)
+                foreach (var target in targets) candidates.TryAdd(target.NodeId, null);
             foreach (var value in retained)
                 foreach (var source in _addressSpace.EventNotifiers(value.SourceNode))
                 {
-                    if (!candidates.TryGetValue(source, out var events)) candidates.Add(source, events = new List<UaEvent>());
-                    events.Add(value);
+                    if (candidates.TryGetValue(source, out var events))
+                    {
+                        if (events == null) candidates[source] = events = new List<UaEvent>();
+                        events.Add(value);
+                    }
                 }
             var prepared = new List<(UaMonitoredItemState Item, UaConditionRefresh Refresh)>(targets.Count);
             var previousScopes = 0;
@@ -1246,7 +1282,8 @@ internal sealed class UaSubscriptionManager : IDisposable
             foreach (var target in targets)
             {
                 if (remaining < 2) throw new UaException(UaStatusCodes.BadResourceUnavailable, "The server condition refresh budget has been reached.");
-                IReadOnlyList<UaEvent> events = candidates.TryGetValue(target.NodeId, out var matching) ? matching : Array.Empty<UaEvent>();
+                IReadOnlyList<UaEvent> events = candidates.TryGetValue(target.NodeId, out var matching) && matching != null
+                    ? matching : Array.Empty<UaEvent>();
                 var refresh = target.PrepareConditionRefresh(events, remaining);
                 remaining -= refresh.Events.Length;
                 prepared.Add((target, refresh));
@@ -1349,8 +1386,21 @@ internal sealed class UaSubscriptionManager : IDisposable
     /// </summary>
     private void DispatchSessionPublishes(UaNodeId session, LinkedList<UaPendingPublish> queue)
     {
-        while (queue.First is { } first && TakeResponse(session, first.Value.Results) is { } response)
+        while (queue.First is { } first)
         {
+            PublishResponse? response;
+            try
+            {
+                response = TakeResponse(session, first.Value.Results);
+            }
+            catch (Exception exception) when (exception is EncoderFallbackException
+                or UaException { StatusCode: UaStatusCodes.BadEncodingLimitsExceeded or UaStatusCodes.BadEncodingError })
+            {
+                queue.RemoveFirst();
+                first.Value.Completion.TrySetException(exception);
+                continue;
+            }
+            if (response == null) break;
             queue.RemoveFirst();
             first.Value.Completion.TrySetResult(response);
         }
@@ -1489,6 +1539,7 @@ internal sealed class UaSubscriptionManager : IDisposable
                 if (item.IsAggregate) _aggregateItems--;
                 RemoveEventItem(item);
             }
+            subscription.ReleaseRetiredResources();
         }
     }
 
@@ -1679,6 +1730,7 @@ internal sealed class UaSubscriptionManager : IDisposable
             {
                 subscription.RetireDiagnostics();
                 foreach (var item in subscription.Items.Values) item.DiscardNotifications();
+                subscription.ReleaseRetiredResources();
             }
             _subscriptions.Clear();
             _sessionSubscriptions.Clear();
@@ -1690,6 +1742,7 @@ internal sealed class UaSubscriptionManager : IDisposable
             _monitoredItems = 0;
             _aggregateItems = 0;
             _queuedValues = 0;
+            _checkpointBuffer = null;
             timer = _timer;
             _timer = null;
         }

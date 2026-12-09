@@ -23,6 +23,10 @@ public sealed class UaAlarmSummary
     private readonly Dictionary<ushort, int> _activeSeverityCounts = new(), _unackSeverityCounts = new();
     /// <summary>模型改变时一次建立来源范围，普通报告只做来源身份查询。</summary>
     private HashSet<UaNodeId>? _sources;
+    /// <summary>已发布汇总所覆盖的模型代次，单项属性提交也能触发范围复核。</summary>
+    private long _sourceVersion = -1;
+    /// <summary>直接引用写入不发布批次版本，使用实际结构戳使来源快照失效。</summary>
+    private long _sourceMutation = -1;
     /// <summary>编译过滤计划及其冻结线正文同时替换，运行时不再解码或编译。</summary>
     private UaEventFilterPlan? _filter;
     /// <summary>内部过滤正文不向节点读者借出其可变数组。</summary>
@@ -59,7 +63,7 @@ public sealed class UaAlarmSummary
     /// <summary>一次读取整份同代次汇总，调用者不能修改内部统计和过滤计划。</summary>
     public UaAlarmSummarySnapshot Current
     {
-        get { lock (_manager.Gate) { Require(); return Volatile.Read(ref _view).Snapshot; } }
+        get { lock (_manager.Gate) { Require(); RefreshSources(); return Volatile.Read(ref _view).Snapshot; } }
     }
 
     /// <summary>宿主完整复制并验证新过滤器后才更新范围统计，失败保持旧过滤及全部当前计数。</summary>
@@ -89,6 +93,11 @@ public sealed class UaAlarmSummary
     /// <summary>每次正式报告只移除旧贡献并加入新贡献，过滤、严重程度与确认变化均采用该分支自己的最新冻结事件。</summary>
     internal void Observe(UaCondition condition, UaConditionBranch branch)
     {
+        if (!_seeding && SourcesChanged())
+        {
+            _manager.SeedSummary(this);
+            return;
+        }
         _branches.TryGetValue(branch, out var previous);
         var included = condition.InSummaryScope(_parent.NodeId, _sources) && branch.LastEvent is { } value && (_filter?.Matches(value) ?? true);
         var current = new UaAlarmSummaryBranch(condition, included && branch.Id.IsNull && branch.Active,
@@ -111,8 +120,24 @@ public sealed class UaAlarmSummary
         _activeCount = _unackCount = _unconfirmedCount = 0;
     }
 
-    /// <summary>整个真实分支目录采纳后再发布，不暴露清空后的中间状态。</summary>
-    internal void EndSeed() { _seeding = false; Publish(); }
+    /// <summary>先发布完整视图再推进缓存戳，重建期间发生的新写入仍会在下次访问时失效。</summary>
+    internal void EndSeed(long version, long mutation)
+    {
+        _seeding = false;
+        Publish();
+        Volatile.Write(ref _sourceVersion, version);
+        Volatile.Write(ref _sourceMutation, mutation);
+    }
+
+    /// <summary>稳定模型直接复用已发布视图，不为每次读取重新遍历来源。</summary>
+    private bool SourcesChanged() => Volatile.Read(ref _sourceVersion) != _manager.Server.AddressSpace.ModelVersion
+        || Volatile.Read(ref _sourceMutation) != _manager.Server.AddressSpace.ModelMutationStamp;
+
+    /// <summary>调用方持有目录锁；重新采纳全部分支，避免只刷新触发本次报告的告警。</summary>
+    private void RefreshSources()
+    {
+        if (!_seeding && SourcesChanged()) _manager.SeedSummary(this);
+    }
     /// <summary>删除或替代根/父节点使旧汇总永久退役，不继承同编号的新图。</summary>
     internal bool IsCurrent => !_retired && !Node.IsDeleted && !_parent.IsDeleted
         && _manager.Server.AddressSpace.TryGetNode(NodeId, out var root) && ReferenceEquals(root, Node)
@@ -148,11 +173,20 @@ public sealed class UaAlarmSummary
         return (plan, encoded);
     }
 
-    /// <summary>动态读取不取写入锁或访问可变过滤工作区，过滤正文交付独占副本。</summary>
+    /// <summary>稳定模型读取不可变视图；结构变化时在目录锁内刷新一次，过滤正文交付独占副本。</summary>
     private UaDataValue ReadField(string? path)
     {
         if (Volatile.Read(ref _retired) || Node.IsDeleted || _parent.IsDeleted || _manager.IsStopped)
             return new UaDataValue(null, UaStatusCodes.BadNodeIdUnknown);
+        if (SourcesChanged())
+        {
+            lock (_manager.Gate)
+            {
+                if (_retired || Node.IsDeleted || _parent.IsDeleted || _manager.IsStopped)
+                    return new UaDataValue(null, UaStatusCodes.BadNodeIdUnknown);
+                RefreshSources();
+            }
+        }
         var view = Volatile.Read(ref _view);
         var value = view.Snapshot;
         var field = path switch

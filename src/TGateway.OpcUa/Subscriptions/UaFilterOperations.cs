@@ -107,7 +107,7 @@ internal static class UaFilterOperations
             UaBuiltInType.NodeId => value.Value is not UaNodeId node || node.IsNull,
             UaBuiltInType.ExpandedNodeId => value.Value is not UaExpandedNodeId expanded || expanded.NodeId.IsNull && string.IsNullOrEmpty(expanded.NamespaceUri),
             UaBuiltInType.QualifiedName => value.Value is not UaQualifiedName name || name.NamespaceIndex == 0 && string.IsNullOrEmpty(name.Name),
-            UaBuiltInType.LocalizedText => value.Value is not UaLocalizedText text || string.IsNullOrEmpty(text.Text) && string.IsNullOrEmpty(text.Locale),
+            UaBuiltInType.LocalizedText => !value.TryGetLocalizedText(out var text) || string.IsNullOrEmpty(text.Text) && string.IsNullOrEmpty(text.Locale),
             UaBuiltInType.ExtensionObject => value.Value is not UaExtensionObject extension || extension.EncodingId.IsNull,
             _ => value.Value == null
         };
@@ -137,7 +137,7 @@ internal static class UaFilterOperations
         return value.Type switch
         {
             UaBuiltInType.String => value.Value as string,
-            UaBuiltInType.LocalizedText when value.Value is UaLocalizedText text => text.Text,
+            UaBuiltInType.LocalizedText when value.TryGetLocalizedText(out var text) => text.Text,
             _ => null
         };
     }

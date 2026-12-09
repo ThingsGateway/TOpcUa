@@ -33,6 +33,7 @@ internal static class OfficialSessionClient
         var roleRoot = Path.Combine(directory, "official-client");
         var configuration = await application.Build(Program.SecureClientUri, "urn:TGateway.OpcUa:Interop").AsClient()
             .AddSecurityConfiguration(Program.SecurityIdentifiers(roleRoot, "TGateway.OpcUa.SecureClient"), roleRoot)
+            .SetAllowUnencryptedUserNameTokens(mode == MessageSecurityMode.None && OfficialUserNames.Enabled)
             .CreateAsync(cancellationToken);
         if (!await application.CheckApplicationInstanceCertificatesAsync(true, ct: cancellationToken))
         {

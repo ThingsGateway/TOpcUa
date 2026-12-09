@@ -121,6 +121,6 @@ public sealed class NodeIdCodecTests
     [TestCase("A", TestName = "OpaqueText_IncompleteGroup")]
     public void MalformedOpaqueTextIsRejected(string body)
     {
-        Assert.That(() => UaNodeId.Parse("ns=3;b=" + body), Throws.TypeOf<FormatException>());
+        Assert.That(() => UaNodeId.Parse("ns=3;b=" + body), Throws.InstanceOf<FormatException>());
     }
 }

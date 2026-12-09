@@ -8,7 +8,7 @@ namespace TGateway.OpcUa;
 internal sealed class UaExtensionBody
 {
     /// <summary>按六十四位对象布局保守计入当前载体、数组头和尾部对齐。</summary>
-    private const int BodyBytes = 40, ArrayHeaderBytes = 24, Alignment = 8;
+    private const int BodyBytes = 48, ArrayHeaderBytes = 24, Alignment = 8;
 
     /// <summary>尚未物化时持有完整响应内的正文切片，发布数组后清空以免保留整帧。</summary>
     private ReadOnlyMemory<byte> _memory;
@@ -16,16 +16,31 @@ internal sealed class UaExtensionBody
     /// <summary>保存分段正文、待编码模型或首次公开的可变数组，浅复制的扩展值共享此引用。</summary>
     private object? _storage;
 
+    /// <summary>仅弱关联响应所属的解码作用域，公开正文可在会话退役后继续读取。</summary>
+    private readonly WeakReference<UaDecodedTextCache>? _textCache;
+
+    /// <summary>活动作用域可以复用短文本，已回收或释放的作用域不会被扩展正文重新建立。</summary>
+    internal UaDecodedTextCache? TextCache => _textCache != null && _textCache.TryGetTarget(out var cache) ? cache : null;
+
     /// <summary>内部类型不对外暴露，使用自身监视器协调首次物化与同步解码快照。</summary>
-    internal UaExtensionBody(ReadOnlyMemory<byte> memory)
+    internal UaExtensionBody(ReadOnlyMemory<byte> memory, WeakReference<UaDecodedTextCache>? textCache = null)
     {
         _memory = memory;
+        _textCache = textCache;
+    }
+
+    /// <summary>保存已经独占的数组和解码作用域，首次访问公开正文直接返回原数组。</summary>
+    internal UaExtensionBody(byte[] array, WeakReference<UaDecodedTextCache> textCache)
+    {
+        _storage = array;
+        _textCache = textCache;
     }
 
     /// <summary>跨帧扩展保留稳定段链，连续扩展继续使用原有轻量存储。</summary>
-    internal UaExtensionBody(ReadOnlySequence<byte> sequence)
+    internal UaExtensionBody(ReadOnlySequence<byte> sequence, WeakReference<UaDecodedTextCache>? textCache = null)
     {
         _storage = new UaSegmentedBody(sequence);
+        _textCache = textCache;
     }
 
     /// <summary>发送模型在调用方保证稳定期间按需编码，公开正文物化后解除模型引用。</summary>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <NUnit>
+    <!-- 保留大范围筛选，防止适配器超过默认 2,000 项后改为运行整个程序集。 -->
+    <AssemblySelectLimit>2147483647</AssemblySelectLimit>
+  </NUnit>
+</RunSettings>

@@ -41,6 +41,8 @@ internal sealed class UaStateMachineGraph
     internal UaNodeId InitialState { get; private set; }
     /// <summary>本图所依据的完整模型版本，字段读取无需参与重新编译。</summary>
     internal long Version { get; }
+    /// <summary>直接节点或引用变更也使图失效，低层写入不必发布新的批次版本。</summary>
+    internal long Mutation { get; }
 
     /// <summary>编译阶段只读，所有编号、端点和继承约束通过之后才把图交给实例。</summary>
     internal UaStateMachineGraph(UaAddressSpace space, UaNodeId typeId, IReadOnlyList<UaNode>? instanceDeclarations = null)
@@ -52,6 +54,7 @@ internal sealed class UaStateMachineGraph
     {
         if (depth >= 32 || !ancestry.Add(typeId)) throw Limit();
         Version = space.ModelVersion;
+        Mutation = space.ModelMutationStamp;
         var type = RequireNode(space, typeId, NodeClass.ObjectType);
         if (type.IsAbstract || !space.IsSubtypeOf(typeId, UaNodeIds.FiniteStateMachineType))
             throw new UaException(UaStatusCodes.BadTypeDefinitionInvalid, "A state machine requires a concrete FiniteStateMachineType subtype.");

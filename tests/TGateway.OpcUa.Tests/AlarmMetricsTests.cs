@@ -12,6 +12,56 @@ namespace TGateway.OpcUa.Tests;
 /// <summary>标准指标通过真实告警状态和可推进时钟核对，不能把滑动窗口工具或节点存在当作统计行为。</summary>
 public sealed class AlarmMetricsTests
 {
+    /// <summary>直接引用变更后的首次激活必须计数，范围重建不能在新活动状态写入后吞掉真实边沿。</summary>
+    [Test]
+    public async Task DirectReferenceBeforeActivationKeepsTheFirstActivationCount()
+    {
+        await using var server = new UaServer();
+        var parent = new UaNodeId("direct-metrics-parent", 1);
+        var source = new UaNodeId("direct-metrics-source", 1);
+        server.AddressSpace.AddNode(new UaNode(parent, NodeClass.Object, new(1, "Parent"), default,
+            eventNotifier: EventNotifierType.SubscribeToEvents));
+        server.AddressSpace.AddNode(new UaNode(source, NodeClass.Object, new(1, "Source"), default));
+        var metrics = server.Conditions.CreateMetrics(new() { NodeId = new("direct-metrics", 1), Name = "Metrics", ParentId = parent });
+        var alarm = server.Conditions.Create(new() { NodeId = new("direct-metrics-alarm", 1), Name = "Alarm", SourceNode = source });
+        var version = server.AddressSpace.ModelVersion;
+        server.AddressSpace.AddReference(parent, UaNodeIds.HasEventSource, source);
+        Assert.That(server.AddressSpace.ModelVersion, Is.EqualTo(version));
+        alarm.SetActive(true);
+        Assert.That(metrics.Current.AlarmCount, Is.EqualTo(1));
+        alarm.SetActive(true);
+        Assert.That(metrics.Current.AlarmCount, Is.EqualTo(1));
+    }
+
+    /// <summary>已有活动来源加入局部范围后，宿主和协议读取都重建持续时间基线且不虚构激活次数。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task DirectReferenceRefreshesExistingActivityBeforeReading(bool nodeRead)
+    {
+        var clock = new HandshakeClock();
+        await using var server = new UaServer(timeProvider: clock);
+        var parent = new UaNodeId("active-metrics-parent", 1);
+        var source = new UaNodeId("active-metrics-source", 1);
+        server.AddressSpace.AddNode(new UaNode(parent, NodeClass.Object, new(1, "Parent"), default,
+            eventNotifier: EventNotifierType.SubscribeToEvents));
+        server.AddressSpace.AddNode(new UaNode(source, NodeClass.Object, new(1, "Source"), default));
+        var metrics = server.Conditions.CreateMetrics(new() { NodeId = new("active-metrics", 1), Name = "Metrics", ParentId = parent });
+        var alarm = server.Conditions.Create(new() { NodeId = new("active-metrics-alarm", 1), Name = "Alarm", SourceNode = source });
+        alarm.SetActive(true);
+        server.AddressSpace.AddReference(parent, UaNodeIds.HasEventSource, source);
+        var fieldId = AlarmTypeTestModel.Resolve(server, metrics.NodeId, "MaximumActiveState");
+        Assert.That(server.AddressSpace.TryGetNode(fieldId, out var field), Is.True);
+        if (nodeRead) _ = field!.Read(UaAttributeIds.Value);
+        else _ = metrics.Current;
+        clock.Advance(TimeSpan.FromSeconds(3));
+        Assert.That(metrics.Current.MaximumActiveState, Is.EqualTo(TimeSpan.FromSeconds(3)));
+        Assert.That(field!.Read(UaAttributeIds.Value).Value!.Value.GetDouble(), Is.EqualTo(3000));
+        Assert.That(metrics.Current.AlarmCount, Is.Zero);
+        alarm.SetActive(false);
+        alarm.SetActive(true);
+        Assert.That(metrics.Current.AlarmCount, Is.EqualTo(1));
+    }
+
     /// <summary>每Rate分钟发布完整周期数量，普通重复报告不重计，重新告警只推进其峰值；空周期参与平均。</summary>
     [Test]
     public async Task CompletedMinuteWindowsTrackCountsPeaksAndEmptyPeriods()
@@ -90,6 +140,36 @@ public sealed class AlarmMetricsTests
         Assert.That(metrics.Current.MaximumActiveState, Is.EqualTo(TimeSpan.FromSeconds(7)));
         Assert.That(metrics.Current.MaximumUnAck, Is.EqualTo(TimeSpan.FromSeconds(7)));
         Assert.That(metrics.Current.AlarmCount, Is.EqualTo(2));
+    }
+
+    /// <summary>复位遍历期间时间继续推进，移除早期分支后其余分支仍从同一批次基线计时且不重计激活。</summary>
+    [Test]
+    public async Task ResetUsesOneTimeBaselineForAllActiveBranches()
+    {
+        var clock = new AlarmSeedClock();
+        await using var server = new UaServer(timeProvider: clock);
+        var metrics = server.Conditions.CreateMetrics(new() { NodeId = new("seed-clock", 1), Name = "seed-clock" });
+        var first = Alarm(server, "seed-first");
+        var last = Alarm(server, "seed-last");
+        first.SetActive(true);
+        last.SetActive(true);
+        var eventId = last.Current.EventId.ToArray();
+        clock.ReadStep = TimeSpan.FromMilliseconds(1);
+        metrics.Reset();
+        clock.ReadStep = TimeSpan.Zero;
+        var baseline = metrics.Current;
+        Assert.That(baseline.AlarmCount, Is.Zero);
+        Assert.That(last.Current.EventId.ToArray(), Is.EqualTo(eventId));
+        Assert.That(server.Conditions.Remove(first.NodeId), Is.True);
+        var elapsed = TimeSpan.FromSeconds(2);
+        clock.Advance(elapsed);
+        var remaining = metrics.Current;
+        Assert.That(remaining.MaximumActiveState, Is.EqualTo(baseline.MaximumActiveState + elapsed));
+        Assert.That(remaining.MaximumUnAck, Is.EqualTo(baseline.MaximumUnAck + elapsed));
+        Assert.That(remaining.AlarmCount, Is.Zero);
+        last.SetActive(false);
+        last.SetActive(true);
+        Assert.That(metrics.Current.AlarmCount, Is.EqualTo(1));
     }
 
     /// <summary>复位清除所有指标但不改变真实告警；已有活动和历史未确认从复位时刻重新计时，不重计激活。</summary>

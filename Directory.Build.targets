@@ -1,7 +1,51 @@
 <Project>
-  <!-- 在项目属性确定后绑定包版本，Release 构建同时生成可发布包。 -->
-  <PropertyGroup Condition="'$(IsPackable)' == 'true'">
-    <PackageVersion>$(Version)</PackageVersion>
-    <GeneratePackageOnBuild Condition="'$(Configuration)' == 'Release'">true</GeneratePackageOnBuild>
+  <ItemGroup>
+    <!-- 项目树显示共用构建规则，发布包不包含该文件。 -->
+    <None Include="$(MSBuildThisFileDirectory)Directory.Build.targets" Pack="false" PackagePath="\" />
+  </ItemGroup>
+
+  <!-- 在目标框架确定后，按 EnableAot 开关为 .NET 10 及以上项目配置兼容性分析和运行时功能。 -->
+  <PropertyGroup Condition="($([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0')) OR $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))) AND '$(EnableAot)' == 'true'">
+    <!-- 声明 AOT 兼容性，构建时检查裁剪、单文件和原生编译限制。 -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+
+    <!-- 将原生调试符号与主程序分离。 -->
+    <StripSymbols>true</StripSymbols>
+    <!-- 原生编译优先执行速度。 -->
+    <OptimizationPreference>Speed</OptimizationPreference>
+
+    <!-- XML 默认解析器仅允许访问文件系统。 -->
+    <XmlResolverIsNetworkingEnabledByDefault>false</XmlResolverIsNetworkingEnabledByDefault>
+    <!-- 使用系统资源键替代完整异常消息，减少运行包中的消息资源。 -->
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <!-- Android 和 iOS 使用平台原生 HTTP 处理器。 -->
+    <UseNativeHttpHandler>true</UseNativeHttpHandler>
+    <!-- 保留 LINQ 的吞吐量优化。 -->
+    <UseSizeOptimizedLinq>false</UseSizeOptimizedLinq>
+    <!-- 保留异常和运行时生成的堆栈跟踪。 -->
+    <StackTraceSupport>true</StackTraceSupport>
+    <!-- 裁剪 System.Diagnostics.Metrics 的指标支持。 -->
+    <MetricsSupport>false</MetricsSupport>
+    <!-- 原生发布不保留热重载的元数据更新逻辑。 -->
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+    <!-- 保留语言和区域数据，供协议数据格式与宿主应用使用。 -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- 裁剪 HTTP 活动上下文传播和诊断逻辑。 -->
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <!-- 裁剪 HTTP/3 支持。 -->
+    <Http3Support>false</Http3Support>
+    <!-- 裁剪 EventSource 的事件跟踪逻辑。 -->
+    <EventSourceSupport>false</EventSourceSupport>
+    <!-- 禁用不安全的 UTF-7 编码。 -->
+    <EnableUnsafeUTF7Encoding>false</EnableUnsafeUTF7Encoding>
+    <!-- 禁用不安全的 BinaryFormatter 序列化。 -->
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+    <!-- 裁剪托管调试辅助代码和元数据。 -->
+    <DebuggerSupport>false</DebuggerSupport>
+    <!-- 禁用受支持平台上的自动释放池生成逻辑。 -->
+    <AutoreleasePoolSupport>false</AutoreleasePoolSupport>
   </PropertyGroup>
 </Project>

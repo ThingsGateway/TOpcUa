@@ -3,7 +3,9 @@
 from pathlib import Path
 import contextlib
 import io
+import itertools
 import json
+import re
 import sys
 import tempfile
 import time
@@ -142,9 +144,39 @@ class BenchmarkCoverageTests(unittest.TestCase):
         """首次创建、批量命中和批量未命中都必须进入全部入口，不能仅保留有利的 GUID 输入。"""
         expected = [{"type": "NodeIdentityDecodingBenchmarks", "parameters": f"Count={count}&Shape={shape}", "operation": "Decode"}
                     for count in [1, 256] for shape in ["NumericRepeat", "StringRepeat", "UnicodeRepeat", "GuidRepeat",
-                        "GuidAlternating", "GuidNamespace", "GuidUnique", "OpaqueRepeat"]]
+                        "GuidAlternating", "GuidNamespace", "GuidUnique", "GuidStreaming", "GuidCollision", "GuidMixed", "GuidRandom", "OpaqueRepeat"]]
         self.assertEqual(comparison_contract(ROOT, "node-decode"), expected)
         self.assertEqual([row for row in comparison_contract(ROOT, "all") if row["type"] == "NodeIdentityDecodingBenchmarks"], expected)
+
+    def test_decoding_contract_matches_declared_parameters(self):
+        """从实际负载声明核对每个参数组合，新增分段或轮转场景不能被手写清单漏掉。"""
+        all_rows = comparison_contract(ROOT, "all")
+        for suite, kind in [("node-decode", "NodeIdentityDecodingBenchmarks"),
+                            ("segmented-scalar", "SegmentedScalarDecodingBenchmarks"),
+                            ("string-lifetime", "StringLifetimeDecodingBenchmarks")]:
+            with self.subTest(suite=suite):
+                source = (ROOT / "benchmarks" / (kind + ".cs")).read_text(encoding="utf-8")
+                declarations = re.findall(r"\[Params\((.*?)\)\]\s*public\s+(?:int|string)\s+(\w+)", source, re.DOTALL)
+                parameters = [(name, [json.loads(value.strip()) for value in values.split(",")])
+                              for values, name in declarations]
+                self.assertTrue(parameters)
+                expected = {"&".join(f"{name}={value}" for (name, _), value in zip(parameters, values))
+                            for values in itertools.product(*(values for _, values in parameters))}
+                actual = comparison_contract(ROOT, suite)
+                self.assertEqual(len(actual), len(expected))
+                self.assertEqual({row["parameters"] for row in actual}, expected)
+                self.assertTrue(all(row["type"] == kind and row["operation"] == "Decode" for row in actual))
+                self.assertEqual([row for row in all_rows if row["type"] == kind], actual)
+
+    def test_all_covers_every_declared_benchmark_type(self):
+        """全部入口必须登记所有正式基准类，存在源码但未纳入运行合同也属于覆盖遗漏。"""
+        declared = set()
+        for path in (ROOT / "benchmarks").glob("*Benchmarks.cs"):
+            source = path.read_text(encoding="utf-8")
+            if re.search(r"\[Benchmark(?:\(|\])", source):
+                declared.update(re.findall(r"public class (\w+)", source))
+        self.assertTrue(declared)
+        self.assertEqual({row["type"] for row in comparison_contract(ROOT, "all")}, declared)
 
     def test_localized_and_event_suites_keep_cold_unique_and_alternating_inputs(self):
         """完整入口必须包含单值冷路径与缓存未命中，不能只计入重复消息收益。"""
@@ -177,7 +209,7 @@ class BenchmarkCoverageTests(unittest.TestCase):
 
     def test_decoding_measurements_require_every_implementation_and_shape(self):
         """实际报告缺少一方或重复一项时必须失败，不能用总项数补齐掩盖缺失身份。"""
-        for suite in ["strings", "node-decode", "opaque-decode", "localized", "event-fields", "union"]:
+        for suite in ["strings", "node-decode", "segmented-scalar", "string-lifetime", "opaque-decode", "localized", "event-fields", "union"]:
             with self.subTest(suite=suite), tempfile.TemporaryDirectory(dir=task_root(), prefix="decoding-identity-") as directory:
                 contract = comparison_contract(ROOT, suite)
                 rows = [{"Type": item["type"], "Parameters": item["parameters"],

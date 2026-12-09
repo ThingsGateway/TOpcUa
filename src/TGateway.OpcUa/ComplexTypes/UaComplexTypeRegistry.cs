@@ -9,6 +9,12 @@ namespace TGateway.OpcUa;
 /// </summary>
 public sealed class UaComplexTypeRegistry : IUaJsonModelCodec, IUaXmlModelCodec
 {
+    /// <summary>可复用正文缓冲的容量上限，单位为字节。</summary>
+    private const int MaximumRetainedEncodingCapacity = 4096;
+
+    /// <summary>并发编码各自独占缓冲，仅保留一个不超过四KiB且已清空的小正文缓冲。</summary>
+    private static System.Buffers.ArrayBufferWriter<byte>? _encodingBuffer;
+
     /// <summary>
     /// 只在模型注册与失效时串行发布，字段访问不取得此锁。
     /// </summary>
@@ -288,6 +294,9 @@ public sealed class UaComplexTypeRegistry : IUaJsonModelCodec, IUaXmlModelCodec
         return Array.AsReadOnly(descriptors);
     }
 
+    /// <summary>内部绑定共享单个已发布代次的类型目录；发布后目录不再修改，调用方只能读取。</summary>
+    internal Dictionary<UaNodeId, UaTypeDescriptor> CaptureTypeSnapshot() => Volatile.Read(ref _catalog).Types;
+
     /// <summary>
     /// 上下文注册时捕获独占的完整描述器快照，后续模型安装不能修改已捕获集合。
     /// </summary>
@@ -353,17 +362,25 @@ public sealed class UaComplexTypeRegistry : IUaJsonModelCodec, IUaXmlModelCodec
         var descriptor = GetRequired(catalog, value.Descriptor.DataTypeId);
         if (!ReferenceEquals(descriptor, value.Descriptor))
             throw new UaException(UaStatusCodes.BadTypeMismatch, "Complex value descriptor does not belong to this registry generation.");
-        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        var buffer = Interlocked.Exchange(ref _encodingBuffer, null) ?? new System.Buffers.ArrayBufferWriter<byte>();
         var writer = new UaBinaryWriter(buffer, limits);
         try
         {
             WriteStructure(ref writer, catalog, value);
+            return new UaExtensionObject(descriptor.BinaryEncodingId, (byte)UaExtensionObjectEncodings.Binary, buffer.WrittenSpan.ToArray());
         }
         catch (Exception exception) when (exception is InvalidCastException or NullReferenceException)
         {
             throw new UaException(UaStatusCodes.BadTypeMismatch, "Complex field value does not match its declared wire type.", exception);
         }
-        return new UaExtensionObject(descriptor.BinaryEncodingId, (byte)UaExtensionObjectEncodings.Binary, buffer.WrittenSpan.ToArray());
+        finally
+        {
+            if (buffer.Capacity <= MaximumRetainedEncodingCapacity)
+            {
+                buffer.Clear();
+                Interlocked.CompareExchange(ref _encodingBuffer, buffer, null);
+            }
+        }
     }
 
     /// <summary>

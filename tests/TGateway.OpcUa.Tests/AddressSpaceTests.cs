@@ -16,6 +16,67 @@ namespace TGateway.OpcUa.Tests;
 /// </summary>
 public sealed class AddressSpaceTests
 {
+    /// <summary>大目录重复追加、单向删除、节点重建与双向修复保持有序且唯一的可观察引用。</summary>
+    [Test]
+    public void HighFanoutReferencesSurvivePartialDeletionAndNodeRecreation()
+    {
+        var space = new UaAddressSpace("urn:fanout");
+        var parent = new UaNodeId(100, 1);
+        AddObject(space, 100, "Parent");
+        for (uint id = 101; id <= 164; id++)
+        {
+            AddObject(space, id, "Child" + id);
+            space.AddReference(parent, UaNodeIds.HasComponent, new UaNodeId(id, 1));
+        }
+        var query = new BrowseDescription { NodeId = parent, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = UaBrowseResultMasks.All };
+        var expected = Enumerable.Range(101, 64).Select(static id => new UaNodeId((uint)id, 1)).ToArray();
+        foreach (var child in expected) space.AddReference(parent, UaNodeIds.HasComponent, child);
+        Assert.That(space.Browse(query).Select(static item => item.NodeId.NodeId), Is.EqualTo(expected));
+        Assert.That(space.DeleteReference(new() { SourceNodeId = parent, ReferenceTypeId = UaNodeIds.HasComponent,
+            TargetNodeId = new UaExpandedNodeId(expected[0]), IsForward = true, DeleteBidirectional = false }), Is.EqualTo(UaStatusCodes.Good));
+        space.AddReference(parent, UaNodeIds.HasComponent, expected[0]);
+        Assert.That(space.Browse(query), Has.Length.EqualTo(64));
+        Assert.That(space.DeleteNode(new() { NodeId = expected[1], DeleteTargetReferences = false }), Is.EqualTo(UaStatusCodes.Good));
+        AddObject(space, 102, "Recreated");
+        space.AddReference(parent, UaNodeIds.HasComponent, expected[1]);
+        Assert.That(space.Browse(query), Has.Length.EqualTo(64));
+        var inverse = new BrowseDescription { NodeId = expected[1], ReferenceTypeId = UaNodeIds.HasComponent,
+            BrowseDirection = BrowseDirection.Inverse, ResultMask = UaBrowseResultMasks.All };
+        Assert.That(space.Browse(inverse).Select(static item => item.NodeId.NodeId), Is.EqualTo(new[] { parent }));
+        Assert.That(space.DeleteNode(new() { NodeId = parent, DeleteTargetReferences = true }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.Browse(inverse), Is.Empty);
+    }
+
+    /// <summary>失败事务不能把尚未发布的引用带入原图查重集合，后继合法追加仍须实际建立双向关系。</summary>
+    [Test]
+    public void FailedHighFanoutTransactionDoesNotPublishReferenceMembership()
+    {
+        var space = new UaAddressSpace("urn:fanout-rollback");
+        var parent = new UaNodeId(100, 1);
+        AddObject(space, 100, "Parent");
+        for (uint id = 101; id <= 165; id++)
+        {
+            AddObject(space, id, "Child" + id);
+            if (id < 165) space.AddReference(parent, UaNodeIds.HasComponent, new UaNodeId(id, 1));
+        }
+        var child = new UaNodeId(165, 1);
+        var query = new BrowseDescription { NodeId = parent, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = UaBrowseResultMasks.All };
+        var update = new UaAddressSpaceUpdate(addedReferences: new[]
+        {
+            new UaModelReference(parent, UaNodeIds.HasComponent, child),
+            new UaModelReference(parent, UaNodeIds.HasComponent, new UaNodeId(999999, 1))
+        });
+        Assert.That(Assert.Throws<UaException>(() => space.ApplyUpdate(update))!.StatusCode, Is.EqualTo(UaStatusCodes.BadTargetNodeIdInvalid));
+        Assert.That(space.Browse(query), Has.Length.EqualTo(64));
+        space.AddReference(parent, UaNodeIds.HasComponent, child);
+        Assert.That(space.Browse(query), Has.Length.EqualTo(65));
+        Assert.That(space.Browse(query).Count(item => item.NodeId.NodeId == child), Is.EqualTo(1));
+        space.ApplyUpdate(new UaAddressSpaceUpdate(removedReferences: new[] { new UaModelReference(parent, UaNodeIds.HasComponent, child) }));
+        Assert.That(space.Browse(query), Has.Length.EqualTo(64));
+        space.AddReference(parent, UaNodeIds.HasComponent, child);
+        Assert.That(space.Browse(query), Has.Length.EqualTo(65));
+    }
+
     /// <summary>
     /// 标准与自定义引用的多级父链参与筛选，ResultMask 只裁剪可选字段，目标标识始终返回。
     /// </summary>

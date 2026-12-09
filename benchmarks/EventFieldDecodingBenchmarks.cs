@@ -173,6 +173,43 @@ public class EventFieldDecodingBenchmarks
         return sum;
     }
 
+    /// <summary>按强类型访问本地化文本，其余事件字段和消费顺序与对象入口一致。</summary>
+    public long FoundationDecodeTyped()
+    {
+        var reader = new UaBinaryReader(_encoded);
+        long sum = 0;
+        for (var index = 0; index < Count; index++)
+        {
+            sum += ((byte[])reader.ReadVariant().Value!).Length;
+            sum += ((UaNodeId)reader.ReadVariant().Value!).NumericIdentifier;
+            sum += ((UaNodeId)reader.ReadVariant().Value!).StringIdentifier!.Length;
+            sum ^= reader.ReadVariant().GetDateTime().Ticks;
+            sum += reader.ReadVariant().GetLocalizedText().Text!.Length;
+            sum += reader.ReadVariant().GetUInt16();
+        }
+        reader.EnsureEnd();
+        return sum;
+    }
+
+    /// <summary>官方消息文本同样经过对象入口，其余字段保留原有消费与返回值。</summary>
+    public long OfficialDecodeObject()
+    {
+        using var reader = new Opc.Ua.BinaryDecoder(_encoded, _context);
+        long sum = 0;
+        for (var index = 0; index < Count; index++)
+        {
+            sum += reader.ReadVariant(null).GetByteString().Length;
+            reader.ReadVariant(null).GetNodeId().TryGetValue(out uint type);
+            reader.ReadVariant(null).GetNodeId().TryGetValue(out string source);
+            sum += type;
+            sum += source.Length;
+            sum ^= reader.ReadVariant(null).GetDateTime().ToDateTime().Ticks;
+            sum += ((Opc.Ua.LocalizedText)reader.ReadVariant(null).AsBoxedObject(Opc.Ua.Variant.BoxingBehavior.Legacy)!).Text!.Length;
+            sum += reader.ReadVariant(null).GetUInt16();
+        }
+        return sum;
+    }
+
     /// <summary>
     /// 官方读取相同六个字段并消费相同内容，包含读取器创建与释放。
     /// </summary>

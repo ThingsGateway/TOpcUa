@@ -14,6 +14,25 @@ namespace TGateway.OpcUa.Tests;
 /// <summary>通用有限状态机的状态身份、类型约束、Guard/Choice、方法及生命周期回归。</summary>
 public sealed class StateMachineTests
 {
+    /// <summary>直接添加引用不推进批次版本，已激活状态机仍须在下一次转换前采纳新增的告警效果。</summary>
+    [Test]
+    public async Task DirectReferenceChangeRebuildsAnActiveMachineGraph()
+    {
+        await using var server = new UaServer();
+        var model = new StateMachineTestModel(server);
+        var alarm = AlarmTransitionTestModel.Alarm(server, "direct-reference-effect");
+        var machine = model.Create();
+        machine.Activate();
+        var version = server.AddressSpace.ModelVersion;
+
+        server.AddressSpace.AddReference(model.StartId, UaNodeIds.HasEffectDisable, alarm.NodeId);
+
+        Assert.That(server.AddressSpace.ModelVersion, Is.EqualTo(version));
+        Assert.That(alarm.Current.Enabled, Is.True);
+        Assert.That(machine.Transition(model.StartId).StateId, Is.EqualTo(model.ReadyId));
+        Assert.That(alarm.Current.Enabled, Is.False);
+    }
+
     /// <summary>未激活字段为BadStateNotActive，转换后的真实编号、首次声明Id和源时标一致。</summary>
     [Test]
     public async Task ActivationTransitionsAndDeactivationPreserveTheProtocolIdentityAndHistory()
@@ -225,6 +244,67 @@ public sealed class StateMachineTests
         expression.UpdateValue(new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(deny))));
         Reject(() => machine.Transition(model.StartId), UaStatusCodes.BadInvalidState);
         expression.UpdateValue(new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(StateMachineTestModel.Expression(model.TypeId)))));
+        Assert.That(machine.Transition(model.StartId).StateId, Is.EqualTo(model.ReadyId));
+    }
+
+    /// <summary>正文数组原地变更后必须重新编译守卫，重新发布同一数组也不能继续使用旧计划。</summary>
+    [TestCase(false, TestName = "StateMachine_ExpressionBodyMutationInvalidatesCache")]
+    [TestCase(true, TestName = "StateMachine_ExpressionRepublishInvalidatesCache")]
+    public async Task ExpressionCacheObservesInPlaceBodyChanges(bool republish)
+    {
+        await using var server = new UaServer();
+        var model = new StateMachineTestModel(server, expression: true);
+        var machine = model.Create();
+        var expression = StateMachineTestModel.InstanceExpression(server, machine);
+        var allow = UaMessageEncoding.EncodeExtension(new ContentFilter { Elements = new[] { new ContentFilterElement
+        {
+            FilterOperator = FilterOperator.Equals,
+            FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(true) }),
+                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(true) }) }
+        } } });
+        var deny = UaMessageEncoding.EncodeExtension(new ContentFilter { Elements = new[] { new ContentFilterElement
+        {
+            FilterOperator = FilterOperator.Equals,
+            FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(false) }),
+                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(true) }) }
+        } } });
+        var original = allow.Body!.AsSpan().ToArray();
+        Assert.That(deny.Body, Has.Length.EqualTo(original.Length));
+        expression.UpdateValue(new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, allow)));
+        machine.Activate();
+        Assert.That(machine.Transition(model.StartId).StateId, Is.EqualTo(model.ReadyId));
+        var before = machine.Transition(model.BackId);
+
+        deny.Body!.AsSpan().CopyTo(allow.Body);
+        if (republish) expression.UpdateValue(new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, allow)));
+        Reject(() => machine.Transition(model.StartId), UaStatusCodes.BadInvalidState);
+        Assert.That(machine.Current, Is.EqualTo(before));
+
+        original.AsSpan().CopyTo(allow.Body);
+        Assert.That(machine.Transition(model.StartId).StateId, Is.EqualTo(model.ReadyId));
+    }
+
+    /// <summary>相同正文改成不可解码的编码方式时必须拒绝转换，不能命中已验证的二进制计划。</summary>
+    [Test]
+    public async Task ExpressionCacheIncludesTheEncodingKind()
+    {
+        await using var server = new UaServer();
+        var model = new StateMachineTestModel(server, expression: true);
+        var machine = model.Create();
+        var input = StateMachineTestModel.Resolve(server, machine.NodeId, StateMachineTestModel.InputName);
+        input.UpdateValue(new UaDataValue(UaVariant.FromBoolean(true)));
+        var expression = StateMachineTestModel.InstanceExpression(server, machine);
+        var encoded = (UaExtensionObject)expression.Read(UaAttributeIds.Value).Value!.Value.Value!;
+        machine.Activate();
+        Assert.That(machine.Transition(model.StartId).StateId, Is.EqualTo(model.ReadyId));
+        var before = machine.Transition(model.BackId);
+
+        expression.UpdateValue(new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject,
+            encoded with { Encoding = (byte)UaExtensionObjectEncodings.None })));
+        Reject(() => machine.Transition(model.StartId), UaStatusCodes.BadInvalidState);
+        Assert.That(machine.Current, Is.EqualTo(before));
+
+        expression.UpdateValue(new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, encoded)));
         Assert.That(machine.Transition(model.StartId).StateId, Is.EqualTo(model.ReadyId));
     }
 

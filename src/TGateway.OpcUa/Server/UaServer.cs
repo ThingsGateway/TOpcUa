@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -25,6 +26,9 @@ public sealed class UaServer : UaTcpDevice
     /// 端点描述和发现注册共同使用的产品身份。
     /// </summary>
     internal const string ProductUri = "urn:TGateway.OpcUa";
+
+    /// <summary>每个物理 TCP 监听沿用原有客户端容量。</summary>
+    internal const int MaximumListenerClients = 256;
 
     /// <summary>持续状态变化或重入授权不能使同步刷新无限重捕获，达到此界限返回资源繁忙并保留原队列。</summary>
     private const int MaximumConditionRefreshAttempts = 8;
@@ -308,6 +312,9 @@ public sealed class UaServer : UaTcpDevice
     /// </summary>
     private bool _stopping;
 
+    /// <summary>全部监听成功后才接纳业务帧，部分启动和失败回滚期间不创建新的连接状态。</summary>
+    private bool _acceptingConnections;
+
     /// <summary>
     /// 当前监听生命周期拥有的发现注册；停止后保留最终结果供宿主读取。
     /// </summary>
@@ -390,10 +397,48 @@ public sealed class UaServer : UaTcpDevice
     /// </summary>
     private TcpServiceChannel<TcpSessionClientChannel>? _listener;
 
+    /// <summary>首监听之外的 Foundation 设备，各自拥有物理通道生命周期。</summary>
+    private List<UaServerTcpListener>? _additionalListeners;
+
+    /// <summary>当前启动复制的全部逻辑端点，同一绑定地址的多个路径共用物理监听。</summary>
+    private Uri[] _endpoints = Array.Empty<Uri>();
+
+    /// <summary>启动时解析的策略顺序，后续调用不再读取宿主可变的附加数组。</summary>
+    private UaSecurityPolicy[] _securityPolicies = Array.Empty<UaSecurityPolicy>();
+
+    /// <summary>同一证书代次的全部策略身份，主策略始终位于首项。</summary>
+    private UaApplicationIdentity[] _identities = Array.Empty<UaApplicationIdentity>();
+
     /// <summary>
     /// 启动时固定的独占本地身份，所有连接排空后才释放其私钥句柄。
     /// </summary>
     private UaApplicationIdentity? _applicationIdentity;
+
+    /// <summary>None通道用户名专用接收身份，所有会话退场后释放。</summary>
+    private UaApplicationIdentity? _userNameTokenIdentity;
+
+    /// <summary>可选应用发现元数据；未配置时沿用服务器构建信息。</summary>
+    public UaServerDiscoveryOptions? Discovery { get; init; }
+
+    /// <summary>可选None通道用户名加密身份，启用时拒绝该通道的明文用户名。</summary>
+    public UaServerUserNameTokenSecurityOptions? UserNameTokenSecurity { get; init; }
+
+    /// <summary>在生命周期门内借出独占接收身份，调用方用完后释放。</summary>
+    internal UaApplicationIdentity? CopyUserNameTokenIdentity()
+    {
+        lock (_lifecycleGate) return _userNameTokenIdentity?.Copy();
+    }
+
+    /// <summary>应用发现目录包含全部已配置监听，返回独占数组供单次响应使用。</summary>
+    internal string[] GetDiscoveryUrls()
+    {
+        lock (_lifecycleGate)
+        {
+            var result = new string[_endpoints.Length];
+            for (var index = 0; index < result.Length; index++) result[index] = _endpoints[index].AbsoluteUri;
+            return result;
+        }
+    }
 
     /// <summary>生命周期门内替换身份，HTTPS请求通过发布屏障观察轮换代次；私钥复制仍只在门内执行。</summary>
     internal UaApplicationIdentity? Identity { get => Volatile.Read(ref _applicationIdentity); private set => Volatile.Write(ref _applicationIdentity, value); }
@@ -404,7 +449,17 @@ public sealed class UaServer : UaTcpDevice
     public UaServerSecurityOptions? Security { get; init; }
 
     /// <summary>
-    /// 显式启用用户名认证；仅安全端点公布此身份，空值继续只公布匿名身份。
+    /// 是否公布并接受 TCP 匿名身份，默认允许；HTTPS 使用其独立的匿名配置。
+    /// </summary>
+    public bool AllowAnonymous { get; init; } = true;
+
+    /// <summary>
+    /// 显式允许 None 通道上的 UTF-8 用户名密码，默认关闭；还须配置凭据验证器或用户目录。
+    /// </summary>
+    public bool AllowUnsecuredUserName { get; init; }
+
+    /// <summary>
+    /// 可选用户名认证；安全端点或显式允许的 None 端点使用该验证器，也可由用户目录提供验证。
     /// </summary>
     public UaUserNameValidator? UserNameValidator { get; init; }
 
@@ -429,7 +484,7 @@ public sealed class UaServer : UaTcpDevice
     public string ApplicationUri { get; }
 
     /// <summary>
-    /// 当前监听的 UA 端点。
+    /// 当前监听的首个 UA 逻辑端点，未启动和已停止时为空。
     /// </summary>
     public Uri? Endpoint { get; private set; }
 
@@ -531,12 +586,42 @@ public sealed class UaServer : UaTcpDevice
     }
 
     /// <summary>连接和管理调用获取独立私钥句柄，复制期间轮换及停止不能释放原句柄。</summary>
-    internal UaApplicationIdentity CopyIdentity()
+    internal UaApplicationIdentity CopyIdentity(string? securityPolicyUri = null)
     {
         lock (_lifecycleGate)
         {
             ObjectDisposedException.ThrowIf(_stopping, this);
-            return Identity?.Copy() ?? throw new UaException(UaStatusCodes.BadInvalidState, "The secure listener has not started.");
+            if (securityPolicyUri == null)
+                return Identity?.Copy() ?? throw new UaException(UaStatusCodes.BadInvalidState, "The secure listener has not started.");
+            foreach (var identity in _identities)
+                if (identity.Policy.Uri == securityPolicyUri) return identity.Copy();
+            throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "The requested secure channel policy is not configured.");
+        }
+    }
+
+    /// <summary>配置暂存使用启动时固定的主策略，所有策略的发布校验由提交入口统一完成。</summary>
+    internal UaApplicationIdentity CreateApplicationIdentity(X509Certificate2 certificate,
+        ReadOnlyMemory<byte> chain, string? host)
+        => new(Security!.SecurityMode, certificate, chain, ApplicationUri, host, TimeProvider,
+            _securityPolicies.Length == 0 ? UaSecurityPolicy.Resolve(Security.SecurityPolicyUri) : _securityPolicies[0]);
+
+    /// <summary>在发布前验证全部端点主机和策略能力；失败只释放本次新增句柄，主身份仍归调用方。</summary>
+    private UaApplicationIdentity[] PrepareIdentitySet(UaApplicationIdentity primary)
+    {
+        var identities = new UaApplicationIdentity[_securityPolicies.Length];
+        identities[0] = primary;
+        try
+        {
+            for (var index = 1; index < _endpoints.Length; index++)
+                UaCertificateValidator.ValidateLocalIdentity(primary.Certificate, ApplicationUri, _endpoints[index].Host, TimeProvider, primary.Policy);
+            for (var index = 1; index < identities.Length; index++)
+                identities[index] = primary.ForPolicy(_securityPolicies[index], ApplicationUri, _endpoints[0].Host, TimeProvider);
+            return identities;
+        }
+        catch
+        {
+            for (var index = 1; index < identities.Length; index++) identities[index]?.Dispose();
+            throw;
         }
     }
 
@@ -548,13 +633,25 @@ public sealed class UaServer : UaTcpDevice
             ObjectDisposedException.ThrowIf(_stopping, this);
             var now = TimeProvider.GetTimestamp();
             ObjectDisposedException.ThrowIf(_stopping, this);
-            prepare();
-            ObjectDisposedException.ThrowIf(_stopping, this);
-            if (candidate != null)
+            var identities = candidate == null ? null : PrepareIdentitySet(candidate);
+            try
             {
-                var previous = Identity; Identity = candidate; candidate = null; previous?.Dispose();
+                ObjectDisposedException.ThrowIf(_stopping, this);
+                prepare();
+                ObjectDisposedException.ThrowIf(_stopping, this);
+                if (identities != null)
+                {
+                    var previous = _identities;
+                    _identities = identities; Identity = candidate; candidate = null; identities = null;
+                    foreach (var identity in previous) identity.Dispose();
+                }
+                if (reconfigureChannels) ScheduleReconfiguredChannels(now);
             }
-            if (reconfigureChannels) ScheduleReconfiguredChannels(now);
+            finally
+            {
+                if (identities != null)
+                    for (var index = 1; index < identities.Length; index++) identities[index].Dispose();
+            }
         }
     }
 
@@ -831,7 +928,7 @@ public sealed class UaServer : UaTcpDevice
         }
         try
         {
-            manager.ReportEvent(() => CreateModelChangeEvent(changes));
+            manager.ReportEvent((Server: this, Changes: changes), static state => state.Server.CreateModelChangeEvent(state.Changes));
         }
         catch (ObjectDisposedException)
         {
@@ -840,7 +937,7 @@ public sealed class UaServer : UaTcpDevice
         {
             try
             {
-                manager.ReportEvent(() => CreateModelChangeEvent(null));
+                manager.ReportEvent(this, static server => server.CreateModelChangeEvent(null));
             }
             catch (ObjectDisposedException)
             {
@@ -907,6 +1004,12 @@ public sealed class UaServer : UaTcpDevice
         => await StartRuntimeAsync(endpointUrl, null, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
+    /// 一次启动多个 TCP 地址并共享同一服务运行时；输入先复制，重复 URL 去重，同一绑定地址的多个路径共享监听。
+    /// </summary>
+    public ValueTask StartAsync(IReadOnlyList<string> endpointUrls, CancellationToken cancellationToken = default)
+        => StartRuntimeAsync(endpointUrls, null, cancellationToken);
+
+    /// <summary>
     /// 初始化供外部HTTPS监听器调用的Binary入口；本方法不创建HTTP监听器或安装TLS证书。
     /// 宿主在返回后将实际HTTPS请求交给传输处理，停止时可先释放宿主再释放服务器。
     /// </summary>
@@ -959,8 +1062,14 @@ public sealed class UaServer : UaTcpDevice
     }
 
     /// <summary>各传输共用标准模型、授权、持久订阅及生命周期初始化，只有真实网络监听步骤按传输执行。</summary>
-    private async ValueTask StartRuntimeAsync(string endpointUrl, UaHttpsServerTransport? https, CancellationToken cancellationToken, IAsyncDisposable? webSocket = null)
+    private ValueTask StartRuntimeAsync(string endpointUrl, UaHttpsServerTransport? https, CancellationToken cancellationToken, IAsyncDisposable? webSocket = null)
+        => StartRuntimeAsync(new[] { endpointUrl }, https, cancellationToken, webSocket);
+
+    /// <summary>先固定完整地址输入，再在一个启动门内创建全部监听及共享运行时。</summary>
+    private async ValueTask StartRuntimeAsync(IReadOnlyList<string> endpointUrls, UaHttpsServerTransport? https, CancellationToken cancellationToken,
+        IAsyncDisposable? webSocket = null)
     {
+        var endpoints = ParseEndpoints(endpointUrls, https != null, webSocket != null);
         ArgumentOutOfRangeException.ThrowIfLessThan(MaximumSessions, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(MaximumReverseConnections, 1);
         ArgumentNullException.ThrowIfNull(Information);
@@ -983,10 +1092,7 @@ public sealed class UaServer : UaTcpDevice
             Sessionless?.Validate();
             TcpSessionless = https == null && Sessionless != null ? new(Sessionless) : null;
             AuthorizationPolicy = Authorization == null ? null : new UaAuthorizationPolicy(Authorization);
-            var endpoint = new Uri(endpointUrl, UriKind.Absolute);
-            if ((webSocket != null ? endpoint.Scheme is not ("wss" or "opc.wss") : endpoint.Scheme != (https == null ? "opc.tcp" : Uri.UriSchemeHttps))
-                || endpoint.Port < 1)
-                throw new ArgumentException("The endpoint scheme does not match the selected transport.", nameof(endpointUrl));
+            var endpoint = endpoints[0];
             if (UserCertificateAuthentication != null)
             {
                 ArgumentNullException.ThrowIfNull(UserCertificateAuthentication.CertificateValidator);
@@ -995,14 +1101,31 @@ public sealed class UaServer : UaTcpDevice
             using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdown.Token);
             try
             {
+                _endpoints = endpoints;
                 _discoveryRegistration = DiscoveryRegistration == null ? null
-                    : new UaDiscoveryRegistration(DiscoveryRegistration, ApplicationUri, endpoint, TimeProvider, Information);
+                    : new UaDiscoveryRegistration(DiscoveryRegistration, ApplicationUri, endpoints, TimeProvider, Information);
                 if (Security != null)
                 {
                     ArgumentNullException.ThrowIfNull(Security.CertificateValidator);
-                    var policy = UaSecurityPolicy.Resolve(Security.SecurityPolicyUri);
-                    Identity = Configuration?.CreateInitialIdentity(endpoint.Host) ?? new UaApplicationIdentity(Security.SecurityMode, Security.ApplicationCertificate,
-                        Security.ApplicationCertificateChain, ApplicationUri, endpoint.Host, TimeProvider, policy);
+                    _securityPolicies = ResolveSecurityPolicies(Security);
+                    var identity = Configuration?.CreateInitialIdentity(endpoint.Host)
+                        ?? CreateApplicationIdentity(Security.ApplicationCertificate, Security.ApplicationCertificateChain, endpoint.Host);
+                    try
+                    {
+                        var identities = PrepareIdentitySet(identity);
+                        lock (_lifecycleGate) { _identities = identities; Identity = identity; }
+                    }
+                    catch { identity.Dispose(); throw; }
+                }
+                if (UserNameTokenSecurity is { } userToken)
+                {
+                    if (Security != null || https != null)
+                        throw new ArgumentException("Independent username token security requires a None UA TCP endpoint.");
+                    var policy = UaSecurityPolicy.Resolve(userToken.SecurityPolicyUri);
+                    if (policy is not UaRsaSecurityPolicy)
+                        throw new ArgumentException("Independent username token security requires an RSA policy.");
+                    _userNameTokenIdentity = new(MessageSecurityMode.SignAndEncrypt, userToken.ApplicationCertificate,
+                        userToken.ApplicationCertificateChain, ApplicationUri, endpoint.Host, TimeProvider, policy);
                 }
                 Configuration?.ValidateHttpsEndpoint(endpoint);
                 startup.Token.ThrowIfCancellationRequested();
@@ -1024,13 +1147,22 @@ public sealed class UaServer : UaTcpDevice
                     {
                         ChannelType = ChannelTypeEnum.TcpService,
                         BindUrl = await ResolveListenAddressAsync(endpoint, startup.Token).ConfigureAwait(false),
-                        MaxClientCount = 256
+                        MaxClientCount = MaximumListenerClients
                     };
                     _listener = (TcpServiceChannel<TcpSessionClientChannel>)await CreateChannelAsync(_options.Config, _options).ConfigureAwait(false);
                     InitChannel(new ChannelObject(_listener));
                     await _listener.SetupAsync(_options.Config).ConfigureAwait(false);
                     startup.Token.ThrowIfCancellationRequested();
                     await _listener.StartAsync(startup.Token).ConfigureAwait(false);
+                    var addresses = new HashSet<string>(StringComparer.Ordinal) { _options.BindUrl! };
+                    for (var index = 1; index < endpoints.Length; index++)
+                    {
+                        var address = await ResolveListenAddressAsync(endpoints[index], startup.Token).ConfigureAwait(false);
+                        if (!addresses.Add(address)) continue;
+                        var listener = new UaServerTcpListener(this);
+                        (_additionalListeners ??= new()).Add(listener);
+                        await listener.StartAsync(address, startup.Token).ConfigureAwait(false);
+                    }
                 }
                 else _httpsTransport = https;
                 var startTime = TimeProvider.GetUtcNow().UtcDateTime;
@@ -1039,6 +1171,7 @@ public sealed class UaServer : UaTcpDevice
                 {
                     if (_stopping) throw new OperationCanceledException("The server stopped before listener startup completed.", startup.Token);
                     ServerStatus.Started(startTime);
+                    _acceptingConnections = true;
                 }
                 _discoveryRegistration?.Start();
             }
@@ -1052,6 +1185,35 @@ public sealed class UaServer : UaTcpDevice
         {
             _listenerGate.Release();
         }
+    }
+
+    /// <summary>校验所有逻辑地址并按首次出现的顺序复制，不保留宿主的可变列表。</summary>
+    private static Uri[] ParseEndpoints(IReadOnlyList<string> endpointUrls, bool https, bool webSocket)
+    {
+        ArgumentNullException.ThrowIfNull(endpointUrls);
+        if (endpointUrls.Count == 0) throw new ArgumentException("At least one endpoint is required.", nameof(endpointUrls));
+        var endpoints = new List<Uri>(endpointUrls.Count);
+        var unique = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = 0; index < endpointUrls.Count; index++)
+        {
+            var endpoint = new Uri(endpointUrls[index], UriKind.Absolute);
+            if ((webSocket ? endpoint.Scheme is not ("wss" or "opc.wss") : endpoint.Scheme != (https ? Uri.UriSchemeHttps : "opc.tcp"))
+                || endpoint.Port < 1)
+                throw new ArgumentException("The endpoint scheme does not match the selected transport.", nameof(endpointUrls));
+            if (unique.Add(endpoint.AbsoluteUri)) endpoints.Add(endpoint);
+        }
+        return endpoints.ToArray();
+    }
+
+    /// <summary>主策略优先解析附加配置，相同 URI 只验证及公布一次。</summary>
+    private static UaSecurityPolicy[] ResolveSecurityPolicies(UaServerSecurityOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options.AdditionalSecurityPolicyUris);
+        var unique = new HashSet<string>(StringComparer.Ordinal) { options.SecurityPolicyUri };
+        var policies = new List<UaSecurityPolicy> { UaSecurityPolicy.Resolve(options.SecurityPolicyUri) };
+        foreach (var uri in options.AdditionalSecurityPolicyUris)
+            if (unique.Add(uri)) policies.Add(UaSecurityPolicy.Resolve(uri));
+        return policies.ToArray();
     }
 
     /// <summary>
@@ -1069,8 +1231,8 @@ public sealed class UaServer : UaTcpDevice
         UaServerConnection connection;
         lock (_lifecycleGate)
         {
-            if (_stopping)
-                return ValueTask.CompletedTask;
+            if (_stopping || !_acceptingConnections)
+                return CloseTransportAsync(client, "The server is not accepting connections.");
             connection = _connections.GetOrAdd(client, channel => new UaServerConnection(this, channel));
         }
         return connection.ProcessFrameAsync(message);
@@ -1176,52 +1338,102 @@ public sealed class UaServer : UaTcpDevice
     /// <summary>
     /// 生成当前显式可用的端点，不公布尚未实现的安全策略。
     /// </summary>
-    internal EndpointDescription DescribeEndpoint(UaApplicationIdentity? channelIdentity = null)
+    internal EndpointDescription DescribeEndpoint(UaApplicationIdentity? channelIdentity = null, Uri? endpoint = null)
     {
-        if (_httpsTransport != null) return _httpsTransport.DescribeEndpoint();
-        var identity = channelIdentity ?? Identity;
+        lock (_lifecycleGate)
+        {
+            if (_httpsTransport != null) return _httpsTransport.DescribeEndpoint();
+            return CreateEndpointDescription(endpoint ?? Endpoint!, channelIdentity ?? Identity);
+        }
+    }
+
+    /// <summary>在同一证书发布边界下构建完整地址与策略组合，每个响应拥有自己的协议数组。</summary>
+    internal EndpointDescription[] DescribeEndpoints(UaApplicationIdentity? channelIdentity = null, Uri? requestedEndpoint = null)
+    {
+        lock (_lifecycleGate)
+        {
+            if (_httpsTransport != null) return new[] { _httpsTransport.DescribeEndpoint(channelIdentity) };
+            var policyCount = Math.Max(1, _identities.Length);
+            var result = new EndpointDescription[checked(_endpoints.Length * policyCount)];
+            var index = 0;
+            foreach (var endpoint in _endpoints)
+            {
+                if (_identities.Length == 0) result[index++] = CreateEndpointDescription(endpoint, null, discoveryEndpoint: requestedEndpoint);
+                else foreach (var identity in _identities)
+                    result[index++] = CreateEndpointDescription(endpoint, identity, channelIdentity, requestedEndpoint);
+            }
+            return result;
+        }
+    }
+
+    /// <summary>描述指定逻辑地址，端点应用信息按宿主配置，FindServers另取完整监听目录。</summary>
+    private EndpointDescription CreateEndpointDescription(Uri endpoint, UaApplicationIdentity? identity,
+        UaApplicationIdentity? channelIdentity = null, Uri? discoveryEndpoint = null)
+    {
+        var discoveryUrls = new string[_endpoints.Length];
+        for (var index = 0; index < discoveryUrls.Length; index++) discoveryUrls[index] = _endpoints[index].AbsoluteUri;
         return new EndpointDescription
         {
-            EndpointUrl = Endpoint!.AbsoluteUri,
+            EndpointUrl = endpoint.AbsoluteUri,
             Server = new ApplicationDescription
             {
                 ApplicationUri = ApplicationUri,
-                ProductUri = Information.ProductUri,
-                ApplicationName = new UaLocalizedText(Information.ProductName),
+                ProductUri = Discovery == null ? Information.ProductUri : Discovery.ProductUri,
+                ApplicationName = Discovery?.ApplicationName ?? new UaLocalizedText(Information.ProductName),
                 ApplicationType = ApplicationType.Server,
-                DiscoveryUrls = new[] { Endpoint.AbsoluteUri }
+                DiscoveryUrls = Discovery?.UseRequestEndpoint == true ? new[] { (discoveryEndpoint ?? endpoint).AbsoluteUri } : discoveryUrls
             },
-            ServerCertificate = identity == null ? null : identity.Encoded.AsSpan().ToArray(),
+            ServerCertificate = (channelIdentity ?? identity ?? _userNameTokenIdentity)?.Encoded.AsSpan().ToArray(),
             SecurityMode = Security?.SecurityMode ?? MessageSecurityMode.None,
             SecurityPolicyUri = identity?.Policy.Uri ?? UaSecureConversation.NonePolicy,
-            UserIdentityTokens = DescribeUserTokens(),
-            TransportProfileUri = TransportProfileUri
+            UserIdentityTokens = DescribeUserTokens(identity),
+            TransportProfileUri = TransportProfileUri,
+            SecurityLevel = identity == null ? (byte)0 : (byte)((Security?.SecurityMode == MessageSecurityMode.SignAndEncrypt ? 100 : 0) + (identity.Policy.Uri switch
+            {
+                UaSecurityPolicies.Aes128_Sha256_RsaOaep => 6,
+                UaSecurityPolicies.Basic256Sha256 => 8,
+                UaSecurityPolicies.Aes256_Sha256_RsaPss => 10,
+                _ => 0
+            }))
         };
     }
 
-    /// <summary>
-    /// 只公布当前可执行的身份策略；显式用户身份使用当前安全端点的完整 RSA 策略。
-    /// </summary>
-    private UserTokenPolicy[] DescribeUserTokens()
+    /// <summary>HEL 中已公布的地址保留独立角色身份，其他地址沿用主端点响应且不扩大发现目录。</summary>
+    internal Uri SelectEndpoint(Uri requested)
     {
-        var anonymous = new UserTokenPolicy
+        lock (_lifecycleGate)
         {
-            PolicyId = "anonymous",
-            TokenType = UserTokenType.Anonymous,
-            SecurityPolicyUri = UaSecureConversation.NonePolicy
-        };
-        var hasUserName = Identity != null && (UserNameValidator != null || UserManagement != null);
-        var hasCertificate = Identity != null && UserCertificateAuthentication != null;
-        var tokens = new UserTokenPolicy[1 + (hasUserName ? 1 : 0) + (hasCertificate ? 1 : 0)];
-        tokens[0] = anonymous;
-        var index = 1;
+            foreach (var endpoint in _endpoints)
+                if (endpoint.Equals(requested)) return endpoint;
+            return Endpoint!;
+        }
+    }
+
+    /// <summary>
+    /// 按实际端点身份公布可执行的用户策略，匿名及 None 用户名分别受显式配置控制。
+    /// </summary>
+    private UserTokenPolicy[] DescribeUserTokens(UaApplicationIdentity? identity)
+    {
+        var hasUserName = (identity != null || _userNameTokenIdentity != null || AllowUnsecuredUserName) && (UserNameValidator != null || UserManagement != null);
+        var hasCertificate = identity != null && UserCertificateAuthentication != null;
+        var tokens = new UserTokenPolicy[(AllowAnonymous ? 1 : 0) + (hasUserName ? 1 : 0) + (hasCertificate ? 1 : 0)];
+        var index = 0;
+        if (AllowAnonymous)
+        {
+            tokens[index++] = new UserTokenPolicy
+            {
+                PolicyId = "anonymous",
+                TokenType = UserTokenType.Anonymous,
+                SecurityPolicyUri = UaSecureConversation.NonePolicy
+            };
+        }
         if (hasUserName)
         {
             tokens[index++] = new UserTokenPolicy
             {
                 PolicyId = "username",
                 TokenType = UserTokenType.UserName,
-                SecurityPolicyUri = Identity!.Policy.Uri
+                SecurityPolicyUri = (identity ?? _userNameTokenIdentity)?.Policy.Uri ?? UaSecurityPolicies.None
             };
         }
         if (hasCertificate)
@@ -1230,7 +1442,7 @@ public sealed class UaServer : UaTcpDevice
             {
                 PolicyId = "certificate",
                 TokenType = UserTokenType.Certificate,
-                SecurityPolicyUri = Identity!.Policy.Uri
+                SecurityPolicyUri = identity!.Policy.Uri
             };
         }
         return tokens;
@@ -1344,21 +1556,31 @@ public sealed class UaServer : UaTcpDevice
     /// </summary>
     private async Task ReleaseListenerAsync(bool disposing)
     {
-        ServerStatus.Stopped();
+        lock (_lifecycleGate) { _acceptingConnections = false; ServerStatus.Stopped(); }
+        ExceptionDispatchInfo? failure = null;
         try
         {
             if (_discoveryRegistration != null)
-                await _discoveryRegistration.StopAsync().ConfigureAwait(false);
+                try { await _discoveryRegistration.StopAsync().ConfigureAwait(false); }
+                catch (Exception error) { failure ??= ExceptionDispatchInfo.Capture(error); }
             if (_httpsTransport != null)
-                await _httpsTransport.DisposeAsync().ConfigureAwait(false);
+                try { await _httpsTransport.DisposeAsync().ConfigureAwait(false); }
+                catch (Exception error) { failure ??= ExceptionDispatchInfo.Capture(error); }
             if (_webSocket != null)
-                await _webSocket.DisposeAsync().ConfigureAwait(false);
+                try { await _webSocket.DisposeAsync().ConfigureAwait(false); }
+                catch (Exception error) { failure ??= ExceptionDispatchInfo.Capture(error); }
             foreach (var connection in _connections.Values)
                 connection.Cancel();
+            if (_additionalListeners != null)
+                foreach (var listener in _additionalListeners)
+                    try { await listener.DisposeAsync().ConfigureAwait(false); }
+                    catch (Exception error) { failure ??= ExceptionDispatchInfo.Capture(error); }
             if (_listener != null)
-                await base.SafetyDisposeAsync(disposing).ConfigureAwait(false);
+                try { await base.SafetyDisposeAsync(disposing).ConfigureAwait(false); }
+                catch (Exception error) { failure ??= ExceptionDispatchInfo.Capture(error); }
             foreach (var connection in _connections.Values)
-                await connection.DisposeAsync().ConfigureAwait(false);
+                try { await connection.DisposeAsync().ConfigureAwait(false); }
+                catch (Exception error) { failure ??= ExceptionDispatchInfo.Capture(error); }
         }
         finally
         {
@@ -1374,13 +1596,23 @@ public sealed class UaServer : UaTcpDevice
                 _options?.Dispose();
                 _options = null;
                 _listener = null;
+                _additionalListeners = null;
                 _httpsTransport = null;
                 _webSocket = null;
-                Identity?.Dispose();
-                Identity = null;
-                Endpoint = null;
+                lock (_lifecycleGate)
+                {
+                    foreach (var identity in _identities) identity.Dispose();
+                    _identities = Array.Empty<UaApplicationIdentity>();
+                    _securityPolicies = Array.Empty<UaSecurityPolicy>();
+                    Identity = null;
+                    _userNameTokenIdentity?.Dispose();
+                    _userNameTokenIdentity = null;
+                    Endpoint = null;
+                    _endpoints = Array.Empty<Uri>();
+                }
             }
         }
+        failure?.Throw();
     }
 
     /// <summary>

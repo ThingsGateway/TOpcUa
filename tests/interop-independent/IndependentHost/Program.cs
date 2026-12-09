@@ -71,6 +71,20 @@ internal static class Program
     {
         try
         {
+            if (args.Length == 2 && args[0] == "unsecured-username-server")
+            {
+                VerifyAssembly();
+                using var lifetime = new CancellationTokenSource(TimeSpan.FromSeconds(75));
+                await using var server = new UaServer("urn:TGateway.OpcUa:SecureServer")
+                {
+                    AllowAnonymous = false, AllowUnsecuredUserName = true, UserNameValidator = ValidateUserName
+                };
+                SampleModel.Install(server);
+                await server.StartAsync(args[1], lifetime.Token);
+                Console.WriteLine($"Listening: {args[1]}; security=None; identity=UserName.");
+                await Console.In.ReadLineAsync(lifetime.Token);
+                return 0;
+            }
             if ((args.Length == 4 || args.Length == 5) && args[0] is "secure-server" or "secure-client")
             {
                 VerifyAssembly();
@@ -203,7 +217,9 @@ internal static class Program
         if (UseUserName)
             await VerifyRejectedCredentialsAsync(endpoint, security!, cancellationToken);
         await using var client = security?.CreateClient(UseUserName
-            ? new UaUserNameIdentity { UserName = "interop-operator", PasswordUtf8 = InteropPassword.ToArray() } : null, certificateIdentity) ?? new UaClient();
+            ? new UaUserNameIdentity { UserName = "interop-operator", PasswordUtf8 = InteropPassword.ToArray() } : null, certificateIdentity)
+            ?? new UaClient { AllowUnsecuredUserName = UseUserName,
+                UserIdentity = UseUserName ? new UaUserNameIdentity { UserName = "interop-operator", PasswordUtf8 = InteropPassword.ToArray() } : null };
         await client.ConnectAsync(endpoint, cancellationToken);
         var discovery = await client.GetEndpointsAsync(new GetEndpointsRequest { EndpointUrl = endpoint }, cancellationToken);
         RequireGood(discovery.ResponseHeader!.ServiceResult);
@@ -367,15 +383,17 @@ internal static class Program
     /// <summary>
     /// 错误密码和错误用户名均必须被官方服务器精确拒绝，失败客户端清认证；后继正常实例继续验证完整业务。
     /// </summary>
-    private static async Task VerifyRejectedCredentialsAsync(string endpoint, SampleSecurity security, CancellationToken cancellationToken)
+    private static async Task VerifyRejectedCredentialsAsync(string endpoint, SampleSecurity? security, CancellationToken cancellationToken)
     {
         foreach (var incorrectUserName in new[] { false, true })
         {
-            await using var rejected = security.CreateClient(new UaUserNameIdentity
+            var identity = new UaUserNameIdentity
             {
                 UserName = incorrectUserName ? "rejected-interop-user" : "interop-operator",
                 PasswordUtf8 = incorrectUserName ? InteropPassword.ToArray() : "rejected-interop-password"u8.ToArray()
-            });
+            };
+            await using var rejected = security?.CreateClient(identity)
+                ?? new UaClient { AllowUnsecuredUserName = true, UserIdentity = identity };
             await rejected.ConnectAsync(endpoint, cancellationToken);
             var status = UaStatusCodes.Good;
             try

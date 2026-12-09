@@ -19,6 +19,9 @@ public sealed class UaNumericRange
     /// </summary>
     public static UaNumericRange Empty { get; } = new(Array.Empty<UaRangeBound>());
 
+    /// <summary>过滤游标计入已解析的维度数组，共享空范围仍按独占上界保守计量。</summary>
+    internal long RetainedBytes => 48L + (long)_bounds.Length * sizeof(int) * 2;
+
     /// <summary>
     /// 绑定已经验证的维度，不保留原始请求文本。
     /// </summary>

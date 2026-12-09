@@ -43,12 +43,18 @@ internal static class UaAggregateCalculator
     {
         var stamp = reverse ? late : early;
         if (function == UaNodeIdValues.AggregateFunctionAnnotationCount)
-            return Result(UaVariant.FromInt32(timeline.Read(early, late, !reverse, reverse, cancellationToken).Length), Calculated, stamp);
+            return Result(UaVariant.FromInt32(timeline.CountRecords(early, late, !reverse, reverse, cancellationToken)), Calculated, stamp);
         if (function == UaNodeIdValues.AggregateFunctionInterpolative)
             return timeline.Bound(stamp, false, stepped, true, configuration);
         if (timeline.FirstTime == null || late < timeline.FirstTime
             || early > timeline.LastTime && function is not (UaNodeIdValues.AggregateFunctionTimeAverage or UaNodeIdValues.AggregateFunctionTotal))
             return UaAggregateTimeline.NoData(stamp);
+        if (function == UaNodeIdValues.AggregateFunctionCount)
+        {
+            var counts = timeline.CountQuality(early, late, !reverse, reverse, cancellationToken);
+            var status = ValueStatus(counts.Total, counts.Good, configuration);
+            return Result(UaVariant.FromInt32(counts.Good), IsBad(status) ? status : status | Calculated, stamp);
+        }
         if (function is UaNodeIdValues.AggregateFunctionStartBound or UaNodeIdValues.AggregateFunctionEndBound or UaNodeIdValues.AggregateFunctionDeltaBounds)
             return Bounds(function, timeline, early, late, reverse, stepped, configuration);
         if (function is UaNodeIdValues.AggregateFunctionTimeAverage or UaNodeIdValues.AggregateFunctionTotal
@@ -73,6 +79,24 @@ internal static class UaAggregateCalculator
         if (function is UaNodeIdValues.AggregateFunctionDurationGood or UaNodeIdValues.AggregateFunctionDurationBad
             or UaNodeIdValues.AggregateFunctionPercentGood or UaNodeIdValues.AggregateFunctionPercentBad)
             return QualityDuration(function, timeline, early, late, stamp, cancellationToken);
+        if (function is UaNodeIdValues.AggregateFunctionStart or UaNodeIdValues.AggregateFunctionEnd)
+            return timeline.ReadEndpoint(early, late, !reverse, reverse, function == UaNodeIdValues.AggregateFunctionEnd,
+                cancellationToken) ?? UaAggregateTimeline.NoData(stamp);
+        if (function == UaNodeIdValues.AggregateFunctionDelta)
+        {
+            var endpoints = timeline.ReadGoodNumberEndpoints(early, late, !reverse, reverse, cancellationToken);
+            return endpoints is not { } numbers ? UaAggregateTimeline.NoData(stamp)
+                : Result(UaValueOperations.SubtractAggregateNumbers(numbers.Last, numbers.First, false),
+                    (numbers.Skipped ? UaStatusCodes.UncertainDataSubNormal : UaStatusCodes.Good) | Calculated, stamp);
+        }
+        if (function is UaNodeIdValues.AggregateFunctionWorstQuality or UaNodeIdValues.AggregateFunctionWorstQuality2)
+        {
+            var worst = timeline.ReadWorstQuality(early, late, !reverse, reverse,
+                function == UaNodeIdValues.AggregateFunctionWorstQuality2, stepped, configuration, cancellationToken);
+            return worst.Count == 0 ? UaAggregateTimeline.NoData(stamp)
+                : Result(UaVariant.FromStatusCode(worst.StatusCode),
+                    Calculated | (worst.Count > 1 ? UaStatusCodeMasks.HistorianMultipleValues : 0), stamp);
+        }
         var raw = timeline.Read(early, late, !reverse, reverse, cancellationToken);
         return function switch
         {
@@ -80,17 +104,10 @@ internal static class UaAggregateCalculator
             UaNodeIdValues.AggregateFunctionStandardDeviationPopulation or UaNodeIdValues.AggregateFunctionStandardDeviationSample
                 or UaNodeIdValues.AggregateFunctionVariancePopulation or UaNodeIdValues.AggregateFunctionVarianceSample
                 => Statistics(raw, function, configuration, stamp),
-            UaNodeIdValues.AggregateFunctionCount => Count(raw, configuration, stamp),
             UaNodeIdValues.AggregateFunctionNumberOfTransitions => Transitions(raw, timeline.Previous(early, true, false), configuration, stamp),
-            UaNodeIdValues.AggregateFunctionStart => raw.Length == 0 ? UaAggregateTimeline.NoData(stamp) : raw[0],
-            UaNodeIdValues.AggregateFunctionEnd => raw.Length == 0 ? UaAggregateTimeline.NoData(stamp) : raw[^1],
-            UaNodeIdValues.AggregateFunctionDelta => Delta(raw, stamp),
             UaNodeIdValues.AggregateFunctionMinimum or UaNodeIdValues.AggregateFunctionMaximum or UaNodeIdValues.AggregateFunctionRange
                 or UaNodeIdValues.AggregateFunctionMinimumActualTime or UaNodeIdValues.AggregateFunctionMaximumActualTime
                 => Extremum(raw, function, configuration, stamp, late, reverse, stepped, false),
-            UaNodeIdValues.AggregateFunctionWorstQuality => Worst(raw, null, stamp),
-            UaNodeIdValues.AggregateFunctionWorstQuality2 => Worst(raw,
-                raw.Length == 0 || raw[0].SourceTimestamp != early ? timeline.Bound(early, true, stepped, true, configuration) : null, stamp),
             _ => throw new UaException(UaStatusCodes.BadAggregateNotSupported, "The requested data aggregate is not supported.")
         };
     }
@@ -135,18 +152,6 @@ internal static class UaAggregateCalculator
     }
 
     /// <summary>
-    /// Count 的值只数好品质样本，空的内部区间是零；整体超出归档的无数据由入口处理。
-    /// </summary>
-    private static UaDataValue Count(ReadOnlySpan<UaDataValue> values, UaAggregateOptions configuration, DateTime stamp)
-    {
-        var count = 0;
-        foreach (var value in values)
-            if (UaAggregateRegions.IsGood(value.StatusCode)) count++;
-        var status = ValueStatus(values, configuration, true);
-        return Result(UaVariant.FromInt32(count), IsBad(status) ? status : status | Calculated, stamp);
-    }
-
-    /// <summary>
     /// 首个非坏样本与区间之前的非坏状态比较，无前态也算一次变化；内容比较使用生成入口。
     /// </summary>
     private static UaDataValue Transitions(ReadOnlySpan<UaDataValue> values, UaDataValue? previous, UaAggregateOptions configuration, DateTime stamp)
@@ -161,20 +166,6 @@ internal static class UaAggregateCalculator
         }
         var status = ValueStatus(values, configuration, false);
         return Result(UaVariant.FromInt32(count), IsBad(status) ? status : status | Calculated, stamp);
-    }
-
-    /// <summary>
-    /// 首末好值差不把中间坏点当作端点；只有端点搜索跳过非好值时才降低结果品质。
-    /// </summary>
-    private static UaDataValue Delta(ReadOnlySpan<UaDataValue> values, DateTime stamp)
-    {
-        var first = 0;
-        var end = values.Length - 1;
-        while (first <= end && !IsGoodNumber(values[first])) first++;
-        while (end >= first && !IsGoodNumber(values[end])) end--;
-        if (first > end) return UaAggregateTimeline.NoData(stamp);
-        var status = first > 0 || end < values.Length - 1 ? UaStatusCodes.UncertainDataSubNormal : UaStatusCodes.Good;
-        return Result(UaValueOperations.SubtractAggregateNumbers(values[end].Value!.Value, values[first].Value!.Value, false), status | Calculated, stamp);
     }
 
     /// <summary>
@@ -255,25 +246,6 @@ internal static class UaAggregateCalculator
     }
 
     /// <summary>
-    /// 最坏品质返回 StatusCode 值而非将结果本身置坏，同一最坏严重级别出现多次时标记 MultipleValues。
-    /// </summary>
-    private static UaDataValue Worst(ReadOnlySpan<UaDataValue> values, UaDataValue? bound, DateTime stamp)
-    {
-        if (values.Length == 0 && bound == null) return UaAggregateTimeline.NoData(stamp);
-        var worst = bound?.StatusCode ?? values[0].StatusCode;
-        var count = bound == null ? 0 : 1;
-        foreach (var value in values)
-        {
-            var severity = value.StatusCode & UaStatusCodeMasks.Severity;
-            var current = worst & UaStatusCodeMasks.Severity;
-            if (severity > current) { worst = value.StatusCode; count = 1; }
-            else if (severity == current) count++;
-        }
-        var status = Calculated | (count > 1 ? UaStatusCodeMasks.HistorianMultipleValues : 0);
-        return Result(UaVariant.FromStatusCode(worst & UaStatusCodeMasks.CodeBits), status, stamp);
-    }
-
-    /// <summary>
     /// 时间平均与总量分别采用毫秒权重与秒积分，插值边界函数和简单边界函数不共享品质判定。
     /// </summary>
     private static UaDataValue TimeAverage(ReadOnlySpan<UaDataValue> values, bool simple, bool stepped,
@@ -341,16 +313,16 @@ internal static class UaAggregateCalculator
         var good = 0;
         foreach (var value in values)
             if (goodOnly ? UaAggregateRegions.IsGood(value.StatusCode) : UaAggregateRegions.IsUsable(value.StatusCode, configuration)) good++;
-        return values.Length == 0 || (double)good / values.Length * 100 >= configuration.PercentDataGood ? UaStatusCodes.Good
-            : (double)(values.Length - good) / values.Length * 100 >= configuration.PercentDataBad ? UaStatusCodes.Bad
-            : UaStatusCodes.UncertainDataSubNormal;
+        return ValueStatus(values.Length, good, configuration);
     }
 
-    /// <summary>
-    /// 数值专用端点排除坏品质、非有限和不可转换值。
-    /// </summary>
-    private static bool IsGoodNumber(UaDataValue value) => UaAggregateRegions.IsGood(value.StatusCode)
-        && value.Value is { } variant && UaValueOperations.TryGetAggregateNumber(variant, out _);
+    /// <summary>已解码聚合与元数据计数共用相同百分比边界，空区间保持Good品质。</summary>
+    private static uint ValueStatus(int count, int good, UaAggregateOptions configuration)
+    {
+        return count == 0 || (double)good / count * 100 >= configuration.PercentDataGood ? UaStatusCodes.Good
+            : (double)(count - good) / count * 100 >= configuration.PercentDataBad ? UaStatusCodes.Bad
+            : UaStatusCodes.UncertainDataSubNormal;
+    }
 
     /// <summary>
     /// 坏严重级别判断与状态子码无关。

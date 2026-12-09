@@ -2,6 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <IsTestProject>true</IsTestProject>
+    <!-- IDE 与项目测试共用筛选配置，调用方仍可显式指定自己的运行设置。 -->
+    <RunSettingsFilePath Condition="'$(RunSettingsFilePath)' == ''">$(MSBuildThisFileDirectory)..\..\eng\NUnit.runsettings</RunSettingsFilePath>
   </PropertyGroup>
   <ItemGroup>
     <!-- 直接验证两方共用的计量和业务输入，不让预热与样本身份回归只停留在脚本检查。 -->
@@ -15,6 +17,9 @@
     <Compile Include="..\fixtures\SecurityVectors.cs" Link="SecurityVectors.cs" />
     <Compile Include="..\fixtures\SecureChunkFixture.cs" Link="SecureChunkFixture.cs" />
     <EmbeddedResource Include="..\fixtures\basic256sha256-vectors.json" LogicalName="Basic256Sha256Vectors.json" />
+    <EmbeddedResource Include="..\fixtures\official-variant-defaults.json" LogicalName="official-variant-defaults.json" />
+    <EmbeddedResource Include="..\fixtures\official-nodeid-parse.json" LogicalName="official-nodeid-parse.json" />
+    <EmbeddedResource Include="..\fixtures\official-variant-defaults-supplemental.json" LogicalName="official-variant-defaults-supplemental.json" />
     <EmbeddedResource Include="..\fixtures\secure-chunks-vectors.json" LogicalName="SecureChunksVectors.json" />
     <EmbeddedResource Include="..\fixtures\rsa-sha256-policies-vectors.json" LogicalName="RsaSha256PoliciesVectors.json" />
     <EmbeddedResource Include="..\..\schema\SecurityPolicies.xml" LogicalName="SecurityPolicies.xml" />

@@ -255,13 +255,14 @@ public sealed class UaTextEncodingContext
     public UaNodeId ParseNodeId(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return ParseNodeIdText(text.AsSpan());
+        UaGuidNodeIdCache guidNodeIds = default;
+        return ParseNodeIdText(text.AsSpan(), ref guidNodeIds);
     }
 
     /// <summary>
     /// 直接消费已解转义的字符缓冲，最终字符串或字节标识仍独占自身存储。
     /// </summary>
-    internal UaNodeId ParseNodeIdText(ReadOnlySpan<char> text)
+    internal UaNodeId ParseNodeIdText(ReadOnlySpan<char> text, ref UaGuidNodeIdCache guidNodeIds)
     {
         ValidateText(text);
         var remaining = text;
@@ -273,11 +274,11 @@ public sealed class UaTextEncodingContext
             {
                 throw new FormatException("The namespace URI is not present in the text encoding context.");
             }
-            value = UaNodeId.ParseIdentifier(remaining, index);
+            value = UaNodeId.ParseIdentifier(remaining, index, ref guidNodeIds);
         }
         else
         {
-            value = UaNodeId.ParseText(text);
+            value = UaNodeId.ParseText(text, ref guidNodeIds);
         }
         if (value.NamespaceIndex >= NamespaceUris.Count)
         {
@@ -325,13 +326,14 @@ public sealed class UaTextEncodingContext
     public UaExpandedNodeId ParseExpandedNodeId(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return ParseExpandedNodeIdText(text.AsSpan());
+        UaGuidNodeIdCache guidNodeIds = default;
+        return ParseExpandedNodeIdText(text.AsSpan(), ref guidNodeIds);
     }
 
     /// <summary>
     /// 在调用方缓冲有效期间解析服务器与命名空间前缀，保留独立上下文配额与最终载荷所有权。
     /// </summary>
-    internal UaExpandedNodeId ParseExpandedNodeIdText(ReadOnlySpan<char> text)
+    internal UaExpandedNodeId ParseExpandedNodeIdText(ReadOnlySpan<char> text, ref UaGuidNodeIdCache guidNodeIds)
     {
         ValidateText(text);
         var remaining = text;
@@ -357,10 +359,10 @@ public sealed class UaTextEncodingContext
         {
             var uri = ReadUriPrefix(ref remaining);
             return _namespaceIndexes.TryGetValue(uri, out var index)
-                ? new UaExpandedNodeId(UaNodeId.ParseIdentifier(remaining, index), ServerIndex: server)
-                : new UaExpandedNodeId(UaNodeId.ParseIdentifier(remaining, 0), uri, server);
+                ? new UaExpandedNodeId(UaNodeId.ParseIdentifier(remaining, index, ref guidNodeIds), ServerIndex: server)
+                : new UaExpandedNodeId(UaNodeId.ParseIdentifier(remaining, 0, ref guidNodeIds), uri, server);
         }
-        var node = UaNodeId.ParseText(remaining);
+        var node = UaNodeId.ParseText(remaining, ref guidNodeIds);
         if (server == 0 && node.NamespaceIndex >= NamespaceUris.Count)
         {
             throw new FormatException("Local namespace index is not present in the text encoding context.");

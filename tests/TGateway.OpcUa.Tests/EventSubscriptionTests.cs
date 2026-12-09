@@ -65,10 +65,10 @@ public sealed class EventSubscriptionTests
     {
         var created = 0;
         Func<UaEvent> create = () => { created++; return Event(700); };
-        Assert.That(_manager.ReportEvent(create), Is.Zero);
+        Assert.That(_manager.ReportEvent(create, static factory => factory()), Is.Zero);
         Assert.That(created, Is.Zero);
         var listener = Create(UaNodeIds.Server, 17);
-        Assert.That(_manager.ReportEvent(create), Is.EqualTo(1));
+        Assert.That(_manager.ReportEvent(create, static factory => factory()), Is.EqualTo(1));
         Assert.That(created, Is.EqualTo(1));
         var published = Events(await Publish()).Single();
         Assert.That(published.ClientHandle, Is.EqualTo(17));
@@ -78,7 +78,7 @@ public sealed class EventSubscriptionTests
             RequestHeader = Header(), SubscriptionId = _subscription, MonitoredItemIds = new[] { listener.MonitoredItemId }
         });
         Assert.That(removed.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
-        Assert.That(_manager.ReportEvent(create), Is.Zero);
+        Assert.That(_manager.ReportEvent(create, static factory => factory()), Is.Zero);
         Assert.That(created, Is.EqualTo(1));
     }
 

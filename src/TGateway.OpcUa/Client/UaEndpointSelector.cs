@@ -110,7 +110,7 @@ public static class UaEndpointSelector
             if (Array.Exists(tokens, token => token == null))
                 continue;
             for (var index = 0; index < tokens.Length; index++)
-                if (IsUsableToken(endpoint, tokens[index], options.UserTokenType))
+                if (IsUsableToken(endpoint, tokens[index], options.UserTokenType, options.AllowUnsecuredUserName, options.AllowEncryptedUserName))
                 {
                     tokenIndex = index;
                     break;
@@ -155,17 +155,19 @@ public static class UaEndpointSelector
     }
 
     /// <summary>
-    /// 身份必须是实际客户端能发送的策略；匿名不要求用户算法，显式身份必须位于受保护通道。
+    /// 身份必须是实际客户端能发送的策略；None 用户名需要显式允许，用户证书始终要求受保护通道。
     /// </summary>
-    internal static bool IsUsableToken(EndpointDescription endpoint, UserTokenPolicy? token, UserTokenType requestedType)
+    internal static bool IsUsableToken(EndpointDescription endpoint, UserTokenPolicy? token, UserTokenType requestedType,
+        bool allowUnsecuredUserName = false, bool allowEncryptedUserName = false)
     {
         if (token == null || token.TokenType != requestedType || string.IsNullOrEmpty(token.PolicyId))
             return false;
         if (requestedType == UserTokenType.Anonymous)
             return true;
-        if (endpoint.SecurityMode == MessageSecurityMode.None)
-            return false;
         var uri = string.IsNullOrEmpty(token.SecurityPolicyUri) ? endpoint.SecurityPolicyUri : token.SecurityPolicyUri;
+        if (endpoint.SecurityMode == MessageSecurityMode.None)
+            return requestedType == UserTokenType.UserName && (uri == UaSecurityPolicies.None ? allowUnsecuredUserName
+                : allowEncryptedUserName && endpoint.ServerCertificate is { Length: > 0 } && UaSecurityPolicy.Find(uri) is UaRsaSecurityPolicy);
         return uri == UaSecurityPolicies.None
             ? requestedType == UserTokenType.UserName && endpoint.SecurityMode == MessageSecurityMode.SignAndEncrypt
             : UaSecurityPolicy.Find(uri) is { IsSupported: true };
@@ -195,7 +197,9 @@ public static class UaEndpointSelector
         {
             SecurityPolicies = (string[])options.SecurityPolicies.Clone(),
             SecurityModes = (MessageSecurityMode[])options.SecurityModes.Clone(),
-            UserTokenType = options.UserTokenType, ServerApplicationUri = options.ServerApplicationUri, UseDiscoveryHost = options.UseDiscoveryHost,
+            UserTokenType = options.UserTokenType, AllowUnsecuredUserName = options.AllowUnsecuredUserName,
+            AllowEncryptedUserName = options.AllowEncryptedUserName,
+            ServerApplicationUri = options.ServerApplicationUri, UseDiscoveryHost = options.UseDiscoveryHost,
             LocaleIds = (string[])options.LocaleIds.Clone(), OperationTimeout = options.OperationTimeout,
             ApplicationUri = options.ApplicationUri, TimeProvider = options.TimeProvider,
             DiscoverySecurity = security == null ? null : new UaClientSecurityOptions

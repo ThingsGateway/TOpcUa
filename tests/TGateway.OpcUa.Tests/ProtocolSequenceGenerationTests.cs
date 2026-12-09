@@ -52,14 +52,42 @@ public sealed class ProtocolSequenceGenerationTests
         driver = driver.RunGenerators(compilation);
         var first = Compile(driver, compilation);
         var firstSource = first.GetTypeByMetadataName("TGateway.OpcUa.Protocol.UaProtocolCodec")!
-            .GetMembers("WriteSequenceDerivedSequence").OfType<IMethodSymbol>().Single().Parameters[2].Type;
+            .GetMembers("WriteSequenceDerivedSequence").OfType<IMethodSymbol>().Single(static method => !method.IsGenericMethod).Parameters[2].Type;
         Assert.That(((INamedTypeSymbol)firstSource).TypeArguments[1].SpecialType, Is.EqualTo(SpecialType.System_UInt32));
         var changed = new GeneratorInput("ProtocolSchema.xml", Schema.Replace("Type=\"UInt32\"", "Type=\"ByteString\"", StringComparison.Ordinal));
         driver = driver.ReplaceAdditionalText(input, changed).RunGenerators(compilation);
         var second = Compile(driver, compilation);
         var secondSource = second.GetTypeByMetadataName("TGateway.OpcUa.Protocol.UaProtocolCodec")!
-            .GetMembers("WriteSequenceDerivedSequence").OfType<IMethodSymbol>().Single().Parameters[2].Type;
+            .GetMembers("WriteSequenceDerivedSequence").OfType<IMethodSymbol>().Single(static method => !method.IsGenericMethod).Parameters[2].Type;
         Assert.That(((INamedTypeSymbol)secondSource).TypeArguments[1], Is.InstanceOf<IArrayTypeSymbol>());
+    }
+
+    /// <summary>
+    /// 已编码单值入口的参数随继承字段类型和顺序更新，避免持久化另存一套字段配方。
+    /// </summary>
+    [Test]
+    public void EncodedDataValueWriterTracksInheritedFields()
+    {
+        var schema = Schema.Replace(" SequenceEncoding=\"true\"", string.Empty, StringComparison.Ordinal)
+            .Replace("Type=\"UInt32\"", "Type=\"DataValue\"", StringComparison.Ordinal)
+            .Replace("Type=\"String\" Array=\"true\"", "Type=\"String\" Array=\"false\"", StringComparison.Ordinal);
+        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: References,
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var input = new GeneratorInput("ProtocolSchema.xml", schema);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaProtocolGenerator().AsSourceGenerator() }, new[] { input });
+        driver = driver.RunGenerators(compilation);
+        var first = Compile(driver, compilation);
+        var parameters = first.GetTypeByMetadataName("TGateway.OpcUa.Protocol.UaProtocolCodec")!
+            .GetMembers("WriteSequenceDerivedEncodedDataValue").OfType<IMethodSymbol>().Single().Parameters;
+        Assert.That(parameters[1].Type.Name, Is.EqualTo("ReadOnlySpan"));
+        Assert.That(parameters[2].Type.SpecialType, Is.EqualTo(SpecialType.System_String));
+        var changed = new GeneratorInput("ProtocolSchema.xml", schema.Replace("Type=\"String\"", "Type=\"Guid\"", StringComparison.Ordinal));
+        driver = driver.ReplaceAdditionalText(input, changed).RunGenerators(compilation);
+        var second = Compile(driver, compilation);
+        var updated = second.GetTypeByMetadataName("TGateway.OpcUa.Protocol.UaProtocolCodec")!
+            .GetMembers("WriteSequenceDerivedEncodedDataValue").OfType<IMethodSymbol>().Single().Parameters;
+        Assert.That(updated[1].Type.Name, Is.EqualTo("ReadOnlySpan"));
+        Assert.That(updated[2].Type.Name, Is.EqualTo("Guid"));
     }
 
     /// <summary>
@@ -226,7 +254,7 @@ public sealed class ProtocolSequenceGenerationTests
         var compiled = generated.Emit(output);
         Assert.That(compiled.Success, Is.True, string.Join(Environment.NewLine, compiled.Diagnostics));
         var method = generated.GetTypeByMetadataName("TGateway.OpcUa.Protocol.UaProtocolCodec")!
-            .GetMembers("WriteSequenceResponseSequence").OfType<IMethodSymbol>().Single();
+            .GetMembers("WriteSequenceResponseSequence").OfType<IMethodSymbol>().Single(static method => !method.IsGenericMethod);
         Assert.That(method.Parameters.Select(static parameter => parameter.Name), Is.EqualTo(new[] { "writer", "field0", "field1", "count2", "source2" }));
         Assert.That(method.Parameters[2].Type.SpecialType, Is.EqualTo(SpecialType.System_UInt32));
         Assert.That(driver.GetRunResult().Diagnostics, Is.Empty);
@@ -239,7 +267,7 @@ public sealed class ProtocolSequenceGenerationTests
         var revisedResult = revised.Emit(revisedOutput);
         Assert.That(revisedResult.Success, Is.True, string.Join(Environment.NewLine, revisedResult.Diagnostics));
         Assert.That(revised.GetTypeByMetadataName("TGateway.OpcUa.Protocol.UaProtocolCodec")!
-            .GetMembers("WriteSequenceResponseSequence").OfType<IMethodSymbol>().Single().Parameters[2].Type, Is.InstanceOf<IArrayTypeSymbol>());
+            .GetMembers("WriteSequenceResponseSequence").OfType<IMethodSymbol>().Single(static method => !method.IsGenericMethod).Parameters[2].Type, Is.InstanceOf<IArrayTypeSymbol>());
         foreach (var invalid in new[]
         {
             schema.Replace("Kind=\"Response\"", "Kind=\"Request\"", StringComparison.Ordinal),
