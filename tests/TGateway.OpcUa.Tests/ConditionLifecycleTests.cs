@@ -240,7 +240,7 @@ public sealed class ConditionLifecycleTests
     /// <summary>只把事件与普通读取能力交给业务操作角色。</summary>
     private static UaNodeOptions Permissions() => new() { RolePermissions = new[] { new RolePermissionType
         { RoleId = Operator, Permissions = PermissionType.Browse | PermissionType.Read | PermissionType.ReceiveEvents | PermissionType.Call } } };
-    /// <summary>使用生产动态角色上下文，不通过反射或替换内部权限表制造撤权。</summary>
+    /// <summary>按当前角色委托解析会话权限，供条件生命周期用例在两次操作间撤权。</summary>
     private static UaAuthorizationContext Context(UaAddressSpace space, TimeProvider clock, Func<UaAuthenticatedUser, ReadOnlyMemory<UaNodeId>> roles)
         => new(space, new UaAuthorizationPolicy(new UaAuthorizationOptions { ResolveRoles = roles }),
             new UaAuthenticatedUser(UserTokenType.UserName, "operator", "urn:condition-lifecycle-client", Session), MessageSecurityMode.SignAndEncrypt, clock);

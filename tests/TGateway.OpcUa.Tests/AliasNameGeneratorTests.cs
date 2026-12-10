@@ -18,19 +18,12 @@ namespace TGateway.OpcUa.Tests;
 public sealed class AliasNameGeneratorTests
 {
     /// <summary>
-    /// 嵌入实际生产声明，测试不依赖仓库工作目录，也不另维护一份容易漂移的合法合同。
+    /// 编译用例和非法输入变体共同使用的 Part 17 别名架构，来自程序集嵌入资源。
     /// </summary>
     private static readonly string Schema = ReadSchema();
 
     /// <summary>
-    /// 仅获取只读编译引用，不通过反射执行任何业务或生成成员。
-    /// </summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
-    /// <summary>
-    /// 普通消费者编译全部四入口、静态方法元数据和占位绑定，不能只用源码包含名称证明可调用。
+    /// 编译一个调用四个别名方法并读取方法、分类和占位声明的消费者。
     /// </summary>
     [Test]
     public void GeneratedClientAndStandardCatalogCompileForAnOrdinaryConsumer()
@@ -44,7 +37,7 @@ public sealed class AliasNameGeneratorTests
             /// <summary>提供与生产相同的共享调用边界以编译实际生成入口。</summary>
             public sealed partial class UaAliasNamesClient
             {
-                /// <summary>仅供编译的服务边界，不执行任何反射或业务成员。</summary>
+                /// <summary>提供别名方法生成代码所需的服务调用签名。</summary>
                 private ValueTask<UaVariant> CallAsync(UaNodeId category, UaNodeId method, UaVariant[] inputs, CancellationToken token) => default;
                 /// <summary>编译检查强类型结构输出的约束。</summary>
                 private static T[] Structures<T>(UaVariant value) where T : class, IUaEncodable => Array.Empty<T>();
@@ -65,7 +58,7 @@ public sealed class AliasNameGeneratorTests
                 }
             }
             """;
-        var compilation = CSharpCompilation.Create("AliasConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, References,
+        var compilation = CSharpCompilation.Create("AliasConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var driver = Driver(Schema).RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         Assert.That(diagnostics, Is.Empty); Assert.That(driver.GetRunResult().GeneratedTrees, Has.Length.EqualTo(2));
@@ -104,7 +97,7 @@ public sealed class AliasNameGeneratorTests
     [TestCaseSource(nameof(InvalidSchemas))]
     public void InvalidDeclarationsProduceOnlyTheDedicatedDiagnostic(string schema)
     {
-        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidAliases", references: References)).GetRunResult();
+        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidAliases", references: GeneratorTestReferences.WithSdk)).GetRunResult();
         Assert.That(result.GeneratedTrees, Is.Empty); Assert.That(result.Diagnostics.Select(item => item.Id), Is.EqualTo(new[] { "TGUA065" }));
     }
 
@@ -116,7 +109,7 @@ public sealed class AliasNameGeneratorTests
     {
         var first = new GeneratorInput("AliasNames.xml", Schema);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaAliasNamesGenerator().AsSourceGenerator() }, new[] { first });
-        var compilation = CSharpCompilation.Create("AliasIncremental", references: References);
+        var compilation = CSharpCompilation.Create("AliasIncremental", references: GeneratorTestReferences.WithSdk);
         driver = driver.RunGenerators(compilation); Assert.That(driver.GetRunResult().GeneratedTrees, Has.Length.EqualTo(2));
         var invalid = new GeneratorInput("AliasNames.xml", "<AliasNames/>");
         driver = driver.ReplaceAdditionalText(first, invalid).RunGenerators(compilation);

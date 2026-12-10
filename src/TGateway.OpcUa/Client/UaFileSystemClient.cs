@@ -40,6 +40,14 @@ public sealed class UaFileSystemClient
     public async ValueTask CloseFileAsync(UaNodeId fileId, uint handle, CancellationToken cancellationToken = default)
         => _ = await CallAsync(fileId, UaNodeIds.FileTypeClose, 0, cancellationToken, UaVariant.FromUInt32(handle)).ConfigureAwait(false);
 
+    /// <summary>业务操作已经失败时用独立的五秒预算归还句柄，保留原操作异常。</summary>
+    internal async ValueTask CloseBestEffortAsync(UaNodeId fileId, uint handle)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try { await CloseFileAsync(fileId, handle, timeout.Token).ConfigureAwait(false); }
+        catch (Exception error) when (error is UaException or IOException or OperationCanceledException or ObjectDisposedException) { }
+    }
+
     /// <summary>读取指定最大字节数，EOF是空数组；长度超过服务器配额时保留其精确状态码。</summary>
     public async ValueTask<byte[]> ReadFileAsync(UaNodeId fileId, uint handle, int length, CancellationToken cancellationToken = default)
     {
@@ -211,8 +219,7 @@ public sealed class UaFileSystemClient
         if (result == null) throw InvalidResponse();
         RequireGood(result.StatusCode);
         if ((result.OutputArguments?.Length ?? 0) != outputCount) throw InvalidResponse();
-        if (result.InputArgumentResults is { Length: > 0 } statuses && statuses.Length != arguments.Length
-            || result.InputArgumentDiagnosticInfos is { Length: > 0 } diagnostics && diagnostics.Length != arguments.Length)
+        if (!result.MatchesInputCount(arguments.Length))
             throw InvalidResponse();
         if (result.InputArgumentResults != null)
             foreach (var status in result.InputArgumentResults) RequireGood(status);

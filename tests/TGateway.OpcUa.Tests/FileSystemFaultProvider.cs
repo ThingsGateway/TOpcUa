@@ -14,7 +14,7 @@ internal sealed class FileSystemFaultProvider : IUaFileSystemProvider
     /// <summary>原始物理后端执行全部真实副作用，不用伪造结果替代磁盘验证。</summary>
     private readonly IUaFileSystemProvider _inner;
 
-    /// <summary>明确的业务故障阶段，不与日志文案或生产私有状态关联。</summary>
+    /// <summary>触发一次性文件操作故障的阶段。</summary>
     private readonly string _fault;
 
     /// <summary>一次性故障只消费一次，后继合法操作必须继续成功。</summary>

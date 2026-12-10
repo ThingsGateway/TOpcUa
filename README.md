@@ -56,7 +56,7 @@ python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Rele
 | 文件与标准对象 | [文件系统](docs/file-system.md)、[临时传输](docs/temporary-files.md)、[服务器模型](docs/server-model.md)、[诊断](docs/server-diagnostics.md) |
 | 变量业务写入 | [异步处理、权限和取消](docs/async-value-write.md) |
 
-历史读取支持完整模型与源生成的逐项消费入口。只遍历值、事件或修改记录时，可直接处理当前页，避免创建整页结果数组；用法见[历史读取](docs/history.md)。
+历史读取支持完整页和逐项回调。通过 `UaMessageEncoding.DecodeExtension` 取得的历史值页、修改记录页和订阅事件字段支持索引、遍历和逐项替换，可以在会话关闭后继续使用。历史回调的用法见[历史读取](docs/history.md)。
 
 ## 在独立宿主中使用
 

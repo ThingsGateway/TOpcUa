@@ -430,10 +430,7 @@ internal sealed class UaSecureConversation
                 }
                 ValidateMessageKind(frame.Header.Type, frame.Header.Chunk);
                 var header = frame.Content.Span[TcpHeaderLength..];
-                var prefixLength = frame.Header.Type == UaTcpMessageType.Open
-                    ? Math.Min(header.Length, _receiveLimits.MaxMessageLength) : Math.Min(header.Length, 2 * sizeof(uint));
-                var reader = new UaBinaryReader(header[..prefixLength], _receiveLimits);
-                var channelId = reader.ReadUInt32();
+                var channelId = BinaryPrimitives.ReadUInt32LittleEndian(header);
                 if (ChannelId != 0 && channelId != ChannelId || frame.Header.Type != UaTcpMessageType.Open && ChannelId == 0)
                 {
                     throw new UaException(UaStatusCodes.BadSecureChannelIdInvalid, "Unexpected UA secure channel identifier.");
@@ -441,7 +438,7 @@ internal sealed class UaSecureConversation
                 UaChannelToken? token = null;
                 if (frame.Header.Type != UaTcpMessageType.Open)
                 {
-                    var tokenId = reader.ReadUInt32();
+                    var tokenId = BinaryPrimitives.ReadUInt32LittleEndian(header[sizeof(uint)..]);
                     token = _currentToken?.Id == tokenId ? _currentToken : _previousToken?.Id == tokenId ? _previousToken : null;
                     if (_currentToken == null ? tokenId != TokenId : token == null || !token.CanReceive)
                     {
@@ -456,21 +453,14 @@ internal sealed class UaSecureConversation
                 }
                 else
                 {
-                    if (frame.Header.Type == UaTcpMessageType.Open)
-                    {
-                        var policy = reader.ReadString();
-                        var certificate = reader.ReadByteString();
-                        var thumbprint = reader.ReadByteString();
-                        if (policy != NonePolicy || certificate is { Length: > 0 } || thumbprint is { Length: > 0 })
-                        {
-                            throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "Requested UA security policy is not available on this channel.");
-                        }
-                    }
-                    decoded = new UaProtectedChunk(frame.Content[(TcpHeaderLength + reader.Position)..], null);
+                    var offset = frame.Header.Type == UaTcpMessageType.Open ? ReadNoneOpeningHeader(header) : SymmetricHeaderLength;
+                    decoded = new UaProtectedChunk(frame.Content[offset..], null);
                 }
-                var content = new UaBinaryReader(decoded.Content.Span[..Math.Min(decoded.Content.Length, SequenceHeaderLength)], _receiveLimits);
-                var sequence = content.ReadUInt32();
-                var requestId = content.ReadUInt32();
+                var content = decoded.Content.Span;
+                if (content.Length < SequenceHeaderLength)
+                    throw new UaException(UaStatusCodes.BadDecodingError, "Truncated UA binary payload.");
+                var sequence = BinaryPrimitives.ReadUInt32LittleEndian(content);
+                var requestId = BinaryPrimitives.ReadUInt32LittleEndian(content[sizeof(uint)..]);
                 var legacy = _protection?.LegacySequenceNumbers ?? true;
                 var validSequence = legacy
                     ? sequence != 0 && (!_hasReceivedSequence
@@ -528,6 +518,19 @@ internal sealed class UaSecureConversation
                 }
             }
         }
+    }
+
+    /// <summary>在开通头的原字节预算内验证 None 策略及空证书字段，返回完整帧中序列头的位置。</summary>
+    private int ReadNoneOpeningHeader(ReadOnlySpan<byte> header)
+    {
+        var length = Math.Min(header.Length, _receiveLimits.MaxMessageLength);
+        var reader = new UaBinaryReader(header[sizeof(uint)..length], _receiveLimits);
+        var policy = reader.ReadString();
+        var certificate = reader.ReadByteString();
+        var thumbprint = reader.ReadByteString();
+        if (policy != NonePolicy || certificate is { Length: > 0 } || thumbprint is { Length: > 0 })
+            throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "Requested UA security policy is not available on this channel.");
+        return BaseHeaderLength + reader.Position;
     }
 
     /// <summary>

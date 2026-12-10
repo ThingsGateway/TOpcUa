@@ -73,7 +73,7 @@ public sealed class RoleTransactionTests
         Assert.That(recovered!.Configuration.Identities.Single().Criteria, Is.EqualTo("recovered"));
     }
 
-    /// <summary>授权回调只作为正式动态策略使用；每个上下文固定真实主体和加密模式，不设置生产私有状态。</summary>
+    /// <summary>建立启用签名加密的管理员上下文，每次解析角色时执行指定回调。</summary>
     private static UaAuthorizationContext Context(UaServer server, Action check) => new(server.AddressSpace,
         new UaAuthorizationPolicy(new() { ResolveRoles = _ => { check(); return new[] { UaRoleIds.SecurityAdmin }; } }),
         new(UserTokenType.UserName, "admin", "urn:admin", new UaNodeId("role-transaction-session", 1)), MessageSecurityMode.SignAndEncrypt, server.TimeProvider);

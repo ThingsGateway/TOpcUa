@@ -29,7 +29,7 @@ public sealed class ConditionRefreshConcurrencyTests
     private int _refreshThread;
     /// <summary>角色回调报告事件时会再次授权，用例阻止自身递归而不屏蔽生产权限检查。</summary>
     private bool _insideAuthorization;
-    /// <summary>用例安排在真实角色provider上的动作，不依赖日志或测试专用生产入口。</summary>
+    /// <summary>角色解析时执行的回调，用于控制刷新与授权变更的先后顺序。</summary>
     private Action? _authorize;
 
     /// <summary>事件来源显式声明角色权限，所有刷新目标均经过实际生产角色检查。</summary>

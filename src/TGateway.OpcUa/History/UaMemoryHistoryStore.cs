@@ -8,7 +8,7 @@ using TGateway.OpcUa.Protocol;
 namespace TGateway.OpcUa;
 
 /// <summary>
-/// 具有时间索引、稳定游标和逐值提交语义的有界内存历史存储，不依赖网关历史模型。
+/// 在配置的容量内按时间索引保存历史值、事件和注释。历史值逐项提交，分页读取使用稳定游标。
 /// </summary>
 public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, IUaEventHistoryStore, IUaHistoryCapabilitiesProvider,
     IUaHistoryDataConfigurationProvider, IDisposable
@@ -30,7 +30,7 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
     public UaHistoryCapabilities Capabilities => SupportedCapabilities;
 
     /// <summary>
-    /// 由源生成的标准身份表建立唯一只读NodeId清单，不维护第二份手写函数目录。
+    /// 从协议模型生成的标准身份表取得历史聚合函数的只读 NodeId 清单。
     /// </summary>
     private static IReadOnlyList<UaNodeId> CreateAggregateFunctions()
     {
@@ -131,13 +131,13 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
                 _series.TryGetValue(nodeId, out var series);
                 var annotations = processed.AggregateType is { Length: 1 } && processed.AggregateType[0] == UaNodeIds.AggregateFunctionAnnotationCount;
                 var records = annotations ? AnnotationRecords(series) : series?.Current;
-                if (records?.Count > _options.MaximumProcessedRawValues)
-                    throw new UaException(UaStatusCodes.BadTooManyOperations, "The aggregate raw-value budget is exhausted.");
                 var windowOnly = processed.AggregateType is [{ NamespaceIndex: 0 } function]
                     && (function.NumericIdentifier is UaNodeIdValues.AggregateFunctionCount or UaNodeIdValues.AggregateFunctionDelta
                         || UaAggregateCalculator.IsRawStatistic(function.NumericIdentifier));
+                if (!windowOnly && records?.Count > _options.MaximumProcessedRawValues)
+                    throw new UaException(UaStatusCodes.BadTooManyOperations, "The aggregate raw-value budget is exhausted.");
                 var snapshot = records == null ? Array.Empty<UaHistoryRecord>()
-                    : windowOnly ? SelectAggregateWindow(records, processed.StartTime, processed.EndTime) : records.ToArray();
+                    : windowOnly ? SelectAggregateWindow(records, processed.StartTime, processed.EndTime, _options.MaximumProcessedRawValues) : records.ToArray();
                 return ValueTask.FromResult<IUaHistoryReader>(new UaProcessedHistoryReader(snapshot,
                     processed, GetDataOptions(nodeId), cancellationToken, annotations,
                     series?.Current.Count > 0 ? series.Current[0].Timestamp : null,
@@ -666,15 +666,13 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
     /// <summary>
     /// 只读原始窗口的聚合按方向截取半开区间；全库条数预算在调用前核对，覆盖时间单独交给游标。
     /// </summary>
-    private static UaHistoryRecord[] SelectAggregateWindow(List<UaHistoryRecord> records, DateTime start, DateTime end)
+    private static UaHistoryRecord[] SelectAggregateWindow(List<UaHistoryRecord> records, DateTime start, DateTime end, int maximumValues)
     {
-        if (records.Count == 0) return Array.Empty<UaHistoryRecord>();
         var reverse = start > end;
-        if (reverse ? end < records[0].Timestamp && start >= records[^1].Timestamp
-            : start <= records[0].Timestamp && end > records[^1].Timestamp)
-            return records.ToArray();
         var first = reverse ? UpperBound(records, end) : LowerBound(records, start);
         var last = reverse ? UpperBound(records, start) : LowerBound(records, end);
+        if (last - first > maximumValues)
+            throw new UaException(UaStatusCodes.BadTooManyOperations, "The aggregate raw-value budget is exhausted.");
         if (first == last) return Array.Empty<UaHistoryRecord>();
         var selected = new UaHistoryRecord[last - first];
         records.CopyTo(first, selected, 0, selected.Length);

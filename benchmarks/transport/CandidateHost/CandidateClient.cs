@@ -153,6 +153,35 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
         }
     }
 
+    /// <summary>通过当前会话读取命名空间切片、带错位编码的属性或诊断开关，核对完整值、错误码和时标。</summary>
+    private async ValueTask ReadStandardNodeAsync(CancellationToken cancellationToken)
+    {
+        var item = _workload switch
+        {
+            "ReadNamespaceSlice" => new ReadValueId { NodeId = UaNodeIds.NamespaceArray, AttributeId = UaAttributeIds.Value, IndexRange = "0" },
+            "ReadAttributeEncoding" => new ReadValueId { NodeId = UaNodeIds.NamespaceArray, AttributeId = UaAttributeIds.BrowseName,
+                DataEncoding = new UaQualifiedName(0, UaXmlNames.DefaultBinary) },
+            _ => new ReadValueId { NodeId = UaNodeIds.ServerDiagnosticsEnabledFlag, AttributeId = UaAttributeIds.Value }
+        };
+        var response = await _client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { item } }, cancellationToken);
+        Good(response.ResponseHeader.ServiceResult);
+        if (response.Results is not { Length: 1 } results)
+            throw new InvalidOperationException("Read returned an incomplete standard node result.");
+        var result = results[0];
+        var valid = _workload switch
+        {
+            "ReadNamespaceSlice" => result.StatusCode == UaStatusCodes.Good && result.Value is { Type: UaBuiltInType.String, IsArray: true, Value: string[] { Length: 1 } uris }
+                && uris[0] == UaBinarySchema.UaNamespaceUri,
+            "ReadAttributeEncoding" => result.StatusCode == UaStatusCodes.BadDataEncodingInvalid
+                && result.Value is null or { Type: UaBuiltInType.Null },
+            _ => result.StatusCode == UaStatusCodes.Good && result.Value is { Type: UaBuiltInType.Boolean, IsArray: false } flag
+                && flag.GetBoolean() == TransportContract.DiagnosticsEnabled
+        };
+        if (!valid || result.SourceTimestamp != null || result.ServerTimestamp != null)
+            throw new InvalidOperationException("Read did not preserve the standard node value, status and timestamps.");
+    }
+
     /// <summary>执行完整业务样本；多服务生命周期及并发分支均完成全部响应校验后返回。</summary>
     public async ValueTask InvokeAsync(int iteration, CancellationToken cancellationToken)
     {
@@ -171,6 +200,8 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
             await TranslateAsync(cancellationToken);
         else if (_workload == "RegisterRead")
             await RegisterReadAsync(cancellationToken);
+        else if (TransportContract.IsQueryWorkload(_workload))
+            await VerifyQueryRefusalAsync(cancellationToken);
         else if (_workload == "Call")
             await CallAsync(iteration, cancellationToken);
         else if (_workload is "FindServers" or "GetEndpoints")
@@ -179,6 +210,8 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
             await SessionLifecycleAsync(cancellationToken);
         else if (_workload == "ReadMixed")
             await ReadMixedAsync(cancellationToken);
+        else if (_workload is "ReadNamespaceSlice" or "ReadAttributeEncoding" or "ReadDiagnosticsFlag")
+            await ReadStandardNodeAsync(cancellationToken);
         else if (_workload == "WriteMixed")
             await WriteMixedAsync(iteration, cancellationToken);
         else if (_workload is "ReadConcurrent4" or "ReadConcurrent16")
@@ -791,9 +824,9 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
         if (filtered)
             filter.WhereClause = new ContentFilter { Elements = new[] { new ContentFilterElement
                 { FilterOperator = FilterOperator.GreaterThanOrEqual, FilterOperands = new[]
-                    { UaMessageEncoding.EncodeExtension(EventField("Severity")),
-                        UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(HistoryContract.EventSeverityThreshold) }) } } } };
-        var details = UaMessageEncoding.EncodeExtension(new ReadEventDetails { Filter = filter,
+                    { UaExtensionObject.FromModel(EventField("Severity")),
+                        UaExtensionObject.FromModel(new LiteralOperand { Value = UaVariant.FromUInt16(HistoryContract.EventSeverityThreshold) }) } } } };
+        var details = UaExtensionObject.FromModel(new ReadEventDetails { Filter = filter,
             StartTime = HistoryContract.Origin.AddSeconds(reverse ? _batchSize - 1 : 0),
             EndTime = HistoryContract.Origin.AddSeconds(reverse ? -1 : _batchSize), NumValuesPerNode = paged ? HistoryContract.PageSize : (uint)_batchSize });
         var total = filtered ? (_batchSize + 1) / 2 : _batchSize;
@@ -1401,6 +1434,43 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
                 || result.Targets[0].RemainingPathIndex != uint.MaxValue)
                 throw new InvalidOperationException("Translate did not preserve the complete target path.");
         }
+    }
+
+    /// <summary>发送真实查询请求，核对标准服务状态后在原会话读取标量并消费完整结果。</summary>
+    private async ValueTask VerifyQueryRefusalAsync(CancellationToken cancellationToken)
+    {
+        uint status;
+        try
+        {
+            if (_workload == "QueryFirst")
+            {
+                var response = await _client.QueryFirstAsync(new QueryFirstRequest
+                {
+                    MaxDataSetsToReturn = 1, MaxReferencesToReturn = 1,
+                    NodeTypes = new[] { new NodeTypeDescription
+                    {
+                        TypeDefinitionNode = new UaExpandedNodeId(UaNodeIds.BaseObjectType), IncludeSubTypes = true,
+                        DataToReturn = new[] { new QueryDataDescription { AttributeId = UaAttributeIds.NodeId, RelativePath = new RelativePath() } }
+                    } }
+                }, cancellationToken);
+                status = response.ResponseHeader.ServiceResult;
+            }
+            else
+            {
+                var response = await _client.QueryNextAsync(new QueryNextRequest
+                {
+                    ReleaseContinuationPoint = _workload == "QueryNextRelease", ContinuationPoint = "unknown-query-cursor"u8.ToArray()
+                }, cancellationToken);
+                status = response.ResponseHeader.ServiceResult;
+            }
+        }
+        catch (UaException error) when (error.IsServiceResponse)
+        {
+            status = error.StatusCode;
+        }
+        if (status != UaStatusCodes.BadServiceUnsupported)
+            throw new InvalidOperationException($"Expected BadServiceUnsupported from {_workload}, received {status:X8}.");
+        await ReadValuesAsync(0, 0, cancellationToken);
     }
 
     /// <summary>注册、通过返回的身份实际读值并注销组成一次操作，避免只测没有消费的别名响应。</summary>

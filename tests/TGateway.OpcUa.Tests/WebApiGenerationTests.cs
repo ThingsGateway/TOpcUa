@@ -17,11 +17,6 @@ namespace TGateway.OpcUa.Tests;
 /// <summary>真实运行增量生成器并编译独立WebApi目录，验证源模型变更、未知服务和空服务集的静态边界。</summary>
 public sealed class WebApiGenerationTests
 {
-    /// <summary>平台和正式驱动仅提供元数据，生成目录的消费不调用反射执行。</summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
     /// <summary>测试声明的厂商探针身份只用于验证未知服务不会自动进入标准路由。</summary>
     private const uint ProbeRequestDataType = 500001, ProbeRequestEncoding = 500002, ProbeResponseDataType = 500003, ProbeResponseEncoding = 500004;
 
@@ -35,7 +30,7 @@ public sealed class WebApiGenerationTests
         using var input = typeof(WebApiGenerationTests).Assembly.GetManifestResourceStream("ProtocolSchema.xml")!;
         var schema = XDocument.Load(input);
         var original = new GeneratorInput("ProtocolSchema.xml", schema.ToString());
-        var compilation = CSharpCompilation.Create("WebApiConsumer", references: References,
+        var compilation = CSharpCompilation.Create("WebApiConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaProtocolGenerator().AsSourceGenerator() }, new[] { original });
         driver = driver.RunGenerators(compilation);
@@ -66,7 +61,7 @@ public sealed class WebApiGenerationTests
     [Test]
     public void AnEmptyProtocolServiceSetCompilesWithoutPhantomRoutes()
     {
-        var compilation = CSharpCompilation.Create("EmptyWebApiConsumer", references: References,
+        var compilation = CSharpCompilation.Create("EmptyWebApiConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaProtocolGenerator().AsSourceGenerator() },
             new[] { new GeneratorInput("ProtocolSchema.xml", "<Protocol />") });
@@ -84,7 +79,7 @@ public sealed class WebApiGenerationTests
                 new XAttribute("DataTypeId", ProbeStructureDataType), new XAttribute("BinaryId", ProbeStructureEncoding),
                 new XElement("Field", new XAttribute("Name", "Samples"), new XAttribute("Type", "Temperature"), new XAttribute("Array", true), new XAttribute("Optional", true)))));
         var original = new GeneratorInput("ProtocolSchema.xml", model.ToString());
-        var compilation = CSharpCompilation.Create("SchemaConsumer", references: References,
+        var compilation = CSharpCompilation.Create("SchemaConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaProtocolGenerator().AsSourceGenerator() }, new[] { original });
         driver = driver.RunGenerators(compilation);
@@ -106,7 +101,7 @@ public sealed class WebApiGenerationTests
         Assert.That(fields.TryGetProperty("EncodingMask", out _), Is.False);
     }
 
-    /// <summary>只读Roslyn的UTF8字面量并使用独立JSON解析器，不反射加载或执行生成程序集。</summary>
+    /// <summary>从生成目录取出 UTF-8 字面量并解析其中的 JSON 文档。</summary>
     private static JsonDocument GeneratedDocument(GeneratorDriver driver)
     {
         var output = driver.GetRunResult().Results.Single().GeneratedSources.Single(source => source.HintName == "UaWebApiCatalog.g.cs");
@@ -115,7 +110,7 @@ public sealed class WebApiGenerationTests
         return JsonDocument.Parse(((LiteralExpressionSyntax)property.ExpressionBody!.Expression).Token.ValueText);
     }
 
-    /// <summary>只编译目录和同轮具名身份，使用Roslyn语法与符号核对路由数量，不通过反射读取静态数组。</summary>
+    /// <summary>编译目录及其引用的具名标识，核对生成的路由数量。</summary>
     private static string AssertCatalogCompiles(GeneratorDriver driver, CSharpCompilation compilation, int routeCount)
     {
         var result = driver.GetRunResult();

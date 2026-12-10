@@ -51,15 +51,21 @@ public sealed class HistoryCountWindowTests
         else Assert.That(value.Value!.Value.GetInt32(), Is.EqualTo(expected));
     }
 
-    /// <summary>裁剪只降低快照成本，不能把既有全库条数拒绝改成窗口配额。</summary>
+    /// <summary>Count 按窗口内记录检查预算，窗口扩展至第二条记录时拒绝整次请求。</summary>
     [Test]
-    public async Task NarrowWindowStillHonorsWholeSeriesLimit()
+    public async Task CountChargesOnlyTheSelectedWindow()
     {
         using var store = new UaMemoryHistoryStore(new UaHistoryOptions { MaximumProcessedRawValues = 1 });
         await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(0, 1), HistoryStoreTests.Value(10, 2));
         var details = HistoryAggregateTests.Details(UaNodeIdValues.AggregateFunctionCount);
         details.EndTime = HistoryStoreTests.Origin.AddSeconds(1);
-        var exception = Assert.Throws<UaException>(() => store.OpenReaderAsync(HistoryStoreTests.NodeId, details).GetAwaiter().GetResult());
+        using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, details);
+        var count = (await reader.ReadAsync(1)).DataValues.Single();
+        Assert.That(count.StatusCode, Is.EqualTo(Calculated));
+        Assert.That(count.Value!.Value.GetInt32(), Is.EqualTo(1));
+
+        details.EndTime = HistoryStoreTests.Origin.AddSeconds(11);
+        var exception = await Assert.ThrowsAsync<UaException>(async () => { using var oversized = await store.OpenReaderAsync(HistoryStoreTests.NodeId, details); });
         Assert.That(exception!.StatusCode, Is.EqualTo(UaStatusCodes.BadTooManyOperations));
     }
 

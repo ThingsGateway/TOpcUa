@@ -48,7 +48,6 @@ public sealed class UaConditionCache
     public bool Apply(uint subscriptionId, EventFieldList notification)
     {
         ArgumentOutOfRangeException.ThrowIfZero(subscriptionId);
-        ArgumentNullException.ThrowIfNull(notification);
         if (notification.EventFields is not { } fields || fields.Length != UaConditionEventLayout.Count) throw Invalid();
         if (UaConditionEvent.Scalar(fields, UaConditionEventLayout.EventType, UaBuiltInType.NodeId).Value is not UaNodeId type || type.IsNull) throw Invalid();
         var control = type == UaNodeIds.RefreshStartEventType || type == UaNodeIds.RefreshEndEventType

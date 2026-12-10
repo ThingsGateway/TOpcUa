@@ -1,5 +1,4 @@
 using System;
-using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -31,7 +30,7 @@ public sealed class HistoryValueSequenceTests
             new UaDataValue(new UaVariant(UaBuiltInType.Double, new[] { double.NaN, -0.0 }, true, new[] { 1, 2 }))
         } };
         var encoded = UaMessageEncoding.EncodeExtension(input);
-        if (segmented) encoded = Segmented(encoded);
+        if (segmented) encoded = SegmentedExtensionBody.Split(encoded);
         var retained = new List<UaDataValue>();
         var count = UaProtocolCodec.ReadHistoryDataSequence(encoded, (index, value) =>
         {
@@ -52,7 +51,7 @@ public sealed class HistoryValueSequenceTests
             { DataValues = new[] { new UaDataValue(UaVariant.FromInt32(9)) } }).Body!;
         var mutable = UaMessageEncoding.EncodeExtension(new HistoryData
             { DataValues = new[] { new UaDataValue(UaVariant.FromInt32(7)) } });
-        if (segmented) mutable = Segmented(mutable);
+        if (segmented) mutable = SegmentedExtensionBody.Split(mutable);
         replacement.CopyTo(mutable.Body!, 0);
         UaProtocolCodec.ReadHistoryDataSequence(mutable, static (_, value) => Assert.That(value.Value!.Value.GetInt32(), Is.EqualTo(9)));
         Array.Clear(encoded.Body!);
@@ -146,7 +145,7 @@ public sealed class HistoryValueSequenceTests
                 UpdateType = (HistoryUpdateType)127, UserName = "用户😀" } }
         };
         var encoded = UaMessageEncoding.EncodeExtension(input);
-        if (segmented) encoded = Segmented(encoded);
+        if (segmented) encoded = SegmentedExtensionBody.Split(encoded);
         var counts = UaProtocolCodec.ReadHistoryModifiedEventSequence(encoded, static (index, missing, fields) =>
         {
             Assert.That(missing, Is.EqualTo(index == 0));
@@ -384,16 +383,5 @@ public sealed class HistoryValueSequenceTests
                 Assert.That(value.Value!.Value.GetInt32(), Is.EqualTo(replayed++));
             }, static (_, _, _, _) => { });
         Assert.That(replayed, Is.EqualTo(count));
-    }
-
-    /// <summary>每字节独占分段强制多字节字段跨段读取，公开正文仍按同一所有权规则物化。</summary>
-    private static UaExtensionObject Segmented(UaExtensionObject value)
-    {
-        var body = value.Body!;
-        var first = new UaMessageSegment(body.AsMemory(0, 1), 0);
-        var last = first;
-        for (var index = 1; index < body.Length; index++) last = last.Append(body.AsMemory(index, 1));
-        return UaExtensionObject.FromOwnedBody(value.EncodingId, value.Encoding,
-            new ReadOnlySequence<byte>(first, 0, last, last.Memory.Length));
     }
 }

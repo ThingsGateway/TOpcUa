@@ -14,9 +14,9 @@ python eng/run_benchmarks.py --suite all --job Quick
 python eng/run_benchmarks.py --suite all --job Medium
 ```
 
-`numeric` 选择数值数组，`datavalue` 选择批量数据值，`builtin` 选择完整内置值 Binary 形状，`text` 选择 JSON 三种映射和 XML，`diagnostic` 选择诊断信息，`security` 选择双方密钥派生，`identity` 选择用户名密码验证，`certificate` 选择用户证书证明验证，`nodeid` 选择节点文本格式化，`strings` 选择批量名称解码，`node-decode` 选择节点身份解码，`segmented-scalar` 选择跨段标量解码，`string-lifetime` 选择不同生命周期的字符串解码，`opaque-decode` 选择不同大小和分段边界的不透明节点解码，`localized` 选择本地化文本解码，`event-fields` 选择六字段事件解码，`union` 选择动态 Union 实例、Binary 编解码、复制与内容比较，`all` 选择全部十七类。
+`numeric` 选择数值数组，`datavalue` 选择批量数据值，`builtin` 选择完整内置值 Binary 形状，`text` 选择 JSON 三种映射和 XML，`diagnostic` 选择诊断信息，`security` 选择双方密钥派生，`identity` 选择用户名密码验证，`certificate` 选择用户证书证明验证，`nodeid` 选择节点文本格式化，`strings` 选择批量名称解码，`node-decode` 选择节点身份解码，`segmented-scalar` 选择跨段标量解码，`string-lifetime` 选择不同生命周期的字符串解码，`opaque-decode` 选择不同大小和分段边界的不透明节点解码，`localized` 选择本地化文本解码，`event-fields` 选择六字段事件解码，`union` 选择动态 Union 实例、Binary 编解码、复制与内容比较，`service-messages` 选择 1、100、1,000 个节点的完整 Read 和 Write 请求的 Binary 编解码，`all` 选择全部十八类。
 
-Dry 只检查执行与数据等价。Quick 固定一个进程启动、三轮预热、五轮 100 毫秒测量，用于开发反馈；Short 使用 BDN 短作业，Medium 用于较长采样。全套 5196 个基准用例的 Medium 作业可能需要数十小时；执行前按用例数、所选作业和机器负载安排预算，少量样本不能推导稳定的尾延迟或显著性结论。微基准用例数不代表协议能力或端到端性能覆盖完成。
+Dry 只检查执行与数据等价。Quick 固定一个进程启动、三轮预热、五轮 100 毫秒测量，用于开发反馈；Short 使用 BDN 短作业，Medium 用于较长采样。全套 5,220 个基准用例的 Medium 作业可能需要数十小时；执行前按用例数、所选作业和机器负载安排预算，少量样本不能推导稳定的尾延迟或显著性结论。微基准用例数不代表协议能力或端到端性能覆盖完成。
 
 | 选择 | 独立输入 | 基准用例数 |
 | --- | ---: | ---: |
@@ -37,6 +37,7 @@ Dry 只检查执行与数据等价。Quick 固定一个进程启动、三轮预�
 | `localized` | 9种文本分布，每次1或256个标量 | 36 |
 | `event-fields` | 3种消息分布，每次1或256个六字段事件 | 12 |
 | `union` | 3种字段规模 × 8类值操作 | 48 |
+| `service-messages` | Read、Write 请求各 3 种节点规模 | 24 |
 
 编码类每个输入分别计量双实现的编码与解码；安全类分别计量双实现的验证或派生。微基准结果只反映对应输入与操作，不能推导完整 Client/Server 的端到端延迟、吞吐或进程内存。
 
@@ -82,6 +83,8 @@ python eng/run_benchmarks.py --suite union --job Medium
 | `NodeIdFormattingBenchmarks` | Numeric / String / Guid / Opaque 的零与最大命名空间，另含1 KiB Opaque | 两侧从相同规范文本构造节点，格式化返回完整自有字符串，重新解析后保持身份 |
 | `UnicodeDecodingBenchmarks` | 每次256个ASCII、中文、emoji或长名称 | 区分重复、交替、混合空值和不重复输入，逐字段检查完整内容与解码所有权 |
 | `NodeIdentityDecodingBenchmarks` | 12种分布，每次1或256个Numeric / String / Guid / Opaque节点 | 双方从同一Variant标量流交付节点对象，核对完整线字节、节点值及源缓冲清空后的所有权 |
+| `LocalizedTextDecodingBenchmarks` | 9 种分布，每次 1 或 256 个文本 | 双方从 Variant 对象入口取得本地化文本，逐项消费语言和正文 |
+| `EventFieldDecodingBenchmarks` | 3 种消息分布，每次 1 或 256 条事件 | 类型节点、来源节点和消息文本均从对象入口取得。两侧读取各自独占的事件标识，消费相同的时标和严重度 |
 | `SegmentedScalarDecodingBenchmarks` | 10种标量，每次256个字段，1 / 7 / 64字节分段 | 双方独立编码并逐字段比较；完整消费相同序列，官方流包装成本保留 |
 | `StringLifetimeDecodingBenchmarks` | ASCII / Unicode，每次1 / 256个字段，5种生命周期及连续 / 分段输入 | 双方独立推进同一报文序列，轮转唯一值跨越4096个身份，分别记录固定输入与持续变化输入 |
 | `OpaqueNodeIdDecodingBenchmarks` | 1 KiB / 64 KiB / 256 KiB不透明标识 | 连续、长度前缀跨段、正文跨段、尾字节跨段；官方连续输入使用数组入口，跨段使用同一输入的可定位流，流包装、读取器和独占结果均计入操作 |
@@ -210,6 +213,9 @@ python eng/run_transport_benchmarks.py --workload all --operations 1000 --repeti
 | --- | --- |
 | `Read` | 一次读取1/100/1000个Double，核对每项状态、类型、顺序、值与约定时标 |
 | `ReadConcurrent4` / `ReadConcurrent16` | 同一Session同时提交4/16个读取，每个请求包含1/100/1000个Double并使用不同的节点起点；逐项校验全部响应，等待所有请求完成后才进入下一次操作 |
+| `ReadNamespaceSlice` | 在已有会话上以 `IndexRange=0` 读取 NamespaceArray，校验单元素字符串数组和标准命名空间 URI。使用 `--batch 1` |
+| `ReadAttributeEncoding` | 读取 BrowseName 属性时指定 Default Binary，校验 `BadDataEncodingInvalid`、空值和无时标。使用 `--batch 1` |
+| `ReadDiagnosticsFlag` | 读取标准节点 ServerDiagnostics.EnabledFlag，核对 Boolean 标量的值和时标。使用 `--batch 1` |
 | `WriteRead` | 先真实写入不同位置的确定值，再真实读回全部变量；每逻辑操作包含两个服务 |
 | `ReadMixed` | 每组输入读取正常值、缺失节点和不适用于变量的属性，检查准确逐项状态、空错误正文与顺序，再完整读取正常批次；每逻辑操作包含两个服务 |
 | `WriteMixed` | 每组输入依次写入正常值、缺失节点和正常节点的错误类型，逐项核对成功及拒绝；随后完整读回正常值，确认失败项没有污染成功项且原会话可继续使用 |
@@ -217,6 +223,7 @@ python eng/run_transport_benchmarks.py --workload all --operations 1000 --repeti
 | `BrowsePaged` | 每页100项，真实调用 BrowseNext 消费全部1000项，检查跨页唯一性与最终续点释放 |
 | `Translate` | 翻译1/100/1000条相对路径，逐项核对准确目标及完整路径消费 |
 | `RegisterRead` | 注册1/100/1000个节点，使用返回身份真实读回，最后注销全部身份 |
+| `QueryFirst` / `QueryNext` / `QueryNextRelease` | 分别请求首次查询、继续或释放未知游标。每次核对 `BadServiceUnsupported`，再从同一会话读取并验证一个 Double 值。每项使用 `--batch 1` |
 | `Call` | 使用变化的Int32参数调用求和方法，核对准确Int64输出 |
 | `FindServers` / `GetEndpoints` | 真实发现请求，核对应用身份、描述、端点和匿名策略 |
 | `SessionLifecycle` | 已有通道上创建、激活另一Session、实际读取、关闭，然后确认原Session仍可读取；每操作五次服务调用，连接仍在准备阶段建立 |

@@ -31,13 +31,6 @@ public sealed class BinaryModelExportTests
     private static readonly string[] Namespaces = { UaBinarySchema.UaNamespaceUri, "urn:test:bsd:external", "urn:test:bsd:main" };
 
     /// <summary>
-    /// 消费实际产品程序集和当前框架引用，生成后的编译不使用测试自造运行时类型。
-    /// </summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
-    /// <summary>
     /// 导出的全部旧版布局重新解析后仍能独立解码黄金正文，枚举宽度、数组及跨 URI 引用逐项不变。
     /// </summary>
     [Test]
@@ -336,7 +329,7 @@ public sealed class BinaryModelExportTests
             item.SetAttributeValue("Value", long.MaxValue.ToString());
             inputs[1] = new GeneratorInput("Export0.bsd", dictionary.ToString());
         }
-        var compilation = CSharpCompilation.Create("InvalidEnumConsumer", references: References,
+        var compilation = CSharpCompilation.Create("InvalidEnumConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() }, inputs).RunGenerators(compilation);
         var result = driver.GetRunResult();
@@ -355,11 +348,11 @@ public sealed class BinaryModelExportTests
     }
 
     /// <summary>
-    /// 整包经过真实编译与错误诊断检查；返回编译语义供只读核对常量和生成字段，不反射执行业务。
+    /// 编译导出的整个二进制模型包，并返回成功的编译结果供检查常量和生成字段。
     /// </summary>
     private static CSharpCompilation Compile(UaBinaryModelPackage package)
     {
-        var compilation = CSharpCompilation.Create("ExportedBsdConsumer", references: References,
+        var compilation = CSharpCompilation.Create("ExportedBsdConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() }, Inputs(package));
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics);

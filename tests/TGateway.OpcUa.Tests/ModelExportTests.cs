@@ -52,9 +52,7 @@ public sealed class ModelExportTests
         Assert.That(mode.Element(ns + "DisplayName")!.Value, Is.EqualTo("故障"));
         Assert.That((string?)mode.Element(ns + "DisplayName")!.Attribute("Locale"), Is.EqualTo("zh-CN"));
         Assert.That(mode.Element(ns + "Description")!.Value, Is.EqualTo("Faulted state"));
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-            .Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase).Select(path => MetadataReference.CreateFromFile(path));
-        var compilation = CSharpCompilation.Create("ExportedModelConsumer", references: references,
+        var compilation = CSharpCompilation.Create("ExportedModelConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() },
             new[] { new GeneratorInput("Exported.NodeSet2.xml", Encoding.UTF8.GetString(bytes)) });
@@ -86,9 +84,7 @@ public sealed class ModelExportTests
         if (binary)
             inputs.AddRange(UaBinaryModelExporter.Export(descriptors, namespaces).Dictionaries.Values.Select((bytes, index) =>
                 new GeneratorInput("Export" + index + ".bsd", Encoding.UTF8.GetString(bytes.Span))));
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-            .Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase).Select(path => MetadataReference.CreateFromFile(path));
-        var compilation = CSharpCompilation.Create("InheritedXmlExport", references: references,
+        var compilation = CSharpCompilation.Create("InheritedXmlExport", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() }, inputs);
         driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics);

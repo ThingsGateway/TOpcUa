@@ -176,7 +176,7 @@ public sealed class UaNamespaceMetadataManager
             {
                 foreach (var item in pending) item.Registration.Publish(item.Snapshot, true);
                 Volatile.Write(ref _registrations, next);
-                Volatile.Write(ref _imported, null);
+                InvalidateImportedDirectory();
             }, cancellationToken);
         }
     }
@@ -249,7 +249,10 @@ public sealed class UaNamespaceMetadataManager
         }
     }
 
-    /// <summary>单次授权按索引取得稳定快照；原根删除后立即停止使用该默认值，不跟随同编号替代对象。</summary>
+    /// <summary>节点实际退役或命名空间目录发布后释放导入索引。已开始的读取保留自己的目录引用直到结束。</summary>
+    internal void InvalidateImportedDirectory() => Volatile.Write(ref _imported, null);
+
+    /// <summary>单次授权按索引取得稳定快照。发布导入索引后复核地址空间代次，回收与节点删除交错的旧索引。</summary>
     internal UaNamespaceMetadataSnapshot? Defaults(ushort index)
     {
         var registrations = Volatile.Read(ref _registrations);
@@ -266,9 +269,13 @@ public sealed class UaNamespaceMetadataManager
             var directory = Volatile.Read(ref _imported);
             if (directory == null || !directory.IsCurrent(_server.AddressSpace))
             {
-                var next = UaImportedNamespaceMetadataDirectory.Create(_server, registrations);
-                if (!next.IsCurrent(_server.AddressSpace)) continue;
-                directory = next; Volatile.Write(ref _imported, next);
+                directory = UaImportedNamespaceMetadataDirectory.Create(_server, registrations);
+                Volatile.Write(ref _imported, directory);
+                if (!directory.IsCurrent(_server.AddressSpace))
+                {
+                    Interlocked.CompareExchange(ref _imported, null, directory);
+                    continue;
+                }
             }
             var result = directory.Read(_server.AddressSpace, index);
             if (directory.IsCurrent(_server.AddressSpace)) return result;

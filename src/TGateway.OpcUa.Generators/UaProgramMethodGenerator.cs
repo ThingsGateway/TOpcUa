@@ -37,7 +37,7 @@ public sealed class UaProgramMethodGenerator : IIncrementalGenerator
             using var source = new StringReader(texts[0]);
             using var reader = XmlReader.Create(source, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             var root = XElement.Load(reader);
-            if (root.Name != "ProgramMethods" || root.HasAttributes || !root.HasElements || HasText(root))
+            if (root.Name != "ProgramMethods" || root.HasAttributes || !root.HasElements || UaModelDeclaration.HasText(root))
                 throw new InvalidOperationException("Expected a nonempty ProgramMethods declaration.");
             var names = new HashSet<string>(StringComparer.Ordinal);
             var declarations = new StringBuilder();
@@ -52,7 +52,7 @@ public sealed class UaProgramMethodGenerator : IIncrementalGenerator
                     "Halt" => "RunningToHalted SuspendedToHalted ReadyToHalted", "Reset" => "HaltedToReady SuspendedToReady", _ => null
                 };
                 var description = (string?)element.Attribute("Description");
-                if (element.Name != "Method" || element.HasElements || HasText(element) || element.Attributes().Count() != 3 || expected == null
+                if (element.Name != "Method" || element.HasElements || UaModelDeclaration.HasText(element) || element.Attributes().Count() != 3 || expected == null
                     || !names.Add(name!) || (string?)element.Attribute("Transitions") != expected || string.IsNullOrWhiteSpace(description)
                     || description!.IndexOfAny(new[] { '<', '>', '\r', '\n', '\u0085', '\u2028', '\u2029' }) >= 0)
                     throw new InvalidOperationException("A program method name, cause mapping, or description is invalid or duplicated.");
@@ -73,7 +73,4 @@ public sealed class UaProgramMethodGenerator : IIncrementalGenerator
             output.ReportDiagnostic(Diagnostic.Create(InvalidSchema, Location.None, exception.Message));
         }
     }
-
-    /// <summary>声明正文只允许元素和空白，避免拼错参数或注入文本被静默丢弃。</summary>
-    private static bool HasText(XElement element) => element.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value));
 }

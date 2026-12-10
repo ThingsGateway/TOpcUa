@@ -77,7 +77,9 @@ internal static class UaXmlProtocolEmitter
             var controlField = type.Kind == "Union" ? "SwitchField" : optional.Length != 0 ? "EncodingMask" : null;
             builder.Append("    /// <summary>\n    /// 编码").Append(type.Name).Append("，包装名称由声明字段决定，null 与空结构分别保留。\n    /// </summary>\n")
                 .Append("    public static void Write").Append(type.Name).Append("(UaXmlWriter writer, string name, ").Append(type.Name)
-                .Append("? value, string namespaceUri = UaXmlNames.TypesNamespace)\n    {\n        writer.StartElement(name, namespaceUri);\n        if (value == null) writer.WriteNull();\n        else\n        {\n");
+                .Append(type.ValueRecord ? "? optional" : "? value")
+                .Append(", string namespaceUri = UaXmlNames.TypesNamespace)\n    {\n        writer.StartElement(name, namespaceUri);\n        if (")
+                .Append(type.ValueRecord ? "optional is not { } value" : "value == null").Append(") writer.WriteNull();\n        else\n        {\n");
             if (type.Kind == "Union") builder.Append("            writer.WriteUInt32(\"SwitchField\", 0);\n");
             if (optional.Length != 0)
                 builder.Append("            writer.WriteUInt32(\"EncodingMask\", ").Append(UaProtocolGenerator.OptionalMaskExpression(fields)).Append(");\n");
@@ -88,7 +90,7 @@ internal static class UaXmlProtocolEmitter
                 if (field.IsOptional) builder.Append("            if (value.Has").Append(field.Name).Append(")\n            {\n");
                 builder.Append("            ");
                 if (field.IsArray)
-                    builder.Append("writer.WriteArray(\"").Append(field.Name).Append("\", ").Append(target)
+                    builder.Append(field.UsesPublicPage ? "writer.WriteList(\"" : "writer.WriteArray(\"").Append(field.Name).Append("\", ").Append(target)
                         .Append(", static (writer, item) => ").Append(WriteExpression(model, resolved, resolved, "item")).Append(");\n");
                 else
                     builder.Append(WriteExpression(model, resolved, field.Name, target)).Append(";\n");

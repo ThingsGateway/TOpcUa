@@ -29,7 +29,7 @@ public sealed class ComplexTypeLoaderTests
         var id = new UaNodeId(100, 1);
         var transport = new UaTypeDiscoveryTransport(async (request, token) =>
         {
-            if (request is BrowseRequest) return new BrowseResponse { Results = new[] { new BrowseResult() } };
+            if (request is BrowseRequest) return new BrowseResponse { ResponseHeader = new(), Results = new[] { new BrowseResult() } };
             var read = (ReadRequest)request;
             if (read.NodesToRead![0].NodeId == UaNodeIds.NamespaceArray)
             {
@@ -72,7 +72,7 @@ public sealed class ComplexTypeLoaderTests
         var reads = 0;
         var transport = new UaTypeDiscoveryTransport(async (request, token) =>
         {
-            if (request is BrowseRequest) return new BrowseResponse { Results = new[] { new BrowseResult() } };
+            if (request is BrowseRequest) return new BrowseResponse { ResponseHeader = new(), Results = new[] { new BrowseResult() } };
             var read = (ReadRequest)request;
             if (read.NodesToRead![0].NodeId == UaNodeIds.NamespaceArray)
             {
@@ -113,13 +113,14 @@ public sealed class ComplexTypeLoaderTests
         var attempts = 0;
         var transport = new UaTypeDiscoveryTransport((request, _) =>
         {
-            if (request is BrowseRequest) return Task.FromResult<IUaServiceResponse>(new BrowseResponse { Results = new[] { new BrowseResult() } });
+            if (request is BrowseRequest) return Task.FromResult<IUaServiceResponse>(new BrowseResponse { ResponseHeader = new(), Results = new[] { new BrowseResult() } });
             var read = (ReadRequest)request;
             if (read.NodesToRead![0].NodeId == UaNodeIds.NamespaceArray)
                 return Task.FromResult<IUaServiceResponse>(Namespaces("urn:types"));
             if (++attempts == 1)
                 return Task.FromResult<IUaServiceResponse>(new ReadResponse
                 {
+                    ResponseHeader = new(),
                     Results = new[] { new UaDataValue(null, UaStatusCodes.BadNodeIdUnknown), new UaDataValue(new UaVariant(UaBuiltInType.QualifiedName, new UaQualifiedName(1, "Sample"))),
                         new UaDataValue(null, UaStatusCodes.BadNodeIdUnknown) }
                 });
@@ -164,6 +165,7 @@ public sealed class ComplexTypeLoaderTests
             }),
             [counter] = new ReadResponse
             {
+                ResponseHeader = new(),
                 Results = new[] { new UaDataValue(null, UaStatusCodes.BadAttributeIdInvalid),
                     new UaDataValue(new UaVariant(UaBuiltInType.QualifiedName, new UaQualifiedName(2, "Counter"))),
                     new UaDataValue(new UaVariant(UaBuiltInType.Boolean, false)) }
@@ -175,6 +177,7 @@ public sealed class ComplexTypeLoaderTests
             ReadRequest read => responses[read.NodesToRead![0].NodeId],
             BrowseRequest browse => new BrowseResponse
             {
+                ResponseHeader = new(),
                 Results = new[] { new BrowseResult { References = new[] { new ReferenceDescription
                 {
                     NodeId = new UaExpandedNodeId(browse.NodesToBrowse![0].NodeId == mode ? UaNodeIds.Enumeration : UaNodeIds.UInt64)
@@ -225,7 +228,7 @@ public sealed class ComplexTypeLoaderTests
         var values = new string[customUris.Length + 1];
         values[0] = "http://opcfoundation.org/UA/";
         customUris.CopyTo(values, 1);
-        return new ReadResponse { Results = new[] { new UaDataValue(new UaVariant(UaBuiltInType.String, values, true)) } };
+        return new ReadResponse { ResponseHeader = new(), Results = new[] { new UaDataValue(new UaVariant(UaBuiltInType.String, values, true)) } };
     }
 
     /// <summary>
@@ -235,6 +238,7 @@ public sealed class ComplexTypeLoaderTests
     {
         return new ReadResponse
         {
+            ResponseHeader = new(),
             Results = new[]
             {
                 new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(definition))),

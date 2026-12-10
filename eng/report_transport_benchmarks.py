@@ -56,7 +56,8 @@ def metrics(run):
     count = result["successfulOperations"]
     if run["status"] != "passed" or result["failure"] is not None or count != result["requestedOperations"] or count != result["attemptedOperations"]:
         raise ValueError("A failed or incomplete direction cannot be used for successful performance pairing.")
-    if len(result["latencyTicks"]) != count or count <= 0 or not run["externalMemory"]["samples"]:
+    samples = run["externalMemory"]["samples"]
+    if len(result["latencyTicks"]) != count or count <= 0 or not samples:
         raise ValueError("The raw latency or memory observations are incomplete.")
     server = {item["kind"]: item for item in run["serverProcess"]["messages"]}
     client = {item["kind"]: item for item in run["clientProcess"]["messages"]}
@@ -70,10 +71,15 @@ def metrics(run):
                   p50Milliseconds=percentile(milliseconds, 0.50), p95Milliseconds=percentile(milliseconds, 0.95),
                   p99Milliseconds=percentile(milliseconds, 0.99), maximumMilliseconds=max(milliseconds))
     output["clientProcess"] = process_metrics(result["before"], result["after"], result["afterCollection"], client["client-closed"]["snapshot"],
-                                                count, run["externalMemory"]["samples"], "client")
+                                                count, samples, "client")
     output["serverProcess"] = process_metrics(server["server-begin"]["snapshot"], server["server-end"]["snapshot"],
                                                 server["server-end"]["afterCollection"], server["server-closed"]["snapshot"],
-                                                count, run["externalMemory"]["samples"], "server")
+                                                count, samples, "server")
+    # 两个 PID 由同一次外部采样依次读取。逐点相加，才能保留两端内存变化的对应关系。
+    output["combinedProcess"] = {
+        "sampledWindowPeakPrivateBytes": max(point["client"]["privateBytes"] + point["server"]["privateBytes"] for point in samples),
+        "sampledWindowPeakWorkingSetBytes": max(point["client"]["workingSetBytes"] + point["server"]["workingSetBytes"] for point in samples)
+    }
     return output
 
 
@@ -99,11 +105,14 @@ def comparison(rows, label, official_direction, candidate_direction, role):
                        "p99Ratio": measured["p99Milliseconds"] / baseline["p99Milliseconds"],
                        "allocatedBytesRatio": measured_cost / baseline_cost if baseline_cost else None,
                        "allocationBelowHalf": measured_cost < baseline_cost * 0.5 if baseline_cost else False}
-        for name in ["managedAfterCollectionBytes", "privateAfterCollectionBytes", "workingSetAfterCollectionBytes",
-                     "sampledWindowPeakPrivateBytes", "sampledWindowPeakWorkingSetBytes"]:
+        for name in ["managedAfterCollectionBytes", "privateAfterCollectionBytes", "workingSetAfterCollectionBytes"]:
             before = sum(baseline[owner + "Process"][name] for owner in role)
             after = sum(measured[owner + "Process"][name] for owner in role)
             observation[name + "Ratio"] = after / before if before else None
+        peak_scope = "combinedProcess" if len(role) == 2 else role[0] + "Process"
+        for name in ["sampledWindowPeakPrivateBytes", "sampledWindowPeakWorkingSetBytes"]:
+            before = baseline[peak_scope][name]
+            observation[name + "Ratio"] = measured[peak_scope][name] / before if before else None
         observations.append(observation)
     names = [name for name in observations[0] if name.endswith("Ratio") or name == "throughputSpeedup"]
     # 每一轮都须满足独立内存目标，不能用中位数掩盖某轮明显超限或缺失的指标。
@@ -172,7 +181,7 @@ def report(folder, destination):
              f"本轮每个方向重复{manifest['repetitions']}次；最终合同至少需要{REQUIRED_REPETITIONS}次有效重复。次数不足时，即使本轮比值低于0.5，也仅记为局部观察。", "",
              "本结果只覆盖上列真实执行的负载和参数。其它传输、保护模式、身份、并发及未列出的行为仍需独立测量，不能据此认定116项能力、389个场景族或B01～B09整体完成。",
              "连接与准备阶段不计入操作耗时，准备归档的HistoryUpdate不构成更新性能测量。", "",
-             "## 相同业务的逐轮配对", "", "数值为各轮比值的中位数。吞吐倍数越大越好；其余为新实现/官方，越小越好。进程内存按该行指定角色比较，整栈行为两进程求和。", "",
+             "## 相同业务的逐轮配对", "", "数值为各轮比值的中位数。吞吐倍数越大越好，其余为新实现/官方。整栈回收后内存取两端回收快照之和，整栈窗口峰值取同次采样两端之和的最大值。", "",
              "| 负载 | 批量 | 策略/模式/身份 | 对照方式 | 吞吐倍数 | p99比 | 分配比 | GC后托管比 | GC后Private比 | GC后WorkingSet比 | 窗口Private峰值比 | 窗口WorkingSet峰值比 |",
              "| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for pair in pairs:

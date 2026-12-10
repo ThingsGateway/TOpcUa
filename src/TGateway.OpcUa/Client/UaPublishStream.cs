@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using System.Threading.Tasks;
 
 using TGateway.OpcUa.Protocol;
 
@@ -23,9 +24,9 @@ public sealed class UaPublishStream
     private static readonly UaNodeId EventNotificationEncoding = new(new EventNotificationList().BinaryEncodingId);
 
     /// <summary>
-    /// 借用调用方拥有的会话传输，流结束不关闭会话或删除订阅。
+    /// 发布流借用的服务传输。模型装载器使用同一实例登记监听，传输的生命周期由调用方管理。
     /// </summary>
-    private readonly IUaServiceTransport _transport;
+    public IUaServiceTransport Transport { get; }
 
     /// <summary>
     /// 消费者与游标配置共用此锁，不在锁中等待网络或执行用户迭代器代码。
@@ -53,9 +54,27 @@ public sealed class UaPublishStream
     private readonly int _maximumRecoverableGap;
 
     /// <summary>
-    /// 一个流实例仅允许一个活动消费者，保证游标、确认与网络响应次序一致。
+    /// 每个流最多有一项发布读取或订阅变更在途，保证网络回执、游标和恢复定义顺序一致。
     /// </summary>
-    private bool _reading;
+    private bool _busy;
+
+    /// <summary>发生不可重传缺口或对端终止通知的订阅编号。恢复该组时从新的发布序列重新取得初值。</summary>
+    public uint UnrecoverableSubscriptionId { get; private set; }
+
+    /// <summary>显式登记的恢复定义与发布游标同寿命，纯协议读取不分配这个目录。</summary>
+    private Dictionary<uint, UaRecoverableSubscription>? _registrations;
+
+    /// <summary>在开始重连前取得恢复计划，活动发布消费者必须先退出。</summary>
+    internal UaRecoverableSubscription[] GetRegistrations(UaClient owner)
+    {
+        if (!ReferenceEquals(owner, Transport is UaSessionTransport bound ? bound.Client : Transport))
+            throw new ArgumentException("The notification stream belongs to a different client.");
+        return _registrations == null ? [] : [.. _registrations.Values];
+    }
+
+    /// <summary>将读取预算传给替代会话上的新流。</summary>
+    internal UaPublishStream ForReplacement(IUaServiceTransport transport)
+        => new(transport, _maximumSubscriptions, _maximumRecoverableGap);
 
     /// <summary>
     /// 只有显式监控模型时才分配目录，订阅和客户端句柄共同决定通知归属。
@@ -70,25 +89,102 @@ public sealed class UaPublishStream
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentOutOfRangeException.ThrowIfLessThan(maximumSubscriptions, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(maximumRecoverableGap, 1);
-        _transport = transport;
+        Transport = transport;
         _maximumSubscriptions = maximumSubscriptions;
         _maximumRecoverableGap = maximumRecoverableGap;
     }
 
     /// <summary>
-    /// 枚举开始前注册或恢复订阅游标；新建订阅从一开始，转移订阅可使用持久记录的下一序号。
+    /// 设置已有订阅的下一条交付序号。新订阅从一开始，转移后的订阅可沿用已保存的游标。
     /// </summary>
+    /// <remarks>此方法只登记序号。需要在重连时重建订阅的调用方应通过 <see cref="CreateSubscriptionAsync"/> 登记创建参数和监视项。</remarks>
     public void Track(uint subscriptionId, uint nextSequence = 1)
     {
         ArgumentOutOfRangeException.ThrowIfZero(subscriptionId);
         ArgumentOutOfRangeException.ThrowIfZero(nextSequence);
         lock (_gate)
         {
-            if (_reading)
-                throw new InvalidOperationException("Subscription cursors cannot change while the stream is being read.");
-            if (!_nextSequences.ContainsKey(subscriptionId) && _nextSequences.Count == _maximumSubscriptions)
-                throw new UaException(UaStatusCodes.BadTooManySubscriptions, "The notification stream subscription limit has been reached.");
-            _nextSequences[subscriptionId] = nextSequence;
+            RequireIdle();
+            SetCursor(subscriptionId, nextSequence);
+        }
+    }
+
+    /// <summary>在目录锁内安装游标，对新编号应用容量限制。</summary>
+    private void SetCursor(uint subscriptionId, uint nextSequence)
+    {
+        if (!_nextSequences.ContainsKey(subscriptionId)) RequireAvailableSlot();
+        _nextSequences[subscriptionId] = nextSequence;
+    }
+
+    /// <summary>新增订阅占用一个游标名额。在目录锁内或独占操作期间检查容量。</summary>
+    private void RequireAvailableSlot()
+    {
+        if (_nextSequences.Count == _maximumSubscriptions)
+            throw new UaException(UaStatusCodes.BadTooManySubscriptions, "The notification stream subscription limit has been reached.");
+    }
+
+    /// <summary>建立订阅并借用创建设置和监视项定义直到退订。调用方保持定义不变，在发布读取停止时串行建组、退订和重连。</summary>
+    public async Task<UaRecoverableSubscription> CreateSubscriptionAsync(CreateSubscriptionRequest settings,
+        MonitoredItemCreateRequest[] items, int maximumItemsPerCall = int.MaxValue, CancellationToken cancellationToken = default)
+    {
+        using var operation = AcquireOperation();
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maximumItemsPerCall, 1);
+        RequireAvailableSlot();
+        var group = await UaRecoverableSubscription.CreateAsync(Transport, settings, items, maximumItemsPerCall, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            Track(group);
+            return group;
+        }
+        catch (Exception error)
+        {
+            using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try { await group.DeleteAsync(Transport, budget.Token).ConfigureAwait(false); }
+            catch (Exception cleanupError) { error.Data["UaSubscriptionCleanupError"] = cleanupError; }
+            throw;
+        }
+    }
+
+    /// <summary>在所属会话中重新申请指定订阅的临时缺项。成功项和永久拒绝项保留原结果。</summary>
+    public async Task RetryMissingItemsAsync(uint subscriptionId, CancellationToken cancellationToken = default)
+    {
+        using var operation = AcquireOperation();
+        if (_registrations == null || !_registrations.TryGetValue(subscriptionId, out var group))
+            throw new UaException(UaStatusCodes.BadSubscriptionIdInvalid, "This stream has no recovery definition for the subscription.");
+        await group.RetryMissingItemsAsync(Transport, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>撤销本地恢复资格并删除远端订阅。远端清理失败仍可用同一编号再次请求删除。</summary>
+    public async Task RemoveSubscriptionAsync(uint subscriptionId, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(subscriptionId);
+        using var operation = AcquireOperation();
+        lock (_gate) ForgetCore(subscriptionId);
+        await UaRecoverableSubscription.DeleteRemoteAsync(Transport, subscriptionId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>将创建成功的订阅与其下一交付序号安装到当前流。</summary>
+    internal void Track(UaRecoverableSubscription registration, uint nextSequence = 1)
+    {
+        ArgumentNullException.ThrowIfNull(registration);
+        lock (_gate)
+        {
+            SetCursor(registration.SubscriptionId, nextSequence);
+            (_registrations ??= new())[registration.SubscriptionId] = registration;
+        }
+    }
+
+    /// <summary>将仍属有效订阅且尚未收到响应的确认带到替代流。</summary>
+    internal void RestoreAcknowledgements(UaPublishStream source, IReadOnlyDictionary<uint, UaRecoverableSubscription> replacements)
+    {
+        lock (source._gate)
+        {
+            foreach (var acknowledgement in source._acknowledgements)
+                if (replacements.TryGetValue(acknowledgement.SubscriptionId, out var group)
+                    && ReferenceEquals(group, source._registrations![acknowledgement.SubscriptionId]))
+                    _acknowledgements.Add(acknowledgement);
         }
     }
 
@@ -124,23 +220,22 @@ public sealed class UaPublishStream
     {
         ArgumentNullException.ThrowIfNull(loader);
         ArgumentOutOfRangeException.ThrowIfZero(subscriptionId);
-        if (!ReferenceEquals(loader.Transport, _transport))
+        if (!ReferenceEquals(loader.Transport, Transport))
             throw new ArgumentException("The model loader must use the notification stream transport.", nameof(loader));
         lock (_gate)
         {
-            if (_reading)
-                throw new InvalidOperationException("Model monitors cannot change while the stream is being read.");
+            RequireIdle();
             if (_modelWatches != null && !_modelWatches.ContainsKey((subscriptionId, clientHandle))
                 && _modelWatches.Count == _maximumSubscriptions)
                 throw new UaException(UaStatusCodes.BadTooManyMonitoredItems, "The model monitor limit has been reached.");
-            Track(subscriptionId);
+            TrackReceivedSubscription(subscriptionId);
             _modelWatches ??= new();
             _modelWatches[(subscriptionId, clientHandle)] = loader;
         }
     }
 
     /// <summary>
-    /// 返回已经交付通知之后的下一序号，调用方可保存它用于连接恢复；未知订阅返回初始序号一。
+    /// 返回恢复时应继续读取的序号。消费者请求下一条时才提交上一条，未知订阅从一开始。
     /// </summary>
     public uint GetNextSequence(uint subscriptionId)
     {
@@ -149,106 +244,108 @@ public sealed class UaPublishStream
     }
 
     /// <summary>
-    /// 会话或订阅删除后显式释放其游标和待确认项；活动读取期间禁止移除，避免跳过正在恢复的消息。
+    /// 清除指定订阅在此流中的恢复定义、交付游标、待确认项和模型监听。
     /// </summary>
+    /// <remarks>远端订阅保持原状。若还需要向服务器退订，请调用 <see cref="RemoveSubscriptionAsync"/>。两种操作均须等活动读取结束。</remarks>
     public void Forget(uint subscriptionId)
     {
         lock (_gate)
         {
-            if (_reading)
-                throw new InvalidOperationException("Subscription cursors cannot change while the stream is being read.");
-            _nextSequences.Remove(subscriptionId);
-            if (_modelWatches != null)
-            {
-                var removed = new List<(uint Subscription, uint Handle)>();
-                foreach (var key in _modelWatches.Keys)
-                    if (key.Subscription == subscriptionId) removed.Add(key);
-                foreach (var key in removed) _modelWatches.Remove(key);
-                if (_modelWatches.Count == 0) _modelWatches = null;
-            }
-            for (var index = _acknowledgements.Count - 1; index >= 0; index--)
-                if (_acknowledgements[index].SubscriptionId == subscriptionId)
-                    _acknowledgements.RemoveAt(index);
+            RequireIdle();
+            ForgetCore(subscriptionId);
         }
     }
 
+    /// <summary>移除游标、恢复定义和与该编号关联的监听及待确认项。</summary>
+    private void ForgetCore(uint subscriptionId)
+    {
+        if (UnrecoverableSubscriptionId == subscriptionId) UnrecoverableSubscriptionId = 0;
+        _nextSequences.Remove(subscriptionId);
+        _registrations?.Remove(subscriptionId);
+        if (_modelWatches != null)
+        {
+            foreach (var key in _modelWatches.Keys)
+                if (key.Subscription == subscriptionId) _modelWatches.Remove(key);
+            if (_modelWatches.Count == 0) _modelWatches = null;
+        }
+        for (var index = _acknowledgements.Count - 1; index >= 0; index--)
+            if (_acknowledgements[index].SubscriptionId == subscriptionId)
+                _acknowledgements.RemoveAt(index);
+    }
+
     /// <summary>
-    /// 按消费者需求发送 Publish；保活不交付为业务通知，不能恢复的缺口明确失败且不确认越过缺口的消息。
+    /// 按需发送 Publish，向消费者交付数据通知并跳过保活。无法重传的缺口以协议错误报告。
     /// </summary>
+    /// <remarks>继续枚举时才提交上一条的游标和确认。收到一条后直接结束枚举，恢复读取时可能再次收到该条。</remarks>
     public async IAsyncEnumerable<UaPublishedNotification> ReadAllAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        BeginReading();
-        var authenticationToken = (_transport as IUaSessionSource)?.AuthenticationToken ?? default;
-        try
+        using var operation = AcquireOperation();
+        var authenticationToken = (Transport as IUaSessionSource)?.AuthenticationToken ?? default;
+        while (true)
         {
-            while (true)
+            cancellationToken.ThrowIfCancellationRequested();
+            var acknowledgements = _acknowledgements.ToArray();
+            var response = await Transport.PublishAsync(new PublishRequest
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var acknowledgements = _acknowledgements.ToArray();
-                var response = await _transport.PublishAsync(new PublishRequest
+                SubscriptionAcknowledgements = acknowledgements
+            }, cancellationToken).ConfigureAwait(false);
+            EnsureSession(authenticationToken);
+            AcceptAcknowledgements(response.Results, acknowledgements.Length);
+            var message = response.NotificationMessage;
+            var sequence = message.SequenceNumber;
+            if (response.SubscriptionId == 0 || sequence == 0)
+                throw new UaException(UaStatusCodes.BadDecodingError, "A Publish response contains an invalid subscription or sequence number.");
+            TrackReceivedSubscription(response.SubscriptionId);
+            var expected = GetNextSequence(response.SubscriptionId);
+            var distance = sequence >= expected ? sequence - expected : uint.MaxValue - expected + sequence;
+            if (distance > HalfSequenceRange)
+            {
+                if (message.NotificationData is { Length: > 0 })
+                    QueueAcknowledgement(response.SubscriptionId, sequence);
+                continue;
+            }
+            if (distance > _maximumRecoverableGap)
+            {
+                UnrecoverableSubscriptionId = response.SubscriptionId;
+                InvalidateSubscription(response.SubscriptionId, authenticationToken);
+                throw new UaException(UaStatusCodes.BadSequenceNumberInvalid, "The notification sequence gap exceeds the recovery limit.");
+            }
+            while (expected != sequence)
+            {
+                RepublishResponse recovered;
+                try
                 {
-                    SubscriptionAcknowledgements = acknowledgements
-                }, cancellationToken).ConfigureAwait(false);
-                EnsureSession(authenticationToken);
-                AcceptAcknowledgements(response.Results, acknowledgements.Length);
-                var message = response.NotificationMessage;
-                var sequence = message.SequenceNumber;
-                if (response.SubscriptionId == 0 || sequence == 0)
-                    throw new UaException(UaStatusCodes.BadDecodingError, "A Publish response contains an invalid subscription or sequence number.");
-                TrackReceivedSubscription(response.SubscriptionId);
-                var expected = GetNextSequence(response.SubscriptionId);
-                var distance = sequence >= expected ? sequence - expected : uint.MaxValue - expected + sequence;
-                if (distance > HalfSequenceRange)
-                {
-                    if (message.NotificationData is { Length: > 0 })
-                        QueueAcknowledgement(response.SubscriptionId, sequence);
-                    continue;
+                    recovered = await Transport.RepublishAsync(new RepublishRequest
+                    {
+                        SubscriptionId = response.SubscriptionId, RetransmitSequenceNumber = expected
+                    }, cancellationToken).ConfigureAwait(false);
                 }
-                if (distance > _maximumRecoverableGap)
+                catch (UaException error)
+                {
+                    if (error.StatusCode is UaStatusCodes.BadMessageNotAvailable or UaStatusCodes.BadSequenceNumberUnknown
+                        or UaStatusCodes.BadSubscriptionIdInvalid) UnrecoverableSubscriptionId = response.SubscriptionId;
+                    InvalidateSubscription(response.SubscriptionId, authenticationToken);
+                    throw;
+                }
+                EnsureSession(authenticationToken);
+                if (recovered.NotificationMessage.SequenceNumber != expected || recovered.NotificationMessage.NotificationData is not { Length: > 0 })
                 {
                     InvalidateSubscription(response.SubscriptionId, authenticationToken);
-                    throw new UaException(UaStatusCodes.BadSequenceNumberInvalid, "The notification sequence gap exceeds the recovery limit.");
+                    throw new UaException(UaStatusCodes.BadDecodingError, "Republish did not return the requested notification sequence.");
                 }
-                while (expected != sequence)
-                {
-                    RepublishResponse recovered;
-                    try
-                    {
-                        recovered = await _transport.RepublishAsync(new RepublishRequest
-                        {
-                            SubscriptionId = response.SubscriptionId, RetransmitSequenceNumber = expected
-                        }, cancellationToken).ConfigureAwait(false);
-                    }
-                    catch (UaException)
-                    {
-                        InvalidateSubscription(response.SubscriptionId, authenticationToken);
-                        throw;
-                    }
-                    EnsureSession(authenticationToken);
-                    if (recovered.NotificationMessage.SequenceNumber != expected || recovered.NotificationMessage.NotificationData is not { Length: > 0 })
-                    {
-                        InvalidateSubscription(response.SubscriptionId, authenticationToken);
-                        throw new UaException(UaStatusCodes.BadDecodingError, "Republish did not return the requested notification sequence.");
-                    }
-                    InvalidateModels(response.SubscriptionId, recovered.NotificationMessage, authenticationToken);
-                    yield return new UaPublishedNotification(response.SubscriptionId, recovered.NotificationMessage, true);
-                    EnsureSession(authenticationToken);
-                    Commit(response.SubscriptionId, expected);
-                    expected = GetNextSequence(response.SubscriptionId);
-                }
-                if (message.NotificationData is { Length: > 0 })
-                {
-                    InvalidateModels(response.SubscriptionId, message, authenticationToken);
-                    yield return new UaPublishedNotification(response.SubscriptionId, message, false);
-                    EnsureSession(authenticationToken);
-                    Commit(response.SubscriptionId, sequence);
-                }
+                ObserveNotification(response.SubscriptionId, recovered.NotificationMessage, authenticationToken);
+                yield return new UaPublishedNotification(response.SubscriptionId, recovered.NotificationMessage, true);
+                EnsureSession(authenticationToken);
+                Commit(response.SubscriptionId, expected);
+                expected = GetNextSequence(response.SubscriptionId);
             }
-        }
-        finally
-        {
-            lock (_gate)
-                _reading = false;
+            if (message.NotificationData is { Length: > 0 })
+            {
+                ObserveNotification(response.SubscriptionId, message, authenticationToken);
+                yield return new UaPublishedNotification(response.SubscriptionId, message, false);
+                EnsureSession(authenticationToken);
+                Commit(response.SubscriptionId, sequence);
+            }
         }
     }
 
@@ -257,8 +354,25 @@ public sealed class UaPublishStream
     /// </summary>
     private void EnsureSession(UaNodeId authenticationToken)
     {
-        if (_transport is IUaSessionSource client && client.AuthenticationToken != authenticationToken)
+        if (Transport is IUaSessionSource client && client.AuthenticationToken != authenticationToken)
             throw new UaException(UaStatusCodes.BadSessionIdInvalid, "The notification stream session changed during delivery.");
+    }
+
+    /// <summary>托管订阅在对端终止后报告编号与状态；已登记的模型监听在业务交付前失效。</summary>
+    private void ObserveNotification(uint subscriptionId, NotificationMessage message, UaNodeId authenticationToken)
+    {
+        if (_registrations?.ContainsKey(subscriptionId) == true)
+        {
+            foreach (var body in message.NotificationData!)
+                if ((body.EncodingId == new UaNodeId(UaBinaryEncodingIds.StatusChangeNotification) || body.EncodingId == UaXmlEncodingIds.StatusChangeNotification)
+                    && UaMessageEncoding.DecodeExtension(body) is StatusChangeNotification { Status: not UaStatusCodes.Good } change)
+                {
+                    UnrecoverableSubscriptionId = subscriptionId;
+                    InvalidateSubscription(subscriptionId, authenticationToken);
+                    throw new UaException(change.Status, "The server ended or transferred the subscription.");
+                }
+        }
+        if (_modelWatches != null) InvalidateModels(subscriptionId, message, authenticationToken);
     }
 
     /// <summary>
@@ -282,8 +396,6 @@ public sealed class UaPublishStream
                     throw new UaException(UaStatusCodes.BadDecodingError, "The model event notification body is invalid.");
                 foreach (var item in events)
                 {
-                    if (item == null)
-                        throw new UaException(UaStatusCodes.BadDecodingError, "The model event notification contains a null event.");
                     if (!_modelWatches.TryGetValue((subscriptionId, item.ClientHandle), out var loader)) continue;
                     if (item.EventFields is not { Length: > 0 } fields || fields[0].Type != UaBuiltInType.NodeId
                         || fields[0].IsArray || fields[0].Value is not UaNodeId type || type.IsNull)
@@ -313,16 +425,30 @@ public sealed class UaPublishStream
                 watch.Value.InvalidateModel(authenticationToken);
     }
 
-    /// <summary>
-    /// 单消费者标记与外部游标修改互斥，第二个枚举器失败不能撤销第一个枚举器的所有权。
-    /// </summary>
-    private void BeginReading()
+    /// <summary>发布读取、订阅修改和重连各自独占该流，网络等待期间释放目录锁。</summary>
+    internal Operation AcquireOperation()
     {
         lock (_gate)
         {
-            if (_reading)
-                throw new InvalidOperationException("The notification stream already has an active reader.");
-            _reading = true;
+            RequireIdle();
+            _busy = true;
+            return new(this);
+        }
+    }
+
+    /// <summary>由持有目录锁的调用者检查在途操作。</summary>
+    private void RequireIdle()
+    {
+        if (_busy) throw new InvalidOperationException("A notification reader or subscription operation is already active on this stream.");
+    }
+
+    /// <summary>发布读取或订阅操作退出时恢复目录的变更资格。</summary>
+    internal readonly struct Operation(UaPublishStream stream) : IDisposable
+    {
+        /// <summary>结束所属调用的独占访问。</summary>
+        public void Dispose()
+        {
+            lock (stream._gate) stream._busy = false;
         }
     }
 
@@ -335,8 +461,7 @@ public sealed class UaPublishStream
         {
             if (_nextSequences.ContainsKey(subscriptionId))
                 return;
-            if (_nextSequences.Count == _maximumSubscriptions)
-                throw new UaException(UaStatusCodes.BadTooManySubscriptions, "The notification stream subscription limit has been reached.");
+            RequireAvailableSlot();
             _nextSequences.Add(subscriptionId, 1);
         }
     }

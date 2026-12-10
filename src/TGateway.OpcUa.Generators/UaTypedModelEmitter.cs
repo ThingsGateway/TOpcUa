@@ -45,7 +45,7 @@ internal sealed class UaTypedModelEmitter
     /// <summary>
     /// 在模型绑定类中追加值类型和专用 codec；成员冲突在输出任何源码之前报告。
     /// </summary>
-    internal static void Append(StringBuilder output, UaModelInput input, UaNodeSetModel model,
+    internal static void Append(StringBuilder output, UaLinkedModel model,
         UaTypedModelIndex index, HashSet<string> names)
     {
         var emitter = new UaTypedModelEmitter(output, index);
@@ -117,7 +117,7 @@ internal sealed class UaTypedModelEmitter
     /// <summary>
     /// XML 扩展对象使用显式同代描述器和准确编码身份，Binary 转换仍调用直接生成字段。
     /// </summary>
-    private void EmitXmlModelCodec(UaNodeSetModel model)
+    private void EmitXmlModelCodec(UaLinkedModel model)
     {
         var structures = model.Types.Values.Where(type => !type.IsAbstract && type.XmlEncodingId != null
             && type.Kind is not ("Enumeration" or "ScalarAlias" or "IntegerOptionSet")).ToArray();
@@ -387,7 +387,7 @@ internal sealed class UaTypedModelEmitter
     /// <summary>
     /// 注册入口按固定描述器实例静态分派到业务字段 codec，ExtensionObject 的 Binary 正文只解码一次。
     /// </summary>
-    private void EmitJsonModelCodec(UaNodeSetModel model)
+    private void EmitJsonModelCodec(UaLinkedModel model)
     {
         var structures = model.Types.Values.Where(type => !type.IsAbstract
             && type.Kind is not ("Enumeration" or "ScalarAlias" or "IntegerOptionSet")).ToArray();
@@ -1636,7 +1636,7 @@ internal sealed class UaTypedModelEmitter
     /// </summary>
     private static void ValidateMember(string name)
     {
-        if (!SyntaxFacts.IsValidIdentifier(name) || SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None || name[0] == '@')
+        if (!UaModelDeclaration.IsIdentifier(name))
         {
             throw new InvalidOperationException("Invalid generated UA field or enumeration identifier: " + name);
         }

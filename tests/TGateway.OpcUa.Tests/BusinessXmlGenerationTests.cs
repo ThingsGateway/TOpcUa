@@ -13,17 +13,10 @@ using TGateway.OpcUa.Generators;
 namespace TGateway.OpcUa.Tests;
 
 /// <summary>
-/// 实际 Roslyn 增量输入约束业务 XML 字段、注册身份和 schema URI，不通过反射执行临时程序集。
+/// 验证业务 XML 字段的生成结果、注册标识及架构 URI。
 /// </summary>
 public sealed class BusinessXmlGenerationTests
 {
-    /// <summary>
-    /// 生成代码编译到当前真实产品契约，避免测试内的 API 替身掩盖签名错误。
-    /// </summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
     /// <summary>
     /// 节点 URI 和 XML schema URI 分开，字段直接调用及 Default XML 节点均依赖真实声明。
     /// </summary>
@@ -48,7 +41,7 @@ public sealed class BusinessXmlGenerationTests
     [Test]
     public void XmlChangesRecompileDirectFieldsNamespacesAndRemoveRetiredOutput()
     {
-        var compilation = CSharpCompilation.Create("BusinessXmlConsumer", references: References,
+        var compilation = CSharpCompilation.Create("BusinessXmlConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var original = new GeneratorInput("Business.NodeSet2.xml", Schema);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() }, new[] { original });
@@ -107,7 +100,7 @@ public sealed class BusinessXmlGenerationTests
                 .Replace("incremental:schema", "incremental:conflict", StringComparison.Ordinal)));
         inputs.Add(new GeneratorInput("Business.NodeSet2.xml", text));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() }, inputs);
-        var result = driver.RunGenerators(CSharpCompilation.Create("InvalidBusinessXml", references: References,
+        var result = driver.RunGenerators(CSharpCompilation.Create("InvalidBusinessXml", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))).GetRunResult();
         Assert.That(result.Diagnostics, Has.Length.EqualTo(1));
         Assert.That(result.Diagnostics[0].Id, Is.EqualTo("TGUA002"));

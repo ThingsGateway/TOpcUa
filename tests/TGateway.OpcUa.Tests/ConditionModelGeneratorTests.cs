@@ -47,11 +47,6 @@ public sealed class ConditionModelGeneratorTests
           </Type>
         </ConditionModel>
         """;
-    /// <summary>仅使用框架与实际产品元数据进行编译，不通过反射执行生成代码。</summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
     /// <summary>消费者按生成的父子关系创建真实模型节点，最终Emit核对类型、秩和限定路径都能编译。</summary>
     [Test]
     public void NestedDeclarationsCompileAsOrdinaryStaticModelConstruction()
@@ -115,7 +110,7 @@ public sealed class ConditionModelGeneratorTests
                 }
             }
             """;
-        var compilation = CSharpCompilation.Create("ConditionModelConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, References,
+        var compilation = CSharpCompilation.Create("ConditionModelConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var driver = Driver(schema).RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics);
         Assert.That(diagnostics, Is.Empty);
@@ -161,7 +156,7 @@ public sealed class ConditionModelGeneratorTests
     [TestCaseSource(nameof(InvalidSchemas))]
     public void InvalidTypeGraphsAndFieldContractsProduceNoPartialSource(string schema)
     {
-        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidConditionModel", references: References)).GetRunResult();
+        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidConditionModel", references: GeneratorTestReferences.WithSdk)).GetRunResult();
         Assert.That(result.GeneratedTrees, Is.Empty);
         Assert.That(result.Diagnostics.Select(item => item.Id), Is.EqualTo(new[] { "TGUA054" }));
     }
@@ -174,7 +169,7 @@ public sealed class ConditionModelGeneratorTests
         {
             new GeneratorInput("a/ConditionModel.xml", Schema), new GeneratorInput("b/ConditionModel.xml", Schema)
         });
-        var result = driver.RunGenerators(CSharpCompilation.Create("DuplicateConditionModel", references: References)).GetRunResult();
+        var result = driver.RunGenerators(CSharpCompilation.Create("DuplicateConditionModel", references: GeneratorTestReferences.WithSdk)).GetRunResult();
         Assert.That(result.GeneratedTrees, Is.Empty);
         Assert.That(result.Diagnostics.Select(item => item.Id), Is.EqualTo(new[] { "TGUA054" }));
     }

@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.Text;
 namespace TGateway.OpcUa.Tests;
 
 /// <summary>
-/// 为真实 Roslyn 驱动提供内存 AdditionalFile，不依赖临时磁盘文件或生成器内部测试入口。
+/// 以指定路径和不可变文本为 Roslyn 增量生成器提供 AdditionalFile。
 /// </summary>
 internal sealed class GeneratorInput : AdditionalText
 {

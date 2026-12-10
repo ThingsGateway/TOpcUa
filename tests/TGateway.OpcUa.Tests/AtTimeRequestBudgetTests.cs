@@ -385,7 +385,7 @@ public sealed class AtTimeRequestBudgetTests
         return server;
     }
 
-    /// <summary>通过已有角色provider控制每次授权，不新增生产测试入口。</summary>
+    /// <summary>为历史读取会话建立授权上下文，每次检查都从委托取得当时的角色。</summary>
     private static UaAuthorizationContext Context(UaServer server, Func<UaNodeId[]> roles)
         => new(server.AddressSpace, new UaAuthorizationPolicy(new UaAuthorizationOptions { ResolveRoles = _ => roles() }),
             new UaAuthenticatedUser(UserTokenType.UserName, "reader", "urn:at-time-client", Session),
@@ -412,7 +412,7 @@ public sealed class AtTimeRequestBudgetTests
     };
 
     /// <summary>先验证状态与具体正文身份，再比较真实值，错误空正文不能充当成功。</summary>
-    private static UaDataValue[] Values(HistoryReadResult result)
+    private static UaHistoryValues Values(HistoryReadResult result)
     {
         Assert.That(result.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var decoded = UaMessageEncoding.DecodeExtension(result.HistoryData);

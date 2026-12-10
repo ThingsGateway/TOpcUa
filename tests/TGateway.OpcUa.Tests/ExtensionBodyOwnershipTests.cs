@@ -380,6 +380,154 @@ public sealed class ExtensionBodyOwnershipTests
         Assert.That(encoded.Body, Is.Not.EqualTo(saved.Body));
     }
 
+    /// <summary>规则历史页只持有数值列和事务线字节，各次解码可分别修改，公开数组接管后的写入对后续读取可见。</summary>
+    [Test]
+    public void RegularHistoryBodyKeepsOwnedColumnsAndIndependentDecodes()
+    {
+        const int count = 1000;
+        var start = DateTime.UnixEpoch;
+        var values = Enumerable.Range(0, count).Select(i => new UaDataValue(
+            UaVariant.FromDouble(i == 0 ? -0.0 : BitConverter.Int64BitsToDouble(0x7ff8000000000000L + i)),
+            SourceTimestamp: start.AddTicks(-7L * i), ServerTimestamp: start)).ToArray();
+        var info = new ModificationInfo { UserName = "历史", UpdateType = HistoryUpdateType.Delete, ModificationTime = start };
+        var wire = UaMessageEncoding.EncodeExtension(new HistoryModifiedData
+            { DataValues = values, ModificationInfos = Enumerable.Repeat(info, count).ToArray() });
+        var cache = new UaResponseBodyCache();
+        var saved = Capture(cache, wire.EncodingId, wire.Body!);
+        cache.Retire();
+        var retained = UaValueOperations.RetainedBytes(new UaVariant(UaBuiltInType.ExtensionObject, saved));
+        var first = (HistoryModifiedData)UaMessageEncoding.DecodeExtension(saved)!;
+        first.DataValues![0] = default;
+        first.ModificationInfos![count - 1] = default;
+        var second = (HistoryModifiedData)UaMessageEncoding.DecodeExtension(saved)!;
+        Assert.That(BitConverter.DoubleToInt64Bits(second.DataValues![0].Value!.Value.GetDouble()), Is.EqualTo(long.MinValue));
+        Assert.That(BitConverter.DoubleToInt64Bits(second.DataValues[count - 1].Value!.Value.GetDouble()),
+            Is.EqualTo(0x7ff8000000000000L + count - 1));
+        Assert.That(second.DataValues[count - 1].SourceTimestamp, Is.EqualTo(start.AddTicks(-7L * (count - 1))));
+        Assert.That(second.ModificationInfos![count - 1].UserName, Is.EqualTo(info.UserName));
+        Assert.That(saved.Body, Is.EqualTo(wire.Body));
+        Assert.That(saved.Body, Is.SameAs(saved.Body));
+        saved.Body![5] = 255;
+        Assert.That(Assert.Throws<UaException>(() => UaMessageEncoding.DecodeExtension(saved))!.StatusCode,
+            Is.EqualTo(UaStatusCodes.BadDecodingError));
+        Assert.That(retained, Is.LessThan(12_000), "The regular history snapshot retains the expanded wire body.");
+    }
+
+    /// <summary>等差数值、带符号零及带负载 NaN 都必须逐位还原，并以固定空间保存规则数值列。</summary>
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    public void AffineHistorySnapshotRetainsExactNumbersInConstantSpace(int shape)
+    {
+        const int count = 1000;
+        var time = DateTime.UnixEpoch;
+        var values = Enumerable.Range(0, count).Select(i => new UaDataValue(UaVariant.FromDouble(shape switch
+        {
+            0 => 1024.5 - i * 0.25,
+            1 => -0.0,
+            _ => BitConverter.Int64BitsToDouble(0x7ff8000000000472)
+        }), SourceTimestamp: time.AddTicks(i), ServerTimestamp: time)).ToArray();
+        var wire = UaMessageEncoding.EncodeExtension(new HistoryModifiedData { DataValues = values,
+            ModificationInfos = Enumerable.Repeat(new ModificationInfo { UserName = "reader" }, count).ToArray() });
+        var saved = Capture(new UaResponseBodyCache(), wire.EncodingId, wire.Body!);
+        var retained = UaValueOperations.RetainedBytes(new UaVariant(UaBuiltInType.ExtensionObject, saved));
+        var page = ((HistoryModifiedData)UaMessageEncoding.DecodeExtension(saved)!).DataValues!;
+        for (var i = 0; i < count; i++)
+        {
+            Assert.That(BitConverter.DoubleToInt64Bits(page[i].Value!.Value.GetDouble()),
+                Is.EqualTo(BitConverter.DoubleToInt64Bits(values[i].Value!.Value.GetDouble())));
+            Assert.That(page[i].SourceTimestamp, Is.EqualTo(values[i].SourceTimestamp));
+        }
+        Assert.Throws<IndexOutOfRangeException>(() => _ = page[-1]);
+        Assert.Throws<IndexOutOfRangeException>(() => _ = page[count]);
+        page[count / 2] = default;
+        var next = ((HistoryModifiedData)UaMessageEncoding.DecodeExtension(saved)!).DataValues!;
+        Assert.That(next[count / 2], Is.EqualTo(values[count / 2]));
+        Assert.That(saved.Body, Is.EqualTo(wire.Body));
+        Assert.That(retained, Is.LessThan(1024), "An affine history snapshot retains a full numeric column.");
+    }
+
+    /// <summary>等差列末行的最低位偏差和首两行的溢出步长都保留实际数值，并发首次写入只展开当前页。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task IrregularHistoryNumbersKeepEveryBitAndIndependentWrites(bool overflow)
+    {
+        const int count = 192;
+        var time = DateTime.UnixEpoch;
+        var values = Enumerable.Range(0, count).Select(i => new UaDataValue(UaVariant.FromDouble(overflow
+            ? (i == 0 ? -double.MaxValue : double.MaxValue)
+            : (i == count - 1 ? double.BitIncrement(i * 0.5) : i * 0.5)),
+            SourceTimestamp: time.AddTicks(i), ServerTimestamp: time)).ToArray();
+        var wire = UaMessageEncoding.EncodeExtension(new HistoryModifiedData { DataValues = values,
+            ModificationInfos = Enumerable.Repeat(new ModificationInfo { UserName = "reader" }, count).ToArray() });
+        var saved = Capture(new UaResponseBodyCache(), wire.EncodingId, wire.Body!);
+        var writable = ((HistoryModifiedData)UaMessageEncoding.DecodeExtension(saved)!).DataValues!;
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(i => Task.Run(() => writable[i] = default)));
+        var independent = ((HistoryModifiedData)UaMessageEncoding.DecodeExtension(saved)!).DataValues!;
+        for (var i = 0; i < count; i++)
+        {
+            Assert.That(BitConverter.DoubleToInt64Bits(independent[i].Value!.Value.GetDouble()),
+                Is.EqualTo(BitConverter.DoubleToInt64Bits(values[i].Value!.Value.GetDouble())));
+            Assert.That(writable[i], Is.EqualTo(i < 8 ? default(UaDataValue) : values[i]));
+        }
+        Assert.That(saved.Body, Is.EqualTo(wire.Body));
+    }
+
+    /// <summary>新配额在每次公开解码时生效，压缩接收页与相同原始字节报告相同的数组、文本、消息和深度错误。</summary>
+    [Test]
+    public void CapturedHistoryHonorsCallerQuotas()
+    {
+        const int count = 160;
+        var time = DateTime.UnixEpoch;
+        var data = new UaDataValue(UaVariant.FromDouble(7.5), SourceTimestamp: time, ServerTimestamp: time);
+        var info = new ModificationInfo { UserName = "operator", ModificationTime = time };
+        var wire = UaMessageEncoding.EncodeExtension(new HistoryModifiedData
+            { DataValues = Enumerable.Repeat(data, count).ToArray(), ModificationInfos = Enumerable.Repeat(info, count).ToArray() });
+        var length = wire.Body!.Length;
+        foreach (var limits in new[] { new UaEncodingLimits(maxArrayLength: count - 1),
+            new UaEncodingLimits(maxDepth: 1), new UaEncodingLimits(maxByteStringLength: 1),
+            new UaEncodingLimits(maxMessageLength: length - 1, maxByteStringLength: length - 1) })
+        {
+            var saved = Capture(new UaResponseBodyCache(), wire.EncodingId, wire.Body);
+            Assert.That(saved.DeferredBody!.History, Is.Not.Null);
+            var expected = Assert.Throws<UaException>(() => UaMessageEncoding.DecodeExtension(wire, limits))!;
+            Assert.That(Assert.Throws<UaException>(() => UaMessageEncoding.DecodeExtension(saved, limits))!.StatusCode,
+                Is.EqualTo(expected.StatusCode));
+            Assert.That(((HistoryModifiedData)UaMessageEncoding.DecodeExtension(saved)!).DataValues![count - 1], Is.EqualTo(data));
+        }
+    }
+
+    /// <summary>重复事务的无效 UTF-8 在消费时报告，异构末行和末条事务原样回读，多余尾字节仍拒绝。</summary>
+    [Test]
+    public void CapturedHistoryChecksOriginalTextAndHeterogeneousTail()
+    {
+        const int count = 160;
+        var time = DateTime.UnixEpoch;
+        var values = Enumerable.Repeat(new UaDataValue(UaVariant.FromDouble(2), SourceTimestamp: time, ServerTimestamp: time), count).ToArray();
+        var infos = Enumerable.Repeat(new ModificationInfo { UserName = "x", ModificationTime = time }, count).ToArray();
+        var model = new HistoryModifiedData { DataValues = values, ModificationInfos = infos };
+        var wire = UaMessageEncoding.EncodeExtension(model);
+        var bytes = wire.Body!;
+        for (var i = 0; i < count; i++) bytes[bytes.Length - 1 - i * 17] = 0xff;
+        var captured = Capture(new UaResponseBodyCache(), wire.EncodingId, bytes);
+        Assert.That(captured.DeferredBody!.History, Is.Not.Null);
+        Assert.That(Assert.Throws<UaException>(() => UaMessageEncoding.DecodeExtension(captured))!.StatusCode,
+            Is.EqualTo(UaStatusCodes.BadDecodingError));
+        Assert.That(captured.Body, Is.EqualTo(bytes));
+
+        values[^1] = new UaDataValue(new UaVariant(UaBuiltInType.String, "tail"));
+        infos[^1] = new ModificationInfo { UserName = "second", ModificationTime = time.AddDays(1) };
+        wire = UaMessageEncoding.EncodeExtension(model);
+        captured = Capture(new UaResponseBodyCache(), wire.EncodingId, wire.Body!);
+        var decoded = (HistoryModifiedData)UaMessageEncoding.DecodeExtension(captured)!;
+        Assert.That(decoded.DataValues![count - 1], Is.EqualTo(values[^1]));
+        Assert.That(decoded.ModificationInfos![count - 1], Is.EqualTo(infos[^1]));
+        Assert.That(captured.Body, Is.EqualTo(wire.Body));
+        var trailing = Capture(new UaResponseBodyCache(), wire.EncodingId, [.. wire.Body!, 0]);
+        Assert.That(Assert.Throws<UaException>(() => UaMessageEncoding.DecodeExtension(trailing))!.StatusCode,
+            Is.EqualTo(UaStatusCodes.BadDecodingError));
+    }
+
     /// <summary>逐一改变正文首尾及向量边界，输入覆写、基准替换和退役后仍交付原始字节；损坏正文由消费方解码时报错。</summary>
     [TestCase(UaBinaryEncodingIds.HistoryModifiedData, 4096)]
     [TestCase(UaBinaryEncodingIds.EventNotificationList, 4097)]
@@ -499,6 +647,53 @@ public sealed class ExtensionBodyOwnershipTests
         }
         Assert.That(restored.Body, Is.EqualTo(new byte[length]));
         Assert.That(replaced.Body, Is.EqualTo(dense));
+    }
+
+    /// <summary>普通混合历史可共享私有正文，公开数组和每个可写页独立；引用行回退后仍保持每行的字节身份。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void MixedHistoryReadsOwnValuesAcrossBodyPublication(bool mutableLeaf)
+    {
+        const int count = 1000;
+        var values = new UaDataValue[count];
+        for (var i = 0; i < count; i++)
+        {
+            var timestamp = DateTime.UnixEpoch.AddSeconds(count - i / 2);
+            values[i] = i % 3 == 0 ? new UaDataValue(null, UaStatusCodes.BadNoData, timestamp)
+                : new UaDataValue(UaVariant.FromDouble(i == 1 ? -0d : i + 0.5), UaStatusCodes.Uncertain, timestamp,
+                    timestamp.AddTicks(i % 7), 3, 5);
+        }
+        if (mutableLeaf) values[^2] = new UaDataValue(new UaVariant(UaBuiltInType.ByteString, new byte[] { 1, 2, 3 }));
+        var source = UaMessageEncoding.EncodeExtension(new HistoryData { DataValues = values });
+        var cache = new UaResponseBodyCache();
+        var received = Capture(cache, source.EncodingId, source.Body!);
+        cache.Retire();
+        var first = (HistoryData)UaMessageEncoding.DecodeExtension(received)!;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var second = (HistoryData)UaMessageEncoding.DecodeExtension(received)!;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        if (!mutableLeaf)
+            Assert.That(allocated, Is.LessThan(10_000), "The mixed history page exceeded its allocation budget.");
+        Assert.That(UaMessageEncoding.EncodeExtension(first).Body, Is.EqualTo(source.Body));
+        Assert.That(UaMessageEncoding.EncodeExtension(second).Body, Is.EqualTo(source.Body));
+        Assert.Throws<UaException>(() => UaMessageEncoding.DecodeExtension(received, new UaEncodingLimits(maxArrayLength: 999)));
+
+        values[1] = values[1] with { Value = UaVariant.FromDouble(77) };
+        UaMessageEncoding.EncodeExtension(new HistoryData { DataValues = values }).Body!.CopyTo(received.Body!, 0);
+        Assert.That(((HistoryData)UaMessageEncoding.DecodeExtension(received)!).DataValues![1], Is.EqualTo(values[1]));
+        Assert.That(UaMessageEncoding.EncodeExtension(second).Body, Is.EqualTo(source.Body));
+        Parallel.Invoke(() => first.DataValues![0] = default, () => first.DataValues![1] = default);
+        Assert.That(first.DataValues![0], Is.EqualTo(default(UaDataValue)));
+        Assert.That(first.DataValues[1], Is.EqualTo(default(UaDataValue)));
+        Assert.That(first.DataValues[2], Is.EqualTo(values[2]));
+        if (mutableLeaf)
+        {
+            var bytes = (byte[])first.DataValues[^2].Value!.Value.Value!;
+            bytes[0] = 99;
+            Assert.That(first.DataValues[^2].Value!.Value.Value, Is.SameAs(bytes));
+            Assert.That((byte[])second.DataValues![^2].Value!.Value.Value!, Is.EqualTo(new byte[] { 1, 2, 3 }));
+        }
+        Assert.That(UaMessageEncoding.EncodeExtension(second).Body, Is.EqualTo(source.Body));
     }
 
     /// <summary>通过标准扩展读取取得响应后立即覆写整个接收输入，暴露任何越过回调的借用。</summary>

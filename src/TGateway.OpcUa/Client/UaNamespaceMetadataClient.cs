@@ -114,8 +114,7 @@ public sealed class UaNamespaceMetadataClient
         if (response.ResponseHeader == null) throw InvalidResponse(); RequireGood(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } || response.Results[0] == null) throw InvalidResponse();
         var result = response.Results[0]; RequireGood(result.StatusCode);
-        if (result.OutputArguments is { Length: > 0 } || result.InputArgumentResults is { Length: > 0 }
-            || result.InputArgumentDiagnosticInfos is { Length: > 0 }) throw InvalidResponse();
+        if (!result.MatchesInputCount(0) || result.OutputArguments is { Length: > 0 }) throw InvalidResponse();
     }
 
     /// <summary>属性与目录共用有界真实分页，失败和取消时用独立收尾令牌归还仍持有的续点。</summary>

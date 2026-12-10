@@ -220,6 +220,35 @@ internal sealed class ReferenceClient : ITransportBenchmarkClient
         }
     }
 
+    /// <summary>用官方请求和结果验证相同的命名空间切片、带错位编码的属性或诊断开关，包括返回的数组秩和时标。</summary>
+    private async ValueTask ReadStandardNodeAsync(CancellationToken cancellationToken)
+    {
+        var item = _workload switch
+        {
+            "ReadNamespaceSlice" => new ReadValueId { NodeId = VariableIds.Server_NamespaceArray, AttributeId = Attributes.Value, IndexRange = "0" },
+            "ReadAttributeEncoding" => new ReadValueId { NodeId = VariableIds.Server_NamespaceArray, AttributeId = Attributes.BrowseName,
+                DataEncoding = new QualifiedName(BrowseNames.DefaultBinary) },
+            _ => new ReadValueId { NodeId = VariableIds.Server_ServerDiagnostics_EnabledFlag, AttributeId = Attributes.Value }
+        };
+        var response = (ReadResponse)await _discovery!.TransportChannel.SendRequestAsync(new ReadRequest { RequestHeader = Header(),
+            TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = new[] { item } }, cancellationToken);
+        Good(response.ResponseHeader.ServiceResult);
+        if (response.Results.Count != 1)
+            throw new InvalidOperationException("Read returned an incomplete standard node result.");
+        var result = response.Results[0];
+        var value = result.WrappedValue;
+        var valid = _workload switch
+        {
+            "ReadNamespaceSlice" => result.StatusCode == StatusCodes.Good && value.TypeInfo.BuiltInType == BuiltInType.String
+                && value.TypeInfo.ValueRank == ValueRanks.OneDimension && value.GetStringArray().Span is [Namespaces.OpcUa],
+            "ReadAttributeEncoding" => result.StatusCode == StatusCodes.BadDataEncodingInvalid && value.IsNull,
+            _ => result.StatusCode == StatusCodes.Good && value.TypeInfo.BuiltInType == BuiltInType.Boolean
+                && value.TypeInfo.ValueRank == ValueRanks.Scalar && value.GetBoolean() == TransportContract.DiagnosticsEnabled
+        };
+        if (!valid || result.SourceTimestamp != default || result.ServerTimestamp != default)
+            throw new InvalidOperationException("Read did not preserve the standard node value, status and timestamps.");
+    }
+
     /// <summary>构造和提交完整原生请求，并逐项检查状态、类型、数值和约定时标。</summary>
     public async ValueTask InvokeAsync(int iteration, CancellationToken cancellationToken)
     {
@@ -238,6 +267,8 @@ internal sealed class ReferenceClient : ITransportBenchmarkClient
             await TranslateAsync(cancellationToken);
         else if (_workload == "RegisterRead")
             await RegisterReadAsync(cancellationToken);
+        else if (TransportContract.IsQueryWorkload(_workload))
+            await VerifyQueryRefusalAsync(cancellationToken);
         else if (_workload == "Call")
             await CallAsync(iteration, cancellationToken);
         else if (_workload is "FindServers" or "GetEndpoints")
@@ -246,6 +277,8 @@ internal sealed class ReferenceClient : ITransportBenchmarkClient
             await SessionLifecycleAsync(cancellationToken);
         else if (_workload == "ReadMixed")
             await ReadMixedAsync(cancellationToken);
+        else if (_workload is "ReadNamespaceSlice" or "ReadAttributeEncoding" or "ReadDiagnosticsFlag")
+            await ReadStandardNodeAsync(cancellationToken);
         else if (_workload == "WriteMixed")
             await WriteMixedAsync(iteration, cancellationToken);
         else if (_workload is "ReadConcurrent4" or "ReadConcurrent16")
@@ -1435,6 +1468,38 @@ internal sealed class ReferenceClient : ITransportBenchmarkClient
                 || result.Targets[0].RemainingPathIndex != uint.MaxValue)
                 throw new InvalidOperationException("Translate did not preserve the complete target path.");
         }
+    }
+
+    /// <summary>通过既有官方通道提交等价查询，核对标准拒绝及同一会话的后继业务值。</summary>
+    private async ValueTask VerifyQueryRefusalAsync(CancellationToken cancellationToken)
+    {
+        IServiceRequest request = _workload == "QueryFirst"
+            ? new QueryFirstRequest
+            {
+                RequestHeader = Header(), MaxDataSetsToReturn = 1, MaxReferencesToReturn = 1,
+                NodeTypes = new[] { new NodeTypeDescription
+                {
+                    TypeDefinitionNode = ObjectTypeIds.BaseObjectType, IncludeSubTypes = true,
+                    DataToReturn = new[] { new QueryDataDescription { AttributeId = Attributes.NodeId, RelativePath = new RelativePath() } }
+                } }
+            }
+            : new QueryNextRequest
+            {
+                RequestHeader = Header(), ReleaseContinuationPoint = _workload == "QueryNextRelease",
+                ContinuationPoint = ByteString.Create("unknown-query-cursor"u8)
+            };
+        StatusCode status;
+        try
+        {
+            status = (await _discovery!.TransportChannel.SendRequestAsync(request, cancellationToken)).ResponseHeader.ServiceResult;
+        }
+        catch (ServiceResultException error)
+        {
+            status = error.StatusCode;
+        }
+        if (status != StatusCodes.BadServiceUnsupported)
+            throw new InvalidOperationException($"Expected BadServiceUnsupported from {_workload}, received {status}.");
+        await ReadValuesAsync(0, 0, cancellationToken);
     }
 
     /// <summary>按返回的注册身份完成真实读取并注销，包含三个服务和全部结果消费。</summary>

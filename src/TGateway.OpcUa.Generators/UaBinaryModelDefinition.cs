@@ -14,7 +14,7 @@ internal sealed class UaBinaryModelDefinition
     internal readonly string Kind, Storage;
 
     /// <summary>
-    /// 继承后的实际字段顺序，后续不再解析长度或选择器引用。
+    /// 展开继承并解析长度和选择器引用后的字段顺序。
     /// </summary>
     internal readonly List<UaModelField> Fields;
 
@@ -24,7 +24,7 @@ internal sealed class UaBinaryModelDefinition
     internal readonly List<UaModelEnumMember> Members;
 
     /// <summary>
-    /// 保存本轮构建拥有的布局集合，结果不跨生成轮次共享可变状态。
+    /// 保存当前模型解析得到的结构和枚举布局。
     /// </summary>
     internal UaBinaryModelDefinition(string kind, string storage, List<UaModelField> fields, List<UaModelEnumMember> members)
     {

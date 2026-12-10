@@ -201,7 +201,7 @@ public sealed class RoleIdentityTests
         var variable = new UaNode(new(Guid.NewGuid(), 1), NodeClass.Variable, new(1, "Protected"), default, UaNodeIds.Int32, new(UaVariant.FromInt32(42)),
             options: new() { RolePermissions = permissions.ToArray() }); space.AddNode(variable); return variable;
     }
-    /// <summary>使用真实业务内部认证边界，纯匹配用例不反射修改会话或调用私有代码。</summary>
+    /// <summary>为给定令牌类型、主体和端点身份建立角色匹配上下文。</summary>
     internal static UaAuthorizationContext Context(UaServer server, UserTokenType type, UaRoleSessionIdentity? identity = null, string subject = "reader")
         => new(server.AddressSpace, null, new(type, subject, "urn:proven", new UaNodeId("roles/session", 1)), identity?.Endpoint.SecurityMode ?? MessageSecurityMode.None,
             server.TimeProvider, roleIdentity: identity);

@@ -377,7 +377,7 @@ public sealed class AnnotationMonitoringTests
         var records = partition == "type" ? new[] { new UaHistoryRecord(Value(0)) }
             : partition == "duplicate" ? new[] { new UaHistoryRecord(Annotation(0, 100)), new UaHistoryRecord(Annotation(0, 100)) }
             : new[] { new UaHistoryRecord(Annotation(0, 200)), new UaHistoryRecord(Annotation(0, 100)) };
-        Rebind(new AnnotationHistoryProbe(_store) { AnnotationReaderFactory = _ => new UaMemoryHistoryReader(records, false) });
+        Rebind(new AnnotationHistoryProbe(_store) { AnnotationReaderFactory = _ => new UaMemoryHistoryReader(records.AsSpan().ToArray(), false) });
         await CreateItem(UaNodeIds.AggregateFunctionAnnotationCount, AnnotationHandle);
         var result = (await Publish()).Single().Value;
         Assert.That(result.Value, Is.Null);

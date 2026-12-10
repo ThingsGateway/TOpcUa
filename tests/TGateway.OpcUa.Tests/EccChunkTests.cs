@@ -13,7 +13,7 @@ using TGateway.OpcUa.Verification;
 namespace TGateway.OpcUa.Tests;
 
 /// <summary>
-/// 独立BCL线帧核对ECC的OPN、CBC/HMAC、首号零和Token交叠，不通过反射设置运行状态。
+/// 用独立编码的线帧核对 ECC 通道的开放消息、CBC/HMAC、初始序号和令牌交叠行为。
 /// </summary>
 public sealed class EccChunkTests
 {

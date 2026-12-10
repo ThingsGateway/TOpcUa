@@ -18,10 +18,6 @@ public sealed class ConfigurationFileGeneratorTests
 {
     /// <summary>直接使用生产声明，不在测试复制另一套有效模型。</summary>
     private static readonly string Schema = ReadSchema();
-    /// <summary>元数据只参与消费者编译，不反射执行被测代码。</summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-        .Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase).Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
     /// <summary>独立消费者能静态遍历四级布局、准确类型和两种方法类型。</summary>
     [Test]
     public void CompleteConfigurationFileContractsCompileForAnIndependentConsumer()
@@ -51,7 +47,7 @@ public sealed class ConfigurationFileGeneratorTests
                 }
             }
             """;
-        var compilation = CSharpCompilation.Create("ConfigurationFileConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, References,
+        var compilation = CSharpCompilation.Create("ConfigurationFileConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var driver = Driver(Schema).RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         Assert.That(diagnostics, Is.Empty); Assert.That(driver.GetRunResult().GeneratedTrees, Has.Length.EqualTo(2));
@@ -97,7 +93,7 @@ public sealed class ConfigurationFileGeneratorTests
             default: throw new InvalidOperationException("Unknown configuration file schema case.");
         }
         var source = fault == "external-entity" ? "<!DOCTYPE ConfigurationFile [<!ENTITY x SYSTEM 'file:///not-readable'>]><ConfigurationFile>&x;</ConfigurationFile>" : root.ToString();
-        var result = Driver(source).RunGenerators(CSharpCompilation.Create("InvalidConfigurationFile", references: References)).GetRunResult();
+        var result = Driver(source).RunGenerators(CSharpCompilation.Create("InvalidConfigurationFile", references: GeneratorTestReferences.WithSdk)).GetRunResult();
         Assert.That(result.GeneratedTrees, Is.Empty); Assert.That(result.Diagnostics.Select(value => value.Id), Is.EqualTo(new[] { "TGUA071" }));
     }
 
@@ -107,7 +103,7 @@ public sealed class ConfigurationFileGeneratorTests
     {
         var first = new GeneratorInput("ConfigurationFile.xml", Schema); var bad = new GeneratorInput("ConfigurationFile.xml", "<ConfigurationFile/>");
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaConfigurationFileGenerator().AsSourceGenerator() }, new[] { first });
-        var compilation = CSharpCompilation.Create("IncrementalConfigurationFile", references: References);
+        var compilation = CSharpCompilation.Create("IncrementalConfigurationFile", references: GeneratorTestReferences.WithSdk);
         driver = driver.RunGenerators(compilation); Assert.That(driver.GetRunResult().GeneratedTrees, Has.Length.EqualTo(2));
         driver = driver.ReplaceAdditionalText(first, bad).RunGenerators(compilation); Assert.That(driver.GetRunResult().GeneratedTrees, Is.Empty); Assert.That(driver.GetRunResult().Diagnostics.Single().Id, Is.EqualTo("TGUA071"));
         driver = driver.ReplaceAdditionalText(bad, first).RunGenerators(compilation); Assert.That(driver.GetRunResult().GeneratedTrees, Has.Length.EqualTo(2));

@@ -26,11 +26,6 @@ public sealed class ProgramMethodGeneratorTests
         </ProgramMethods>
         """;
 
-    /// <summary>只读编译器元数据引用，不通过反射加载执行生成产物。</summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
     /// <summary>普通消费者直接绑定五个生成方法与目录，Emit暴露缺失类型或错误静态成员。</summary>
     [Test]
     public void GeneratedControlsAndCauseCatalogCompileForAnOrdinaryConsumer()
@@ -58,7 +53,7 @@ public sealed class ProgramMethodGeneratorTests
                 }
             }
             """;
-        var compilation = CSharpCompilation.Create("ProgramConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, References,
+        var compilation = CSharpCompilation.Create("ProgramConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var driver = Driver(Schema).RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         Assert.That(diagnostics, Is.Empty);
@@ -91,7 +86,7 @@ public sealed class ProgramMethodGeneratorTests
     [TestCaseSource(nameof(InvalidSchemas))]
     public void InvalidDeclarationRejectsTheEntireGeneratedContract(string schema)
     {
-        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidPrograms", references: References)).GetRunResult();
+        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidPrograms", references: GeneratorTestReferences.WithSdk)).GetRunResult();
         Assert.That(result.GeneratedTrees, Is.Empty);
         Assert.That(result.Diagnostics.Select(item => item.Id), Is.EqualTo(new[] { "TGUA056" }));
     }
@@ -102,7 +97,7 @@ public sealed class ProgramMethodGeneratorTests
     {
         var driver = CSharpGeneratorDriver.Create(new[] { new UaProgramMethodGenerator().AsSourceGenerator() }, new[]
         { new GeneratorInput("first/ProgramMethods.xml", Schema), new GeneratorInput("second/ProgramMethods.xml", Schema) });
-        var result = driver.RunGenerators(CSharpCompilation.Create("DuplicatePrograms", references: References)).GetRunResult();
+        var result = driver.RunGenerators(CSharpCompilation.Create("DuplicatePrograms", references: GeneratorTestReferences.WithSdk)).GetRunResult();
         Assert.That(result.GeneratedTrees, Is.Empty);
         Assert.That(result.Diagnostics.Select(item => item.Id), Is.EqualTo(new[] { "TGUA056" }));
     }

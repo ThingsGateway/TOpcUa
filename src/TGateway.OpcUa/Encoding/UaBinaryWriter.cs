@@ -23,7 +23,7 @@ public ref struct UaBinaryWriter
     /// <summary>
     /// 协议日期纪元对应的 .NET tick 数，用于写出一六〇一年起的时间差。
     /// </summary>
-    private const long DateTimeEpochTicks = 504911232000000000L;
+    internal const long DateTimeEpochTicks = 504911232000000000L;
 
     /// <summary>
     /// 数据值携带 Variant 正文的存在位。
@@ -143,19 +143,20 @@ public ref struct UaBinaryWriter
     public readonly int WrittenCount => _written;
 
     /// <summary>
-    /// 取得有界写入区域，仅在当前同步调用中使用，写完后单独提交。
+    /// 取得有界写入区域。保留调用边界，避免每个生成字段重复展开配额检查和底层缓冲增长逻辑。
     /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private Span<byte> Reserve(int length)
     {
         if (length < 0 || length > _maximumWritten - _written)
             throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "UA message exceeds the encoding limit.");
-        var span = _output.GetSpan(length)[..length];
-        return span;
+        return _output.GetSpan(length)[..length];
     }
 
     /// <summary>
-    /// 仅在目标区域已写完后提交，遵守外部 IBufferWriter 的所有权约定。
+    /// 写完后才推进外部游标，生成字段共用一次编译的缓冲提交逻辑。
     /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private void Commit(int length)
     {
         _output.Advance(length);
@@ -409,6 +410,27 @@ public ref struct UaBinaryWriter
     public void WriteDateTime(DateTime value)
     {
         WriteInt64(EncodeDateTime(value));
+    }
+
+    /// <summary>大时标数组在连续输出上一次申请正文，逐项保留时区转换和边界哨兵。受限输出按原顺序提交。</summary>
+    internal void WriteDateTimeArray(DateTime[]? values)
+    {
+        WriteArrayLength(values?.Length ?? -1);
+        if (values == null) return;
+        if (values.Length < VariableArrayPreallocationThreshold || _output is not (ByteBlock or ArrayBufferWriter<byte>)
+            || values.Length > (_maximumWritten - _written) / sizeof(long))
+        {
+            foreach (var value in values) WriteDateTime(value);
+            return;
+        }
+        var length = values.Length * sizeof(long);
+        var bytes = Reserve(length);
+        foreach (var value in values)
+        {
+            BinaryPrimitives.WriteInt64LittleEndian(bytes, EncodeDateTime(value));
+            bytes = bytes[sizeof(long)..];
+        }
+        Commit(length);
     }
 
     /// <summary>
@@ -1007,9 +1029,51 @@ public ref struct UaBinaryWriter
         WriteArrayLength(values?.Length ?? -1);
         if (values == null)
             return;
+        if (_output is ByteBlock && values.Length >= VariableArrayPreallocationThreshold
+            && TryWriteTimestampedDoubles(values)) return;
         ReserveDataValueArray(values);
         foreach (var value in values)
             WriteDataValue(value);
+    }
+
+    /// <summary>确认整批为双时标 Double 后按精确长度预留连续请求缓冲。异构数组仍逐字段编码。</summary>
+    private bool TryWriteTimestampedDoubles(UaDataValue[] values)
+    {
+        if (_depth >= _limits.MaxDepth || values.Length > (_maximumWritten - _written) / UaHistoryBinaryBody.RowBytes) return false;
+        foreach (ref readonly var value in values.AsSpan())
+            if (!TryGetTimestampedDouble(value, out _, out _, out _)) return false;
+        var bytes = Reserve(values.Length * UaHistoryBinaryBody.RowBytes);
+        var index = 0;
+        foreach (ref readonly var value in values.AsSpan())
+        {
+            if (!TryGetTimestampedDouble(value, out var number, out var source, out var server)) break;
+            BinaryPrimitives.WriteUInt16LittleEndian(bytes, UaHistoryBinaryBody.RowHeader);
+            BinaryPrimitives.WriteDoubleLittleEndian(bytes[2..], number);
+            BinaryPrimitives.WriteInt64LittleEndian(bytes[10..], EncodeDateTime(source));
+            BinaryPrimitives.WriteInt64LittleEndian(bytes[18..], EncodeDateTime(server));
+            bytes = bytes[UaHistoryBinaryBody.RowBytes..];
+            index++;
+        }
+        Commit(index * UaHistoryBinaryBody.RowBytes);
+        for (; index < values.Length; index++) WriteDataValue(values[index]);
+        return true;
+    }
+
+    /// <summary>只合并内联 Double、Good 品质和无皮秒的双时标；外部构造的其它 Variant 仍由标准写入器校验。</summary>
+    private static bool TryGetTimestampedDouble(in UaDataValue value, out double number, out DateTime source, out DateTime server)
+    {
+        if (value.StatusCode == UaStatusCodes.Good && value.SourcePicoseconds == 0 && value.ServerPicoseconds == 0
+            && value.Value is { HasInlineScalar: true, Type: UaBuiltInType.Double } scalar
+            && value.SourceTimestamp is { } sourceTime && value.ServerTimestamp is { } serverTime)
+        {
+            number = scalar.GetDouble();
+            source = sourceTime;
+            server = serverTime;
+            return true;
+        }
+        number = default;
+        source = server = default;
+        return false;
     }
 
     /// <summary>

@@ -14,11 +14,6 @@ namespace TGateway.OpcUa.Tests;
 /// <summary>请求头字段和内部值快照必须随同一协议输入重新生成，并在真实编译中绑定到同一类型。</summary>
 public sealed class RequestHeaderGenerationTests
 {
-    /// <summary>使用当前运行包引用编译测试声明，不加载或反射执行临时程序集。</summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(static path => MetadataReference.CreateFromFile(path)).ToArray();
-
     /// <summary>非标准字段用于证明快照依赖声明而非手写的一组固定属性名。</summary>
     private const string Schema = """
         <Protocol>
@@ -32,7 +27,7 @@ public sealed class RequestHeaderGenerationTests
     [Test]
     public void HeaderSchemaChangesRecompileSnapshotAndCodec()
     {
-        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: References,
+        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var original = new GeneratorInput("ProtocolSchema.xml", Schema);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaProtocolGenerator().AsSourceGenerator() }, new[] { original });

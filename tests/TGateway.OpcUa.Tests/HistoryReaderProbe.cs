@@ -17,7 +17,7 @@ internal sealed class HistoryReaderProbe : IUaHistoryReader
     private readonly IUaHistoryReader _source;
 
     /// <summary>
-    /// 回收通知通过普通委托完成，不通过反射读写任何业务成员。
+    /// 读者释放时通知其所有者，用于核对资源归还次数。
     /// </summary>
     private Action? _release;
 

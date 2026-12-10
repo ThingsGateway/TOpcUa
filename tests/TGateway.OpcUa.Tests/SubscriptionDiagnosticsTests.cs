@@ -469,7 +469,7 @@ public sealed class SubscriptionDiagnosticsTests
     }
 
     /// <summary>
-    /// 复用生产拓扑快照持有原实例，测试不通过反射寻找或修改活动状态。
+    /// 从诊断拓扑快照取得指定编号的订阅实例，供测试在目录变化后继续观察同一对象。
     /// </summary>
     private UaSubscriptionState State(uint id) => _server.Subscriptions.CaptureDiagnosticTopology().Items.Single(item => item.State.Id == id).State;
 

@@ -292,8 +292,7 @@ public sealed class HttpsEnhancedTests
             Signature = rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1) };
         using var ecc = signer.GetECDsaPrivateKey();
         var hash = ecc!.KeySize == 384 ? HashAlgorithmName.SHA384 : HashAlgorithmName.SHA256;
-        return new() { Algorithm = hash == HashAlgorithmName.SHA384 ? UaEccSecurityPolicies.ECC_nistP384.SignatureUri : UaEccSecurityPolicies.ECC_nistP256.SignatureUri,
-            Signature = ecc.SignData(data, hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation) };
+        return new() { Signature = ecc.SignData(data, hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation) };
     }
 
     /// <summary>BCL直接验精确签名算法和P1363/RSA格式，不调用产品签名方法生成预期。</summary>
@@ -304,7 +303,7 @@ public sealed class HttpsEnhancedTests
             && rsa.VerifyData(data, signature.Signature!, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         using var ecc = signer.GetECDsaPublicKey();
         var hash = ecc!.KeySize == 384 ? HashAlgorithmName.SHA384 : HashAlgorithmName.SHA256;
-        return signature.Algorithm == (hash == HashAlgorithmName.SHA384 ? UaEccSecurityPolicies.ECC_nistP384.SignatureUri : UaEccSecurityPolicies.ECC_nistP256.SignatureUri)
+        return signature.Algorithm == null
             && ecc.VerifyData(data, signature.Signature!, hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
     }
 }

@@ -623,7 +623,7 @@ public sealed class BusinessJsonCodecTests
     }
 
     /// <summary>
-    /// 创建本测试独占的目录，描述器来自真实模型绑定，不使用反射或测试专用生产入口。
+    /// 为给定的类型描述器创建独立目录，供业务 JSON 值编解码使用。
     /// </summary>
     private static UaComplexTypeRegistry Register(UaTypeDescriptor[] descriptors)
     {

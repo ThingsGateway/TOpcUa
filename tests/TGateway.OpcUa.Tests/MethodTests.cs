@@ -10,7 +10,7 @@ using TGateway.OpcUa.Protocol;
 namespace TGateway.OpcUa.Tests;
 
 /// <summary>
-/// 经公开地址空间入口验证方法模型、参数合同和业务结果，不通过反射执行内部成员。
+/// 通过地址空间调用方法，核对参数模型、逐项状态和业务返回值。
 /// </summary>
 public sealed class MethodTests
 {
@@ -462,6 +462,11 @@ public sealed class MethodTests
             new CallMethodResult
             {
                 InputArgumentResults = new[] { UaStatusCodes.Good, UaStatusCodes.Good },
+                OutputArguments = new[] { input }
+            },
+            new CallMethodResult
+            {
+                InputArgumentDiagnosticInfos = [new(), new()],
                 OutputArguments = new[] { input }
             }
         })

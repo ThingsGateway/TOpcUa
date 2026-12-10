@@ -1,7 +1,6 @@
 using System;
 using System.Net;
 using System.Net.Sockets;
-using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -105,9 +104,7 @@ public sealed class ComplexTypeTransportTests
         Assert.That(stored["Note"], Is.Null);
         var snapshot = loader.Registry.GetDescriptors();
         var exported = loader.ExportNodeSet(cancellationToken: timeout.Token);
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-            .Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase).Select(path => MetadataReference.CreateFromFile(path));
-        var compilation = CSharpCompilation.Create("OnlineExportConsumer", references: references,
+        var compilation = CSharpCompilation.Create("OnlineExportConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() },
             new[] { new GeneratorInput("Online.NodeSet2.xml", Encoding.UTF8.GetString(exported)) });

@@ -63,21 +63,22 @@ public sealed class EccSignatureTests
         var nonce = RandomNumberGenerator.GetBytes(32);
         var data = certificate.Concat(nonce).ToArray();
         var hash = Hash(uri);
-        var expectedUri = hash == HashAlgorithmName.SHA384
-            ? "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384"
-            : "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256";
         var signed = UaEccSignature.SignApplication(key, certificate, nonce, policy);
-        Assert.That(signed.Algorithm, Is.EqualTo(expectedUri));
+        Assert.That(signed.Algorithm, Is.Null);
         Assert.That(verifier.VerifyData(data, signed.Signature!, hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation), Is.True);
-        var independent = new SignatureData { Algorithm = expectedUri,
-            Signature = key.SignData(data, hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation) };
-        Assert.DoesNotThrow(() => UaEccSignature.VerifyApplication(verifier, independent, certificate, nonce, policy));
+        var independent = new SignatureData { Signature = key.SignData(data, hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation) };
+        foreach (var algorithm in new[] { null, string.Empty, uri })
+        {
+            independent.Algorithm = algorithm;
+            Assert.DoesNotThrow(() => UaEccSignature.VerifyApplication(verifier, independent, certificate, nonce, policy));
+        }
         var invalid = new[]
         {
             new SignatureData { Algorithm = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256", Signature = independent.Signature },
-            new SignatureData { Algorithm = expectedUri },
-            new SignatureData { Algorithm = expectedUri, Signature = independent.Signature![..^1] },
-            new SignatureData { Algorithm = expectedUri, Signature = key.SignData(data, hash, DSASignatureFormat.Rfc3279DerSequence) }
+            new SignatureData { Algorithm = UaSecurityPolicies.ECC_nistP256_AesGcm, Signature = independent.Signature },
+            new SignatureData { Algorithm = uri },
+            new SignatureData { Signature = independent.Signature![..^1] },
+            new SignatureData { Algorithm = uri, Signature = key.SignData(data, hash, DSASignatureFormat.Rfc3279DerSequence) }
         };
         foreach (var proof in invalid)
             Assert.That(Assert.Throws<UaException>(() => UaEccSignature.VerifyApplication(verifier, proof, certificate, nonce, policy))!.StatusCode,

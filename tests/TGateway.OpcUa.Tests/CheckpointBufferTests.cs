@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -18,7 +19,7 @@ public sealed class CheckpointBufferTests
     /// <summary>每个夹具仅有一个会话和一个变化源，避免后台调度改变计量输入。</summary>
     private static readonly UaNodeId Session = new("checkpoint-test"), Node = new("checkpoint-source", 1);
 
-    /// <summary>小快照重复保存只分配必要正文和存储副本，完整内容保持稳定。</summary>
+    /// <summary>小快照重复保存只需内存存储的独占副本，完整内容保持稳定。</summary>
     [Test]
     public void RepeatedSmallCheckpointsKeepAStableBodyAndAllocationBudget()
     {
@@ -30,8 +31,45 @@ public sealed class CheckpointBufferTests
         Save(manager, 32);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - start;
         Assert.That(store.LoadAsync().GetAwaiter().GetResult().ToArray(), Is.EqualTo(expected.ToArray()));
-        Assert.That(allocated, Is.LessThanOrEqualTo(32L * (2L * (expected.Length + 24) + 768)),
-            "Repeated checkpoints must not allocate a new growth buffer for each save.");
+        Assert.That(allocated, Is.LessThanOrEqualTo(32L * (expected.Length + 24 + 768)),
+            "Repeated small checkpoints must fit one owned store copy per save.");
+    }
+
+    /// <summary>第一次存储等待期间允许更新监控值，直到存储完成才复用其借用的编码区。</summary>
+    [Test]
+    public async Task PendingStoreKeepsTheOriginalBodyUntilCommit()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var clock = new HandshakeClock();
+        var store = new ControlledDurableStore();
+        using var manager = CreateManager(store, clock, 512, 64 * 1024, out var node);
+        await manager.SaveCheckpointAsync(timeout.Token);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.BeforeSave = (_, token) =>
+        {
+            entered.TrySetResult();
+            return new ValueTask(release.Task.WaitAsync(token));
+        };
+        var first = manager.SaveCheckpointAsync(timeout.Token).AsTask();
+        Task second;
+        try
+        {
+            await entered.Task.WaitAsync(timeout.Token);
+            node.UpdateValue(Value(128));
+            clock.Advance(TimeSpan.FromMinutes(10));
+            manager.ProcessDueWork();
+            second = manager.SaveCheckpointAsync(timeout.Token).AsTask();
+            Assert.That(second.IsCompleted, Is.False);
+        }
+        finally { release.TrySetResult(); }
+        await Task.WhenAll(first, second).WaitAsync(timeout.Token);
+        await manager.SaveCheckpointAsync(timeout.Token);
+        var writes = store.Writes;
+        Assert.That(writes, Has.Length.EqualTo(4));
+        Assert.That(writes[1], Is.EqualTo(writes[0]));
+        Assert.That(writes[2].Length, Is.LessThan(writes[1].Length));
+        Assert.That(writes[2], Is.EqualTo(writes[3]));
     }
 
     /// <summary>编码超限不覆盖前次成功正文，后续小快照可以恢复保存并通过恢复验证。</summary>
@@ -92,7 +130,7 @@ public sealed class CheckpointBufferTests
     }
 
     /// <summary>通过标准创建、持久化和监控入口建立具有真实排队正文的检查点。</summary>
-    private static UaSubscriptionManager CreateManager(UaMemoryDurableSubscriptionStore store, HandshakeClock clock,
+    private static UaSubscriptionManager CreateManager(IUaDurableSubscriptionStore store, HandshakeClock clock,
         int size, int maximumSnapshotBytes, out UaNode node)
     {
         var manager = new UaSubscriptionManager(Model(size, out node), clock, Options(),

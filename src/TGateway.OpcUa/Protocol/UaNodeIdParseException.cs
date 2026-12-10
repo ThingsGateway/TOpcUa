@@ -10,7 +10,7 @@ public sealed class UaNodeIdParseException : FormatException
     /// <summary>导致本次节点文本被拒绝的原因。</summary>
     public UaNodeIdParseError Error { get; }
 
-    /// <summary>保存明确的失败原因、英文诊断与可选的底层格式异常。</summary>
+    /// <summary>用解析失败的类别和诊断消息构造异常，可保留底层格式错误。</summary>
     public UaNodeIdParseException(UaNodeIdParseError error, string message, Exception? innerException = null)
         : base(message, innerException)
     {

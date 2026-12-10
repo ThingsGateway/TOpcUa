@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -123,10 +124,10 @@ public sealed class DurablePersistenceTests
         var fail = false;
         if (fault == "store") store.BeforeSave = (_, _) => fail ? ValueTask.FromException(new IOException("Write failed.")) : ValueTask.CompletedTask;
         using var persistence = new UaSubscriptionPersistence(new UaDurableSubscriptionOptions
-            { Store = store, MaximumSnapshotBytes = 64, CheckpointInterval = int.MaxValue }, () =>
+            { Store = store, MaximumSnapshotBytes = 64, CheckpointInterval = int.MaxValue }, output =>
             {
                 if (fail && fault == "capture") throw new InvalidOperationException("Capture failed.");
-                return new byte[fail && fault == "capacity" ? 65 : 8];
+                output.Write(new byte[fail && fault == "capacity" ? 65 : 8]);
             }, _ => { }, clock);
         await persistence.RestoreAsync(default);
         await persistence.SaveAsync(default);
@@ -222,5 +223,5 @@ public sealed class DurablePersistenceTests
     /// </summary>
     private static UaSubscriptionPersistence Controller(IUaDurableSubscriptionStore store, Func<byte[]> capture,
         Action<ReadOnlyMemory<byte>>? restore = null) => new(new UaDurableSubscriptionOptions
-            { Store = store, CheckpointInterval = int.MaxValue }, capture, restore ?? (_ => { }), new HandshakeClock());
+            { Store = store, CheckpointInterval = int.MaxValue }, output => output.Write(capture()), restore ?? (static _ => { }), new HandshakeClock());
 }

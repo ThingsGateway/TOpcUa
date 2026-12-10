@@ -165,18 +165,23 @@ internal static class TransportContract
         _ => 1
     };
 
+    /// <summary>查询负载分别计量首次查询、继续及释放游标的标准拒绝与同会话后继读取。</summary>
+    internal static bool IsQueryWorkload(string workload) => workload is "QueryFirst" or "QueryNext" or "QueryNextRelease";
+
     /// <summary>拒绝未实现的负载、非法批量和过小样本，避免静默降级或伪造尾延迟。</summary>
     internal static void Validate(string workload, int batchSize, int operations)
     {
-        if (!HistoryContract.IsWorkload(workload) && !IsEventWorkload(workload) && workload is not ("Read" or "ReadMixed" or "WriteMixed" or "ReadConcurrent4" or "ReadConcurrent16" or "WriteRead" or "Browse" or "BrowsePaged" or "Translate" or "RegisterRead" or "Call"
-            or "FindServers" or "GetEndpoints" or "SubscriptionLifecycle" or "MonitoredItemLifecycle" or "DataChange" or "DataChangeRepublish"
+        if (!HistoryContract.IsWorkload(workload) && !IsEventWorkload(workload) && !IsQueryWorkload(workload) && workload is not ("Read" or "ReadMixed" or "WriteMixed" or "ReadConcurrent4" or "ReadConcurrent16" or "WriteRead" or "Browse" or "BrowsePaged" or "Translate" or "RegisterRead" or "Call"
+            or "FindServers" or "GetEndpoints" or "ReadNamespaceSlice" or "ReadAttributeEncoding" or "ReadDiagnosticsFlag"
+            or "SubscriptionLifecycle" or "MonitoredItemLifecycle" or "DataChange" or "DataChangeRepublish"
             or "NodeLifecycle" or "SessionLifecycle"))
             throw new ArgumentException("The transport workload is not supported.", nameof(workload));
         if (workload.StartsWith("Aggregate.", StringComparison.Ordinal))
             _ = AggregateInputs.Get(workload.Substring("Aggregate.".Length));
         if (batchSize is not (1 or 100 or VariableCount) || operations < 1000 || operations > 100000)
             throw new ArgumentOutOfRangeException(nameof(batchSize), "Use a declared batch size and between 1000 and 100000 operations.");
-        if ((workload is "Browse" or "BrowsePaged" or "Call" or "FindServers" or "GetEndpoints" or "SubscriptionLifecycle" or "SessionLifecycle") && batchSize != 1)
-            throw new ArgumentException("Browse and Call use one complete service operation per sample.", nameof(batchSize));
+        if ((IsQueryWorkload(workload) || workload is "Browse" or "BrowsePaged" or "Call" or "FindServers" or "GetEndpoints"
+                or "ReadNamespaceSlice" or "ReadAttributeEncoding" or "ReadDiagnosticsFlag" or "SubscriptionLifecycle" or "SessionLifecycle") && batchSize != 1)
+            throw new ArgumentException($"{workload} requires a batch size of one.", nameof(batchSize));
     }
 }

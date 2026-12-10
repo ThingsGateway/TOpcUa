@@ -43,7 +43,6 @@ public sealed class UaConditionEvent
     /// <summary>解码保留完整生成布局的条件通知并取得独占EventId；刷新和溢出标记由条件缓存单独处理。</summary>
     public static UaConditionEvent Decode(EventFieldList notification)
     {
-        ArgumentNullException.ThrowIfNull(notification);
         if (notification.EventFields is not { Length: UaConditionEventLayout.Count } fields) throw Invalid();
         try { return new UaConditionEvent(fields); }
         catch (Exception exception) when (exception is InvalidCastException or NullReferenceException or ArgumentException)
@@ -53,7 +52,7 @@ public sealed class UaConditionEvent
     }
 
     /// <summary>固定选择布局完整验证后才创建快照，调用方后续修改原事件数组或EventId不会污染缓存。</summary>
-    internal UaConditionEvent(UaVariant[] fields)
+    internal UaConditionEvent(UaEventFields fields)
     {
         EventType = Node(fields, UaConditionEventLayout.EventType);
         var id = Scalar(fields, UaConditionEventLayout.EventId, UaBuiltInType.ByteString).Value as byte[];
@@ -78,7 +77,7 @@ public sealed class UaConditionEvent
     }
 
     /// <summary>每个字段必须保持标准标量标签，显式矩阵尺寸不能混入标量成功结果。</summary>
-    internal static UaVariant Scalar(UaVariant[] fields, int index, UaBuiltInType type)
+    internal static UaVariant Scalar(UaEventFields fields, int index, UaBuiltInType type)
     {
         var value = fields[index];
         if (value.Type != type || value.IsArray || value.Dimensions != null) throw Invalid();
@@ -86,11 +85,11 @@ public sealed class UaConditionEvent
     }
 
     /// <summary>节点身份必须保留实际NodeId值，字符串外观不能代替标准类型。</summary>
-    private static UaNodeId Node(UaVariant[] fields, int index)
+    private static UaNodeId Node(UaEventFields fields, int index)
         => Scalar(fields, index, UaBuiltInType.NodeId).Value is UaNodeId id ? id : throw Invalid();
 
     /// <summary>缺失可选布尔仅允许真正的空标量，错误标签不被降格为null。</summary>
-    private static bool? OptionalBoolean(UaVariant[] fields, int index)
+    private static bool? OptionalBoolean(UaEventFields fields, int index)
     {
         var value = fields[index];
         return value.Type == UaBuiltInType.Null && !value.IsArray && value.Dimensions == null && value.Value == null
@@ -98,7 +97,7 @@ public sealed class UaConditionEvent
     }
 
     /// <summary>消息和注释的文本与语言均有固定预算，避免远端字段放大长期缓存。</summary>
-    private static UaLocalizedText Text(UaVariant[] fields, int index)
+    private static UaLocalizedText Text(UaEventFields fields, int index)
     {
         if (Scalar(fields, index, UaBuiltInType.LocalizedText).Value is not UaLocalizedText text
             || text.Text?.Length > 16384 || text.Locale?.Length > 64) throw Invalid();

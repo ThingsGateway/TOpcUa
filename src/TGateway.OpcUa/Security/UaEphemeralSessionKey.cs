@@ -193,7 +193,7 @@ internal sealed class UaEphemeralSessionKey : IDisposable
     };
 
     /// <summary>
-    /// 释放会话私钥；公钥与签名是公开材料，无需改变已经编码的响应数组。
+    /// 释放密钥交换对象持有的私钥。已编码的公钥和签名由响应持有。
     /// </summary>
     public void Dispose() => Exchange.Dispose();
 }

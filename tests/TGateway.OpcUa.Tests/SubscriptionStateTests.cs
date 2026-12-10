@@ -317,6 +317,89 @@ public sealed class SubscriptionStateTests
         Assert.That(Changes(await _manager.Publish(new PublishRequest { RequestHeader = Header() }, default)).Single().Value.Value!.Value.GetInt32(), Is.EqualTo(10));
     }
 
+    /// <summary>一个订阅的字节额度只淘汰自身最旧消息，单条超额仍正常交付，未破坏旧响应正文。</summary>
+    [Test]
+    public async Task RetransmissionByteLimitEvictsOnlyWhatCanMakeRoom()
+    {
+        _manager.Dispose();
+        _manager = new UaSubscriptionManager(_space, _clock, new UaSubscriptionOptions { MaximumRetransmissionBytesPerSubscription = 3100 });
+        var source = Source("limited-body", UaNodeIds.ByteString, new UaVariant(UaBuiltInType.ByteString, new byte[1024]));
+        var subscription = Subscribe();
+        AddItem(subscription, source);
+        Advance(20);
+        var first = await _manager.Publish(new PublishRequest { RequestHeader = Header() }, default);
+        var original = first.NotificationMessage.NotificationData!.Single().Body!.ToArray();
+        foreach (var (size, marker) in new[] { (1024, 2), (4096, 3), (1024, 4) })
+        {
+            var bytes = new byte[size];
+            bytes[0] = (byte)marker;
+            source.UpdateValue(new UaDataValue(new UaVariant(UaBuiltInType.ByteString, bytes)));
+            Advance(20);
+            var response = await _manager.Publish(new PublishRequest { RequestHeader = Header() }, default);
+            Assert.That(Changes(response).Single().Value.Value!.Value.Value, Is.EqualTo(bytes));
+            Assert.That(response.NotificationMessage.SequenceNumber, Is.EqualTo((uint)marker));
+            Assert.That(response.AvailableSequenceNumbers, Is.EqualTo(marker < 4 ? new uint[] { 1, 2 } : new uint[] { 2, 4 }));
+        }
+        Assert.That(first.NotificationMessage.NotificationData!.Single().Body, Is.EqualTo(original));
+        foreach (var sequence in new uint[] { 1, 3 })
+            RequireStatus(() => _manager.Republish(new RepublishRequest { RequestHeader = Header(), SubscriptionId = subscription,
+                RetransmitSequenceNumber = sequence }), UaStatusCodes.BadMessageNotAvailable);
+        var replay = _manager.Republish(new RepublishRequest { RequestHeader = Header(), SubscriptionId = subscription, RetransmitSequenceNumber = 4 });
+        Assert.That(replay.NotificationMessage.SequenceNumber, Is.EqualTo(4));
+    }
+
+    /// <summary>同服独立会话共享重传额度，额满时保留其他会话的消息；确认、删除或撤权随旧消息归还额度。</summary>
+    [TestCase("ack")]
+    [TestCase("delete")]
+    [TestCase("revoke")]
+    public async Task RetransmissionServerBytesFollowMessageLifetime(string release)
+    {
+        _manager.Dispose();
+        _manager = new UaSubscriptionManager(_space, _clock, new UaSubscriptionOptions { MaximumRetransmissionBytes = 1500 });
+        var source = Source("first-body", UaNodeIds.ByteString, new UaVariant(UaBuiltInType.ByteString, new byte[1024]));
+        var other = Source("second-body", UaNodeIds.ByteString, new UaVariant(UaBuiltInType.ByteString, new byte[1024]));
+        var first = Subscribe();
+        AddItem(first, source);
+        var second = _manager.Create(new CreateSubscriptionRequest { RequestHeader = Header(OtherSession),
+            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 1, RequestedLifetimeCount = 30, PublishingEnabled = true }).SubscriptionId;
+        var created = _manager.CreateItems(new CreateMonitoredItemsRequest { RequestHeader = Header(OtherSession), SubscriptionId = second,
+            TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] { new MonitoredItemCreateRequest {
+                ItemToMonitor = new ReadValueId { NodeId = other.NodeId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
+                RequestedParameters = new MonitoringParameters { ClientHandle = 2, QueueSize = 1, SamplingInterval = 20 } } } });
+        Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        Advance(20);
+        Assert.That((await _manager.Publish(new PublishRequest { RequestHeader = Header() }, default)).AvailableSequenceNumbers, Is.EqualTo(new uint[] { 1 }));
+        var refused = await _manager.Publish(new PublishRequest { RequestHeader = Header(OtherSession) }, default);
+        Assert.That(Changes(refused).Single().ClientHandle, Is.EqualTo(2));
+        Assert.That(refused.AvailableSequenceNumbers, Is.Empty);
+        Assert.That(_manager.Republish(new RepublishRequest { RequestHeader = Header(), SubscriptionId = first, RetransmitSequenceNumber = 1 })
+            .NotificationMessage.SequenceNumber, Is.EqualTo(1));
+        if (release == "delete")
+            Assert.That(_manager.Delete(new DeleteSubscriptionsRequest { RequestHeader = Header(), SubscriptionIds = new[] { first } }).Results,
+                Is.EqualTo(new[] { UaStatusCodes.Good }));
+        else if (release == "revoke")
+        {
+            Assert.That(_space.DeleteNode(new DeleteNodesItem { NodeId = source.NodeId, DeleteTargetReferences = true }),
+                Is.EqualTo(UaStatusCodes.Good));
+            RequireStatus(() => _manager.Republish(new RepublishRequest { RequestHeader = Header(), SubscriptionId = first, RetransmitSequenceNumber = 1 }),
+                UaStatusCodes.BadNodeIdUnknown);
+        }
+        else
+        {
+            Advance(40);
+            var confirmed = await _manager.Publish(new PublishRequest { RequestHeader = Header(), SubscriptionAcknowledgements =
+                new[] { new SubscriptionAcknowledgement { SubscriptionId = first, SequenceNumber = 1 } } }, default);
+            Assert.That(confirmed.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        }
+        var changed = new byte[1024];
+        changed[^1] = 91;
+        other.UpdateValue(new UaDataValue(new UaVariant(UaBuiltInType.ByteString, changed)));
+        Advance(20);
+        var accepted = await _manager.Publish(new PublishRequest { RequestHeader = Header(OtherSession) }, default);
+        Assert.That(accepted.AvailableSequenceNumbers, Is.EqualTo(new uint[] { 2 }));
+        Assert.That(Changes(accepted).Single().Value.Value!.Value.Value, Is.EqualTo(changed));
+    }
+
     /// <summary>
     /// 重传缓存满时只淘汰最旧消息，发布容量满只结束最旧请求，关闭后所有剩余等待都完成。
     /// </summary>

@@ -399,7 +399,7 @@ public sealed class AggregateMonitoringTests
     };
 
     /// <summary>
-    /// 所有用例通过已有生产监控合同，不增加测试专用状态入口。
+    /// 根据聚合过滤器、采样周期和队列策略建立监视项请求。
     /// </summary>
     private MonitoredItemCreateRequest Request(AggregateFilter filter, double sampling, uint queueSize, bool discardOldest = true) => new()
     {

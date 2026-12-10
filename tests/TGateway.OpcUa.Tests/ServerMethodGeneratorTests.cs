@@ -31,13 +31,6 @@ public sealed class ServerMethodGeneratorTests
         """;
 
     /// <summary>
-    /// 编译仅使用真实运行时及产品元数据，不反射执行业务代码。
-    /// </summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
-    /// <summary>
     /// 普通消费者可静态绑定委托和生成的两个数组参数，最终Emit检查完整程序集而非字符串片段。
     /// </summary>
     [Test]
@@ -67,7 +60,7 @@ public sealed class ServerMethodGeneratorTests
                 }
             }
             """;
-        var compilation = CSharpCompilation.Create("ServerMethodConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, References,
+        var compilation = CSharpCompilation.Create("ServerMethodConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var driver = Driver(Schema).RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics);
         Assert.That(diagnostics, Is.Empty);
@@ -103,7 +96,7 @@ public sealed class ServerMethodGeneratorTests
     [TestCaseSource(nameof(InvalidDeclarations))]
     public void InvalidDeclarationsFailWithoutPartialGeneratedSource(string schema)
     {
-        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidServerMethods", references: References)).GetRunResult();
+        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidServerMethods", references: GeneratorTestReferences.WithSdk)).GetRunResult();
         Assert.That(result.GeneratedTrees, Is.Empty);
         Assert.That(result.Diagnostics.Select(item => item.Id), Is.EqualTo(new[] { "TGUA052" }));
         Assert.That(result.Diagnostics.Single().Severity, Is.EqualTo(DiagnosticSeverity.Error));
@@ -119,7 +112,7 @@ public sealed class ServerMethodGeneratorTests
         {
             new GeneratorInput("first/ServerMethods.xml", Schema), new GeneratorInput("second/ServerMethods.xml", Schema)
         });
-        var result = driver.RunGenerators(CSharpCompilation.Create("DuplicateServerMethods", references: References)).GetRunResult();
+        var result = driver.RunGenerators(CSharpCompilation.Create("DuplicateServerMethods", references: GeneratorTestReferences.WithSdk)).GetRunResult();
         Assert.That(result.GeneratedTrees, Is.Empty);
         Assert.That(result.Diagnostics.Select(item => item.Id), Is.EqualTo(new[] { "TGUA052" }));
     }

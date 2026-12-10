@@ -10,7 +10,7 @@ using TGateway.OpcUa.Protocol;
 namespace TGateway.OpcUa;
 
 /// <summary>
-/// 独立文件或目录挂载，模型变更原子发布，文件流与逻辑会话共享生命周期而不依赖网关。
+/// 将文件或目录挂载到服务器地址空间。模型变更原子发布，打开的文件句柄归所属逻辑会话管理。
 /// </summary>
 public sealed class UaFileSystem : IAsyncDisposable, IUaOpenFileOwner
 {

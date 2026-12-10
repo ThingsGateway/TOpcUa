@@ -378,7 +378,7 @@ public sealed class TemporaryFileClientTests
     /// <summary>业务NodeId始终使用正确标量Variant标签。</summary>
     private static UaVariant Node(UaNodeId id) => new(UaBuiltInType.NodeId, id);
 
-    /// <summary>确定性替身保持具体响应类型，普通强类型调用不依赖反射。</summary>
+    /// <summary>向脚本化传输返回已完成的服务响应，保留具体响应对象。</summary>
     private static Task<IUaServiceResponse> Response(IUaServiceResponse response) => Task.FromResult(response);
 
     /// <summary>每个请求必须是单项标准Call，防止测试默许重放或隐含批量副作用。</summary>

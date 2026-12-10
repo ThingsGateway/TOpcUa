@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 namespace TGateway.OpcUa.Tests;
 
-/// <summary>通过HttpContent正常输出边界观察独占正文的生命周期，不使用反射读取ByteArrayContent。</summary>
+/// <summary>在 HttpContent 写入流时保留正文视图，供用例检查发送完成后的所有权。</summary>
 internal sealed class HttpsBinaryRequestCapture : Stream
 {
     /// <summary>只读保留本次HttpContent借出的正文，用于发送完成后的清理断言。</summary>

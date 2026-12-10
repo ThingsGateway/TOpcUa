@@ -30,6 +30,44 @@ await using var next = await second.ReconnectAsync(cancellationToken);
 
 消息、字段及分块的实例配置见 [TCP 与 UACP 传输配额](transport-limits.md)。
 
+### 随客户端重连恢复订阅
+
+在已激活的 TCP 客户端上创建一个 `UaPublishStream`，通过流登记发布设置、监视地址、过滤器和客户端句柄。使用 `registration.Items` 检查每个位置的服务端编号和状态。对于迟到节点等临时拒绝，停止发布读取后可调用 `stream.RetryMissingItemsAsync(registration.SubscriptionId, token)`。这些设置和监视定义在登记期间须保持不变。
+
+```csharp
+var stream = new UaPublishStream(first.CaptureSession());
+var registration = await stream.CreateSubscriptionAsync(new CreateSubscriptionRequest
+{
+    RequestedPublishingInterval = 250, RequestedMaxKeepAliveCount = 10,
+    RequestedLifetimeCount = 100, PublishingEnabled = true
+}, [new MonitoredItemCreateRequest
+{
+    ItemToMonitor = new() { NodeId = nodeId, AttributeId = UaAttributeIds.Value },
+    MonitoringMode = MonitoringMode.Reporting,
+    RequestedParameters = new() { ClientHandle = 1, SamplingInterval = 100, QueueSize = 8, DiscardOldest = true }
+}], cancellationToken: token);
+```
+
+平时从 `stream.ReadAllAsync(token)` 消费通知。连接所有者发现断线、发布读取失败或需要切换通道后，先结束原读取器，再调用下面的重连入口。网关采集驱动会自动触发这一步。独立应用自行决定断线检测和重试时机，逐组核实、转移或重建由 SDK 完成。
+
+```csharp
+var recovered = await first.ReconnectSubscriptionsAsync(stream, token);
+await using var current = recovered.Client;
+await first.DisposeAsync();
+var active = recovered.Subscriptions[registration.SubscriptionId];
+await using (var reader = recovered.Stream.ReadAllAsync(token).GetAsyncEnumerator())
+{
+    if (await reader.MoveNextAsync())
+        Console.WriteLine(reader.Current.Message.SequenceNumber);
+}
+await recovered.Stream.RemoveSubscriptionAsync(active.SubscriptionId, token);
+await current.CloseSessionAsync(new CloseSessionRequest { DeleteSubscriptions = true }, token);
+```
+
+返回目录以**旧订阅编号**为键。保留或成功转移的订阅继续原游标和待确认项。订阅失效或服务端不支持转移时，SDK 按登记的定义重建。遇到无法重传的通知或对端终止通知，发布读取报告协议状态，`UnrecoverableSubscriptionId` 标出受影响的组。重建后从新初值开始，已经丢失的历史通知需要业务另行处理。权限拒绝会原样返回。显式退订先撤销本地恢复资格，再删除远端编号。使用原始服务请求建立的订阅仍由调用方持有定义和管理游标。
+
+如果还调用过 `WatchModelChanges`，请在读取新流之前重新登记监听。新流始终绑定到替代客户端的会话传输，即使原会话已重新激活也是如此。用 `new UaComplexTypeLoader(recovered.Stream.Transport)` 创建装载器，再把返回目录中的订阅编号、原客户端句柄和新装载器传给 `recovered.Stream.WatchModelChanges`。监听期间保留装载器，消费结束后释放。
+
 显式启用的 None 用户名会话也可恢复。`ReconnectAsync` 保留 `AllowUnsecuredUserName`；手工创建恢复客户端时必须重新显式设置该选项，并提供相同用户名和有效密码。恢复快照不保存密码或该许可，默认客户端不能仅凭快照发送明文凭据。
 
 `UaSessionRecovery` 是可释放的独占快照，不含密码和私钥，包含认证 Token、公共证书和挑战，应作为会话恢复凭据保管。成功激活会轮换挑战，需要从新客户端重新捕获快照；旧快照不能再次接管会话。断线保留本地恢复输入，显式关闭、会话失效或释放客户端会清除其拥有的输入，调用方已捕获的独立副本不受影响。

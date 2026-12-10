@@ -18,11 +18,6 @@ public sealed class RoleGeneratorTests
 {
     /// <summary>测试包归档真实生产声明，避免另写一份只对测试成立的模型。</summary>
     private static readonly string Schema = ReadSchema();
-    /// <summary>编译仅读取引用元数据，不通过反射执行生成类型。</summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
     /// <summary>真实Roslyn编译同时消费完整目录和八个强类型入口，结构参数不能退化为字符串签名。</summary>
     [Test]
     public void GeneratedRoleCatalogAndAllEightClientMethodsCompile()
@@ -67,7 +62,7 @@ public sealed class RoleGeneratorTests
                 }
             }
             """;
-        var compilation = CSharpCompilation.Create("RoleConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, References,
+        var compilation = CSharpCompilation.Create("RoleConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var driver = Driver(Schema).RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         Assert.That(diagnostics, Is.Empty); Assert.That(driver.GetRunResult().GeneratedTrees, Has.Length.EqualTo(3));
@@ -101,7 +96,7 @@ public sealed class RoleGeneratorTests
     [TestCaseSource(nameof(InvalidSchemas))]
     public void InvalidRoleDeclarationsProduceOnlyTheDedicatedDiagnostic(string schema)
     {
-        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidRole", references: References)).GetRunResult();
+        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidRole", references: GeneratorTestReferences.WithSdk)).GetRunResult();
         Assert.That(result.GeneratedTrees, Is.Empty); Assert.That(result.Diagnostics.Select(item => item.Id), Is.EqualTo(new[] { "TGUA067" }));
     }
 
@@ -111,7 +106,7 @@ public sealed class RoleGeneratorTests
     {
         var first = new GeneratorInput("RoleModel.xml", Schema); var bad = new GeneratorInput("RoleModel.xml", "<RoleModel/>");
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaRoleModelGenerator().AsSourceGenerator() }, new[] { first });
-        var compilation = CSharpCompilation.Create("RoleIncremental", references: References);
+        var compilation = CSharpCompilation.Create("RoleIncremental", references: GeneratorTestReferences.WithSdk);
         driver = driver.RunGenerators(compilation); Assert.That(driver.GetRunResult().GeneratedTrees, Has.Length.EqualTo(3));
         driver = driver.ReplaceAdditionalText(first, bad).RunGenerators(compilation);
         Assert.That(driver.GetRunResult().GeneratedTrees, Is.Empty); Assert.That(driver.GetRunResult().Diagnostics.Single().Id, Is.EqualTo("TGUA067"));

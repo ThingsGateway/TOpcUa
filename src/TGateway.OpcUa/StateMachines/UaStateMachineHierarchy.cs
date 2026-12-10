@@ -106,6 +106,20 @@ internal sealed class UaStateMachineHierarchy
     /// <summary>根及后代在一个地址空间事务安装，失败不会占用目录额度。</summary>
     internal UaAddressSpaceUpdate CreateModel() => new(_nodes, addedReferences: _references);
 
+    /// <summary>退役整树并释放目录持有的终态正文。原视图的读者和已分离组件仍能读取各自的有效槽位。</summary>
+    internal void Retire()
+    {
+        if (Root.IsRetired) return;
+        var next = (UaMachineView[])_views.Clone();
+        foreach (var machine in _machines)
+        {
+            machine.Retire();
+            next[machine.Index] = machine.InitialView;
+        }
+        _current = false;
+        Volatile.Write(ref _views, next);
+    }
+
     /// <summary>独立组件先脱离原节点清单，再以合法初始视图释放最终正文，已通过退役检查的在途读取仍有有效载体。</summary>
     internal (IReadOnlyList<UaStateMachine> Machines, IReadOnlyList<UaNode> Nodes) Detach(UaStateMachine root)
     {

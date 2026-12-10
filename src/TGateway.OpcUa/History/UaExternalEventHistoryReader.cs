@@ -107,14 +107,9 @@ internal sealed class UaExternalEventHistoryReader : IUaHistoryReader
             while (events.Count < maximum && await FindNextAsync(cancellationToken).ConfigureAwait(false))
             {
                 var value = _page!.Events[_offset];
-                var change = _modified ? _page.ModificationInfos![_offset] : null;
+                if (changes != null) changes.Add(_page.ModificationInfos![_offset]);
                 _offset++;
                 events.Add(new HistoryEventFieldList { EventFields = _filter!.Select(value) });
-                if (changes != null)
-                    changes.Add(new ModificationInfo
-                    {
-                        ModificationTime = change!.ModificationTime, UserName = change.UserName, UpdateType = change.UpdateType
-                    });
             }
             cancellationToken.ThrowIfCancellationRequested();
             var more = await FindNextAsync(cancellationToken).ConfigureAwait(false);

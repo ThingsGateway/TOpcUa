@@ -27,7 +27,7 @@ internal sealed class UaNodeSetModel
     /// <summary>
     /// 生成输入的字符上限，防止编译器被超大或实体展开输入耗尽内存。
     /// </summary>
-    private const int MaximumXmlCharacters = 64 * 1024 * 1024;
+    internal const int MaximumXmlCharacters = 64 * 1024 * 1024;
 
     /// <summary>
     /// XML 和继承递归共用的最大层级。
@@ -184,22 +184,16 @@ internal sealed class UaNodeSetModel
     /// <summary>
     /// 类型字段按继承后的 Binary 顺序发布，不在运行时再次遍历父链。
     /// </summary>
-    internal static IReadOnlyList<UaNodeSetModel> ParseAll(IEnumerable<string> texts, CancellationToken cancellationToken,
-        IEnumerable<string>? binaryTexts = null, IEnumerable<string>? generatedBinaryTexts = null)
+    internal static IReadOnlyList<UaNodeSetModel> LinkAll(IReadOnlyList<(XElement? Root, string? Error)> documents,
+        UaBinaryModelSchema binary, CancellationToken cancellationToken)
     {
-        var models = new List<UaNodeSetModel>();
-        var binary = new UaBinaryModelSchema(binaryTexts ?? Enumerable.Empty<string>(), cancellationToken, generatedBinaryTexts);
+        var models = new List<UaNodeSetModel>(documents.Count);
         var bindings = new Dictionary<XName, UaModelNodeId>();
-        long characters = binary.CharacterCount;
-        foreach (var text in texts)
+        foreach (var (root, error) in documents)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            characters += text.Length;
-            if (characters > MaximumXmlCharacters)
-            {
-                throw new InvalidOperationException("Combined NodeSet XML exceeds the model character budget.");
-            }
-            var model = Read(text, cancellationToken);
+            if (error != null) throw new InvalidOperationException(error);
+            var model = Read(root!, cancellationToken);
             model._binarySchema = binary;
             model._binaryBindings = bindings;
             models.Add(model);
@@ -291,9 +285,17 @@ internal sealed class UaNodeSetModel
     }
 
     /// <summary>
-    /// 先读取本文件节点和关系，父模型和字段依赖待全部 AdditionalFiles 可用后统一解析。
+    /// 逐文件缓存只读解析结果或诊断；取消传播给驱动，下一轮可以重新解析被取消的文件。
     /// </summary>
-    private static UaNodeSetModel Read(string text, CancellationToken cancellationToken)
+    internal static (XElement? Root, string? Error) ParseDocument(string text, CancellationToken cancellationToken)
+    {
+        try { return (ReadDocument(text, cancellationToken), null); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception exception) { return (null, exception.Message); }
+    }
+
+    /// <summary>在建立 XML 树前验证全文深度及节点数量，只保留参与后续链接的变量值。</summary>
+    private static XElement ReadDocument(string text, CancellationToken cancellationToken)
     {
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
             MaxCharactersInDocument = MaximumXmlCharacters };
@@ -323,6 +325,20 @@ internal sealed class UaNodeSetModel
         {
             throw new InvalidOperationException("Expected a standard UANodeSet root element.");
         }
+        foreach (var variable in root.Elements(ns + "UAVariable"))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if ((string?)variable.Attribute("BrowseName") is not ("EnumValues" or "0:EnumValues")
+                && variable.Element(ns + "Value") != null)
+                variable.Elements(ns + "Value").Remove();
+        }
+        return root;
+    }
+
+    /// <summary>节点、关系以及跨文件补齐的 URI 目录仅属于本次链接，输入树可供同一驱动的多个版本读取。</summary>
+    private static UaNodeSetModel Read(XElement root, CancellationToken cancellationToken)
+    {
+        XNamespace ns = NodeSetNamespace;
         var model = new UaNodeSetModel();
         foreach (var uri in root.Element(ns + "NamespaceUris")?.Elements(ns + "Uri") ?? Enumerable.Empty<XElement>())
         {

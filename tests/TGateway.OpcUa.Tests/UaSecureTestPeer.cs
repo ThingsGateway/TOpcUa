@@ -49,12 +49,12 @@ internal sealed class UaSecureTestPeer : IDisposable
     private uint _requestId;
 
     /// <summary>
-    /// HEL 之后只通过当前流读写，不通过日志控制请求次序。
+    /// HEL 握手后的消息均通过此连接按协议顺序收发。
     /// </summary>
     private NetworkStream _stream = null!;
 
     /// <summary>
-    /// 测试使用真实 CreateSession 返回的认证身份，可主动构造错误激活而不添加生产 setter。
+    /// 后续请求携带的会话认证令牌，通常取自 CreateSession 的响应。
     /// </summary>
     internal UaNodeId AuthenticationToken { get; set; }
 

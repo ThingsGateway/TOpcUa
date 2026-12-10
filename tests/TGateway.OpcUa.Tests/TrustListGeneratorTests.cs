@@ -18,11 +18,6 @@ public sealed class TrustListGeneratorTests
 {
     /// <summary>成功输入只使用生产嵌入声明，避免测试复制一套碰巧一致的合同。</summary>
     private static readonly string Schema = ReadSchema();
-    /// <summary>编译只读取平台和协议元数据，不反射执行生成目录。</summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
     /// <summary>独立消费者必须能静态遍历层级、属性及全部方法签名，缺失协作者会直接编译失败。</summary>
     [Test]
     public void AllTrustLayoutsAndMethodTypesCompileForAnIndependentConsumer()
@@ -62,7 +57,7 @@ public sealed class TrustListGeneratorTests
                 }
             }
             """;
-        var compilation = CSharpCompilation.Create("TrustListConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, References,
+        var compilation = CSharpCompilation.Create("TrustListConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var driver = Driver(Schema).RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         Assert.That(diagnostics, Is.Empty); Assert.That(driver.GetRunResult().GeneratedTrees, Has.Length.EqualTo(2));
@@ -125,7 +120,7 @@ public sealed class TrustListGeneratorTests
             default: throw new InvalidOperationException("Unknown trust list declaration fault.");
         }
         var schema = fault == "external-entity" ? "<!DOCTYPE TrustList [<!ENTITY x SYSTEM 'file:///not-readable'>]><TrustList>&x;</TrustList>" : root.ToString();
-        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidTrustList", references: References)).GetRunResult();
+        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidTrustList", references: GeneratorTestReferences.WithSdk)).GetRunResult();
         Assert.That(result.GeneratedTrees, Is.Empty); Assert.That(result.Diagnostics.Select(item => item.Id), Is.EqualTo(new[] { "TGUA070" }));
     }
 
@@ -137,7 +132,7 @@ public sealed class TrustListGeneratorTests
         replacement.Elements("Layout").Last().SetAttributeValue("Id", uint.MaxValue);
         var changed = new GeneratorInput("TrustList.xml", replacement.ToString()); var bad = new GeneratorInput("TrustList.xml", "<TrustList/>");
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaTrustListGenerator().AsSourceGenerator() }, new[] { original });
-        var compilation = CSharpCompilation.Create("IncrementalTrustList", references: References);
+        var compilation = CSharpCompilation.Create("IncrementalTrustList", references: GeneratorTestReferences.WithSdk);
         driver = driver.RunGenerators(compilation);
         var expected = driver.GetRunResult().GeneratedTrees.Select(tree => tree.GetText().ToString()).ToArray();
         Assert.That(expected, Has.Length.EqualTo(2));

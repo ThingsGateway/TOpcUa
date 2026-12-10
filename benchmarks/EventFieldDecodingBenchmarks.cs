@@ -58,12 +58,7 @@ public class EventFieldDecodingBenchmarks
     {
         BenchmarkReference.Verify();
         var limits = UaEncodingLimits.Default;
-        _context = Opc.Ua.ServiceMessageContext.CreateEmpty(new BenchmarkTelemetry());
-        _context.MaxArrayLength = limits.MaxArrayLength;
-        _context.MaxMessageSize = limits.MaxMessageLength;
-        _context.MaxStringLength = limits.MaxByteStringLength;
-        _context.MaxByteStringLength = limits.MaxByteStringLength;
-        _context.MaxEncodingNestingLevels = limits.MaxDepth;
+        _context = BenchmarkReference.CreateContext(limits);
         var buffer = new ArrayBufferWriter<byte>();
         var writer = new UaBinaryWriter(buffer);
         var officialBuffer = new ArrayBufferWriter<byte>();
@@ -102,14 +97,14 @@ public class EventFieldDecodingBenchmarks
             ids[index] = (byte[])reader.ReadVariant().Value!;
             officialIds[index] = officialReader.ReadVariant(null).GetByteString();
             if ((UaNodeId)reader.ReadVariant().Value! != UaNodeIds.BaseEventType
-                || officialReader.ReadVariant(null).GetNodeId().ToString() != UaNodeIds.BaseEventType.ToString()
+                || ((Opc.Ua.NodeId)officialReader.ReadVariant(null).AsBoxedObject()!).ToString() != UaNodeIds.BaseEventType.ToString()
                 || (UaNodeId)reader.ReadVariant().Value! != _source
-                || officialReader.ReadVariant(null).GetNodeId().ToString() != _source.ToString()
+                || ((Opc.Ua.NodeId)officialReader.ReadVariant(null).AsBoxedObject()!).ToString() != _source.ToString()
                 || reader.ReadVariant().GetDateTime() != DateTime.UnixEpoch.AddSeconds(index)
                 || officialReader.ReadVariant(null).GetDateTime().ToDateTime() != DateTime.UnixEpoch.AddSeconds(index))
                 throw new InvalidOperationException("A decoded event identity or timestamp differs.");
             messages[index] = (UaLocalizedText)reader.ReadVariant().Value!;
-            officialMessages[index] = officialReader.ReadVariant(null).GetLocalizedText();
+            officialMessages[index] = (Opc.Ua.LocalizedText)officialReader.ReadVariant(null).AsBoxedObject()!;
             if (reader.ReadVariant().GetUInt16() != index + UaEvent.MinimumSeverity
                 || officialReader.ReadVariant(null).GetUInt16() != index + UaEvent.MinimumSeverity)
                 throw new InvalidOperationException("A decoded event severity differs.");
@@ -127,7 +122,7 @@ public class EventFieldDecodingBenchmarks
                 throw new InvalidOperationException("An event field differs or retained borrowed input bytes.");
         }
         buffer.WrittenSpan.CopyTo(_encoded);
-        if (FoundationDecode() != OfficialDecode())
+        if (FoundationDecode() != OfficialDecode() || FoundationDecodeTyped() != OfficialDecodeTyped())
             throw new InvalidOperationException("Event decoding consumed different field values.");
     }
 
@@ -173,7 +168,7 @@ public class EventFieldDecodingBenchmarks
         return sum;
     }
 
-    /// <summary>按强类型访问本地化文本，其余事件字段和消费顺序与对象入口一致。</summary>
+    /// <summary>用强类型访问器取得两个节点和本地化文本，保持六字段的消费顺序。</summary>
     public long FoundationDecodeTyped()
     {
         var reader = new UaBinaryReader(_encoded);
@@ -181,8 +176,8 @@ public class EventFieldDecodingBenchmarks
         for (var index = 0; index < Count; index++)
         {
             sum += ((byte[])reader.ReadVariant().Value!).Length;
-            sum += ((UaNodeId)reader.ReadVariant().Value!).NumericIdentifier;
-            sum += ((UaNodeId)reader.ReadVariant().Value!).StringIdentifier!.Length;
+            sum += reader.ReadVariant().GetNodeId().NumericIdentifier;
+            sum += reader.ReadVariant().GetNodeId().StringIdentifier!.Length;
             sum ^= reader.ReadVariant().GetDateTime().Ticks;
             sum += reader.ReadVariant().GetLocalizedText().Text!.Length;
             sum += reader.ReadVariant().GetUInt16();
@@ -191,30 +186,30 @@ public class EventFieldDecodingBenchmarks
         return sum;
     }
 
-    /// <summary>官方消息文本同样经过对象入口，其余字段保留原有消费与返回值。</summary>
-    public long OfficialDecodeObject()
+    /// <summary>从对象入口取得两个节点和消息文本，按原生字节容器读取事件标识，并消费时标和严重度。</summary>
+    [Benchmark(Baseline = true)]
+    public long OfficialDecode()
     {
         using var reader = new Opc.Ua.BinaryDecoder(_encoded, _context);
         long sum = 0;
         for (var index = 0; index < Count; index++)
         {
             sum += reader.ReadVariant(null).GetByteString().Length;
-            reader.ReadVariant(null).GetNodeId().TryGetValue(out uint type);
-            reader.ReadVariant(null).GetNodeId().TryGetValue(out string source);
+            ((Opc.Ua.NodeId)reader.ReadVariant(null).AsBoxedObject()!).TryGetValue(out uint type);
+            ((Opc.Ua.NodeId)reader.ReadVariant(null).AsBoxedObject()!).TryGetValue(out string source);
             sum += type;
             sum += source.Length;
             sum ^= reader.ReadVariant(null).GetDateTime().ToDateTime().Ticks;
-            sum += ((Opc.Ua.LocalizedText)reader.ReadVariant(null).AsBoxedObject(Opc.Ua.Variant.BoxingBehavior.Legacy)!).Text!.Length;
+            sum += ((Opc.Ua.LocalizedText)reader.ReadVariant(null).AsBoxedObject()!).Text!.Length;
             sum += reader.ReadVariant(null).GetUInt16();
         }
         return sum;
     }
 
     /// <summary>
-    /// 官方读取相同六个字段并消费相同内容，包含读取器创建与释放。
+    /// 官方强类型对照从两个节点和本地化文本取值，保留事件标识、时标与严重度的相同工作量。
     /// </summary>
-    [Benchmark(Baseline = true)]
-    public long OfficialDecode()
+    public long OfficialDecodeTyped()
     {
         using var reader = new Opc.Ua.BinaryDecoder(_encoded, _context);
         long sum = 0;

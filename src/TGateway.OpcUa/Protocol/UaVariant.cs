@@ -94,7 +94,12 @@ public readonly partial record struct UaVariant
     }
 
     /// <summary>
-    /// 只有矩阵持有维度载体，维度数组身份及调用方原有所有权保持不变。
+    /// 返回实际值的秩，标量为 -1，一维数组为 1，矩阵取维度数量。
+    /// </summary>
+    public int GetValueRank() => IsArray ? Dimensions?.Length ?? UaValueRanks.OneDimension : UaValueRanks.Scalar;
+
+    /// <summary>
+    /// 矩阵持有行优先顺序的维度数组，数组与构造时传入的实例共享。
     /// </summary>
     public int[]? Dimensions
     {
@@ -132,6 +137,12 @@ public readonly partial record struct UaVariant
     /// 默认位模式为缺失数据值保留，类型不为空的 null 引用仍然属于存在的 Variant。
     /// </summary>
     internal bool HasStoredValue => _storage != null || _bits != 0;
+
+    /// <summary>独占事件页分别保存变化的引用和原始位，包括可变数组身份、类型标记及浮点符号位。</summary>
+    internal (object? Reference, ulong Bits) Storage => (_storage, _bits);
+
+    /// <summary>用同一个已解码单元的引用和位模式恢复值，避免把标量经由通用对象入口装箱。</summary>
+    internal static UaVariant FromStorage(object? reference, ulong bits) => new(reference, bits);
 
     /// <summary>
     /// 给存在的空 Variant 添加共享标记，不改变其对外值、类型和相等性。

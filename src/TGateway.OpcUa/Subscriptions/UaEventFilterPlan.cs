@@ -328,14 +328,9 @@ internal sealed class UaEventFilterPlan
     {
         return operation switch
         {
-            FilterOperator.IsNull or FilterOperator.Not or FilterOperator.InView or FilterOperator.OfType => 1,
-            FilterOperator.Equals or FilterOperator.GreaterThan or FilterOperator.LessThan or FilterOperator.GreaterThanOrEqual
-                or FilterOperator.LessThanOrEqual or FilterOperator.Like or FilterOperator.And or FilterOperator.Or
-                or FilterOperator.Cast or FilterOperator.BitwiseAnd or FilterOperator.BitwiseOr => 2,
-            FilterOperator.Between => 3,
-            FilterOperator.InList => -1,
+            FilterOperator.InView or FilterOperator.OfType => 1,
             FilterOperator.RelatedTo => 6,
-            _ => 0
+            _ => UaFilterOperations.OperandCount(operation)
         };
     }
 

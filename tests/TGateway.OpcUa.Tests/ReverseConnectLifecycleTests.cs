@@ -237,7 +237,7 @@ public sealed class ReverseConnectLifecycleTests
     }
 
     /// <summary>
-    /// 状态观察只等待公开业务快照，不读取私有状态，也不以日志文字充当同步信号。
+    /// 等待指定的反向连接注册状态，调用方令牌控制等待期限。
     /// </summary>
     private static async Task WaitForStatusAsync(UaReverseConnectRegistration registration, Func<UaReverseConnectStatus, bool> condition,
         CancellationToken cancellationToken)

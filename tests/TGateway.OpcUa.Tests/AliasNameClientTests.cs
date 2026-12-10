@@ -98,7 +98,7 @@ public sealed class AliasNameClientTests
     }
 
     /// <summary>
-    /// 测试仅借用公开服务边界注入对端包络，不反射或调用客户端私有成员。
+    /// 建立返回指定 Call 响应的别名客户端，供用例核对逐项结果和诊断。
     /// </summary>
     private static UaAliasNamesClient Client(CallResponse response)
         => new(new UaTypeDiscoveryTransport((_, _) => Task.FromResult<IUaServiceResponse>(response)));

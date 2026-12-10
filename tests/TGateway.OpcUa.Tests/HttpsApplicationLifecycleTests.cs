@@ -12,7 +12,7 @@ using TGateway.OpcUa.Verification;
 
 namespace TGateway.OpcUa.Tests;
 
-/// <summary>mTLS会话的在线信任、应用轮换、固定来源及私钥所有权，不通过反射或生产测试入口改变状态。</summary>
+/// <summary>验证 mTLS 会话的信任变更、应用证书轮换、来源绑定和私钥所有权。</summary>
 public sealed class HttpsApplicationLifecycleTests
 {
     /// <summary>测试HTTP适配地址匹配应用SAN，真实网络来源由独立TouchSocket测试验证。</summary>

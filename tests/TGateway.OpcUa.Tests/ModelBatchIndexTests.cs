@@ -65,7 +65,78 @@ public sealed class ModelBatchIndexTests
                 .Select(static source => source.SourceText.ToString())));
     }
 
-    /// <summary>每次驱动使用公开生成器入口，不调用编译器私有状态或执行反射业务方法。</summary>
+    /// <summary>叶模型的字段存储发生改变时，重用既有驱动只生成受影响正文，并交付与完整生成一致的所有文件。</summary>
+    [Test]
+    public void LeafEditKeepsUnchangedOutputsWithinAllocationBudget()
+    {
+        var inputs = Enumerable.Range(0, 16).Select(static i => Input(i, 8)).ToArray();
+        var original = inputs[^1];
+        var replacement = new GeneratorInput(original.Path, original.GetText().ToString().Replace(
+            "Name=\"Counter\" DataType=\"Int32\"", "Name=\"Counter\" DataType=\"Int64\"", StringComparison.Ordinal));
+        var compilation = CSharpCompilation.Create("LeafEdit");
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() }, inputs);
+        driver = driver.RunGenerators(compilation);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        driver = driver.ReplaceAdditionalText(original, replacement).RunGenerators(compilation);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        inputs[^1] = replacement;
+        var actual = driver.GetRunResult();
+        var expected = Generate(compilation, inputs);
+        Assert.That(actual.Diagnostics, Is.Empty);
+        Assert.That(actual.Results.Single().GeneratedSources.Select(static s => (s.HintName, s.SourceText.ToString())),
+            Is.EqualTo(expected.Results.Single().GeneratedSources.Select(static s => (s.HintName, s.SourceText.ToString()))));
+        Assert.That(allocated, Is.LessThan(1800L * 1024));
+    }
+
+    /// <summary>后段模型在解析或生成阶段出错时整批撤回，修复同一输入后恢复全部原文。</summary>
+    [TestCase(false, TestName = "InvalidEditedCodecWithdrawsEveryOutputAndRecovers")]
+    [TestCase(true, TestName = "InvalidEditedXmlWithdrawsEveryOutputAndRecovers")]
+    public void InvalidEditWithdrawsEveryOutputAndRecovers(bool malformedXml)
+    {
+        var inputs = Enumerable.Range(0, 3).Select(static i => Input(i, 1)).ToArray();
+        var original = inputs[^1];
+        var text = original.GetText().ToString();
+        var invalid = new GeneratorInput(original.Path, malformedXml ? text.TrimEnd('>')
+            : text.Replace("Name=\"Counter\"", "Name=\"UaBody\"", StringComparison.Ordinal));
+        var compilation = CSharpCompilation.Create("InvalidEdit");
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() }, inputs);
+        driver = driver.RunGenerators(compilation);
+        var expected = driver.GetRunResult().Results.Single().GeneratedSources;
+        driver = driver.ReplaceAdditionalText(original, invalid).RunGenerators(compilation);
+        var error = driver.GetRunResult();
+        Assert.That(error.Diagnostics.Select(static d => d.Id), Is.EqualTo(new[] { "TGUA002" }));
+        Assert.That(error.Results.Single().GeneratedSources, Is.Empty);
+        driver = driver.ReplaceAdditionalText(invalid, original).RunGenerators(compilation);
+        var restored = driver.GetRunResult();
+        Assert.That(restored.Diagnostics, Is.Empty);
+        Assert.That(restored.Results.Single().GeneratedSources.Select(static s => (s.HintName, s.SourceText.ToString())),
+            Is.EqualTo(expected.Select(static s => (s.HintName, s.SourceText.ToString()))));
+    }
+
+    /// <summary>批次超出字符预算时先拒绝解析；移除额外文件后，同一驱动可再次发布原模型。</summary>
+    [Test]
+    public void RemovingInputsOverTheCombinedCharacterBudgetRestoresTheModel()
+    {
+        var model = Input(0, 1);
+        var compilation = CSharpCompilation.Create("BatchCharacterBudget");
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() }, new[] { model });
+        driver = driver.RunGenerators(compilation);
+        var expected = driver.GetRunResult().Results.Single().GeneratedSources.Single();
+        var shared = new string('x', 1024 * 1024);
+        var extra = System.Collections.Immutable.ImmutableArray.CreateRange(
+            Enumerable.Range(0, 64).Select(i => (AdditionalText)new GeneratorInput("Extra" + i + ".NodeSet2.xml", shared)));
+        driver = driver.AddAdditionalTexts(extra).RunGenerators(compilation);
+        var rejected = driver.GetRunResult();
+        Assert.That(rejected.Diagnostics.Single().Id, Is.EqualTo("TGUA002"));
+        Assert.That(rejected.Diagnostics.Single().GetMessage(), Does.Contain("character budget"));
+        Assert.That(rejected.Results.Single().GeneratedSources, Is.Empty);
+        var recovered = driver.RemoveAdditionalTexts(extra).RunGenerators(compilation).GetRunResult();
+        Assert.That(recovered.Diagnostics, Is.Empty);
+        var actual = recovered.Results.Single().GeneratedSources.Single();
+        Assert.That((actual.HintName, actual.SourceText.ToString()), Is.EqualTo((expected.HintName, expected.SourceText.ToString())));
+    }
+
+    /// <summary>为整批输入新建生成器驱动，取得可与增量更新对照的完整结果。</summary>
     private static GeneratorDriverRunResult Generate(CSharpCompilation compilation, AdditionalText[] inputs)
         => CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() }, inputs)
             .RunGenerators(compilation).GetRunResult();

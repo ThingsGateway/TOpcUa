@@ -20,7 +20,7 @@ public static partial class UaValueOperations
     /// <summary>
     /// 数组按真实 CLR 元素宽度计量，嵌套引用由源生成分派另行累计。
     /// </summary>
-    private static long ArrayRetainedBytes(int length, int elementSize) => AlignRetainedBytes(RetainedArrayHeaderBytes + (long)length * elementSize);
+    internal static long ArrayRetainedBytes(int length, int elementSize) => AlignRetainedBytes(RetainedArrayHeaderBytes + (long)length * elementSize);
 
     /// <summary>
     /// 文本包含长度、终止符及 UTF-16 正文；共享引用可重复计入，使预算保持保守。

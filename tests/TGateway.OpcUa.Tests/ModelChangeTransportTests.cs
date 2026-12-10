@@ -212,6 +212,65 @@ public sealed class ModelChangeTransportTests
         Assert.That(stream.GetNextSequence(subscription), Is.EqualTo(1));
     }
 
+    /// <summary>使用替代流的会话传输登记模型监听，验证重激活和新会话下的真实模型事件都能使类型目录失效。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ReconnectedModelWatchInvalidatesTheReplacementLoader(bool closeSession)
+    {
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var identity = new SecurityHandshakeFixture();
+        var clock = new HandshakeClock();
+        const MessageSecurityMode mode = MessageSecurityMode.SignAndEncrypt;
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, clock) { Security = identity.ServerOptions(mode) };
+        server.AddressSpace.AddNode(Variable(7));
+        server.AddressSpace.AddReference(UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, ValueId);
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, budget.Token);
+        await using var original = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = clock, Security = identity.ClientOptions(mode) };
+        await original.ConnectAsync(endpoint, budget.Token);
+        await original.OpenSessionAsync(budget.Token);
+        var firstStream = new UaPublishStream(original.CaptureSession());
+        var group = await firstStream.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 100, RequestedLifetimeCount = 300, PublishingEnabled = true },
+            [ModelEventItem()], cancellationToken: budget.Token);
+        using var firstLoader = new UaComplexTypeLoader(firstStream.Transport);
+        firstStream.WatchModelChanges(group.SubscriptionId, ModelHandle, firstLoader);
+        if (closeSession) await original.CloseSessionAsync(new() { DeleteSubscriptions = true }, budget.Token);
+
+        var recovered = await original.ReconnectSubscriptionsAsync(firstStream, budget.Token);
+        await using var client = recovered.Client;
+        var active = recovered.Subscriptions[group.SubscriptionId];
+        Assert.That(recovered.Reactivated, Is.EqualTo(!closeSession));
+        Assert.That(active.Items.Span[0].Status, Is.EqualTo(UaStatusCodes.Good));
+        using var loader = new UaComplexTypeLoader(recovered.Stream.Transport);
+        loader.Registry.Register([new UaTypeDescriptor(TypeId, default, "ChangingType", UaTypeKind.Enumeration)]);
+        Assert.Throws<ArgumentException>(() => recovered.Stream.WatchModelChanges(active.SubscriptionId, ModelHandle, firstLoader));
+        recovered.Stream.WatchModelChanges(active.SubscriptionId, ModelHandle, loader);
+        Assert.That(loader.Registry.TryGet(TypeId, out _), Is.True);
+        ReplaceValue(server, 8);
+        clock.Advance(TimeSpan.FromMilliseconds(20));
+        server.Subscriptions.ProcessDueWork();
+        await using (var reader = recovered.Stream.ReadAllAsync(budget.Token).GetAsyncEnumerator())
+        {
+            Assert.That(await reader.MoveNextAsync(), Is.True);
+            Assert.That(reader.Current.SubscriptionId, Is.EqualTo(active.SubscriptionId));
+            Assert.That(loader.Registry.TryGet(TypeId, out _), Is.False);
+        }
+        await recovered.Stream.RemoveSubscriptionAsync(active.SubscriptionId, budget.Token);
+    }
+
+    /// <summary>向服务器事件源申请带模型明细的通知，首个选取字段为 EventType。</summary>
+    private static MonitoredItemCreateRequest ModelEventItem() => new()
+    {
+        ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
+        MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters
+        {
+            ClientHandle = ModelHandle, QueueSize = 8, DiscardOldest = true,
+            Filter = UaMessageEncoding.EncodeExtension(UaPublishStream.CreateModelChangeFilter(includeChanges: true))
+        }
+    };
+
     /// <summary>
     /// 真实创建响应同时检查服务端接纳了模型过滤器和选取字段。
     /// </summary>
@@ -224,15 +283,7 @@ public sealed class ModelChangeTransportTests
         }, cancellationToken)).SubscriptionId;
         var response = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription, ItemsToCreate = new[] { new MonitoredItemCreateRequest
-            {
-                ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
-                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters
-                {
-                    ClientHandle = ModelHandle, QueueSize = 8, DiscardOldest = true,
-                    Filter = UaMessageEncoding.EncodeExtension(UaPublishStream.CreateModelChangeFilter(includeChanges: true))
-                }
-            } }
+            SubscriptionId = subscription, ItemsToCreate = [ModelEventItem()]
         }, cancellationToken);
         Assert.That(response.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var filter = (EventFilterResult)UaMessageEncoding.DecodeExtension(response.Results!.Single().FilterResult)!;

@@ -126,7 +126,78 @@ public sealed class PublishStreamTests
         Assert.That(rejected!.StatusCode, Is.EqualTo(status));
         Assert.That(stream.GetNextSequence(Subscription), Is.EqualTo(1));
         Assert.That(requests, Has.Count.EqualTo(failure == "budget" ? 1 : 2));
+        Assert.That(stream.UnrecoverableSubscriptionId, Is.EqualTo(failure is "budget" or "missing" ? Subscription : 0u));
         stream.Track(OtherSubscription);
+    }
+
+    /// <summary>托管流报告远端终止并保存恢复编号，逐请求消费者仍可自行处理原始状态通知。</summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task EndedSubscriptionReportsStatusToItsOwner(bool managed)
+    {
+        var transport = new UaTypeDiscoveryTransport((request, _) =>
+        {
+            if (request is CreateSubscriptionRequest)
+                return Task.FromResult<IUaServiceResponse>(new CreateSubscriptionResponse { ResponseHeader = new(), SubscriptionId = Subscription });
+            var response = Response(1);
+            response.NotificationMessage.NotificationData = [UaMessageEncoding.EncodeExtension(new StatusChangeNotification { Status = UaStatusCodes.BadTimeout })];
+            return Task.FromResult<IUaServiceResponse>(response);
+        });
+        var stream = new UaPublishStream(transport);
+        if (managed) await stream.CreateSubscriptionAsync(new(), []);
+        else stream.Track(Subscription);
+        await using var reader = stream.ReadAllAsync().GetAsyncEnumerator();
+        if (managed)
+        {
+            var ended = await Assert.ThrowsAsync<UaException>(async () => await reader.MoveNextAsync());
+            Assert.That(ended!.StatusCode, Is.EqualTo(UaStatusCodes.BadTimeout));
+            Assert.That(stream.UnrecoverableSubscriptionId, Is.EqualTo(Subscription));
+        }
+        else
+        {
+            Assert.That(await reader.MoveNextAsync(), Is.True);
+            var change = (StatusChangeNotification)UaMessageEncoding.DecodeExtension(reader.Current.Message.NotificationData![0])!;
+            Assert.That(change.Status, Is.EqualTo(UaStatusCodes.BadTimeout));
+            Assert.That(stream.UnrecoverableSubscriptionId, Is.Zero);
+        }
+    }
+
+    /// <summary>仅保留原订阅时接续未确定的确认项；即使对端在重建时复用了编号，也必须从新序列开始。</summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ReplacementCarriesAcknowledgementsOnlyForRetainedRegistrations(bool retained)
+    {
+        var originalCalls = 0;
+        var original = new UaPublishStream(new UaTypeDiscoveryTransport((request, _) =>
+        {
+            if (request is CreateSubscriptionRequest)
+                return Task.FromResult<IUaServiceResponse>(new CreateSubscriptionResponse { ResponseHeader = new(), SubscriptionId = Subscription });
+            if (++originalCalls == 1) return Task.FromResult<IUaServiceResponse>(Response(1));
+            throw new UaException(UaStatusCodes.BadTimeout, "The acknowledgement response was lost.");
+        }));
+        var group = await original.CreateSubscriptionAsync(new(), []);
+        await using (var reader = original.ReadAllAsync().GetAsyncEnumerator())
+        {
+            Assert.That(await reader.MoveNextAsync(), Is.True);
+            await Assert.ThrowsAsync<UaException>(async () => await reader.MoveNextAsync());
+        }
+        var next = new UaPublishStream(new UaTypeDiscoveryTransport((request, _) =>
+        {
+            if (request is CreateSubscriptionRequest)
+                return Task.FromResult<IUaServiceResponse>(new CreateSubscriptionResponse { ResponseHeader = new(), SubscriptionId = Subscription });
+            var acks = ((PublishRequest)request).SubscriptionAcknowledgements!;
+            Assert.That(acks.Select(static ack => (ack.SubscriptionId, ack.SequenceNumber)),
+                Is.EqualTo(retained ? new[] { (Subscription, 1u) } : Array.Empty<(uint, uint)>()));
+            var response = Response(retained ? 2u : 1u);
+            response.Results = retained ? [UaStatusCodes.Good] : [];
+            return Task.FromResult<IUaServiceResponse>(response);
+        }));
+        if (retained) next.Track(group, original.GetNextSequence(Subscription));
+        else group = await next.CreateSubscriptionAsync(new(), []);
+        next.RestoreAcknowledgements(original, new Dictionary<uint, UaRecoverableSubscription> { [Subscription] = group });
+        await using var resumed = next.ReadAllAsync().GetAsyncEnumerator();
+        Assert.That(await resumed.MoveNextAsync(), Is.True);
+        Assert.That(resumed.Current.Message.SequenceNumber, Is.EqualTo(retained ? 2u : 1u));
     }
 
     /// <summary>

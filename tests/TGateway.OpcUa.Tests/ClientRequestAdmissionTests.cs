@@ -10,7 +10,7 @@ using TGateway.OpcUa.Verification;
 
 namespace TGateway.OpcUa.Tests;
 
-/// <summary>真实TCP入口验证编码前数量准入、聚合正文预算和独立控制资格，不读取生产私有状态。</summary>
+/// <summary>通过 TCP 请求验证编码前的数量限制、正文总预算以及控制消息的独立配额。</summary>
 public sealed class ClientRequestAdmissionTests
 {
     /// <summary>超过控制正文额度的None模式OPN用于检测正文拒绝前是否先复制调用方nonce。</summary>

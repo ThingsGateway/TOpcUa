@@ -10,7 +10,7 @@ using TGateway.OpcUa.Protocol;
 
 namespace TGateway.OpcUa.Tests;
 
-/// <summary>HTTPS客户端生命周期的容量、取消、真实排空及先后认证代次，不依赖反射或日志安排交错。</summary>
+/// <summary>验证 HTTPS 客户端的并发请求上限、取消、关闭时的请求排空和会话认证顺序。</summary>
 public sealed class HttpsClientLifecycleTests
 {
     /// <summary>使用实际HTTPS入口地址，不用请求体中的替代地址重新连接。</summary>

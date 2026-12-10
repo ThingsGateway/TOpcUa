@@ -52,12 +52,7 @@ public class DataValueBenchmarks
     public void Setup()
     {
         BenchmarkReference.Verify();
-        _context = Opc.Ua.ServiceMessageContext.CreateEmpty(new BenchmarkTelemetry());
-        _context.MaxArrayLength = _limits.MaxArrayLength;
-        _context.MaxMessageSize = _limits.MaxMessageLength;
-        _context.MaxStringLength = _limits.MaxByteStringLength;
-        _context.MaxByteStringLength = _limits.MaxByteStringLength;
-        _context.MaxEncodingNestingLevels = _limits.MaxDepth;
+        _context = BenchmarkReference.CreateContext(_limits);
         _values = new UaDataValue[ValueCount];
         _officialValues = new Opc.Ua.DataValue[ValueCount];
         for (var index = 0; index < ValueCount; index++)

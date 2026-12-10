@@ -210,7 +210,7 @@ public sealed class TrustListAlarmTests
         alarm.UpdateTrustList(metadata with { LastUpdateTime = now });
         await new UaConditionClient(client).AcknowledgeAsync(alarm.NodeId, expired.EventId.ToArray(), default, timeout.Token);
         Assert.That(!alarm.Current.Active && alarm.Current.Acked && !alarm.Current.Retain, Is.True);
-        var values = new List<UaVariant[]>(); SubscriptionAcknowledgement[]? acknowledgements = null;
+        var values = new List<UaEventFields>(); SubscriptionAcknowledgement[]? acknowledgements = null;
         while (values.Count < 3)
         {
             clock.Advance(TimeSpan.FromMilliseconds(100));

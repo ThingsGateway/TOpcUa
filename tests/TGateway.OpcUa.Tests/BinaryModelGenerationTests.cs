@@ -19,13 +19,6 @@ namespace TGateway.OpcUa.Tests;
 public sealed class BinaryModelGenerationTests
 {
     /// <summary>
-    /// 本轮生成器消费当前产品及真实运行时引用，不复制运行时类型声明作为测试替身。
-    /// </summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
-    /// <summary>
     /// BSD 与 NodeSet 的源索引和会话索引不同，生成器必须按 URI 绑定实际身份及跨文件内联结构。
     /// </summary>
     [Test]
@@ -243,7 +236,7 @@ public sealed class BinaryModelGenerationTests
     /// </summary>
     private static CSharpCompilation Compilation()
     {
-        return CSharpCompilation.Create("BsdConsumer", references: References,
+        return CSharpCompilation.Create("BsdConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
 

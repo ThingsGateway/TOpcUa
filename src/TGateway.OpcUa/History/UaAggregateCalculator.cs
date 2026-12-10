@@ -132,6 +132,8 @@ internal static class UaAggregateCalculator
         CancellationToken cancellationToken)
     {
         var count = 0;
+        var average = function == UaNodeIdValues.AggregateFunctionAverage;
+        var exponent = int.MinValue;
         double mean = 0, moment = 0;
         var good = 0;
         foreach (var record in records)
@@ -144,17 +146,31 @@ internal static class UaAggregateCalculator
                 || !UaValueOperations.TryGetAggregateNumber(variant, out var number))
                 continue;
             count++;
-            var prior = mean;
-            if (count == 1) mean = number;
-            else if (number != mean) mean = mean * ((double)(count - 1) / count) + number / count;
-            if (function != UaNodeIdValues.AggregateFunctionAverage) moment += (number - prior) * (number - mean);
+            if (average)
+            {
+                if (count == 1) mean = number;
+                else if (number != mean) mean = mean * ((double)(count - 1) / count) + number / count;
+                continue;
+            }
+            if (number != 0 && Math.ILogB(number) is var next && next > exponent)
+            {
+                if (exponent != int.MinValue)
+                {
+                    mean = Math.ScaleB(mean, exponent - next);
+                    moment = Math.ScaleB(moment, 2 * (exponent - next));
+                }
+                exponent = next;
+            }
+            var scaled = number == 0 ? 0 : Math.ScaleB(number, -exponent);
+            var delta = scaled - mean;
+            mean += delta / count;
+            moment += delta * (scaled - mean);
         }
         if (count == 0) return UaAggregateTimeline.NoData(stamp);
-        var average = function == UaNodeIdValues.AggregateFunctionAverage;
         var sample = function is UaNodeIdValues.AggregateFunctionStandardDeviationSample or UaNodeIdValues.AggregateFunctionVarianceSample;
-        var result = average ? mean : count == 1 ? 0 : moment / (sample ? count - 1 : count);
-        if (function is UaNodeIdValues.AggregateFunctionStandardDeviationSample or UaNodeIdValues.AggregateFunctionStandardDeviationPopulation)
-            result = Math.Sqrt(Math.Max(0, result));
+        var deviation = function is UaNodeIdValues.AggregateFunctionStandardDeviationSample or UaNodeIdValues.AggregateFunctionStandardDeviationPopulation;
+        var variance = count <= 1 ? 0 : Math.Max(0, moment / (sample ? count - 1 : count));
+        var result = average ? mean : variance == 0 ? 0 : deviation ? Math.ScaleB(Math.Sqrt(variance), exponent) : Math.ScaleB(variance, 2 * exponent);
         var status = average ? ValueStatus(records.Length, good, configuration) : count < records.Length ? UaStatusCodes.UncertainDataSubNormal : UaStatusCodes.Good;
         return NumericResult(result, status | Calculated, stamp);
     }

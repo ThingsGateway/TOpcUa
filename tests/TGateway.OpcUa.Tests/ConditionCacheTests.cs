@@ -167,7 +167,7 @@ public sealed class ConditionCacheTests
         var fields = notification.EventFields!;
         switch (defect)
         {
-            case "count": notification.EventFields = fields[..^1]; break;
+            case "count": notification.EventFields = fields.SkipLast(1).ToArray(); break;
             case "retain": fields[UaConditionEventLayout.Retain] = new UaVariant(UaBuiltInType.Boolean, new[] { false }, true); break;
             case "optional": fields[UaConditionEventLayout.Acked] = UaVariant.FromInt32(1); break;
             case "empty": fields[UaConditionEventLayout.EventId] = new UaVariant(UaBuiltInType.ByteString, Array.Empty<byte>()); break;

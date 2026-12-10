@@ -9,7 +9,6 @@ using System.Xml;
 using System.Xml.Linq;
 
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 
 namespace TGateway.OpcUa.Generators;
@@ -40,13 +39,13 @@ public sealed class UaConditionModelGenerator : IIncrementalGenerator
             using var source = new StringReader(texts[0]);
             using var reader = XmlReader.Create(source, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             var root = XElement.Load(reader);
-            if (root.Name != "ConditionModel" || root.HasAttributes || !root.HasElements || HasText(root))
+            if (root.Name != "ConditionModel" || root.HasAttributes || !root.HasElements || UaModelDeclaration.HasText(root))
                 throw new InvalidOperationException("Expected a nonempty ConditionModel declaration.");
             var declarations = new Dictionary<string, XElement>(StringComparer.Ordinal);
             foreach (var type in root.Elements())
             {
                 var name = Identifier(type, "Name");
-                if (type.Name != "Type" || type.Attributes().Count() != 5 || HasText(type) || declarations.ContainsKey(name))
+                if (type.Name != "Type" || type.Attributes().Count() != 5 || UaModelDeclaration.HasText(type) || declarations.ContainsKey(name))
                     throw new InvalidOperationException("Invalid or duplicate condition type declaration.");
                 declarations.Add(name, type);
             }
@@ -114,7 +113,7 @@ public sealed class UaConditionModelGenerator : IIncrementalGenerator
             var name = Identifier(node, "Name");
             var id = owner + name;
             var numberName = state ? "StateNumber" : "TransitionNumber";
-            if (node.HasElements || HasText(node) || node.Attributes().Count() != (state ? 2 : node.Attribute("Effects") == null ? 5 : 6)
+            if (node.HasElements || UaModelDeclaration.HasText(node) || node.Attributes().Count() != (state ? 2 : node.Attribute("Effects") == null ? 5 : 6)
                 || !uint.TryParse((string?)node.Attribute("Number"), NumberStyles.None, CultureInfo.InvariantCulture, out var number)
                 || number == 0 || !(state ? stateNumbers : transitionNumbers).Add(number)
                 || !identities.Add(id) || !identities.Add(id + numberName))
@@ -168,7 +167,7 @@ public sealed class UaConditionModelGenerator : IIncrementalGenerator
     private static void AppendField(StringBuilder text, XElement field, string owner, string parent, string path,
         HashSet<string> identities, Dictionary<string, XElement> types, int depth)
     {
-        if (depth > 8 || HasText(field) || field.Name != "Field" && field.Name != "Object"
+        if (depth > 8 || UaModelDeclaration.HasText(field) || field.Name != "Field" && field.Name != "Object"
             || field.Attributes().Any(attribute => attribute.Name != "Name" && attribute.Name != "Type" && attribute.Name != "Rank" && attribute.Name != "TypeDefinition" && attribute.Name != "TypeOnly"))
             throw new InvalidOperationException("Invalid condition field declaration or nesting depth.");
         var name = Identifier(field, "Name");
@@ -209,11 +208,8 @@ public sealed class UaConditionModelGenerator : IIncrementalGenerator
     private static string Identifier(XElement element, string attribute)
     {
         var value = (string?)element.Attribute(attribute);
-        if (string.IsNullOrEmpty(value) || value![0] == '@' || !SyntaxFacts.IsValidIdentifier(value) || SyntaxFacts.GetKeywordKind(value) != SyntaxKind.None)
+        if (!UaModelDeclaration.IsIdentifier(value))
             throw new InvalidOperationException("A condition model contains an invalid identifier.");
         return value!;
     }
-
-    /// <summary>不能静默忽略拼错的正文或嵌套字段内容。</summary>
-    private static bool HasText(XElement element) => element.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value));
 }

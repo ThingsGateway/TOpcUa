@@ -587,6 +587,148 @@ public sealed class SessionRecoveryTests
         => policy.Contains("ECC_", StringComparison.Ordinal) ? _issuer.CreateEllipticApplication(ECCurve.NamedCurves.nistP256, uri)
             : _issuer.CreateApplication(uri);
 
+    /// <summary>使用登记过的发布流重连。核对保留、转移和重建的编号，并从替代流接收真实设备值。</summary>
+    [TestCase("reactivate")]
+    [TestCase("missing")]
+    [TestCase("transfer")]
+    [TestCase("new")]
+    [TestCase("gap")]
+    [TestCase("transfer-gap")]
+    public async Task RegisteredSubscriptionsFollowReconnectedClient(string scenario)
+    {
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var token = budget.Token;
+        using var identity = new SecurityHandshakeFixture();
+        const MessageSecurityMode mode = MessageSecurityMode.SignAndEncrypt;
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, identity.Clock) { Security = identity.ServerOptions(mode) };
+        AddValue(server);
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, token);
+        await using var original = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = identity.Clock, Security = identity.ClientOptions(mode) };
+        await original.ConnectAsync(endpoint, token);
+        await original.OpenSessionAsync(token);
+        var stream = new UaPublishStream(original.CaptureSession());
+        var group = await RegisterValueAsync(stream, 71, token);
+        var removed = await RegisterValueAsync(stream, 71, token);
+        await stream.RemoveSubscriptionAsync(removed.SubscriptionId, token);
+        if (scenario == "missing")
+            await original.DeleteSubscriptionsAsync(new() { SubscriptionIds = [group.SubscriptionId] }, token);
+        if (scenario is "gap" or "transfer-gap")
+        {
+            var first = await original.PublishAsync(new(), token);
+            Assert.That(first.NotificationMessage.SequenceNumber, Is.EqualTo(1u));
+            await original.WriteAsync(new() { NodesToWrite = [new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value,
+                Value = new(UaVariant.FromUInt64(80)) }] }, token);
+            var acknowledged = await original.PublishAsync(new() { SubscriptionAcknowledgements =
+                [new() { SubscriptionId = group.SubscriptionId, SequenceNumber = 1 }] }, token);
+            Assert.That(acknowledged.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+            await original.WriteAsync(new() { NodesToWrite = [new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value,
+                Value = new(UaVariant.FromUInt64(81)) }] }, token);
+            await using var reader = stream.ReadAllAsync(token).GetAsyncEnumerator();
+            var gap = await Assert.ThrowsAsync<UaException>(async () => await reader.MoveNextAsync());
+            Assert.That(gap!.StatusCode, Is.EqualTo(UaStatusCodes.BadMessageNotAvailable));
+            Assert.That(stream.UnrecoverableSubscriptionId, Is.EqualTo(group.SubscriptionId));
+        }
+        if (scenario is "new" or "transfer" or "transfer-gap")
+            await original.CloseSessionAsync(new() { DeleteSubscriptions = scenario == "new" }, token);
+        var recovered = await original.ReconnectSubscriptionsAsync(stream, token);
+        await using var current = recovered.Client;
+        Assert.That(recovered.Reactivated, Is.EqualTo(scenario is "reactivate" or "missing" or "gap"));
+        Assert.That(recovered.Subscriptions.Keys, Is.EquivalentTo(new[] { group.SubscriptionId }));
+        var active = recovered.Subscriptions[group.SubscriptionId];
+        Assert.That(ReferenceEquals(group, active), Is.EqualTo(scenario is "reactivate" or "transfer"));
+        Assert.That(active.SubscriptionId == group.SubscriptionId, Is.EqualTo(scenario is "reactivate" or "transfer"));
+        Assert.That((await new UaSubscriptionClient(current).GetMonitoredItemsAsync(active.SubscriptionId, token)).ClientHandles.ToArray(),
+            Is.EqualTo(new uint[] { 71 }));
+        var write = await current.WriteAsync(new() { NodesToWrite = [new() { NodeId = ValueId,
+            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromUInt64(83)) }] }, token);
+        Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        await using (var reader = recovered.Stream.ReadAllAsync(token).GetAsyncEnumerator())
+        {
+            bool observed;
+            do
+            {
+                Assert.That(await reader.MoveNextAsync(), Is.True);
+                Assert.That(reader.Current.SubscriptionId, Is.EqualTo(active.SubscriptionId));
+                observed = reader.Current.Message.NotificationData!.Select(static body => UaMessageEncoding.DecodeExtension(body))
+                    .OfType<DataChangeNotification>().SelectMany(static change => change.MonitoredItems!)
+                    .Any(static item => item.ClientHandle == 71 && item.Value.Value!.Value.GetUInt64() == 83);
+            } while (!observed);
+        }
+        await recovered.Stream.RemoveSubscriptionAsync(active.SubscriptionId, token);
+        Assert.That(server.Diagnostics.Summary.CurrentSubscriptionCount, Is.Zero);
+    }
+
+    /// <summary>多组恢复触及服务端配额时撤销本轮新建的组；释放名额后重试可沿用保留组的编号、句柄和游标。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task PartialRecoveryCleansNewGroupsAndRetainsExistingOnRetry(bool closeSession)
+    {
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = budget.Token;
+        using var identity = new SecurityHandshakeFixture();
+        const MessageSecurityMode mode = MessageSecurityMode.SignAndEncrypt;
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, identity.Clock)
+        {
+            Security = identity.ServerOptions(mode),
+            SubscriptionOptions = new() { MaximumSubscriptions = 3, MaximumSubscriptionsPerSession = 3 }
+        };
+        AddValue(server);
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await server.StartAsync(endpoint, token);
+        await using var original = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = identity.Clock, Security = identity.ClientOptions(mode) };
+        await original.ConnectAsync(endpoint, token);
+        await original.OpenSessionAsync(token);
+        var stream = new UaPublishStream(original.CaptureSession());
+        var retained = await RegisterValueAsync(stream, 71, token);
+        var missing = await RegisterValueAsync(stream, 72, token);
+        var last = await RegisterValueAsync(stream, 73, token);
+        stream.Track(retained.SubscriptionId, 17);
+        stream.Track(missing.SubscriptionId, 8);
+        var removed = await original.DeleteSubscriptionsAsync(new() { SubscriptionIds = [missing.SubscriptionId, last.SubscriptionId] }, token);
+        Assert.That(removed.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good }));
+        if (closeSession) await original.CloseSessionAsync(new() { DeleteSubscriptions = false }, token);
+
+        await using var other = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = identity.Clock, Security = identity.ClientOptions(mode) };
+        await other.ConnectAsync(endpoint, token);
+        await other.OpenSessionAsync(token);
+        var otherStream = new UaPublishStream(other.CaptureSession());
+        var occupied = await RegisterValueAsync(otherStream, 90, token);
+        var before = server.Diagnostics.Summary;
+        Assert.That(before.CurrentSubscriptionCount, Is.EqualTo(2u));
+        var error = await Assert.ThrowsAsync<UaException>(async () => await original.ReconnectSubscriptionsAsync(stream, token));
+        Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadTooManySubscriptions));
+        var after = server.Diagnostics.Summary;
+        Assert.That(after.CumulatedSubscriptionCount, Is.EqualTo(before.CumulatedSubscriptionCount + 1));
+        Assert.That(after.CurrentSubscriptionCount, Is.EqualTo(2u));
+        await otherStream.RemoveSubscriptionAsync(occupied.SubscriptionId, token);
+
+        var recovered = await original.ReconnectSubscriptionsAsync(stream, token);
+        await using var current = recovered.Client;
+        Assert.That(recovered.Reactivated, Is.EqualTo(!closeSession));
+        Assert.That(recovered.Subscriptions.Count, Is.EqualTo(3));
+        var handles = new UaSubscriptionClient(current);
+        foreach (var (group, handle) in new[] { (retained, 71u), (missing, 72u), (last, 73u) })
+        {
+            var id = recovered.Subscriptions[group.SubscriptionId].SubscriptionId;
+            Assert.That(id == group.SubscriptionId, Is.EqualTo(group == retained));
+            Assert.That(recovered.Stream.GetNextSequence(id), Is.EqualTo(group == retained ? 17u : 1u));
+            Assert.That((await handles.GetMonitoredItemsAsync(id, token)).ClientHandles.ToArray(), Is.EqualTo(new[] { handle }));
+            await recovered.Stream.RemoveSubscriptionAsync(id, token);
+        }
+        Assert.That(server.Diagnostics.Summary.CurrentSubscriptionCount, Is.Zero);
+    }
+
+    /// <summary>为可写的恢复测试节点登记一个立即采样的监视项，以客户端句柄区分组的实际绑定。</summary>
+    private static Task<UaRecoverableSubscription> RegisterValueAsync(UaPublishStream stream, uint handle, CancellationToken token)
+        => stream.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20, RequestedLifetimeCount = 1000,
+            RequestedMaxKeepAliveCount = 10, PublishingEnabled = true }, [new() { ItemToMonitor = new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value },
+            MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { ClientHandle = handle, SamplingInterval = 0, QueueSize = 4, DiscardOldest = true } }],
+            cancellationToken: token);
+
     /// <summary>
     /// 每台服务器都有独立可写的精确整数，迁移或失败不能通过共享数据伪造结果。
     /// </summary>

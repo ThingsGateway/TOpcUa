@@ -1,5 +1,4 @@
 using System;
-using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -34,7 +33,7 @@ public sealed class HistorySequenceDecodingTests
             }
         };
         var encoded = UaMessageEncoding.EncodeExtension(input);
-        if (segmented) encoded = Segmented(encoded);
+        if (segmented) encoded = SegmentedExtensionBody.Split(encoded);
         var rows = new List<UaVariant[]?>();
         var count = UaProtocolCodec.ReadHistoryEventSequence(encoded, (index, isNull, fields) =>
         {
@@ -221,7 +220,7 @@ public sealed class HistorySequenceDecodingTests
             { new HistoryEventFieldList { EventFields = expected },
                 new HistoryEventFieldList { EventFields = Enumerable.Repeat(UaVariant.FromInt32(-1), expected.Length).ToArray() } } });
         var encodedBody = source.Body!;
-        if (segmented) source = Segmented(source);
+        if (segmented) source = SegmentedExtensionBody.Split(source);
         UaVariant[]? retained = null;
         var count = UaProtocolCodec.ReadHistoryEventSequence(source, (index, _, fields) =>
         {
@@ -324,16 +323,5 @@ public sealed class HistorySequenceDecodingTests
                 Assert.That(fields[3].GetLocalizedText().Text, Is.EqualTo(messages[retainedCount++]));
             });
         Assert.That(retainedCount, Is.EqualTo(count));
-    }
-
-    /// <summary>每字节独占分段可强制所有多字节字段跨界，分段正文与公开物化后读取保持相同内容。</summary>
-    private static UaExtensionObject Segmented(UaExtensionObject value)
-    {
-        var body = value.Body!;
-        var first = new UaMessageSegment(body.AsMemory(0, 1), 0);
-        var last = first;
-        for (var index = 1; index < body.Length; index++) last = last.Append(body.AsMemory(index, 1));
-        return UaExtensionObject.FromOwnedBody(value.EncodingId, value.Encoding,
-            new ReadOnlySequence<byte>(first, 0, last, last.Memory.Length));
     }
 }

@@ -11,7 +11,7 @@ using TGateway.OpcUa.Protocol;
 namespace TGateway.OpcUa.Tests;
 
 /// <summary>
-/// 用独立响应序列验证模型监控的归属、重传、坏载荷和资源退场，不读取实现私有状态。
+/// 验证模型变化通知、重传和订阅释放对类型目录的影响。
 /// </summary>
 public sealed class ModelChangeStreamTests
 {
@@ -178,14 +178,22 @@ public sealed class ModelChangeStreamTests
         using var wrong = new UaComplexTypeLoader(new UaTypeDiscoveryTransport((request, token) => throw new InvalidOperationException()));
         var stream = new UaPublishStream(transport, maximumSubscriptions: 1);
         Assert.Throws<ArgumentException>(() => stream.WatchModelChanges(Subscription, Handle, wrong));
+        stream.Track(Subscription, 42);
         stream.WatchModelChanges(Subscription, Handle, loader);
+        Assert.That(stream.GetNextSequence(Subscription), Is.EqualTo(42u));
+        sequence = 41;
         Assert.That(Assert.Throws<UaException>(() => stream.WatchModelChanges(Subscription, OtherHandle, loader))!.StatusCode,
             Is.EqualTo(UaStatusCodes.BadTooManyMonitoredItems));
         await using (var reader = stream.ReadAllAsync().GetAsyncEnumerator())
         {
             Assert.That(await reader.MoveNextAsync(), Is.True);
+            Assert.That(reader.Current.Message.SequenceNumber, Is.EqualTo(42u));
             Assert.Throws<InvalidOperationException>(() => stream.WatchModelChanges(Subscription, Handle, loader));
+            Assert.That(await reader.MoveNextAsync(), Is.True);
+            Assert.That(reader.Current.Message.SequenceNumber, Is.EqualTo(43u));
         }
+        stream.WatchModelChanges(Subscription, Handle, loader);
+        Assert.That(stream.GetNextSequence(Subscription), Is.EqualTo(43u));
         stream.Forget(Subscription);
         Seed(loader);
         stream.Track(Subscription, sequence + 1);
@@ -203,6 +211,49 @@ public sealed class ModelChangeStreamTests
         await using var disposedReader = stream.ReadAllAsync().GetAsyncEnumerator();
         Assert.That(await disposedReader.MoveNextAsync(), Is.True);
         Assert.That(disposedReader.Current.SubscriptionId, Is.EqualTo(OtherSubscription));
+    }
+
+    /// <summary>忘记已登记的组后，两个原句柄都停止刷新模型，其他订阅的同名句柄和游标继续生效。</summary>
+    [Test]
+    public async Task ForgetReleasesAllHandlesForOneSubscriptionAndKeepsTheOther()
+    {
+        var responses = new Queue<PublishResponse>([Response(Subscription, 1, Handle),
+            Response(Subscription, 2, OtherHandle), Response(OtherSubscription, 7, Handle)]);
+        var transport = new UaTypeDiscoveryTransport((request, _) =>
+        {
+            if (request is CreateSubscriptionRequest)
+                return Task.FromResult<IUaServiceResponse>(new CreateSubscriptionResponse { ResponseHeader = new(), SubscriptionId = Subscription });
+            var publish = (PublishRequest)request;
+            var response = responses.Dequeue();
+            response.Results = new uint[publish.SubscriptionAcknowledgements!.Length];
+            return Task.FromResult<IUaServiceResponse>(response);
+        });
+        using var removed = new UaComplexTypeLoader(transport);
+        using var retained = new UaComplexTypeLoader(transport);
+        Seed(removed);
+        Seed(retained);
+        var stream = new UaPublishStream(transport);
+        var group = await stream.CreateSubscriptionAsync(new(), []);
+        stream.WatchModelChanges(group.SubscriptionId, Handle, removed);
+        stream.WatchModelChanges(group.SubscriptionId, OtherHandle, removed);
+        stream.WatchModelChanges(OtherSubscription, Handle, retained);
+        stream.Track(group.SubscriptionId, 17);
+        stream.Track(OtherSubscription, 7);
+
+        stream.Forget(group.SubscriptionId);
+        Assert.That(stream.GetNextSequence(group.SubscriptionId), Is.EqualTo(1u));
+        Assert.That(stream.GetNextSequence(OtherSubscription), Is.EqualTo(7u));
+        var error = await Assert.ThrowsAsync<UaException>(async () => await stream.RetryMissingItemsAsync(group.SubscriptionId));
+        Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadSubscriptionIdInvalid));
+
+        await using var reader = stream.ReadAllAsync().GetAsyncEnumerator();
+        foreach (var (subscription, sequence) in new[] { (Subscription, 1u), (Subscription, 2u), (OtherSubscription, 7u) })
+        {
+            Assert.That(await reader.MoveNextAsync(), Is.True);
+            Assert.That((reader.Current.SubscriptionId, reader.Current.Message.SequenceNumber), Is.EqualTo((subscription, sequence)));
+            Assert.That(removed.Registry.TryGet(TypeId, out _), Is.True);
+            Assert.That(retained.Registry.TryGet(TypeId, out _), Is.EqualTo(subscription != OtherSubscription));
+        }
     }
 
     /// <summary>

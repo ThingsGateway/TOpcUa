@@ -31,7 +31,7 @@ public sealed class SubscriptionMethodTests
     private HandshakeClock _clock = null!;
 
     /// <summary>
-    /// 数值源通过正式节点接口更新，不注入测试专用读取器。
+    /// 订阅监视的数值节点，用于在两次发布间更新源值。
     /// </summary>
     private UaNode _node = null!;
 

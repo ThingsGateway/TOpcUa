@@ -346,7 +346,7 @@ public sealed class HistoryTransportTests
             options: new UaNodeOptions { AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead, Historizing = true }));
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
-        UaDataValue[] retained;
+        UaHistoryValues retained;
         await using (var client = await OpenClient(endpoint, timeout.Token))
         {
             var first = (await client.HistoryReadAsync(ReadRequest(HistoryStoreTests.Range(0, 5, modified: modified)), timeout.Token)).Results![0];

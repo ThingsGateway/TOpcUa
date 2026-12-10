@@ -160,8 +160,7 @@ public sealed class UaTemporaryFileTransferClient
     /// <summary>成功方法的输入状态或诊断也须精确匹配签名；已有文件/句柄不能因此失去清理所有者。</summary>
     internal static void ValidateInputs(CallMethodResult result, int count)
     {
-        if (result.InputArgumentResults is { Length: > 0 } statuses && statuses.Length != count
-            || result.InputArgumentDiagnosticInfos is { Length: > 0 } diagnostics && diagnostics.Length != count) throw InvalidResponse();
+        if (!result.MatchesInputCount(count)) throw InvalidResponse();
         if (result.InputArgumentResults != null)
             foreach (var status in result.InputArgumentResults) RequireGood(status);
     }

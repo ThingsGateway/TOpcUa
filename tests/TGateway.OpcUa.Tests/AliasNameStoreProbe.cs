@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 namespace TGateway.OpcUa.Tests;
 
 /// <summary>
-/// 测试拥有的真实内存后端及可控I/O边界，数据操作使用另一独立目录而不访问生产私有状态。
+/// 使用独立别名目录执行读写，并允许用例在后端调用处暂停或注入故障。
 /// </summary>
 internal sealed class AliasNameStoreProbe : IUaAliasStore
 {
@@ -121,7 +121,7 @@ internal sealed class AliasNameStoreProbe : IUaAliasStore
     }
 
     /// <summary>
-    /// 正常路径产生真实映射和版本，故障路径由测试可控回调决定，不修改前端内部状态。
+    /// 向后端目录添加映射并通知分类变更；配置了写入回调时，返回该回调的结果。
     /// </summary>
     public ValueTask<uint[]> AddAliasesAsync(UaNodeId categoryId, string[] names, UaExpandedNodeId[] targets, string[]? servers,
         UaNodeId referenceType, CancellationToken cancellationToken = default)

@@ -79,8 +79,7 @@ public sealed class UaSubscriptionClient
         if (response.Results is not { Length: 1 } || response.Results[0] is not { } result) throw InvalidResponse();
         RequireGood(result.StatusCode);
         if ((result.OutputArguments?.Length ?? 0) != outputs
-            || result.InputArgumentResults is { Length: > 0 } statuses && statuses.Length != inputs.Length
-            || result.InputArgumentDiagnosticInfos is { Length: > 0 } diagnostics && diagnostics.Length != inputs.Length)
+            || !result.MatchesInputCount(inputs.Length))
             throw InvalidResponse();
         if (result.InputArgumentResults != null)
             foreach (var status in result.InputArgumentResults) RequireGood(status);

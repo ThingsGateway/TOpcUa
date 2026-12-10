@@ -287,7 +287,7 @@ public sealed class AuthorizationContextTests
     }
 
     /// <summary>
-    /// 测试主体走生产激活后使用的同一授权上下文，不通过反射或测试专用生产入口执行。
+    /// 将测试用户、连接安全模式和授权策略组合成会话上下文。
     /// </summary>
     private static UaAuthorizationContext Context(UaAddressSpace space, UaAuthorizationOptions options,
         MessageSecurityMode mode = MessageSecurityMode.None, UserTokenType token = UserTokenType.UserName)

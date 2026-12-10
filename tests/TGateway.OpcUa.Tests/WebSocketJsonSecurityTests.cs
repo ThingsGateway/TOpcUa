@@ -210,7 +210,7 @@ public sealed class WebSocketJsonSecurityTests
         Assert.That(await Assert.ThrowsAsync<WebSocketException>(async () => { using var rejected = await fixture.ConnectIndependentAsync(UaWebSocketProfiles.OpenApiSubProtocol); }), Is.Not.Null);
     }
 
-    /// <summary>业务屏障只在真实回调进入和退出时发布，取消不通过测试专用生产入口注入。</summary>
+    /// <summary>安装可挂起的服务端方法，通过进入和退出信号观察调用取消。</summary>
     private static void InstallHold(WebSocketFixture fixture, TaskCompletionSource entered, TaskCompletionSource exited)
         => fixture.Server.AddressSpace.AddMethod(UaNodeIds.Server, new(HoldId, NodeClass.Method, new(1, "Hold"), default,
             method: new(Array.Empty<Argument>(), Array.Empty<Argument>(), async (_, token) =>

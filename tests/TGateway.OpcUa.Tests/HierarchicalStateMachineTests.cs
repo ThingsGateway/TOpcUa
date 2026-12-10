@@ -535,7 +535,7 @@ public sealed class HierarchicalStateMachineTests
         return id;
     }
 
-    /// <summary>测试只枚举公开运行树，不反射执行私有成员或按私有字段构造实例。</summary>
+    /// <summary>从根状态机开始枚举运行中的状态机层次。</summary>
     internal static IEnumerable<UaStateMachine> Flatten(UaStateMachine root)
     {
         yield return root;
@@ -558,7 +558,7 @@ public sealed class HierarchicalStateMachineTests
     private static void Reject(Action operation)
         => Assert.That(Assert.Throws<UaException>(() => operation())!.StatusCode, Is.EqualTo(UaStatusCodes.BadInvalidState));
 
-    /// <summary>通过真实HasTypeDefinition引用事务更换声明类型，保留节点身份而不使用生产测试入口。</summary>
+    /// <summary>在一次地址空间更新中替换 HasTypeDefinition 引用，保留节点标识。</summary>
     private static void ChangeType(UaServer server, UaNodeId id, UaNodeId previous, UaNodeId next)
         => server.AddressSpace.ApplyUpdate(new UaAddressSpaceUpdate(addedReferences: new[] { new UaModelReference(id, UaNodeIds.HasTypeDefinition, next) },
             removedReferences: new[] { new UaModelReference(id, UaNodeIds.HasTypeDefinition, previous) }));

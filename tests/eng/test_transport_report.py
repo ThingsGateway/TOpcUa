@@ -74,6 +74,26 @@ class TransportReportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             metrics(row)
 
+    def test_combined_peaks_use_the_same_sample_for_both_processes(self):
+        """两端内存峰值错开时按同一采样点求和，逐端报告仍保留各自峰值。"""
+        raw = self.sample()
+        raw["externalMemory"]["samples"] = [
+            {"client": {"privateBytes": 800, "workingSetBytes": 40},
+             "server": {"privateBytes": 200, "workingSetBytes": 360}},
+            {"client": {"privateBytes": 100, "workingSetBytes": 300},
+             "server": {"privateBytes": 600, "workingSetBytes": 250}}]
+        candidate = metrics(dict(raw, client="candidate", server="candidate"))
+        raw["externalMemory"]["samples"] = [
+            {"client": {"privateBytes": 1200, "workingSetBytes": 600},
+             "server": {"privateBytes": 800, "workingSetBytes": 500}}]
+        official = metrics(dict(raw, client="official", server="official"))
+        paired = comparison([candidate, official], "Client + Server", ("official", "official"),
+                            ("candidate", "candidate"), ["client", "server"])
+        self.assertEqual(candidate["clientProcess"]["sampledWindowPeakPrivateBytes"], 800)
+        self.assertEqual(candidate["serverProcess"]["sampledWindowPeakPrivateBytes"], 600)
+        self.assertEqual(paired["median"]["sampledWindowPeakPrivateBytesRatio"], 1000 / 2000)
+        self.assertEqual(paired["median"]["sampledWindowPeakWorkingSetBytesRatio"], 550 / 1100)
+
     def test_collected_heap_requires_real_gc_and_consistent_fragmentation(self):
         """缺少GC编号或堆与碎片不一致时拒绝存活堆对比，不能退回另一口径。"""
         for field, value in [("lastGcIndex", 0), ("lastGcLiveBytes", 0),

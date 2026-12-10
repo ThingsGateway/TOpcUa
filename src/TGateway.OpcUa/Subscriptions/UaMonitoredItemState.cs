@@ -181,6 +181,7 @@ internal sealed class UaMonitoredItemState
     {
         get
         {
+            if (Mode == MonitoringMode.Disabled) return false;
             RefreshAccess();
             if (_events != null && _authorization != null)
                 _events.PruneUnauthorized(_authorization);
@@ -347,8 +348,7 @@ internal sealed class UaMonitoredItemState
     /// </summary>
     internal bool Sample(TimeProvider clock, long now)
     {
-        if (RefreshAccess() != UaStatusCodes.Good) return false;
-        if (_events != null || Mode == MonitoringMode.Disabled) return false;
+        if (Mode == MonitoringMode.Disabled || RefreshAccess() != UaStatusCodes.Good || _events != null) return false;
         var interval = Math.Max(SamplingInterval, _attributeId == UaAttributeIds.Value ? _node.MinimumSamplingInterval : 0);
         if (_sampled)
         {
@@ -525,12 +525,8 @@ internal sealed class UaMonitoredItemState
         _resendData = false;
         if (_count == 0)
             Triggered = false;
-        if (Timestamps is TimestampsToReturn.Server or TimestampsToReturn.Neither)
-            value = value with { SourceTimestamp = null, SourcePicoseconds = 0 };
-        if (Timestamps is TimestampsToReturn.Source or TimestampsToReturn.Neither)
-            value = value with { ServerTimestamp = null, ServerPicoseconds = 0 };
         notification.ClientHandle = ClientHandle;
-        notification.Value = value;
+        notification.Value = value.WithTimestamps(Timestamps);
         return notification;
     }
 
@@ -588,12 +584,8 @@ internal sealed class UaMonitoredItemState
     internal void PreviewData(int offset, MonitoredItemNotification notification)
     {
         var value = offset < _count ? _queue[(_head + offset) % _queue.Length] : _lastValue!.Value;
-        if (Timestamps is TimestampsToReturn.Server or TimestampsToReturn.Neither)
-            value = value with { SourceTimestamp = null, SourcePicoseconds = 0 };
-        if (Timestamps is TimestampsToReturn.Source or TimestampsToReturn.Neither)
-            value = value with { ServerTimestamp = null, ServerPicoseconds = 0 };
         notification.ClientHandle = ClientHandle;
-        notification.Value = value;
+        notification.Value = value.WithTimestamps(Timestamps);
     }
 
     /// <summary>事件预览沿原过滤计划投影，访问证明仍绑定原来源与实例。</summary>
@@ -677,7 +669,7 @@ internal sealed class UaMonitoredItemState
     }
 
     /// <summary>
-    /// 禁用立即清空队列和基线；重新启用允许下次调度产生初始值，模式之间不共享伪采样时间。
+    /// 禁用时清空队列和采样基线。重新启用后的首次采样按当前权限交付初值或拒绝状态。
     /// </summary>
     internal void SetMode(MonitoringMode mode)
     {
@@ -685,6 +677,7 @@ internal sealed class UaMonitoredItemState
             return;
         if (mode == MonitoringMode.Disabled || Mode == MonitoringMode.Disabled)
             ResetNotifications(preserveConditionScopes: true);
+        if (Mode == MonitoringMode.Disabled) _accessStatus = UaStatusCodes.Good;
         if (mode != MonitoringMode.Reporting) _resendData = false;
         Mode = mode;
     }

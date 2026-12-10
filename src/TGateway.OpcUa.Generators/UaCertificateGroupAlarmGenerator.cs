@@ -47,13 +47,13 @@ public sealed class UaCertificateGroupAlarmGenerator : IIncrementalGenerator
             using var input = new StringReader(texts[0]);
             using var reader = XmlReader.Create(input, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             var root = XElement.Load(reader);
-            if (root.Name != "CertificateGroupAlarms" || root.HasAttributes || HasText(root) || root.Elements().Count() != Layouts.Length + 2)
+            if (root.Name != "CertificateGroupAlarms" || root.HasAttributes || UaModelDeclaration.HasText(root) || root.Elements().Count() != Layouts.Length + 2)
                 throw new InvalidOperationException("The certificate group alarm manifest has an invalid root.");
             var elements = root.Elements().ToArray();
             for (var index = 0; index < Layouts.Length; index++)
             {
                 var layout = elements[index];
-                if (layout.Name != "Layout" || layout.HasElements || HasText(layout) || layout.Attributes().Count() != 3
+                if (layout.Name != "Layout" || layout.HasElements || UaModelDeclaration.HasText(layout) || layout.Attributes().Count() != 3
                     || (string?)layout.Attribute("Name") != Layouts[index].Name || (string?)layout.Attribute("Owner") != Layouts[index].Owner
                     || (string?)layout.Attribute("Instance") != (index >= 7 ? "true" : "false"))
                     throw new InvalidOperationException("The certificate group alarm layout order or owner is invalid.");
@@ -67,7 +67,7 @@ public sealed class UaCertificateGroupAlarmGenerator : IIncrementalGenerator
                 var certificate = alarm == elements[Layouts.Length];
                 var name = certificate ? "CertificateExpired" : "TrustListOutOfDate";
                 var type = certificate ? "CertificateExpirationAlarmType" : "TrustListOutOfDateAlarmType";
-                if (alarm.Name != "Alarm" || HasText(alarm) || alarm.Attributes().Count() != 2 || (string?)alarm.Attribute("Name") != name
+                if (alarm.Name != "Alarm" || UaModelDeclaration.HasText(alarm) || alarm.Attributes().Count() != 2 || (string?)alarm.Attribute("Name") != name
                     || (string?)alarm.Attribute("Type") != type || alarm.Elements().Count() != (certificate ? 166 : 165))
                     throw new InvalidOperationException("The certificate group alarm kind or member count is invalid.");
                 var members = new Dictionary<string, (string Kind, uint[] Ids)>(StringComparer.Ordinal);
@@ -75,7 +75,7 @@ public sealed class UaCertificateGroupAlarmGenerator : IIncrementalGenerator
                 {
                     var path = (string?)node.Attribute("Path");
                     var kind = (string?)node.Attribute("Class");
-                    if (node.Name != "Node" || node.HasElements || HasText(node) || node.Attributes().Count() != 3 || path == null
+                    if (node.Name != "Node" || node.HasElements || UaModelDeclaration.HasText(node) || node.Attributes().Count() != 3 || path == null
                         || path.Length != 0 && path.Split('/').Any(part => !SyntaxFacts.IsValidIdentifier(part))
                         || kind is not ("Object" or "Variable" or "Method") || members.ContainsKey(path))
                         throw new InvalidOperationException("An alarm member path or node class is invalid.");
@@ -127,7 +127,4 @@ public sealed class UaCertificateGroupAlarmGenerator : IIncrementalGenerator
         catch (Exception error) when (error is XmlException or InvalidOperationException or ArgumentException)
         { output.ReportDiagnostic(Diagnostic.Create(InvalidSchema, Location.None, error.Message)); }
     }
-
-    /// <summary>只允许声明元素及空白，防止拼写错误的正文被生成器静默忽略。</summary>
-    private static bool HasText(XElement node) => node.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value));
 }

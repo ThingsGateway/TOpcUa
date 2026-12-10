@@ -291,7 +291,7 @@ public sealed class UaTemporaryFileTransfer : IAsyncDisposable, IUaOpenFileOwner
     private bool Expired(UaTemporaryTransferEntry entry) => entry.ActiveOperations == 0
         && _server.TimeProvider.GetElapsedTime(entry.LastActivity) >= _options.ClientProcessingTimeout;
 
-    /// <summary>非重入维护等待本轮关闭任务；停止另外等待所有句柄，无需改变TimerX的Dispose语义。</summary>
+    /// <summary>关闭已超过空闲期限的文件句柄，在目录锁外等待这些句柄退场。</summary>
     private async Task ExpireAsync(object? state)
     {
         Task[] tasks;

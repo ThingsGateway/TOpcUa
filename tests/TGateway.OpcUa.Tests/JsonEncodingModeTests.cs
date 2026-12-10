@@ -578,7 +578,7 @@ public sealed class JsonEncodingModeTests
     }
 
     /// <summary>
-    /// 测试只选择公开不可变预设，不以反射或替身配置产品内部状态。
+    /// 将用例的模式编号映射到紧凑、详细或原始值 JSON 编码预设。
     /// </summary>
     private static UaJsonEncodingOptions Options(int mode) => mode switch
     {

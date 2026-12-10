@@ -318,7 +318,7 @@ public sealed class SamplingSnapshotTests
         Assert.That(_item.Take().Value.StatusCode, Is.EqualTo(UaStatusCodes.Good));
     }
 
-    /// <summary>稳定大值到期采样应避免逐次分配正文；预算远低于旧实现的一次完整复制。</summary>
+    /// <summary>字节串或矩阵保持不变时，重复采样不产生变更通知，分配总量应低于复制一次正文的成本。</summary>
     [TestCase(false)]
     [TestCase(true)]
     public void UnchangedLargeValuesStayWithinAllocationBudget(bool matrix)

@@ -88,11 +88,13 @@ internal sealed class ProtocolModel
                         uint.Parse(Required(node, "DataTypeId"), System.Globalization.CultureInfo.InvariantCulture),
                         uint.Parse(Required(node, "BinaryId"), System.Globalization.CultureInfo.InvariantCulture),
                         node.Elements("Field").Select(field => new ProtocolField(Required(field, "Name"), Required(field, "Type"),
-                            (string?)field.Attribute("Array") == "true", (string?)field.Attribute("Optional") == "true")).ToArray(),
+                            (string?)field.Attribute("Array") == "true", (string?)field.Attribute("Optional") == "true",
+                            (string?)field.Attribute("Storage"))).ToArray(),
                         uint.Parse((string?)node.Attribute("XmlId") ?? "0", System.Globalization.CultureInfo.InvariantCulture),
                         bool.Parse((string?)node.Attribute("SequenceEncoding") ?? "false"),
                         bool.Parse((string?)node.Attribute("MetadataText") ?? "false"),
-                        bool.Parse((string?)node.Attribute("SequenceDecoding") ?? "false")));
+                        bool.Parse((string?)node.Attribute("SequenceDecoding") ?? "false"),
+                        bool.Parse((string?)node.Attribute("ValueRecord") ?? "false")));
                     break;
                 case "Service":
                     model.Services.Add(name);
@@ -209,6 +211,9 @@ internal sealed class ProtocolType
     /// <summary>按线顺序逐项消费数组字段，结构行复用有界字段缓冲或直接交付标量，完整模型仍保留独占数组。</summary>
     internal readonly bool SequenceDecoding;
 
+    /// <summary>没有协议继承链的行记录可按值内联到页数组，避免逐项创建 CLR 对象。</summary>
+    internal readonly bool ValueRecord;
+
     /// <summary>
     /// 仅包含当前类型直接声明的字段。
     /// </summary>
@@ -218,7 +223,7 @@ internal sealed class ProtocolType
     /// 保存不可变生成输入。
     /// </summary>
     internal ProtocolType(string name, string? baseName, string kind, uint dataTypeId, uint binaryId, ProtocolField[] fields, uint xmlId = 0,
-        bool sequenceEncoding = false, bool metadataText = false, bool sequenceDecoding = false)
+        bool sequenceEncoding = false, bool metadataText = false, bool sequenceDecoding = false, bool valueRecord = false)
     {
         Name = name;
         BaseName = baseName;
@@ -229,6 +234,7 @@ internal sealed class ProtocolType
         SequenceEncoding = sequenceEncoding;
         MetadataText = metadataText;
         SequenceDecoding = sequenceDecoding;
+        ValueRecord = valueRecord;
         Fields = fields;
     }
 }
@@ -253,15 +259,22 @@ internal sealed class ProtocolField
     /// </summary>
     internal readonly bool IsOptional;
 
+    /// <summary>按字段选择已实现的完整结果页载体，元素类型和字段顺序仍由原协议声明决定。</summary>
+    internal readonly string? Storage;
+
+    /// <summary>公开字段以页对象交付时，XML 编码器按列表索引读取。</summary>
+    internal bool UsesPublicPage => Storage is "UaHistoryValues" or "UaHistoryModifications" or "UaEventFields";
+
     /// <summary>
     /// 保存字段的标准声明。
     /// </summary>
-    internal ProtocolField(string name, string type, bool isArray, bool isOptional = false)
+    internal ProtocolField(string name, string type, bool isArray, bool isOptional = false, string? storage = null)
     {
         Name = name;
         Type = type;
         IsArray = isArray;
         IsOptional = isOptional;
+        Storage = storage;
     }
 }
 

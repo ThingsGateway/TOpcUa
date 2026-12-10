@@ -10,7 +10,7 @@ using TGateway.OpcUa.Protocol;
 namespace TGateway.OpcUa.Tests;
 
 /// <summary>
-/// 以独立预期元素、线字节和并发结果验证范围选择，不依赖反射访问生产状态。
+/// 验证范围读写的元素顺序、线上编码和并发更新结果。
 /// </summary>
 public sealed class NumericRangeTests
 {

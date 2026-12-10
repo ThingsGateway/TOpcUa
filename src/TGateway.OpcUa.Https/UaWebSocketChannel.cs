@@ -85,7 +85,7 @@ internal sealed class UaWebSocketChannel : TcpClientChannel, IClientChannel, IUa
     /// <summary>在线状态必须同时来自真实 WS、TLS 与本连接生命周期。</summary>
     public override bool Online => !_closedToken.IsCancellationRequested && _socket?.Online == true && _byteTransport?.ClosedToken.IsCancellationRequested == false;
 
-    /// <summary>重新实现接口映射，不能暴露基类尚未建立 TCP socket 的已取消令牌。</summary>
+    /// <summary>与此 WebSocket 通道同寿命的关闭令牌，供等待中的 UA 请求观察连接退出。</summary>
     public new CancellationToken ClosedToken => _closedToken;
 
     /// <summary>完整退出供宿主在释放借用的 TLS 连接前等待。</summary>

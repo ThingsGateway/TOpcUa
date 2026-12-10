@@ -10,7 +10,7 @@ using TGateway.OpcUa.Verification;
 namespace TGateway.OpcUa.Tests;
 
 /// <summary>
-/// 会话临时密钥的请求优先级、一次性使用、拒绝后待交付与故障原子性验证，不读取产品私有状态。
+/// 验证会话临时密钥的请求优先级、一次性交付以及拒绝或失败后的密钥状态。
 /// </summary>
 public sealed class EccSessionKeyTests
 {

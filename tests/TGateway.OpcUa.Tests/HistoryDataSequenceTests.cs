@@ -80,7 +80,7 @@ public sealed class HistoryDataSequenceTests
     {
         var records = Records(count, modified);
         using var source = new UaMemoryHistoryReader(records, modified);
-        using var reference = new UaMemoryHistoryReader(records, modified);
+        using var reference = new UaMemoryHistoryReader(records.AsSpan().ToArray(), modified);
         byte[]? first = null;
         byte[]? saved = null;
         var consumed = 0;
@@ -123,7 +123,7 @@ public sealed class HistoryDataSequenceTests
     {
         var records = Records(3, modified);
         using var source = new UaMemoryHistoryReader(records, modified);
-        using var reference = new UaMemoryHistoryReader(records, modified);
+        using var reference = new UaMemoryHistoryReader(records.AsSpan().ToArray(), modified);
         using var cancellation = new CancellationTokenSource();
         var visited = 0;
         Exception? rejected = null;

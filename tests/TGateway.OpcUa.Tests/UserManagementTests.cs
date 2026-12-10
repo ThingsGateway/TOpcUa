@@ -151,7 +151,7 @@ public sealed class UserManagementTests
         Assert.That(anonymous.Check(UaUserManagementIds.InstanceId, PermissionType.Browse), Is.EqualTo(UaStatusCodes.Good));
     }
 
-    /// <summary>取得真实认证证明，失败即终止测试，不直接伪造管理器私有状态。</summary>
+    /// <summary>通过用户名和密码认证后返回会话身份，并清除本次使用的密码字节。</summary>
     internal static UaUserSessionIdentity Proof(UaUserManager users, string name, string password = InitialPassword)
     {
         var identity = new UaUserSessionIdentity(users); var bytes = UaUserCredential.Utf8.GetBytes(password);

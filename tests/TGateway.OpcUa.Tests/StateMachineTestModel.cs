@@ -9,7 +9,7 @@ using TGateway.OpcUa.Protocol;
 
 namespace TGateway.OpcUa.Tests;
 
-/// <summary>业务类型图夹具使用真实节点、编号、参数和引用，测试不通过反射改变机器内部状态。</summary>
+/// <summary>在服务器地址空间安装业务状态机类型及其状态、转换和方法，供测试创建实例并驱动转换。</summary>
 internal sealed class StateMachineTestModel
 {
     /// <summary>状态及转换故意不按数组下标编号，用于识别错误的线上身份推算。</summary>

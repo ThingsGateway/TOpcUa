@@ -97,21 +97,21 @@ internal static class SampleConfigurationAudit
     }
 
     /// <summary>保活不是完成信号，直到真实屏障事件到达才核对之前同一队列中的请求与提交。</summary>
-    private static async Task<UaVariant[][]> ReadThrough(UaClient client, string entry, CancellationToken token)
+    private static async Task<List<UaEventFields>> ReadThrough(UaClient client, string entry, CancellationToken token)
     {
-        var rows = new List<UaVariant[]>();
+        var rows = new List<UaEventFields>();
         while (true)
         {
             var response = await client.PublishAsync(new(), token);
             foreach (var extension in response.NotificationMessage.NotificationData ?? Array.Empty<UaExtensionObject>())
                 if (UaMessageEncoding.DecodeExtension(extension) is EventNotificationList notification)
                     foreach (var item in notification.Events!) rows.Add(item.EventFields!);
-            if (rows.Any(row => (string?)row[2].Value == entry)) return rows.ToArray();
+            if (rows.Any(row => (string?)row[2].Value == entry)) return rows;
         }
     }
 
     /// <summary>只有明确事件身份才参与分类，普通方法成功不能替代专用生效事件。</summary>
-    private static bool Is(UaVariant[] row, UaNodeId type) => row[0].Value is UaNodeId actual && actual == type;
+    private static bool Is(UaEventFields row, UaNodeId type) => row[0].Value is UaNodeId actual && actual == type;
     /// <summary>字段路径由标准限定名构建，不依赖专用事件字段的数字NodeId。</summary>
     private static SimpleAttributeOperand Field(UaNodeId owner, string name) => new() { TypeDefinitionId = owner,
         AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, name) } };

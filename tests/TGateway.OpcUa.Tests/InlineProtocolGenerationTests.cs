@@ -14,11 +14,6 @@ namespace TGateway.OpcUa.Tests;
 /// <summary>生成存储成员必须服从输入声明，处理继承、别名、可选字段和人工成员名冲突。</summary>
 public sealed class InlineProtocolGenerationTests
 {
-    /// <summary>真实运行包作为编译引用，临时生成程序集只编译而不反射执行业务。</summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(static path => MetadataReference.CreateFromFile(path)).ToArray();
-
     /// <summary>字段故意占用默认存储名，派生类再使用同名模式，不能让自动布局限定合法协议字段。</summary>
     private const string Schema = """
         <Protocol>
@@ -40,7 +35,7 @@ public sealed class InlineProtocolGenerationTests
     [Test]
     public void InlineStorageNamesDoNotCollideWithSchemaMembers()
     {
-        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: References,
+        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var input = new GeneratorInput("ProtocolSchema.xml", Schema);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaProtocolGenerator().AsSourceGenerator() }, new[] { input });

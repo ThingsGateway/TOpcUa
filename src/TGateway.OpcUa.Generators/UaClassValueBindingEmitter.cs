@@ -15,7 +15,7 @@ internal static class UaClassValueBindingEmitter
     private const string DataAttribute = "TGateway.OpcUa.UaDataTypeAttribute", FieldAttribute = "TGateway.OpcUa.UaFieldAttribute";
 
     /// <summary>投影和绑定与原模型共享整批输出门禁，任一不可表示字段使整批产生TGUA002。</summary>
-    internal static void Append(StringBuilder output, UaModelInput input, UaNodeSetModel model,
+    internal static void Append(StringBuilder output, UaModelInput input, UaLinkedModel model,
         IEnumerable<INamedTypeSymbol> declarations, HashSet<string> names)
     {
         var seen = new HashSet<ISymbol>(SymbolEqualityComparer.Default);

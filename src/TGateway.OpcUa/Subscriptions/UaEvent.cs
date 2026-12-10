@@ -60,20 +60,28 @@ public sealed class UaEvent
     internal UaNotificationAccess? InstanceAccess { get; }
 
     /// <summary>
-    /// 固定标准字段与额外字段，严重程度遵循标准的 1 到 1000 范围，额外字段不能覆盖标准字段。
+    /// 固定标准字段与额外字段。严重程度通常为 1 到 1000，显式启用 allowZeroSeverity 时也接受 0。
     /// </summary>
     public UaEvent(UaNodeId eventType, UaNodeId sourceNode, string sourceName, DateTime time,
         UaLocalizedText message, ushort severity, ReadOnlySpan<UaEventField> fields = default,
         UaNodeId instanceId = default, DateTime? receiveTime = null, ReadOnlySpan<byte> eventId = default, bool allowZeroSeverity = false)
+        : this(eventType, sourceNode, sourceName, time, message, severity, fields, instanceId, receiveTime, eventId, allowZeroSeverity, default)
+    {
+    }
+
+    /// <summary>固定布局的键在类型初始化时按标准路径生成；值与动态扩展字段在本次构造时一并独占。</summary>
+    private UaEvent(UaNodeId eventType, UaNodeId sourceNode, string sourceName, DateTime time,
+        UaLocalizedText message, ushort severity, ReadOnlySpan<UaEventField> fields, UaNodeId instanceId,
+        DateTime? receiveTime, ReadOnlySpan<byte> eventId, bool allowZeroSeverity, ReadOnlySpan<KeyValuePair<string, UaVariant>> fixedFields)
     {
         if (eventType.IsNull || sourceNode.IsNull)
             throw new ArgumentException("Events require a type and a source node.");
         ArgumentNullException.ThrowIfNull(sourceName);
         if (severity > MaximumSeverity || severity == 0 && !allowZeroSeverity)
             throw new ArgumentOutOfRangeException(nameof(severity), "Invalid event severity.");
-        if (fields.Length > MaximumFields)
+        if (fixedFields.Length > MaximumFields - fields.Length)
             throw new ArgumentOutOfRangeException(nameof(fields), "The event field count limit was exceeded.");
-        _fields = new(StandardFieldCount + fields.Length, StringComparer.Ordinal);
+        _fields = new(StandardFieldCount + fixedFields.Length + fields.Length, StringComparer.Ordinal);
         EventType = eventType;
         SourceNode = sourceNode;
         InstanceId = instanceId;
@@ -85,6 +93,8 @@ public sealed class UaEvent
         _fields.Add(ReceiveTimeKey, UaVariant.FromDateTime(receiveTime ?? time));
         _fields.Add(MessageKey, new UaVariant(UaBuiltInType.LocalizedText, message));
         _fields.Add(SeverityKey, UaVariant.FromUInt16(severity));
+        foreach (var field in fixedFields)
+            _fields.Add(field.Key, UaValueOperations.Clone(field.Value));
         foreach (var field in fields)
         {
             if (field.BrowsePath == null || field.BrowsePath.Length == 0)
@@ -97,8 +107,9 @@ public sealed class UaEvent
 
     /// <summary>标准对象目录创建带原实例授权的事件，外部瞬态事件不能自行豁免节点删除。</summary>
     internal UaEvent(UaNode condition, UaNodeId eventType, UaNodeId source, string name, DateTime time, UaLocalizedText message, ushort severity,
-        ReadOnlySpan<UaEventField> fields, bool completedRemoval, DateTime? receiveTime = null, bool allowZeroSeverity = false)
-        : this(eventType, source, name, time, message, severity, fields, condition.NodeId, receiveTime, allowZeroSeverity: allowZeroSeverity)
+        ReadOnlySpan<UaEventField> fields, bool completedRemoval, DateTime? receiveTime = null, bool allowZeroSeverity = false,
+        ReadOnlySpan<KeyValuePair<string, UaVariant>> fixedFields = default)
+        : this(eventType, source, name, time, message, severity, fields, condition.NodeId, receiveTime, default, allowZeroSeverity, fixedFields)
     {
         InstanceAccess = new UaNotificationAccess(condition, Protocol.PermissionType.ReceiveEvents, CompletedRemoval: completedRemoval);
     }
@@ -245,7 +256,7 @@ public sealed class UaEvent
     }
 
     /// <summary>
-    /// 字段数量、标准标量类型和地址空间身份全部验证后才交付，损坏事件不能被当成新的正常通知。
+    /// 验证字段数量、标准标量类型及地址空间身份，恢复构造时已接纳的严重程度，包括显式允许的零值。
     /// </summary>
     internal static UaEvent ReadCheckpoint(ref UaBinaryReader reader, UaAddressSpace space)
     {
@@ -272,7 +283,7 @@ public sealed class UaEvent
             || result.Standard(SourceNodeKey, UaBuiltInType.NodeId).Value is not UaNodeId actualSource || actualSource != source
             || result.Standard(SourceNameKey, UaBuiltInType.String).Value is not string
             || result.Standard(MessageKey, UaBuiltInType.LocalizedText).Value is not UaLocalizedText
-            || result.Standard(SeverityKey, UaBuiltInType.UInt16).GetUInt16() is < MinimumSeverity or > MaximumSeverity)
+            || result.Standard(SeverityKey, UaBuiltInType.UInt16).GetUInt16() > MaximumSeverity)
             throw UaSubscriptionSnapshot.Invalid();
         _ = result.Standard(TimeKey, UaBuiltInType.DateTime).GetDateTime();
         _ = result.Standard(ReceiveTimeKey, UaBuiltInType.DateTime).GetDateTime();

@@ -280,11 +280,11 @@ public sealed class AlarmSuppressionTests
         Assert.That(alarm.Current.Suppressed, Is.False);
     }
 
-    /// <summary>测试通过正式条件创建接口取得可用告警，不添加生产测试入口。</summary>
+    /// <summary>使用给定名称创建条件，名称同时用作命名空间 1 中的节点标识。</summary>
     private static UaCondition Alarm(UaServer server, string name)
         => server.Conditions.Create(new UaConditionOptions { NodeId = new(name, 1), Name = name });
 
-    /// <summary>测试以真实组类型和成员关系注册规则，不伪造缓存或私有状态。</summary>
+    /// <summary>在服务器创建标准抑制组，并将指定告警登记为成员。</summary>
     private static UaAlarmGroup Group(UaServer server, string name, UaCondition alarm)
     {
         var group = server.Conditions.CreateGroup(new UaAlarmGroupOptions { NodeId = new(name, 1), Name = name, TypeDefinition = UaNodeIds.AlarmSuppressionGroupType });

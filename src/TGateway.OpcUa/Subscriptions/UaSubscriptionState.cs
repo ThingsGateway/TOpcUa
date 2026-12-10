@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
 
 using TGateway.OpcUa.Protocol;
@@ -62,15 +63,19 @@ internal sealed class UaSubscriptionState
     /// <summary>
     /// 缓存与顺序表共同保存有界未确认消息，序号回绕不改变淘汰顺序。
     /// </summary>
-    private readonly Dictionary<uint, NotificationMessage> _retransmissions = new();
+    private readonly Dictionary<uint, UaRetainedNotification> _retransmissions = new();
     /// <summary>
     /// 重传消息的实际发送次序，与无符号数值排序分开。
     /// </summary>
     private readonly LinkedList<uint> _retransmissionOrder = new();
     /// <summary>
-    /// 与重传消息同寿命的原节点访问证明，动态角色变化后重新检查而不信任发送时的结果。
+    /// 单订阅字节限额和共享服务器账本只在显式启用时参与选择和退场。
     /// </summary>
-    private readonly Dictionary<uint, UaNotificationAccess[]> _retransmissionAccess = new();
+    private readonly long _maximumRetransmissionBytes;
+    /// <summary>同一管理器的可选重传总额度，活动操作均持有原订阅锁。</summary>
+    private readonly UaRetransmissionBudget? _retransmissionBudget;
+    /// <summary>本订阅已登记的逻辑字节；同一条消息确认、淘汰或退场时只归还一次。</summary>
+    private long _retransmissionBytes;
 
     /// <summary>整个进程每种发布容器最多保留一份256项工作区，超大响应和并发归还的多余容器直接释放。</summary>
     private const int MaximumRetainedPublishCapacity = 256;
@@ -111,9 +116,7 @@ internal sealed class UaSubscriptionState
     internal void ReleaseRetiredResources()
     {
         Items.Clear();
-        _retransmissions.Clear();
-        _retransmissionOrder.Clear();
-        _retransmissionAccess.Clear();
+        ClearRetransmissions();
         Authorization = null;
     }
     /// <summary>
@@ -180,9 +183,11 @@ internal sealed class UaSubscriptionState
     /// 固定身份后修订完整参数，创建时不启动独立计时器。
     /// </summary>
     internal UaSubscriptionState(uint id, UaNodeId session, CreateSubscriptionRequest request, UaSubscriptionOptions options, long now,
-        UaServerDiagnostics? diagnostics = null)
+        UaServerDiagnostics? diagnostics = null, UaRetransmissionBudget? retransmissionBudget = null)
     {
         _diagnostics = diagnostics;
+        _maximumRetransmissionBytes = options.MaximumRetransmissionBytesPerSubscription;
+        _retransmissionBudget = retransmissionBudget;
         Id = id;
         Session = session;
         PublishingEnabled = request.PublishingEnabled;
@@ -404,7 +409,9 @@ internal sealed class UaSubscriptionState
                 PublishTime = now,
                 NotificationData = bodies
             };
-            var result = count == 0 ? message : CloneMessage(message);
+            var charge = count == 0 ? 0 : RetransmissionCharge(bodies, access!.Count);
+            var retain = count != 0 && _diagnosticIdentity.Active && CanRetain(charge, _retransmissionBytes);
+            var result = retain ? CloneMessage(message) : message;
             committed = true;
             if (selections != null)
             {
@@ -427,16 +434,20 @@ internal sealed class UaSubscriptionState
             if (count != 0)
             {
                 _nextSequence = _nextSequence == uint.MaxValue ? 1 : _nextSequence + 1;
-                while (_retransmissionOrder.Count >= options.MaximumRetransmissionMessages)
+                if (retain)
                 {
-                    _retransmissions.Remove(_retransmissionOrder.First!.Value);
-                    _retransmissionAccess.Remove(_retransmissionOrder.First!.Value);
-                    _retransmissionOrder.RemoveFirst();
-                    if (collect) Counters.DiscardedMessageCount = UaServerDiagnostics.Increment(Counters.DiscardedMessageCount);
+                    while (_retransmissionOrder.Count >= options.MaximumRetransmissionMessages || !CanRetain(charge, 0))
+                    {
+                        var sequence = _retransmissionOrder.First!.Value;
+                        var oldest = _retransmissions[sequence];
+                        _retransmissions.Remove(sequence);
+                        _retransmissionOrder.RemoveFirst();
+                        AdjustRetransmissionBytes(-oldest.Bytes);
+                        if (collect) Counters.DiscardedMessageCount = UaServerDiagnostics.Increment(Counters.DiscardedMessageCount);
+                    }
+                    StoreRetransmission(message, access!.ToArray(), charge);
                 }
-                _retransmissions.Add(message.SequenceNumber, message);
-                if (access != null) _retransmissionAccess.Add(message.SequenceNumber, access.ToArray());
-                _retransmissionOrder.AddLast(message.SequenceNumber);
+                else if (collect) Counters.DiscardedMessageCount = UaServerDiagnostics.Increment(Counters.DiscardedMessageCount);
             }
             Ready = HasNotifications();
             return result;
@@ -548,11 +559,48 @@ internal sealed class UaSubscriptionState
     /// </summary>
     internal uint Acknowledge(uint sequence)
     {
-        if (!_retransmissions.Remove(sequence))
+        if (!_retransmissions.Remove(sequence, out var retained))
             return UaStatusCodes.BadSequenceNumberUnknown;
-        _retransmissionAccess.Remove(sequence);
         _retransmissionOrder.Remove(sequence);
+        AdjustRetransmissionBytes(-retained.Bytes);
         return UaStatusCodes.Good;
+    }
+
+    /// <summary>完整独占扩展正文、访问证明数组与每条消息的固定元数据一次计费，节点模型仍归地址空间所有。</summary>
+    private long RetransmissionCharge(UaExtensionObject[] bodies, int accessCount)
+    {
+        if (_maximumRetransmissionBytes == 0 && _retransmissionBudget == null) return 0;
+        const int messageAndIndexBytes = 128;
+        return messageAndIndexBytes + UaValueOperations.RetainedBytes(new UaVariant(UaBuiltInType.ExtensionObject, bodies, true))
+            + UaValueOperations.ArrayRetainedBytes(accessCount, Unsafe.SizeOf<UaNotificationAccess>());
+    }
+
+    /// <summary>一次同时核对本订阅和全服务器余额，避免为永远放不下的消息淘汰可用旧记录。</summary>
+    private bool CanRetain(long added, long released) =>
+        (_maximumRetransmissionBytes == 0 || added <= _maximumRetransmissionBytes - (_retransmissionBytes - released))
+        && (_retransmissionBudget?.CanReplace(released, added) ?? true);
+
+    /// <summary>消息、权限证明、入账大小和发送次序在同一个订阅事务中登记。</summary>
+    private void StoreRetransmission(NotificationMessage message, UaNotificationAccess[] access, long bytes)
+    {
+        _retransmissions.Add(message.SequenceNumber, new(message, access, bytes));
+        _retransmissionOrder.AddLast(message.SequenceNumber);
+        AdjustRetransmissionBytes(bytes);
+    }
+
+    /// <summary>按首次计费值同步调整本地和共享账本，退场不再遍历编码正文。</summary>
+    private void AdjustRetransmissionBytes(long delta)
+    {
+        _retransmissionBytes += delta;
+        _retransmissionBudget?.Adjust(delta);
+    }
+
+    /// <summary>主体更换、删除和停机均整批解除旧消息，并归还仍登记的全部字节。</summary>
+    private void ClearRetransmissions()
+    {
+        _retransmissions.Clear();
+        _retransmissionOrder.Clear();
+        AdjustRetransmissionBytes(-_retransmissionBytes);
     }
 
     /// <summary>
@@ -609,19 +657,16 @@ internal sealed class UaSubscriptionState
             Counters.RepublishRequestCount = UaServerDiagnostics.Increment(Counters.RepublishRequestCount);
             Counters.RepublishMessageRequestCount = UaServerDiagnostics.Increment(Counters.RepublishMessageRequestCount);
         }
-        if (!_retransmissions.TryGetValue(sequence, out var message))
+        if (!_retransmissions.TryGetValue(sequence, out var retained))
             throw new UaException(UaStatusCodes.BadMessageNotAvailable, "The notification message is not available for retransmission.");
-        if (_retransmissionAccess.TryGetValue(sequence, out var access))
+        var status = CheckAccess(Authorization, retained.Access);
+        if (status != UaStatusCodes.Good)
         {
-            var status = CheckAccess(Authorization, access);
-            if (status != UaStatusCodes.Good)
-            {
-                Acknowledge(sequence);
-                throw new UaException(status, "The current session cannot access the cached notification.");
-            }
+            Acknowledge(sequence);
+            throw new UaException(status, "The current session cannot access the cached notification.");
         }
         if (collect) Counters.RepublishMessageCount = UaServerDiagnostics.Increment(Counters.RepublishMessageCount);
-        return CloneMessage(message);
+        return CloneMessage(retained.Message);
     }
 
     /// <summary>
@@ -634,9 +679,9 @@ internal sealed class UaSubscriptionState
             var status = item.CheckAccess(authorization);
             if (status != UaStatusCodes.Good) return status;
         }
-        foreach (var access in _retransmissionAccess.Values)
+        foreach (var retained in _retransmissions.Values)
         {
-            var status = CheckAccess(authorization, access);
+            var status = CheckAccess(authorization, retained.Access);
             if (status != UaStatusCodes.Good) return status;
         }
         return UaStatusCodes.Good;
@@ -653,11 +698,7 @@ internal sealed class UaSubscriptionState
         Authorization = authorization;
         ClientApplicationUri = authorization?.User.ApplicationUri;
         if (reset)
-        {
-            _retransmissions.Clear();
-            _retransmissionOrder.Clear();
-            _retransmissionAccess.Clear();
-        }
+            ClearRetransmissions();
         foreach (var item in Items.Values)
         {
             item.UpdateAuthorization(authorization, reset);
@@ -791,10 +832,10 @@ internal sealed class UaSubscriptionState
         writer.WriteInt32(_retransmissionOrder.Count);
         foreach (var sequence in _retransmissionOrder)
         {
-            _retransmissions[sequence].Encode(ref writer);
-            var access = _retransmissionAccess.TryGetValue(sequence, out var entries) ? entries : Array.Empty<UaNotificationAccess>();
-            writer.WriteInt32(access.Length);
-            foreach (var entry in access) entry.WriteCheckpoint(ref writer);
+            var retained = _retransmissions[sequence];
+            retained.Message.Encode(ref writer);
+            writer.WriteInt32(retained.Access.Length);
+            foreach (var entry in retained.Access) entry.WriteCheckpoint(ref writer);
         }
     }
 
@@ -804,7 +845,8 @@ internal sealed class UaSubscriptionState
     internal static UaSubscriptionState ReadCheckpoint(ref UaBinaryReader reader, UaAddressSpace space, TimeProvider clock,
         UaSubscriptionOptions options, UaDurableSubscriptionOptions durableOptions, double downtime,
         IUaHistoryStore? historyStore, bool annotationAvailable, ref int remainingItems, ref int remainingAggregates, ref int remainingSlots,
-        ref int remainingRefreshSlots, UaConditionScopeBudget? scopeBudget = null, UaServerDiagnostics? diagnostics = null)
+        ref int remainingRefreshSlots, UaConditionScopeBudget? scopeBudget = null, UaServerDiagnostics? diagnostics = null,
+        UaRetransmissionBudget? retransmissionBudget = null)
     {
         var id = reader.ReadUInt32();
         var tokenType = (UserTokenType)reader.ReadUInt32();
@@ -823,7 +865,7 @@ internal sealed class UaSubscriptionState
         var hours = reader.ReadUInt32();
         if (hours == 0 || hours > durableOptions.MaximumLifetimeInHours) throw UaSubscriptionSnapshot.Invalid();
         var elapsed = UaSubscriptionSnapshot.ReadDuration(ref reader) + downtime;
-        var subscription = new UaSubscriptionState(id, default, request, options, clock.GetTimestamp(), diagnostics)
+        var subscription = new UaSubscriptionState(id, default, request, options, clock.GetTimestamp(), diagnostics, retransmissionBudget)
         {
             ClientApplicationUri = clientApplicationUri,
             Owner = new UaSubscriptionOwner(tokenType, key, secure), Durable = true, AwaitingTransfer = true,
@@ -859,17 +901,18 @@ internal sealed class UaSubscriptionState
         {
             var message = UaProtocolCodec.ReadNotificationMessage(ref reader);
             if (message.SequenceNumber == 0 || message.SequenceNumber == subscription._nextSequence
-                || message.NotificationData is not { Length: > 0 } || !subscription._retransmissions.TryAdd(message.SequenceNumber, message))
+                || message.NotificationData is not { Length: > 0 } || subscription._retransmissions.ContainsKey(message.SequenceNumber))
                 throw UaSubscriptionSnapshot.Invalid();
-            subscription._retransmissionOrder.AddLast(message.SequenceNumber);
             var accessCount = UaSubscriptionSnapshot.ReadCount(ref reader, (int)Math.Min(int.MaxValue, options.MaximumNotificationsPerPublish * 4L));
             if (accessCount == 0) throw UaSubscriptionSnapshot.Invalid();
+            var charge = subscription.CheckpointExpired ? 0 : subscription.RetransmissionCharge(message.NotificationData, accessCount);
+            if (!subscription.CanRetain(charge, 0)) throw UaSubscriptionSnapshot.Invalid();
             var entries = new UaNotificationAccess[accessCount];
             for (var accessIndex = 0; accessIndex < entries.Length; accessIndex++)
             {
                 entries[accessIndex] = UaNotificationAccess.ReadCheckpoint(ref reader, space);
             }
-            subscription._retransmissionAccess.Add(message.SequenceNumber, entries);
+            subscription.StoreRetransmission(message, entries, charge);
         }
         return subscription;
     }
@@ -879,6 +922,9 @@ internal sealed class UaSubscriptionState
     /// </summary>
     internal bool CheckpointExpired => _lifetime >= LifetimeCount;
 }
+
+/// <summary>每个已发送序号只在目录中登记一次，持有其独占消息、重传授权依据和首次计费值。</summary>
+internal readonly record struct UaRetainedNotification(NotificationMessage Message, UaNotificationAccess[] Access, long Bytes);
 
 /// <summary>
 /// 单一不可变引用同时发布诊断拥有者与存活状态，转移和退役都是低频替换。

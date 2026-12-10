@@ -44,6 +44,10 @@ public readonly record struct UaExtensionObject(UaNodeId EncodingId, byte Encodi
     internal static UaExtensionObject FromSparseBody(UaNodeId id, UaSparseBody body, WeakReference<UaDecodedTextCache>? texts)
         => new(id, (byte)UaExtensionObjectEncodings.Binary, new UaExtensionBody(body, texts));
 
+    /// <summary>已逐行验证的修改历史保留能还原原字节的独占列。</summary>
+    internal static UaExtensionObject FromHistoryBody(UaNodeId id, UaHistoryBinaryBody body, WeakReference<UaDecodedTextCache>? texts)
+        => new(id, (byte)UaExtensionObjectEncodings.Binary, new UaExtensionBody(body, texts));
+
     /// <summary>
     /// 持有源生成模型并在发送时直接编码；发送完成前调用方不得修改模型。
     /// 首次读取 Body 时固定独占二进制快照，后续编码观察该数组的当前内容。

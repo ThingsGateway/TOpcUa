@@ -24,6 +24,9 @@ internal sealed class UaResponseBodyCache
             if (_retired) return new UaExtensionObject(id, (byte)UaExtensionObjectEncodings.Binary, bytes.ToArray());
             current = slot;
         }
+        if (id.NumericIdentifier == Protocol.UaBinaryEncodingIds.HistoryModifiedData
+            && UaHistoryBinaryBody.TryCapture(bytes) is { } history)
+            return UaExtensionObject.FromHistoryBody(id, history, texts);
         if (current.Basis is { } basis && basis.Length == bytes.Length)
         {
             if (bytes.SequenceEqual(basis))

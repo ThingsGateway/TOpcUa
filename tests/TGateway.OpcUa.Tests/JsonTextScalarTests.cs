@@ -141,7 +141,7 @@ public sealed class JsonTextScalarTests
         Assert.That(ReadFailure("\"\\ud800\""u8.ToArray(), type), Is.EqualTo(UaStatusCodes.BadDecodingError));
     }
 
-    /// <summary>通过公开读取方法触发真实标量分支，不反射执行或增加生产测试入口。</summary>
+    /// <summary>按 UA 标量类型调用相应的 JSON 读取方法。</summary>
     private static object ReadScalar(ref UaJsonReader reader, UaBuiltInType type) => type switch
     {
         UaBuiltInType.DateTime => reader.ReadDateTime(),

@@ -67,6 +67,10 @@ public sealed class UaSubscriptionOptions
     /// 单订阅尚未确认的通知消息数上限，容量满后淘汰最旧通知。
     /// </summary>
     public int MaximumRetransmissionMessages { get; init; } = 128;
+    /// <summary>单订阅未确认消息的逻辑保留字节上限，零表示只按消息数限制。</summary>
+    public long MaximumRetransmissionBytesPerSubscription { get; init; }
+    /// <summary>所有订阅共享的未确认消息逻辑保留字节上限，零关闭此独立限制。</summary>
+    public long MaximumRetransmissionBytes { get; init; }
     /// <summary>
     /// 单会话待响应 Publish 数量，溢出时按协议结束最旧请求。
     /// </summary>
@@ -96,6 +100,7 @@ public sealed class UaSubscriptionOptions
         if (MaximumSubscriptions < 1 || MaximumSubscriptionsPerSession < 1 || MaximumSubscriptionsPerSession > MaximumSubscriptions
             || MaximumMonitoredItemsPerSubscription < 1 || MaximumMonitoredItems < MaximumMonitoredItemsPerSubscription
             || MaximumQueueSize < 1 || MaximumQueuedValues < 1 || MaximumConditionRefreshEvents < 2 || MaximumRetransmissionMessages < 1 || MaximumPublishRequests < 1
+            || MaximumRetransmissionBytesPerSubscription < 0 || MaximumRetransmissionBytes < 0
             || MaximumNotificationsPerPublish < 1 || MinimumInterval < 1 || MaximumInterval < MinimumInterval || DefaultPublishTimeout < 1)
             throw new ArgumentOutOfRangeException(nameof(UaSubscriptionOptions), "Invalid subscription limits or timing configuration.");
         if (MaximumFilteredRetainEntries < 0 || MaximumFilteredRetainEntriesPerItem < 0)

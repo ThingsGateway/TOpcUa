@@ -203,16 +203,15 @@ public sealed class HttpsCertificateUserTests
         if (rsa != null) return new() { Algorithm = UaSecurityPolicy.Resolve(policy).SignatureUri,
             Signature = rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1) };
         using var ecc = certificate.GetECDsaPrivateKey();
-        return new() { Algorithm = UaSecurityPolicy.Resolve(policy).SignatureUri,
-            Signature = ecc!.SignData(data, HashAlgorithmName.SHA384, DSASignatureFormat.IeeeP1363FixedFieldConcatenation) };
+        return new() { Signature = ecc!.SignData(data, HashAlgorithmName.SHA384, DSASignatureFormat.IeeeP1363FixedFieldConcatenation) };
     }
 
     /// <summary>BCL独立验证线上用户签名，不能把双端一致的错误公式当成协议正确。</summary>
     private static bool Verify(X509Certificate2 certificate, SignatureData signature, byte[] data, string policy)
     {
         var plan = UaSecurityPolicy.Resolve(policy);
-        Assert.That(signature.Algorithm, Is.EqualTo(plan.SignatureUri));
         using var rsa = certificate.GetRSAPublicKey();
+        Assert.That(signature.Algorithm, Is.EqualTo(rsa != null ? plan.SignatureUri : null));
         if (rsa != null) return rsa.VerifyData(data, signature.Signature!, plan.SignatureHash,
             policy == UaSecurityPolicies.Aes256_Sha256_RsaPss ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1);
         using var ecc = certificate.GetECDsaPublicKey();

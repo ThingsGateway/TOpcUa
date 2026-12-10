@@ -21,7 +21,7 @@ internal sealed class UaMemoryHistoryReader : IUaHistoryReader
     private const int ModificationStorageOverhead = 72;
 
     /// <summary>
-    /// 游标独占记录引用数组，释放后清空以允许旧正文回收。
+    /// 游标独占记录引用数组，已成功交付的槽位清空，未读记录保持稳定快照。
     /// </summary>
     private UaHistoryRecord[]? _records;
 
@@ -61,7 +61,7 @@ internal sealed class UaMemoryHistoryReader : IUaHistoryReader
     }
 
     /// <summary>
-    /// 每页解码只分配实际交付值，修改信息不暴露存储内的可变生成模型对象。
+    /// 每页完整解码并通过最终取消检查后释放已消费引用，修改信息保留独立对象。
     /// </summary>
     public ValueTask<UaHistoryPage> ReadAsync(int maximumValues, CancellationToken cancellationToken = default)
     {
@@ -75,18 +75,16 @@ internal sealed class UaMemoryHistoryReader : IUaHistoryReader
             var record = records[_offset + index];
             values[index] = record.Decode();
             if (modifications != null)
-            {
-                modifications[index] = new ModificationInfo();
-                SetModification(modifications[index], record);
-            }
+                modifications[index] = GetModification(record);
         }
         cancellationToken.ThrowIfCancellationRequested();
+        Array.Clear(records, _offset, count);
         _offset += count;
         return ValueTask.FromResult(new UaHistoryPage(values, modifications, _offset < records.Length));
     }
 
     /// <summary>
-    /// 网络页逐值应用读取选项并同步编码，修改元数据只借用一个对象；完整正文成功后才推进游标。
+    /// 网络页逐值编码，值与修改信息两遍完成且通过最终取消检查后，释放已消费引用并推进游标。
     /// </summary>
     internal (UaExtensionObject Body, int Count, bool HasMore) ReadEncoded(int maximumValues,
         Func<UaDataValue, UaDataValue> prepare, CancellationToken cancellationToken = default)
@@ -104,8 +102,7 @@ internal sealed class UaMemoryHistoryReader : IUaHistoryReader
         ArgumentNullException.ThrowIfNull(prepare);
         var count = PageCount(maximumValues, cancellationToken);
         var records = _records!;
-        var state = (Records: records, Offset: _offset, PrepareState: prepareState, Prepare: prepare, Cancellation: cancellationToken,
-            Change: _modified ? new ModificationInfo() : null);
+        var state = (Records: records, Offset: _offset, PrepareState: prepareState, Prepare: prepare, Cancellation: cancellationToken);
         var buffer = UaMessageEncoding.RentEncodingBuffer();
         try
         {
@@ -119,8 +116,7 @@ internal sealed class UaMemoryHistoryReader : IUaHistoryReader
                 }, count, static (state, index) =>
                 {
                     state.Cancellation.ThrowIfCancellationRequested();
-                    SetModification(state.Change!, state.Records[state.Offset + index]);
-                    return state.Change!;
+                    return GetModification(state.Records[state.Offset + index]);
                 });
             }
             else
@@ -132,6 +128,7 @@ internal sealed class UaMemoryHistoryReader : IUaHistoryReader
             var body = UaMessageEncoding.CopyExtensionBody(
                 _modified ? UaBinaryEncodingIds.HistoryModifiedData : UaBinaryEncodingIds.HistoryData, buffer.Span);
             cancellationToken.ThrowIfCancellationRequested();
+            Array.Clear(records, _offset, count);
             _offset += count;
             return (body, count, _offset < records.Length);
         }
@@ -155,13 +152,11 @@ internal sealed class UaMemoryHistoryReader : IUaHistoryReader
     /// <summary>
     /// 独占页和同步编码使用同一条记录的作者、修改时间及操作种类。
     /// </summary>
-    private static void SetModification(ModificationInfo target, UaHistoryRecord record)
+    private static ModificationInfo GetModification(UaHistoryRecord record)
     {
         var modification = record.Modification!;
         var context = modification.Context;
-        target.ModificationTime = context.ModificationTime;
-        target.UpdateType = modification.UpdateType;
-        target.UserName = context.UserName;
+        return new ModificationInfo { ModificationTime = context.ModificationTime, UpdateType = modification.UpdateType, UserName = context.UserName };
     }
 
     /// <summary>

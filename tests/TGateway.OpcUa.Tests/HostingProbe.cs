@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 
 namespace TGateway.OpcUa.Tests;
 
-/// <summary>生命周期测试自身拥有的异步资源，用独立屏障观察启动、关闭与释放，不修改生产私有状态。</summary>
+/// <summary>记录宿主启动、关闭与释放的次数，并允许用例暂停在途的启动操作。</summary>
 internal sealed class HostingProbe : IAsyncDisposable
 {
     /// <summary>并发动作通过原子计数观察，重复释放不能被测试替身自行忽略。</summary>

@@ -69,7 +69,7 @@ public sealed class UaJsonWriter : IDisposable
         Limits = limits ?? UaEncodingLimits.Default;
         Options = options ?? UaJsonEncodingOptions.Compact;
         var writerOptions = new JsonWriterOptions { MaxDepth = Limits.MaxDepth, Indented = Options.Indented };
-        _output = UaMessageEncoding.RentEncodingBuffer();
+        _output = Context.RentJsonBuffer();
         var reusable = !Options.Indented && Limits.MaxDepth == UaEncodingLimits.Default.MaxDepth
             ? Interlocked.Exchange(ref _cachedWriter, null) : null;
         if (reusable == null)
@@ -759,7 +759,7 @@ public sealed class UaJsonWriter : IDisposable
         finally
         {
             try { if (!cached) writer.Dispose(); }
-            finally { UaMessageEncoding.ReturnEncodingBuffer(output); }
+            finally { Context.ReturnJsonBuffer(output!); }
         }
     }
 }

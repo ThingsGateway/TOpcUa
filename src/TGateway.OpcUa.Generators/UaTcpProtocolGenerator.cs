@@ -7,7 +7,6 @@ using System.Xml;
 using System.Xml.Linq;
 
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 
 namespace TGateway.OpcUa.Generators;
@@ -93,7 +92,7 @@ public sealed class UaTcpProtocolGenerator : IIncrementalGenerator
     private static string Identifier(XElement element, string attribute)
     {
         var name = (string?)element.Attribute(attribute);
-        if (string.IsNullOrEmpty(name) || name![0] == '@' || !SyntaxFacts.IsValidIdentifier(name) || SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None)
+        if (!UaModelDeclaration.IsIdentifier(name))
             throw new InvalidOperationException("A UA TCP declaration has an invalid identifier.");
         return name!;
     }

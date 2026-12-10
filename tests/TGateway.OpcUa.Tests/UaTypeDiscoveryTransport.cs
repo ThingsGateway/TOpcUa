@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 namespace TGateway.OpcUa.Tests;
 
 /// <summary>
-/// 通过测试声明的服务响应控制网络完成时序，不读取或修改生产对象内部状态。
+/// 使用用例提供的处理器模拟服务响应，支持控制请求的完成顺序和取消时机。
 /// </summary>
 internal sealed class UaTypeDiscoveryTransport : IUaServiceTransport
 {

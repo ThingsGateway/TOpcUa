@@ -8,7 +8,6 @@ using System.Xml;
 using System.Xml.Linq;
 
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 
 namespace TGateway.OpcUa.Generators;
@@ -49,7 +48,7 @@ public sealed class UaServerMethodGenerator : IIncrementalGenerator
             using var source = new StringReader(texts[0]);
             using var reader = XmlReader.Create(source, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             var root = XElement.Load(reader);
-            if (root.Name != "ServerMethods" || root.HasAttributes || !root.HasElements || HasText(root))
+            if (root.Name != "ServerMethods" || root.HasAttributes || !root.HasElements || UaModelDeclaration.HasText(root))
                 throw new InvalidOperationException("Expected a nonempty ServerMethods declaration.");
             var identities = new HashSet<string>(StringComparer.Ordinal);
             var names = new HashSet<string>(StringComparer.Ordinal);
@@ -59,7 +58,7 @@ public sealed class UaServerMethodGenerator : IIncrementalGenerator
             {
                 output.CancellationToken.ThrowIfCancellationRequested();
                 var name = Identifier(method, "Name");
-                if (method.Name != "Method" || HasText(method) || !names.Add(name)
+                if (method.Name != "Method" || UaModelDeclaration.HasText(method) || !names.Add(name)
                     || method.Attributes().Any(item => item.Name != "Name" && item.Name != "TypeId" && item.Name != "Id"
                         && item.Name != "TypeInputId" && item.Name != "InputId" && item.Name != "TypeOutputId" && item.Name != "OutputId"))
                     throw new InvalidOperationException("Invalid or duplicate server method declaration.");
@@ -80,7 +79,7 @@ public sealed class UaServerMethodGenerator : IIncrementalGenerator
                     var argumentName = Identifier(argument, "Name");
                     var dataType = Identifier(argument, "Type");
                     var rank = Identifier(argument, "Rank");
-                    if (argument.Name != "Input" && argument.Name != "Output" || argument.HasElements || HasText(argument)
+                    if (argument.Name != "Input" && argument.Name != "Output" || argument.HasElements || UaModelDeclaration.HasText(argument)
                         || argument.Attributes().Count() != 3 || argument.Attribute("Name") == null
                         || argument.Attribute("Type") == null || argument.Attribute("Rank") == null
                         || dataType is not ("UInt32" or "UInt64" or "Int32" or "Double" or "Boolean" or "String" or "NodeId" or "ByteString")
@@ -119,7 +118,7 @@ public sealed class UaServerMethodGenerator : IIncrementalGenerator
     private static string Identifier(XElement element, string attribute)
     {
         var name = (string?)element.Attribute(attribute);
-        if (string.IsNullOrEmpty(name) || name![0] == '@' || !SyntaxFacts.IsValidIdentifier(name) || SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None)
+        if (!UaModelDeclaration.IsIdentifier(name))
             throw new InvalidOperationException("A server method declaration contains an invalid identifier.");
         return name!;
     }
@@ -134,9 +133,4 @@ public sealed class UaServerMethodGenerator : IIncrementalGenerator
             throw new InvalidOperationException("A server method identity is inconsistent or duplicated.");
         return identity;
     }
-
-    /// <summary>
-    /// 声明只接受元素及空白，不能静默丢弃拼错的参数正文。
-    /// </summary>
-    private static bool HasText(XElement element) => element.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value));
 }

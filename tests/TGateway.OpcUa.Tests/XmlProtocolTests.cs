@@ -14,7 +14,7 @@ using UaRange = TGateway.OpcUa.Protocol.Range;
 namespace TGateway.OpcUa.Tests;
 
 /// <summary>
-/// 直接调用实际源生成 XML codec 检查全部标准根、继承、服务字段与扩展编码身份，不反射执行业务成员。
+/// 验证生成的 XML 编解码器对标准根元素、继承字段、服务消息及扩展编码标识的处理。
 /// </summary>
 public sealed class XmlProtocolTests
 {

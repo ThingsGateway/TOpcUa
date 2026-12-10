@@ -2,6 +2,9 @@
 <!-- 自动入口与交互入口共用的业务身份；聚合由 AggregateBenchmarks.xml 补充。 -->
 <TransportBenchmarks>
   <Workload Name="Read" Group="Services" Batch="true" />
+  <Workload Name="ReadNamespaceSlice" Group="Services" Batch="false" />
+  <Workload Name="ReadAttributeEncoding" Group="Services" Batch="false" />
+  <Workload Name="ReadDiagnosticsFlag" Group="Services" Batch="false" />
   <Workload Name="ReadConcurrent4" Group="ConcurrentRead" Batch="true" />
   <Workload Name="ReadConcurrent16" Group="ConcurrentRead" Batch="true" />
   <Workload Name="WriteRead" Group="Services" Batch="true" />
@@ -11,6 +14,9 @@
   <Workload Name="BrowsePaged" Group="Services" Batch="false" />
   <Workload Name="Translate" Group="Services" Batch="true" />
   <Workload Name="RegisterRead" Group="Services" Batch="true" />
+  <Workload Name="QueryFirst" Group="ServiceErrors" Batch="false" />
+  <Workload Name="QueryNext" Group="ServiceErrors" Batch="false" />
+  <Workload Name="QueryNextRelease" Group="ServiceErrors" Batch="false" />
   <Workload Name="Call" Group="Services" Batch="false" />
   <Workload Name="FindServers" Group="Services" Batch="false" />
   <Workload Name="GetEndpoints" Group="Services" Batch="false" />

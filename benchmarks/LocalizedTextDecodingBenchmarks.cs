@@ -42,12 +42,7 @@ public class LocalizedTextDecodingBenchmarks
     {
         BenchmarkReference.Verify();
         var limits = UaEncodingLimits.Default;
-        _context = Opc.Ua.ServiceMessageContext.CreateEmpty(new BenchmarkTelemetry());
-        _context.MaxArrayLength = limits.MaxArrayLength;
-        _context.MaxMessageSize = limits.MaxMessageLength;
-        _context.MaxStringLength = limits.MaxByteStringLength;
-        _context.MaxByteStringLength = limits.MaxByteStringLength;
-        _context.MaxEncodingNestingLevels = limits.MaxDepth;
+        _context = BenchmarkReference.CreateContext(limits);
         var expected = new UaLocalizedText[Count];
         var buffer = new ArrayBufferWriter<byte>();
         var writer = new UaBinaryWriter(buffer);
@@ -84,7 +79,10 @@ public class LocalizedTextDecodingBenchmarks
         for (var index = 0; index < Count; index++)
         {
             decoded[index] = reader.ReadVariant();
-            officialDecoded[index] = official.ReadVariant(null).GetLocalizedText();
+            var reference = official.ReadVariant(null);
+            officialDecoded[index] = (Opc.Ua.LocalizedText)reference.AsBoxedObject()!;
+            if (officialDecoded[index] != reference.GetLocalizedText() || decoded[index].GetLocalizedText() != expected[index])
+                throw new InvalidOperationException("Boxed and typed localized text fields differ.");
         }
         reader.EnsureEnd();
         if (official.Position != _encoded.Length)
@@ -98,7 +96,7 @@ public class LocalizedTextDecodingBenchmarks
                 throw new InvalidOperationException("A localized text field differs or retained borrowed bytes.");
         }
         buffer.WrittenSpan.CopyTo(_encoded);
-        if (FoundationDecode() != OfficialDecode())
+        if (FoundationDecode() != OfficialDecode() || FoundationDecodeTyped() != OfficialDecodeTyped())
             throw new InvalidOperationException("Localized text decoding consumed different field lengths.");
     }
 
@@ -133,24 +131,24 @@ public class LocalizedTextDecodingBenchmarks
         return sum;
     }
 
-    /// <summary>官方同样经过通用对象入口再拆箱，与候选保留相同的调用方行为。</summary>
-    public int OfficialDecodeObject()
+    /// <summary>从官方 Variant 的对象入口交付文本，再消费语言和正文；读取器的创建与释放计入操作。</summary>
+    [Benchmark(Baseline = true)]
+    public int OfficialDecode()
     {
         using var reader = new Opc.Ua.BinaryDecoder(_encoded, _context);
         var sum = 0;
         for (var index = 0; index < Count; index++)
         {
-            var text = (Opc.Ua.LocalizedText)reader.ReadVariant(null).AsBoxedObject(Opc.Ua.Variant.BoxingBehavior.Legacy)!;
+            var text = (Opc.Ua.LocalizedText)reader.ReadVariant(null).AsBoxedObject()!;
             sum += (text.Text?.Length ?? 0) + (text.Locale?.Length ?? 0);
         }
         return sum;
     }
 
     /// <summary>
-    /// 官方解码相同标量流并消费相同字段，包含读取器创建和释放。
+    /// 官方强类型对照直接取出本地化文本，逐项消费语言和正文。
     /// </summary>
-    [Benchmark(Baseline = true)]
-    public int OfficialDecode()
+    public int OfficialDecodeTyped()
     {
         using var reader = new Opc.Ua.BinaryDecoder(_encoded, _context);
         var sum = 0;

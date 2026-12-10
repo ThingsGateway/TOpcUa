@@ -274,7 +274,7 @@ public sealed class ConfigurationResetTests
         server.Roles.AddIdentity(UaRoleIds.SecurityAdmin, RoleManagementTests.Rule("admin"));
     }
 
-    /// <summary>等待真实可观察业务状态，超时直接取消测试，不依赖日志或反射控制执行。</summary>
+    /// <summary>等待配置状态满足指定条件，等待期限由调用方令牌控制。</summary>
     private static async Task Until(Func<bool> condition, CancellationToken token)
     { while (!condition()) await Task.Delay(TimeSpan.FromMilliseconds(10), token); }
 }

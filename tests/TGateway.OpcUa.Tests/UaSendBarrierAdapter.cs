@@ -9,7 +9,7 @@ using TouchSocket.Core;
 namespace TGateway.OpcUa.Tests;
 
 /// <summary>
-/// 测试自有 Foundation 适配器，在真实消息构包点安排屏障，不依赖未经过的发送插件路径。
+/// 在选定的 UA 消息分块写入前暂停发送，供调用方安排取消或排队请求。
 /// </summary>
 internal sealed class UaSendBarrierAdapter : DeviceSingleStreamDataHandleAdapter<UaTcpMessage>
 {
@@ -54,7 +54,7 @@ internal sealed class UaSendBarrierAdapter : DeviceSingleStreamDataHandleAdapter
     internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>
-    /// 通过既有适配器契约观察提交，不读取客户端私有状态。
+    /// 已进入发送回调的分块数，包含当前暂停的分块。
     /// </summary>
     internal int ObservedChunks => Volatile.Read(ref _observed);
 
@@ -73,7 +73,7 @@ internal sealed class UaSendBarrierAdapter : DeviceSingleStreamDataHandleAdapter
     }
 
     /// <summary>
-    /// 测试工作线程在最终写入之前暂停，前缀正常提交，失败不依赖套接字缓冲填满。
+    /// 等待放行后提交目标分块，或按配置交付取消和写入错误；此前的分块正常提交。
     /// </summary>
     public override void SendInput<TWriter>(ref TWriter writer, IRequestInfo requestInfo)
     {

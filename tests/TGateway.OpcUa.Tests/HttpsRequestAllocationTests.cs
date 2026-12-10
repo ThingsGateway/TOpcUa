@@ -96,7 +96,7 @@ public sealed class HttpsRequestAllocationTests
             : UaJsonEncoding.EncodeRequest(request, request.RequestHeader, fixture.Server.AddressSpace.TextEncodingContext,
                 options: webApi ? UaWebApiCatalog.JsonOptions : null, includeTypeId: !webApi);
 
-    /// <summary>完整消费响应正文并使用实际服务模型验证值，不反射读取连接状态。</summary>
+    /// <summary>按响应编码解码完整正文，返回服务响应供调用方检查值。</summary>
     private static IUaServiceResponse Decode(HttpsServerFixture fixture, ReadOnlyMemory<byte> body, uint type,
         UaServiceMessageEncoding encoding, bool webApi)
     {

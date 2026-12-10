@@ -8,7 +8,6 @@ using System.Xml;
 using System.Xml.Linq;
 
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 
 namespace TGateway.OpcUa.Generators;
@@ -38,7 +37,7 @@ public sealed class UaConditionEventGenerator : IIncrementalGenerator
             using var source = new StringReader(texts[0]);
             using var reader = XmlReader.Create(source, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             var root = XElement.Load(reader);
-            if (root.Name != "ConditionEvents" || root.HasAttributes || !root.HasElements || HasText(root) || root.Elements().Count() > 64)
+            if (root.Name != "ConditionEvents" || root.HasAttributes || !root.HasElements || UaModelDeclaration.HasText(root) || root.Elements().Count() > 64)
                 throw new InvalidOperationException("Expected a bounded nonempty ConditionEvents declaration.");
             var indices = new StringBuilder();
             var clauses = new StringBuilder();
@@ -48,7 +47,7 @@ public sealed class UaConditionEventGenerator : IIncrementalGenerator
             foreach (var column in root.Elements())
             {
                 output.CancellationToken.ThrowIfCancellationRequested();
-                if (column.Name != "Column" || column.HasElements || HasText(column) || column.Attributes().Count() != 5)
+                if (column.Name != "Column" || column.HasElements || UaModelDeclaration.HasText(column) || column.Attributes().Count() != 5)
                     throw new InvalidOperationException("A condition event column has invalid metadata.");
                 var name = Identifier((string?)column.Attribute("Name"));
                 var owner = Identifier((string?)column.Attribute("Owner"));
@@ -85,11 +84,8 @@ public sealed class UaConditionEventGenerator : IIncrementalGenerator
     /// <summary>所有嵌入源码的名称只能是普通非关键字标识符，XML转义不等于C#安全标识符。</summary>
     private static string Identifier(string? value)
     {
-        if (string.IsNullOrEmpty(value) || value![0] == '@' || !SyntaxFacts.IsValidIdentifier(value) || SyntaxFacts.GetKeywordKind(value) != SyntaxKind.None)
+        if (!UaModelDeclaration.IsIdentifier(value))
             throw new InvalidOperationException("A condition event declaration contains an invalid identifier.");
         return value!;
     }
-
-    /// <summary>拼错或注入的正文不能被XML解析器静默忽略。</summary>
-    private static bool HasText(XElement element) => element.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value));
 }

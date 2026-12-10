@@ -73,7 +73,7 @@ public sealed class HistoryAggregateTests
     [TestCase(UaNodeIdValues.AggregateFunctionStandardDeviationSample, false, 0.7071067811865476, 0.7071067811865476)]
     public async Task NumericSnapshotOwnsOnlyWindowAndPreservesCoverage(uint function, bool reverse, double first, double last)
     {
-        using var store = new UaMemoryHistoryStore();
+        using var store = new UaMemoryHistoryStore(new UaHistoryOptions { MaximumProcessedRawValues = 4 });
         var values = Enumerable.Range(0, 128).Select(static i => HistoryStoreTests.Value(i, i)).ToArray();
         var inserted = await HistoryStoreTests.Update(store, PerformUpdateType.Insert, values);
         Assert.That(inserted.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
@@ -175,6 +175,21 @@ public sealed class HistoryAggregateTests
         using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, details);
         var result = (await reader.ReadAsync(1)).DataValues.Single();
         Assert.That(result.Value!.Value.GetDouble(), Is.EqualTo(25d));
+        Assert.That(result.StatusCode, Is.EqualTo(Calculated));
+    }
+
+    /// <summary>极大正负输入的标准差仍可表示，样本与总体按各自分母计算。</summary>
+    [TestCase(UaNodeIdValues.AggregateFunctionStandardDeviationPopulation, 1d)]
+    [TestCase(UaNodeIdValues.AggregateFunctionStandardDeviationSample, 1.4142135623730951d)]
+    public async Task DeviationAvoidsIntermediateSquareOverflow(uint function, double factor)
+    {
+        using var store = new UaMemoryHistoryStore();
+        await HistoryStoreTests.Update(store, PerformUpdateType.Insert,
+            HistoryStoreTests.Value(0, 0) with { Value = UaVariant.FromDouble(-1e200) },
+            HistoryStoreTests.Value(1, 0) with { Value = UaVariant.FromDouble(1e200) },
+            HistoryStoreTests.Value(10, 0));
+        var result = await Read(store, function);
+        Assert.That(result.Value!.Value.GetDouble() / 1e200, Is.EqualTo(factor).Within(1e-14));
         Assert.That(result.StatusCode, Is.EqualTo(Calculated));
     }
 
@@ -457,7 +472,7 @@ public sealed class HistoryAggregateTests
     }
 
     /// <summary>
-    /// 测试输入显式构造协议数值，不用反射或通用转换隐藏标量类型。
+    /// 按指定的 UA 内置类型构造标量，使各数值类型进入对应的聚合路径。
     /// </summary>
     private static UaVariant Number(UaBuiltInType type, int number) => type switch
     {

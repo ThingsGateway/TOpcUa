@@ -60,12 +60,7 @@ public class NodeIdentityDecodingBenchmarks
     {
         BenchmarkReference.Verify();
         var limits = UaEncodingLimits.Default;
-        _context = Opc.Ua.ServiceMessageContext.CreateEmpty(new BenchmarkTelemetry());
-        _context.MaxArrayLength = limits.MaxArrayLength;
-        _context.MaxMessageSize = limits.MaxMessageLength;
-        _context.MaxStringLength = limits.MaxByteStringLength;
-        _context.MaxByteStringLength = limits.MaxByteStringLength;
-        _context.MaxEncodingNestingLevels = limits.MaxDepth;
+        _context = BenchmarkReference.CreateContext(limits);
         _encoded = new byte[GetBatchCount()][];
         for (var batch = 0; batch < _encoded.Length; batch++)
             _encoded[batch] = PrepareBatch(batch * Count);

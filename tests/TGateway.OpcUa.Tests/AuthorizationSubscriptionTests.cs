@@ -79,6 +79,28 @@ public sealed class AuthorizationSubscriptionTests
         Assert.That(Changes(await Publish()).Single().Value.Value!.Value.GetInt32(), Is.EqualTo(42));
     }
 
+    /// <summary>禁用时撤销读取权限，重新启用只交付拒绝状态，授权恢复后取得当前值。</summary>
+    [Test]
+    public async Task DisabledItemChecksCurrentAccessWhenReenabled()
+    {
+        var subscription = Subscribe();
+        var item = Monitor(subscription);
+        Assert.That(Changes(await Publish()).Single().Value.Value!.Value.GetInt32(), Is.EqualTo(42));
+        var mode = new SetMonitoringModeRequest { RequestHeader = Header(), SubscriptionId = subscription,
+            MonitoredItemIds = [item.MonitoredItemId], MonitoringMode = MonitoringMode.Disabled };
+        Assert.That(_manager.SetMonitoring(mode).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Volatile.Write(ref _roles, []);
+        _value.UpdateValue(new(UaVariant.FromInt32(87)));
+        Advance();
+        mode.MonitoringMode = MonitoringMode.Reporting;
+        Assert.That(_manager.SetMonitoring(mode).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        var denied = Changes(await Publish()).Single().Value;
+        Assert.That(denied.StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
+        Assert.That(denied.Value, Is.Null);
+        Volatile.Write(ref _roles, [Reader]);
+        Assert.That(Changes(await Publish()).Single().Value.Value!.Value.GetInt32(), Is.EqualTo(87));
+    }
+
     /// <summary>
     /// 撤权时清除已排队秘密并拒绝已发送缓存；重新授予后只交付当前新值，不复活被拒绝正文。
     /// </summary>

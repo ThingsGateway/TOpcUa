@@ -24,7 +24,7 @@ internal sealed class HttpsBinaryHandler(Func<HttpRequestMessage, CancellationTo
         return respond(request, cancellationToken);
     }
 
-    /// <summary>只记录正常HttpClient所有者的释放，不创建测试专用生产入口。</summary>
+    /// <summary>记录 HttpClient 是否已释放其消息处理器。</summary>
     protected override void Dispose(bool disposing)
     {
         if (disposing) Disposed = true;

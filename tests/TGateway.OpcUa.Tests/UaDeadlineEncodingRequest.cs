@@ -6,7 +6,7 @@ using TGateway.OpcUa.Protocol;
 
 namespace TGateway.OpcUa.Tests;
 
-/// <summary>通过公开同步编码扩展控制真实编码阶段，验证发送期限包含编码耗时且不要求生产测试入口。</summary>
+/// <summary>在编码 GetEndpoints 正文时等待释放信号，用于验证发送期限包含同步编码耗时。</summary>
 internal sealed class UaDeadlineEncodingRequest : IUaServiceRequest
 {
     /// <summary>允许原服务头由客户端按当前调用覆盖，不修改调用者持有的头。</summary>
@@ -30,7 +30,7 @@ internal sealed class UaDeadlineEncodingRequest : IUaServiceRequest
     /// <summary>无覆盖头编码同样遵守本次公开实现。</summary>
     public void Encode(ref UaBinaryWriter writer) => Encode(ref writer, RequestHeader);
 
-    /// <summary>公开编码器本来是同步合同，屏障只模拟真实耗时，结束后生成完整合法正文。</summary>
+    /// <summary>发出编码已开始的信号，等待放行后用本次调用的请求头写入完整正文。</summary>
     public void Encode(ref UaBinaryWriter writer, RequestHeader requestHeader)
     {
         Entered.TrySetResult();

@@ -13,7 +13,7 @@ using TGateway.OpcUa.Verification;
 namespace TGateway.OpcUa.Tests;
 
 /// <summary>
-/// 原始 TCP 发现端检查实际注册正文、失败恢复和停机顺序，不使用生产测试入口。
+/// 通过 TCP 发现端核对注册正文、续租失败后的恢复以及停机时的注销顺序。
 /// </summary>
 public sealed class DiscoveryRegistrationTests
 {
@@ -342,13 +342,7 @@ public sealed class DiscoveryRegistrationTests
         await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), timeout.Token);
         var online = await AcceptAsync(lds, timeout.Token);
         Assert.That(((RegisterServer2Request)online.Request).Server.IsOnline, Is.True);
-        var stopping = server.DisposeAsync().AsTask();
-        Assert.That(await lds.ReadClosureAsync(timeout.Token), Is.Zero, "The online client must drain before a new offline channel is used.");
-        var offline = await AcceptAsync(lds, timeout.Token);
-        Assert.That(((RegisterServer2Request)offline.Request).Server.IsOnline, Is.False);
-        Assert.That(stopping.IsCompleted, Is.False);
-        await ReplyAsync(lds, offline, timeout.Token);
-        await stopping.WaitAsync(timeout.Token);
+        await StopAsync(server, lds, timeout.Token, pendingOnline: true);
         AssertStopped(server, false);
         Assert.That(server.DiscoveryRegistrationStatus!.RegistrationAttempts, Is.EqualTo(1));
     }
@@ -389,7 +383,7 @@ public sealed class DiscoveryRegistrationTests
     }
 
     /// <summary>
-    /// 一个实例停止后不再接入其发现端，另一个实例仍能续租并独立注销。
+    /// 在已收到续租请求时停止各实例，核对其在线通道关闭与离线确认。另一个实例的定时续租独立继续。
     /// </summary>
     [Test]
     public async Task RegistrationStateAndTimersBelongToEachServerInstance()
@@ -405,20 +399,23 @@ public sealed class DiscoveryRegistrationTests
         var secondRequest = await AcceptAsync(secondLds, timeout.Token);
         await ReplyAsync(firstLds, firstRequest, timeout.Token);
         await ReplyAsync(secondLds, secondRequest, timeout.Token);
-        await WaitAsync(first, value => value.NextAttemptDelay != null, timeout.Token);
-        await StopAsync(first, firstLds, timeout.Token);
+        var firstRenewal = await AcceptAsync(firstLds, timeout.Token);
+        Assert.That(((RegisterServer2Request)firstRenewal.Request).Server.IsOnline, Is.True);
+        await StopAsync(first, firstLds, timeout.Token, pendingOnline: true);
+        AssertStopped(first, false);
         var stopped = first.DiscoveryRegistrationStatus!;
         for (var index = 0; index < 3; index++)
         {
             var renewal = await AcceptAsync(secondLds, timeout.Token);
             Assert.That(((RegisterServer2Request)renewal.Request).Server.IsOnline, Is.True);
-            await ReplyAsync(secondLds, renewal, timeout.Token);
+            if (index < 2) await ReplyAsync(secondLds, renewal, timeout.Token);
         }
         Assert.That(firstLds.HasPendingConnection, Is.False);
         Assert.That(first.DiscoveryRegistrationStatus, Is.SameAs(stopped));
         Assert.That(second.DiscoveryRegistrationStatus!.IsStopping, Is.False);
-        await WaitAsync(second, value => value.RegistrationAttempts == 4 && value.NextAttemptDelay != null, timeout.Token);
-        await StopAsync(second, secondLds, timeout.Token);
+        Assert.That(second.DiscoveryRegistrationStatus!.RegistrationAttempts, Is.EqualTo(4));
+        await StopAsync(second, secondLds, timeout.Token, pendingOnline: true);
+        AssertStopped(second, false);
     }
 
     /// <summary>
@@ -736,13 +733,17 @@ public sealed class DiscoveryRegistrationTests
     /// <summary>
     /// 完成真实离线握手并等待服务器释放，而不是只停止测试监听器来结束运行。
     /// </summary>
-    private static async Task StopAsync(UaServer server, UaTcpTestServer lds, CancellationToken cancellationToken, bool legacy = false)
+    /// <remarks>发现端已接到在途续租时，先核对其通道关闭，再接受注销连接。</remarks>
+    private static async Task StopAsync(UaServer server, UaTcpTestServer lds, CancellationToken cancellationToken, bool legacy = false, bool pendingOnline = false)
     {
         var stopping = server.DisposeAsync().AsTask();
+        if (pendingOnline)
+            Assert.That(await lds.ReadClosureAsync(cancellationToken), Is.Zero, "The online client must drain before the offline registration.");
         var offline = await AcceptAsync(lds, cancellationToken);
         Assert.That(offline.Request, legacy ? Is.TypeOf<RegisterServerRequest>() : Is.TypeOf<RegisterServer2Request>());
         var registered = offline.Request is RegisterServerRequest request ? request.Server : ((RegisterServer2Request)offline.Request).Server;
         Assert.That(registered.IsOnline, Is.False);
+        Assert.That(stopping.IsCompleted, Is.False);
         await ReplyAsync(lds, offline, cancellationToken);
         await stopping.WaitAsync(cancellationToken);
     }

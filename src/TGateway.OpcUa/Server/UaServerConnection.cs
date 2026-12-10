@@ -1335,11 +1335,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
                 }
 
                 value = value with { ServerTimestamp = now };
-                if (request.TimestampsToReturn is TimestampsToReturn.Server or TimestampsToReturn.Neither)
-                    value = value with { SourceTimestamp = null, SourcePicoseconds = 0 };
-                if (request.TimestampsToReturn is TimestampsToReturn.Source or TimestampsToReturn.Neither)
-                    value = value with { ServerTimestamp = null, ServerPicoseconds = 0 };
-                result[index] = value;
+                result[index] = value.WithTimestamps(request.TimestampsToReturn);
             }
             return ValueTask.FromResult<ReadResponse>(pooled ?? new ReadResponse { Results = result });
         }

@@ -390,7 +390,7 @@ public sealed class ServerDiagnosticsTests
         Assert.That(field.Value?.GetUInt32(), Is.EqualTo(expected));
     }
 
-    /// <summary>用真实会话目录取得已有诊断状态，不反射或注入生产状态。</summary>
+    /// <summary>按客户端的认证令牌查找会话并取得其诊断快照。</summary>
     private static SessionDiagnosticsDataType Capture(UaServer server, UaClient client) => server.FindSession(client.AuthenticationToken).Diagnostics!.Capture();
     /// <summary>本地检查持有原节点实例，便于验证启禁和关闭确实退休原所有权。</summary>
     private static UaNode Node(UaServer server, UaNodeId id)

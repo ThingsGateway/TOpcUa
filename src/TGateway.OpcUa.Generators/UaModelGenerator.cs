@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Xml.Linq;
 
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -34,9 +37,9 @@ public sealed class UaModelGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var inputs = context.AdditionalTextsProvider
-            .Where(file => file.Path.EndsWith(NodeSetSuffix, StringComparison.OrdinalIgnoreCase))
+            .Where(static file => file.Path.EndsWith(NodeSetSuffix, StringComparison.OrdinalIgnoreCase))
             .Combine(context.AnalyzerConfigOptionsProvider)
-            .Select((pair, cancellation) =>
+            .Select(static (pair, cancellation) =>
             {
                 var options = pair.Right.GetOptions(pair.Left);
                 options.TryGetValue("build_metadata.AdditionalFiles.UaModelNamespace", out var ns);
@@ -57,59 +60,116 @@ public sealed class UaModelGenerator : IIncrementalGenerator
                     string.IsNullOrEmpty(name) ? identifier + "Model" : name!);
             }).Collect();
         var dictionaries = context.AdditionalTextsProvider
-            .Where(file => file.Path.EndsWith(".bsd", StringComparison.OrdinalIgnoreCase))
-            .Select((file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty).Collect();
+            .Where(static file => file.Path.EndsWith(".bsd", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty).Collect();
         var declarations = context.SyntaxProvider.ForAttributeWithMetadataName(UaCSharpModelSchema.DataTypeAttributeName,
             static (node, cancellation) => node is Microsoft.CodeAnalysis.CSharp.Syntax.BaseTypeDeclarationSyntax,
             static (attribute, cancellation) => (INamedTypeSymbol)attribute.TargetSymbol).Collect();
-        context.RegisterSourceOutput(inputs.Combine(dictionaries).Combine(declarations), static (output, batch) =>
+        var batches = inputs.Combine(dictionaries).Combine(declarations).Select(static (batch, cancellation) =>
+            Prepare(batch.Left.Left, batch.Left.Right, batch.Right, cancellation));
+        var documents = batches.SelectMany(static (batch, _) => batch.Inputs)
+            .Select(static (input, _) => input.Text)
+            .Select(static (text, cancellation) => UaNodeSetModel.ParseDocument(text, cancellation));
+        var plans = batches.Combine(documents.Collect()).SelectMany(static (pair, cancellation) =>
+            Link(pair.Left, pair.Right, cancellation)).WithComparer(UaModelEmissionComparer.Instance);
+        var files = plans.Select(static (plan, cancellation) =>
         {
+            if (plan.Error != null) return (Name: string.Empty, Body: string.Empty, Error: plan.Error);
             try
             {
-                var models = batch.Left.Left.ToList();
-                var binary = new List<string>();
-                UaCSharpModelSchema.Append(models, binary, batch.Right, output.CancellationToken);
-                var files = new List<KeyValuePair<string, string>>();
-                var names = new HashSet<string>(StringComparer.Ordinal);
-                var documents = UaNodeSetModel.ParseAll(models.Select(model => model.Text), output.CancellationToken, batch.Left.Right, binary);
-                UaTypedModelIndex? typedIndex = null;
-                for (var modelIndex = 0; modelIndex < models.Count; modelIndex++)
-                {
-                    var input = models[modelIndex];
-                    output.CancellationToken.ThrowIfCancellationRequested();
-                    ValidateName(input.Name);
-                    foreach (var part in input.Namespace.Split('.'))
-                    {
-                        ValidateName(part);
-                    }
-                    if (!names.Add(input.Namespace + "." + input.Name))
-                    {
-                        throw new InvalidOperationException("Duplicate generated UA model class name.");
-                    }
-                    typedIndex ??= new UaTypedModelIndex(models, documents);
-                    files.Add(new KeyValuePair<string, string>(input.Name + ".g.cs", Emit(input, documents[modelIndex], typedIndex, batch.Right)));
-                }
-                for (var index = 0; index < files.Count; index++)
-                {
-                    output.AddSource(index.ToString(CultureInfo.InvariantCulture) + "." + files[index].Key,
-                        SourceText.From(files[index].Value, Encoding.UTF8));
-                }
+                cancellation.ThrowIfCancellationRequested();
+                return (Name: plan.Input.Name + ".g.cs", Body: Emit(plan.Input, plan.Model, plan.Index!, plan.Declarations), Error: (string?)null);
             }
-            catch (OperationCanceledException) when (output.CancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
                 throw;
             }
             catch (Exception exception)
             {
-                output.ReportDiagnostic(Diagnostic.Create(InvalidModel, Location.None, exception.Message));
+                return (Name: string.Empty, Body: string.Empty, Error: exception.Message);
             }
         });
+        context.RegisterSourceOutput(files.Collect(), static (output, batch) =>
+        {
+            foreach (var file in batch)
+                if (file.Error != null)
+                {
+                    output.ReportDiagnostic(Diagnostic.Create(InvalidModel, Location.None, file.Error));
+                    return;
+                }
+            for (var i = 0; i < batch.Length; i++)
+                output.AddSource(i.ToString(CultureInfo.InvariantCulture) + "." + batch[i].Name, SourceText.From(batch[i].Body, Encoding.UTF8));
+        });
+    }
+
+    /// <summary>先计入 BSD 与 C# 声明生成的全部输入，通过整批字符预算后才交给逐文件 XML 解析。</summary>
+    private static UaModelBatch Prepare(ImmutableArray<UaModelInput> inputs, ImmutableArray<string> dictionaries,
+        ImmutableArray<INamedTypeSymbol> declarations, CancellationToken cancellation)
+    {
+        try
+        {
+            var models = inputs.ToList();
+            var binary = new List<string>();
+            UaCSharpModelSchema.Append(models, binary, declarations, cancellation);
+            var schema = new UaBinaryModelSchema(dictionaries, cancellation, binary);
+            long characters = schema.CharacterCount;
+            foreach (var model in models)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                characters += model.Text.Length;
+                if (characters > UaNodeSetModel.MaximumXmlCharacters)
+                    throw new InvalidOperationException("Combined NodeSet XML exceeds the model character budget.");
+            }
+            return new(models.ToImmutableArray(), schema, declarations, null);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
+        catch (Exception exception)
+        {
+            return new(ImmutableArray<UaModelInput>.Empty, null, default, exception.Message);
+        }
+    }
+
+    /// <summary>使用各文件的只读 XML 和本代专属的链接状态重建跨文件引用，任一诊断撤回整批输出。</summary>
+    private static ImmutableArray<UaModelEmission> Link(UaModelBatch batch,
+        ImmutableArray<(XElement? Root, string? Error)> parsed, CancellationToken cancellation)
+    {
+        try
+        {
+            if (batch.Error != null)
+                return ImmutableArray.Create(new UaModelEmission(default, default, null, default, false, batch.Error));
+            var models = batch.Inputs;
+            var documents = UaNodeSetModel.LinkAll(parsed, batch.Binary!, cancellation);
+            if (models.IsEmpty) return ImmutableArray<UaModelEmission>.Empty;
+            var index = new UaTypedModelIndex(models, documents);
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            var result = ImmutableArray.CreateBuilder<UaModelEmission>(models.Length);
+            for (var i = 0; i < models.Length; i++)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                var input = models[i];
+                ValidateName(input.Name);
+                foreach (var part in input.Namespace.Split('.')) ValidateName(part);
+                if (!names.Add(input.Namespace + "." + input.Name)) throw new InvalidOperationException("Duplicate generated UA model class name.");
+                var model = new UaLinkedModel(documents[i].NamespaceUris, documents[i].Types);
+                var references = index.ForOutput(model, out var usesAllEncodings);
+                result.Add(new(input, model, references, batch.Declarations, usesAllEncodings, null));
+            }
+            return result.MoveToImmutable();
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return ImmutableArray.Create(new UaModelEmission(default, default, null, default, false, exception.Message));
+        }
     }
 
     /// <summary>
     /// 一次绑定当前会话 URI 索引并构造全部描述器；业务编解码复用同一计划，不执行 XML 解析。
     /// </summary>
-    private static string Emit(UaModelInput input, UaNodeSetModel model,
+    private static string Emit(UaModelInput input, UaLinkedModel model,
         UaTypedModelIndex typedIndex, IEnumerable<INamedTypeSymbol> declarations)
     {
         var names = new HashSet<string>(StringComparer.Ordinal) { input.Name, "NamespaceUris", "Descriptors", "_boundNamespaceUris", "ValidateJsonContext", "Equals", "GetHashCode",
@@ -232,7 +292,7 @@ public sealed class UaModelGenerator : IIncrementalGenerator
             .Append("            if (!string.Equals(context.NamespaceUris[index], _boundNamespaceUris[index], StringComparison.Ordinal))\n")
             .Append("                throw new UaException(UaStatusCodes.BadTypeMismatch, \"JSON context does not match the generated model namespace binding.\");\n")
             .Append("        }\n    }\n\n");
-        UaTypedModelEmitter.Append(builder, input, model, typedIndex, names);
+        UaTypedModelEmitter.Append(builder, model, typedIndex, names);
         UaClassValueBindingEmitter.Append(builder, input, model, declarations, names);
         return builder.Append("}\n").ToString();
     }
@@ -240,7 +300,7 @@ public sealed class UaModelGenerator : IIncrementalGenerator
     /// <summary>
     /// 四种标识在生成代码中静态构造，URI 映射只在模型绑定时执行一次。
     /// </summary>
-    private static string NodeId(UaModelNodeId id, UaNodeSetModel model)
+    private static string NodeId(UaModelNodeId id, UaLinkedModel model)
     {
         if (id.NamespaceUri == UaNodeSetModel.StandardNamespace && id.Kind == 'i'
             && uint.Parse(id.Value, CultureInfo.InvariantCulture) == UaNodeSetModel.DecimalIdentifier)
@@ -275,7 +335,7 @@ public sealed class UaModelGenerator : IIncrementalGenerator
     }
 
     /// <summary>
-    /// 生成成员保持 Foundation 的中文多行 XML 注释和空行间隔。
+    /// 将成员摘要按声明所在层级写入生成的 C# 源码。
     /// </summary>
     private static void Documentation(StringBuilder builder, string text, string indent = "    ")
     {
@@ -288,7 +348,7 @@ public sealed class UaModelGenerator : IIncrementalGenerator
     /// </summary>
     private static void ValidateName(string name)
     {
-        if (!SyntaxFacts.IsValidIdentifier(name) || SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None || name[0] == '@')
+        if (!UaModelDeclaration.IsIdentifier(name))
         {
             throw new InvalidOperationException("Invalid generated UA model identifier: " + name);
         }
@@ -314,4 +374,18 @@ internal readonly struct UaModelInput
         Namespace = ns;
         Name = name;
     }
+}
+
+/// <summary>一代允许解析的完整输入，保持 AdditionalFiles 和显式声明产生的模型顺序。</summary>
+internal readonly struct UaModelBatch(ImmutableArray<UaModelInput> inputs, UaBinaryModelSchema? binary,
+    ImmutableArray<INamedTypeSymbol> declarations, string? error)
+{
+    /// <summary>预算或声明无效时为空，避免为已拒绝的一批输入建立 XML 树。</summary>
+    internal readonly ImmutableArray<UaModelInput> Inputs = inputs;
+    /// <summary>与本批 NodeSet 共同使用的已校验二进制字典。</summary>
+    internal readonly UaBinaryModelSchema? Binary = binary;
+    /// <summary>本次编译的显式符号由链接及绑定代码生成消费。</summary>
+    internal readonly ImmutableArray<INamedTypeSymbol> Declarations = declarations;
+    /// <summary>输入准备的首个错误作为原有整批诊断交付。</summary>
+    internal readonly string? Error = error;
 }

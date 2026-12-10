@@ -162,7 +162,35 @@ public sealed class NamespaceMetadataClientTests
         Assert.That(pages, Is.EqualTo(64)); Assert.That(releases, Is.EqualTo(1));
     }
 
-    /// <summary>模型到公开服务响应的替身只使用业务API，故障变换控制协议包络，不读写生产私有状态。</summary>
+    /// <summary>无输入的导出方法拒绝逐输入状态或诊断。后续合法响应可正常完成，已发送的导出只执行一次。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ExportRejectsUnexpectedInputResultsWithoutReplaying(bool diagnostics)
+    {
+        var calls = 0;
+        var client = new UaNamespaceMetadataClient(new UaTypeDiscoveryTransport((request, _) =>
+        {
+            var call = ((CallRequest)request).MethodsToCall!.Single();
+            Assert.That(call.ObjectId, Is.EqualTo(Root));
+            Assert.That(call.MethodId, Is.EqualTo(UaNodeIds.AddressSpaceFileTypeExportNamespace));
+            Assert.That(call.InputArguments, Is.Empty);
+            var result = new CallMethodResult();
+            if (++calls == 1)
+            {
+                if (diagnostics) result.InputArgumentDiagnosticInfos = [new()];
+                else result.InputArgumentResults = [UaStatusCodes.Good];
+            }
+            return Task.FromResult<IUaServiceResponse>(new CallResponse { ResponseHeader = new(), Results = [result] });
+        }));
+
+        var error = await Assert.ThrowsAsync<UaException>(async () => await client.ExportNamespaceAsync(Root));
+        Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadDecodingError));
+        Assert.That(calls, Is.EqualTo(1));
+        await client.ExportNamespaceAsync(Root);
+        Assert.That(calls, Is.EqualTo(2));
+    }
+
+    /// <summary>从服务器的地址空间生成浏览与读取响应，允许用例在交付前替换协议字段。</summary>
     private static UaNamespaceMetadataClient Client(UaServer server, Func<IUaServiceRequest, IUaServiceResponse, IUaServiceResponse>? transform = null)
         => new(new UaTypeDiscoveryTransport((request, _) =>
         {

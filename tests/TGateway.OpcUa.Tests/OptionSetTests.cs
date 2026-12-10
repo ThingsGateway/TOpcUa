@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Linq;
 using System.Text;
 using System.Xml.Linq;
@@ -176,9 +175,7 @@ public sealed class OptionSetTests
         Assert.That(definitions["2:LongFlags"].Elements(ns + "Field").Select(field => (string)field.Attribute("Value")!), Is.EqualTo(new[] { "0", "63" }));
         Assert.That(definitions["2:ExtendedFlags"].Elements(ns + "Field").Select(field => (string)field.Attribute("Name")!), Is.EqualTo(new[] { "Low", "Remote" }));
         var source = "using TGateway.OpcUa.Models; public class Consumer { public ulong Read() { var x = ExportedModel.LongFlagsValue.High; return (ulong)x; } }";
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-            .Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase).Select(path => MetadataReference.CreateFromFile(path));
-        var compilation = CSharpCompilation.Create("OptionExport", new[] { CSharpSyntaxTree.ParseText(source) }, references,
+        var compilation = CSharpCompilation.Create("OptionExport", new[] { CSharpSyntaxTree.ParseText(source) }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() },
             new[] { new GeneratorInput("Exported.NodeSet2.xml", Encoding.UTF8.GetString(bytes)) });

@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -96,6 +97,45 @@ public sealed class ImportedNamespaceAuthorizationTests
         space.ApplyUpdate(new(removedNodes: new[] { root.NodeId }));
         Assert.That(context.Check(node, PermissionType.Read), Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         Assert.That(space.TryGetNode(replacement.NodeId, out var remaining), Is.True); Assert.That(remaining, Is.SameAs(replacement));
+    }
+
+    /// <summary>删除已用于授权的外部根和角色属性后，即使服务器空闲，二者也随原图退场。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task RemovedImportedNodesAreCollectibleBeforeTheNextAuthorization(bool batch)
+    {
+        await using var server = new UaServer();
+        var index = server.AddressSpace.RegisterNamespace(ModelUri);
+        var node = Variable(server.AddressSpace, index);
+        var context = Context(server.AddressSpace);
+        var (root, roles) = AuthorizeAndRemove(server.AddressSpace, context, node, batch);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.That(root.TryGetTarget(out _), Is.False, "The retired metadata root is still retained.");
+        Assert.That(roles.TryGetTarget(out _), Is.False, "The retired role property is still retained.");
+        Assert.That(context.Check(node, PermissionType.Read), Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
+        GC.KeepAlive(server);
+    }
+
+    /// <summary>在独立栈帧中建立真实许可并提交删除，返回的弱引用只观察原节点是否仍被服务端目录持有。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (WeakReference<UaNode> Root, WeakReference<UaNode> Roles) AuthorizeAndRemove(
+        UaAddressSpace space, UaAuthorizationContext context, UaNode node, bool batch)
+    {
+        var root = NamespaceMetadataPublicationTests.Imported(space, "Retired", ModelUri);
+        var roles = Property(space, root, "DefaultRolePermissions", UaNodeIds.RolePermissionType,
+            new(UaBuiltInType.ExtensionObject, Roles(PermissionType.Read), true), UaValueRanks.OneDimension);
+        Assert.That(context.Check(node, PermissionType.Read), Is.EqualTo(UaStatusCodes.Good));
+        if (batch)
+            space.ApplyUpdate(new(removedNodes: new[] { root.NodeId, roles.NodeId }));
+        else
+        {
+            Assert.That(space.DeleteNode(new() { NodeId = root.NodeId, DeleteTargetReferences = true }), Is.EqualTo(UaStatusCodes.Good));
+            Assert.That(space.DeleteNode(new() { NodeId = roles.NodeId, DeleteTargetReferences = true }), Is.EqualTo(UaStatusCodes.Good));
+        }
+        return (new(root), new(roles));
     }
 
     /// <summary>URI身份改变不能沿用旧索引；显式同步后新URI取得外部默认值，旧命名空间回到宿主规则。</summary>

@@ -152,7 +152,7 @@ public sealed class DurableSignatureCacheTests
         Assert.That(space.DurableModelSignature(UaEncodingLimits.Default), Is.EqualTo(before));
     }
 
-    /// <summary>创建真实地址空间和可写声明，不通过反射或测试专用入口改变内部状态。</summary>
+    /// <summary>创建含可写声明的地址空间，用于比较模型变更前后的持久签名。</summary>
     private static UaAddressSpace CreateSpace()
     {
         var space = new UaAddressSpace("urn:signature:tests");

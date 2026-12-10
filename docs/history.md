@@ -87,6 +87,20 @@ if (counts.DataValues != counts.ModificationInfos)
 
 这些入口由同一协议声明生成，调用结束前检查整页格式、尾随字节和原逻辑配额。取消或失败后已经执行的回调不会回滚；具有事务要求的消费者应先缓存业务结果，再在成功返回后提交。分页仍由原响应的 `ContinuationPoint` 驱动。需要独立可变整页模型或 XML 正文时，使用 `UaMessageEncoding.DecodeExtension`。
 
+完整模型的 `HistoryData.DataValues` 是 `UaHistoryValues`，`HistoryModifiedData.ModificationInfos` 是 `UaHistoryModifications`。两个字段均可为 `null`，存在时可用 `Length`、索引和 `foreach` 访问。修改记录按值读取，编辑后写回相应索引即可更新本地模型。将更新提交到服务器需调用相应历史更新服务。
+
+```csharp
+if (UaMessageEncoding.DecodeExtension(result.HistoryData) is HistoryModifiedData
+    { ModificationInfos: { Length: > 0 } records })
+{
+    var first = records[0];
+    first.UserName = "reviewer";
+    records[0] = first;
+}
+```
+
+订阅通知中，`EventNotificationList.Events` 的每条 `EventFieldList` 通过 `EventFields` 提供同样的索引和遍历用法。字段顺序对应监控项的选择子句。保存任一行后仍可读取和替换字段，字节串类型的事件标识由对应事件独立持有。
+
 ## 外部数据库计算与事件过滤
 
 外部 provider 可以把一次稳定的数据快照交给 `UaHistoryProcessing`，复用 SDK 的时间点插值、Count、Minimum、Maximum 和 Average。工厂返回普通 `IUaHistoryReader`，可直接从 `IUaHistoryStore.OpenReaderAsync` 返回，续点仍由服务器管理：

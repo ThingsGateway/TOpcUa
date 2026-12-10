@@ -414,7 +414,7 @@ public sealed class ConfigurationAuditTests
     private static SimpleAttributeOperand Field(UaNodeId owner, string name) => new() { TypeDefinitionId = owner,
         AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, name) } };
 
-    /// <summary>仅承载真实Publish解码后的独立字段，不读取或改写服务器私有状态。</summary>
+    /// <summary>从 Publish 通知读出的配置审计字段，包含会话主体、输入参数和操作结果。</summary>
     private sealed record AuditObservation(UaNodeId Type, UaNodeId Source, UaNodeId Method, bool Status, uint StatusCode,
         string? Entry, string? User, string? Application, UaVariant[] Inputs, UaNodeId CertificateGroup, UaNodeId CertificateType, UaNodeId TrustList);
 }

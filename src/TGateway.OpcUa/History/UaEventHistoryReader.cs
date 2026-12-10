@@ -119,10 +119,7 @@ internal sealed class UaEventHistoryReader : IUaHistoryReader
             var record = records[indices[index]];
             values[index] = new HistoryEventFieldList { EventFields = _filter!.Select(record.ToEvent()) };
             if (changes != null)
-            {
-                changes[index] = new ModificationInfo();
-                SetModification(changes[index], record);
-            }
+                changes[index] = GetModification(record);
         }
         var page = new UaHistoryPage(Array.Empty<UaDataValue>(), changes, next < records.Length) { Events = values };
         cancellationToken.ThrowIfCancellationRequested();
@@ -140,8 +137,7 @@ internal sealed class UaEventHistoryReader : IUaHistoryReader
         var filter = _filter!;
         var fields = new UaVariant[filter.SelectedFieldCount];
         var row = new HistoryEventFieldList { EventFields = fields };
-        var state = (Records: records, Indices: indices, Filter: filter, Row: row, Cancellation: cancellationToken,
-            Change: _modified ? new ModificationInfo() : null);
+        var state = (Records: records, Indices: indices, Filter: filter, Row: row, Cancellation: cancellationToken);
         var buffer = UaMessageEncoding.RentEncodingBuffer();
         try
         {
@@ -156,8 +152,7 @@ internal sealed class UaEventHistoryReader : IUaHistoryReader
                 }, count, static (state, index) =>
                 {
                     state.Cancellation.ThrowIfCancellationRequested();
-                    SetModification(state.Change!, state.Records[state.Indices[index]]);
-                    return state.Change!;
+                    return GetModification(state.Records[state.Indices[index]]);
                 });
             }
             else
@@ -205,12 +200,10 @@ internal sealed class UaEventHistoryReader : IUaHistoryReader
     /// <summary>
     /// 修改档案的作者、时间和操作类型来自同一记录，独占页与同步编码共用这组映射。
     /// </summary>
-    private static void SetModification(ModificationInfo target, UaHistoryEventRecord record)
+    private static ModificationInfo GetModification(UaHistoryEventRecord record)
     {
         var context = record.Modification!.Value;
-        target.ModificationTime = context.ModificationTime;
-        target.UserName = context.UserName;
-        target.UpdateType = record.UpdateType;
+        return new ModificationInfo { ModificationTime = context.ModificationTime, UserName = context.UserName, UpdateType = record.UpdateType };
     }
 
     /// <summary>

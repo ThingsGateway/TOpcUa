@@ -17,16 +17,6 @@ namespace TGateway.OpcUa.Tests;
 public sealed class JsonProtocolGenerationTests
 {
     /// <summary>
-    /// 编译器使用当前测试运行包的真实框架和驱动引用，不通过反射执行生成模型。
-    /// </summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator)
-        .Append(typeof(UaNodeId).Assembly.Location)
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path))
-        .ToArray();
-
-    /// <summary>
     /// 基类字段、枚举数组和空类型共同覆盖生成输出的非平凡结构，编号只属于本测试的声明图。
     /// </summary>
     private const string Schema = """
@@ -52,7 +42,7 @@ public sealed class JsonProtocolGenerationTests
     [Test]
     public void AdditionalFileChangesRecompileInheritedJsonFieldsAndEmptyTypes()
     {
-        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: References,
+        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var original = new GeneratorInput("ProtocolSchema.xml", Schema);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaProtocolGenerator().AsSourceGenerator() }, new[] { original });

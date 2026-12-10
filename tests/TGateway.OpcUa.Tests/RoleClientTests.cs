@@ -203,7 +203,7 @@ public sealed class RoleClientTests
         cancel = false; await client.AddApplicationAsync(Role, "urn:recovered"); Assert.That((await client.ReadAsync(Role)).Applications, Does.Contain("urn:recovered"));
     }
 
-    /// <summary>替身只在真实地址空间服务语义之后改变响应，用于注入协议损坏而不访问运行时私有状态。</summary>
+    /// <summary>通过服务器地址空间处理角色请求，再将响应交给用例变换以覆盖异常响应。</summary>
     private static UaRoleClient Client(UaServer server, Func<IUaServiceRequest, IUaServiceResponse, IUaServiceResponse> transform)
         => new(new UaTypeDiscoveryTransport(async (request, token) =>
         {

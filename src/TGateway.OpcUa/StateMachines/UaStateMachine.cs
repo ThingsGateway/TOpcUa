@@ -12,6 +12,13 @@ public sealed class UaStateMachine
 {
     /// <summary>单实例模型有独立节点容量，恶意声明不能放大字段安装。</summary>
     private const int MaximumInstanceNodes = 4096;
+    /// <summary>转换两端共享标准状态字段的形状，各自的限定路径仅编码一次。</summary>
+    private static readonly (string Text, string Id, string Name, string Number, string EffectiveDisplayName)
+        FromStateKeys = StateFieldKeys("FromState"), ToStateKeys = StateFieldKeys("ToState");
+    /// <summary>转换字段的键只含命名空间零的标准名称，不持有任何业务节点或模型。</summary>
+    private static readonly (string Text, string Id, string Name, string Number, string Time, string EffectiveTime) TransitionKeys =
+        (EventKey("Transition"), EventKey("Transition", "Id"), EventKey("Transition", "Name"),
+         EventKey("Transition", "Number"), EventKey("Transition", "TransitionTime"), EventKey("Transition", "EffectiveTransitionTime"));
     /// <summary>目录拥有所有写入及停止边界，实例不创建自己的后台任务。</summary>
     private readonly UaStateMachineManager _manager;
     /// <summary>整树共用一次不可变发布和效果提交，子机不会独立安装或留下半份状态。</summary>
@@ -788,41 +795,39 @@ public sealed class UaStateMachine
     /// <summary>转换事件包含真实来源、首次声明Id、编号和完整字段路径，不能只发送一个自定义消息。</summary>
     internal UaEvent CreateEvent(UaNodeId type, UaMachineTransition transition, DateTime time, UaEventField[]? additionalFields = null, bool completedRemoval = false)
     {
-        var fields = new List<UaEventField>();
-        var space = _manager.Server.AddressSpace;
-        if (space.IsSubtypeOf(type, UaNodeIds.TransitionEventType))
-        {
-            AppendEventState(fields, "FromState", transition.FromEndpoint.State);
-            AppendEventState(fields, "ToState", transition.ToEndpoint.State);
-            AddEventField(fields, "Transition", new(UaBuiltInType.LocalizedText, transition.Node.DisplayName));
-            AddEventField(fields, "Transition/Id", new(UaBuiltInType.NodeId, transition.Canonical.NodeId));
-            AddEventField(fields, "Transition/Name", new(UaBuiltInType.QualifiedName, transition.Node.BrowseName));
-            AddEventField(fields, "Transition/Number", UaVariant.FromUInt32(transition.Number));
-            AddEventField(fields, "Transition/TransitionTime", UaVariant.FromDateTime(time));
-            AddEventField(fields, "Transition/EffectiveTransitionTime", UaVariant.FromDateTime(time));
-        }
-        if (additionalFields != null) fields.AddRange(additionalFields);
-        return new(Node, type, NodeId, _options.Name, time, transition.Node.DisplayName, UaEvent.MinimumSeverity, fields.ToArray(), completedRemoval);
+        if (!_manager.Server.AddressSpace.IsSubtypeOf(type, UaNodeIds.TransitionEventType))
+            return new(Node, type, NodeId, _options.Name, time, transition.Node.DisplayName, UaEvent.MinimumSeverity, additionalFields, completedRemoval);
+
+        var from = transition.FromEndpoint.State;
+        var to = transition.ToEndpoint.State;
+        return new(Node, type, NodeId, _options.Name, time, transition.Node.DisplayName, UaEvent.MinimumSeverity, additionalFields, completedRemoval,
+            fixedFields: [
+                new(FromStateKeys.Text, new(UaBuiltInType.LocalizedText, from.Node.DisplayName)),
+                new(FromStateKeys.Id, new(UaBuiltInType.NodeId, from.Canonical.NodeId)),
+                new(FromStateKeys.Name, new(UaBuiltInType.QualifiedName, from.Node.BrowseName)),
+                new(FromStateKeys.Number, UaVariant.FromUInt32(from.Number)),
+                new(FromStateKeys.EffectiveDisplayName, new(UaBuiltInType.LocalizedText, from.Node.DisplayName)),
+                new(ToStateKeys.Text, new(UaBuiltInType.LocalizedText, to.Node.DisplayName)),
+                new(ToStateKeys.Id, new(UaBuiltInType.NodeId, to.Canonical.NodeId)),
+                new(ToStateKeys.Name, new(UaBuiltInType.QualifiedName, to.Node.BrowseName)),
+                new(ToStateKeys.Number, UaVariant.FromUInt32(to.Number)),
+                new(ToStateKeys.EffectiveDisplayName, new(UaBuiltInType.LocalizedText, to.Node.DisplayName)),
+                new(TransitionKeys.Text, new(UaBuiltInType.LocalizedText, transition.Node.DisplayName)),
+                new(TransitionKeys.Id, new(UaBuiltInType.NodeId, transition.Canonical.NodeId)),
+                new(TransitionKeys.Name, new(UaBuiltInType.QualifiedName, transition.Node.BrowseName)),
+                new(TransitionKeys.Number, UaVariant.FromUInt32(transition.Number)),
+                new(TransitionKeys.Time, UaVariant.FromDateTime(time)),
+                new(TransitionKeys.EffectiveTime, UaVariant.FromDateTime(time))
+            ]);
     }
 
-    /// <summary>事件状态字段使用同一编译描述，不从多个动态变量拼出混合代次。</summary>
-    private static void AppendEventState(List<UaEventField> fields, string prefix, UaMachineState state)
-    {
-        AddEventField(fields, prefix, new(UaBuiltInType.LocalizedText, state.Node.DisplayName));
-        AddEventField(fields, prefix + "/Id", new(UaBuiltInType.NodeId, state.Canonical.NodeId));
-        AddEventField(fields, prefix + "/Name", new(UaBuiltInType.QualifiedName, state.Node.BrowseName));
-        AddEventField(fields, prefix + "/Number", UaVariant.FromUInt32(state.Number));
-        AddEventField(fields, prefix + "/EffectiveDisplayName", new(UaBuiltInType.LocalizedText, state.Node.DisplayName));
-    }
+    /// <summary>首次声明身份、显示名和状态编号按起点或终点的标准属性发布。</summary>
+    private static (string Text, string Id, string Name, string Number, string EffectiveDisplayName) StateFieldKeys(string state)
+        => (EventKey(state), EventKey(state, "Id"), EventKey(state, "Name"), EventKey(state, "Number"), EventKey(state, "EffectiveDisplayName"));
 
-    /// <summary>标准事件字段的路径各段均属于命名空间零，不让斜线文本冒充一段BrowseName。</summary>
-    private static void AddEventField(List<UaEventField> fields, string path, UaVariant value)
-    {
-        var names = path.Split('/');
-        var qualified = new UaQualifiedName[names.Length];
-        for (var index = 0; index < names.Length; index++) qualified[index] = new(0, names[index]);
-        fields.Add(new(qualified, value));
-    }
+    /// <summary>生成与事件过滤器一致的限定键，子字段是独立的 BrowseName 段。</summary>
+    private static string EventKey(string root, string? child = null)
+        => UaEvent.FieldKey(child == null ? [new(0, root)] : [new(0, root), new(0, child)], UaAttributeIds.Value);
 
     /// <summary>抽象事件不能直接报告，宿主提供的具体事件必须满足声明效果的继承约束。</summary>
     private void RequireEventType(UaNodeId id, UaNodeId expected)

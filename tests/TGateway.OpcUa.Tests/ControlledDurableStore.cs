@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace TGateway.OpcUa.Tests;
 
 /// <summary>
-/// 检查点存储替身只在正式读写合同中设置屏障和失败，不通过日志、反射或生产测试入口安排交错。
+/// 可暂停或中断检查点读写的内存存储，按提交顺序保留成功写入的正文副本。
 /// </summary>
 internal sealed class ControlledDurableStore : IUaDurableSubscriptionStore
 {

@@ -27,7 +27,7 @@ public sealed class UaServer : UaTcpDevice
     /// </summary>
     internal const string ProductUri = "urn:TGateway.OpcUa";
 
-    /// <summary>每个物理 TCP 监听沿用原有客户端容量。</summary>
+    /// <summary>单个 TCP 监听端点允许同时接入的客户端数。</summary>
     internal const int MaximumListenerClients = 256;
 
     /// <summary>持续状态变化或重入授权不能使同步刷新无限重捕获，达到此界限返回资源繁忙并保留原队列。</summary>
@@ -180,7 +180,7 @@ public sealed class UaServer : UaTcpDevice
     /// </summary>
     private readonly ConcurrentDictionary<UaNodeId, UaServerSession> _sessions = new();
 
-    /// <summary>独立标准诊断对象直接观察本服务器的真实生命周期，不依赖Gateway或官方SDK。</summary>
+    /// <summary>提供本服务器的标准诊断数据，包括会话、订阅和服务请求的计数。</summary>
     public UaServerDiagnostics Diagnostics { get; }
 
     /// <summary>本实例标准状态、时间和可用程度；单字段读取不构造完整诊断结构。</summary>
@@ -237,7 +237,7 @@ public sealed class UaServer : UaTcpDevice
     /// <summary>独立状态机实例的全服务器容量，零明确关闭创建。</summary>
     public int MaximumStateMachines { get; init; } = 1024;
 
-    /// <summary>从真实类型声明创建有限状态机，实例状态不依赖网关模型。</summary>
+    /// <summary>从地址空间中的类型声明创建有限状态机，并管理本服务器上的状态机实例。</summary>
     public UaStateMachineManager StateMachines
     {
         get
@@ -277,7 +277,7 @@ public sealed class UaServer : UaTcpDevice
         }
     }
 
-    /// <summary>当前独立宿主的条件目录，创建、移除及状态变更不依赖网关模型。</summary>
+    /// <summary>管理本服务器的条件实例、分支和状态变更。</summary>
     public UaConditionManager Conditions
     {
         get
@@ -492,7 +492,7 @@ public sealed class UaServer : UaTcpDevice
     public Uri? Endpoint { get; private set; }
 
     /// <summary>
-    /// 不依赖网关模型的服务端地址空间。
+    /// 存放本服务器的节点和引用，供服务请求查询及宿主更新模型。
     /// </summary>
     public UaAddressSpace AddressSpace { get; }
 
@@ -541,7 +541,7 @@ public sealed class UaServer : UaTcpDevice
     public TimeProvider TimeProvider { get; }
 
     /// <summary>
-    /// 本实例独立的Part17别名分类和查询目录，不依赖网关或官方SDK运行时。
+    /// 管理本服务器的 OPC UA Part 17 别名及分类，供客户端按名称查询目标节点。
     /// </summary>
     public UaAliasManager Aliases { get; }
 
@@ -550,10 +550,10 @@ public sealed class UaServer : UaTcpDevice
     /// </summary>
     public UaAliasOptions AliasOptions { get; init; } = new();
 
-    /// <summary>独立Part5元数据及实时默认权限目录，不依赖网关账户模型。</summary>
+    /// <summary>管理命名空间元数据及该命名空间的默认访问权限。</summary>
     public UaNamespaceMetadataManager NamespaceMetadata { get; }
 
-    /// <summary>独立标准RoleSet及实时映射，不依赖网关账户、官方SDK或NodeSet导入。</summary>
+    /// <summary>管理标准 RoleSet 中的角色及身份映射。</summary>
     public UaRoleManager Roles { get; }
 
     /// <summary>标准角色、映射和可信claims的有界配置，监听后不替换该对象。</summary>
@@ -1036,7 +1036,7 @@ public sealed class UaServer : UaTcpDevice
     internal ValueTask StartWebSocketAsync(string endpointUrl, IAsyncDisposable listener, CancellationToken cancellationToken)
         => StartRuntimeAsync(UaWebSocketProfiles.ParseEndpoint(endpointUrl).AbsoluteUri, null, cancellationToken, listener);
 
-    /// <summary>为外部原生 WSS JSON 宿主初始化准确消息入口，发现、身份和 Session 沿用原服务核心。</summary>
+    /// <summary>为 WSS JSON 宿主创建消息传输，服务发现、身份验证和会话由当前服务器处理。</summary>
     internal async ValueTask<UaHttpsServerTransport> CreateWebSocketJsonTransportAsync(string endpointUrl, string profile,
         UaHttpsServerTransportOptions options, IAsyncDisposable listener, CancellationToken cancellationToken)
     {

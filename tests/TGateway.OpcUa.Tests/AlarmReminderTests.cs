@@ -18,7 +18,7 @@ public sealed class AlarmReminderTests
     /// <summary>条件、事件源和标准方法仅由本例服务器拥有。</summary>
     private UaServer _server = null!;
 
-    /// <summary>模型在测试开始前完整安装，不使用反射或测试专用生产入口。</summary>
+    /// <summary>为每个用例创建使用可控时钟的服务器，以便推进提醒期限。</summary>
     [SetUp]
     public void CreateServer() { _clock = new HandshakeClock(); _server = new UaServer(timeProvider: _clock); }
 

@@ -316,7 +316,7 @@ public sealed class BusinessXmlCodecTests
     }
 
     /// <summary>
-    /// 注册和冷路径模型发布只使用已有公共合同，不创建测试专用生产入口或通过反射执行字段。
+    /// 将给定类型描述器发布到独立目录，供 XML 字段编解码时解析。
     /// </summary>
     private static UaComplexTypeRegistry Registry(params UaTypeDescriptor[] descriptors)
     {

@@ -33,19 +33,12 @@ public sealed class ProtocolSequenceGenerationTests
         """;
 
     /// <summary>
-    /// 用真实运行包引用编译生成源码，不通过反射执行临时程序集。
-    /// </summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(static path => MetadataReference.CreateFromFile(path)).ToArray();
-
-    /// <summary>
     /// 基类数组类型变更后，派生序列编码的参数与实际编译结果必须同步更新。
     /// </summary>
     [Test]
     public void IncrementalGenerationRebindsInheritedSequenceFields()
     {
-        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: References,
+        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var input = new GeneratorInput("ProtocolSchema.xml", Schema);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaProtocolGenerator().AsSourceGenerator() }, new[] { input });
@@ -71,7 +64,7 @@ public sealed class ProtocolSequenceGenerationTests
         var schema = Schema.Replace(" SequenceEncoding=\"true\"", string.Empty, StringComparison.Ordinal)
             .Replace("Type=\"UInt32\"", "Type=\"DataValue\"", StringComparison.Ordinal)
             .Replace("Type=\"String\" Array=\"true\"", "Type=\"String\" Array=\"false\"", StringComparison.Ordinal);
-        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: References,
+        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var input = new GeneratorInput("ProtocolSchema.xml", schema);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaProtocolGenerator().AsSourceGenerator() }, new[] { input });
@@ -123,7 +116,7 @@ public sealed class ProtocolSequenceGenerationTests
               </Type>
             </Protocol>
             """;
-        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: References,
+        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var input = new GeneratorInput("ProtocolSchema.xml", schema);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaProtocolGenerator().AsSourceGenerator() }, new[] { input });
@@ -184,7 +177,7 @@ public sealed class ProtocolSequenceGenerationTests
               </Type>
             </Protocol>
             """;
-        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: References,
+        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var input = new GeneratorInput("ProtocolSchema.xml", schema);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaProtocolGenerator().AsSourceGenerator() }, new[] { input });
@@ -242,7 +235,7 @@ public sealed class ProtocolSequenceGenerationTests
               </Type>
             </Protocol>
             """;
-        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: References,
+        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var input = new GeneratorInput("ProtocolSchema.xml", schema);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaProtocolGenerator().AsSourceGenerator() }, new[] { input });

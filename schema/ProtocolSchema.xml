@@ -1126,15 +1126,15 @@
     <Field Name="ReqTimes" Type="UtcTime" Array="true" />
   </Type>
   <Type Name="HistoryData" Kind="Type" DataTypeId="656" BinaryId="658" XmlId="657" SequenceEncoding="true" SequenceDecoding="true">
-    <Field Name="DataValues" Type="DataValue" Array="true" />
+    <Field Name="DataValues" Type="DataValue" Array="true" Storage="UaHistoryValues" />
   </Type>
-  <Type Name="ModificationInfo" Kind="Type" DataTypeId="11216" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="11226" XmlId="11218">
+  <Type Name="ModificationInfo" Kind="Type" DataTypeId="11216" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="11226" XmlId="11218" ValueRecord="true">
     <Field Name="ModificationTime" Type="UtcTime" Array="false" />
     <Field Name="UpdateType" Type="HistoryUpdateType" Array="false" />
     <Field Name="UserName" Type="String" Array="false" />
   </Type>
   <Type Name="HistoryModifiedData" Kind="Type" Base="HistoryData" DataTypeId="11217" BinaryId="11227" XmlId="11219" SequenceEncoding="true" SequenceDecoding="true">
-    <Field Name="ModificationInfos" Type="ModificationInfo" Array="true" />
+    <Field Name="ModificationInfos" Type="ModificationInfo" Array="true" Storage="UaHistoryModifications" />
   </Type>
   <Type Name="HistoryEvent" Kind="Type" DataTypeId="659" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="661" XmlId="660" SequenceEncoding="true" SequenceDecoding="true">
     <Field Name="Events" Type="HistoryEventFieldList" Array="true" />
@@ -1457,11 +1457,11 @@
     <Field Name="Value" Type="DataValue" Array="false" />
   </Type>
   <Type Name="EventNotificationList" Kind="Type" Base="NotificationData" DataTypeId="914" BinaryId="916" XmlId="915">
-    <Field Name="Events" Type="EventFieldList" Array="true" />
+    <Field Name="Events" Type="EventFieldList" Array="true" Storage="UaEventColumns" />
   </Type>
-  <Type Name="EventFieldList" Kind="Type" DataTypeId="917" BinaryId="919" XmlId="918">
+  <Type Name="EventFieldList" Kind="Type" DataTypeId="917" BinaryId="919" XmlId="918" ValueRecord="true">
     <Field Name="ClientHandle" Type="IntegerId" Array="false" />
-    <Field Name="EventFields" Type="Variant" Array="true" />
+    <Field Name="EventFields" Type="Variant" Array="true" Storage="UaEventFields" />
   </Type>
   <Type Name="HistoryEventFieldList" Kind="Type" DataTypeId="920" InAddressSpace="true" Abstract="false" ParentId="22" BinaryId="922" XmlId="921">
     <Field Name="EventFields" Type="Variant" Array="true" />

@@ -32,11 +32,6 @@ public sealed class ConditionMethodGeneratorTests
         </ConditionMethods>
         """;
 
-    /// <summary>动态编译仅引用实际运行时与产品元数据，不反射执行生成客户端。</summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
     /// <summary>普通C#消费者同时绑定生成目录和全部签名形态，最终Emit检查实际编译结果。</summary>
     [Test]
     public void GeneratedClientAndCatalogCompileTogetherForAllSignatureShapes()
@@ -62,7 +57,7 @@ public sealed class ConditionMethodGeneratorTests
                 }
             }
             """;
-        var compilation = CSharpCompilation.Create("ConditionConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, References,
+        var compilation = CSharpCompilation.Create("ConditionConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var driver = Driver(Schema).RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics);
         Assert.That(diagnostics, Is.Empty);
@@ -96,7 +91,7 @@ public sealed class ConditionMethodGeneratorTests
                 }
             }
             """;
-        var compilation = CSharpCompilation.Create("MetricsConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, References,
+        var compilation = CSharpCompilation.Create("MetricsConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var driver = Driver(schema).RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics);
         Assert.That(diagnostics, Is.Empty);
@@ -135,7 +130,7 @@ public sealed class ConditionMethodGeneratorTests
     [TestCaseSource(nameof(InvalidSchemas))]
     public void InvalidSchemaProducesNoPartialClientOrCatalog(string schema)
     {
-        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidConditions", references: References)).GetRunResult();
+        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidConditions", references: GeneratorTestReferences.WithSdk)).GetRunResult();
         Assert.That(result.GeneratedTrees, Is.Empty);
         Assert.That(result.Diagnostics.Select(item => item.Id), Is.EqualTo(new[] { "TGUA053" }));
     }
@@ -148,7 +143,7 @@ public sealed class ConditionMethodGeneratorTests
         {
             new GeneratorInput("first/ConditionMethods.xml", Schema), new GeneratorInput("second/ConditionMethods.xml", Schema)
         });
-        var result = driver.RunGenerators(CSharpCompilation.Create("DuplicateConditions", references: References)).GetRunResult();
+        var result = driver.RunGenerators(CSharpCompilation.Create("DuplicateConditions", references: GeneratorTestReferences.WithSdk)).GetRunResult();
         Assert.That(result.GeneratedTrees, Is.Empty);
         Assert.That(result.Diagnostics.Select(item => item.Id), Is.EqualTo(new[] { "TGUA053" }));
     }

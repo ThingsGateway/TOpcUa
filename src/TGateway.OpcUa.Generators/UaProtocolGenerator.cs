@@ -503,7 +503,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
                 if (symbols != null)
                 {
                     AppendIdentifierDocumentation(builder, "由标准声明数值查找状态符号；未知厂商状态不猜测名称。");
-                    builder.Append("    internal static string? GetSymbol(uint value) => value switch\n    {\n")
+                    builder.Append("    public static string? GetSymbol(uint value) => (value & UaStatusCodeMasks.CodeBits) switch\n    {\n")
                         .Append(symbols).Append("        _ => null\n    };\n");
                 }
                 if (nodeNames != null)
@@ -732,7 +732,8 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             { type.Name, "BinaryEncodingId", "Encode" };
         foreach (var field in model.Fields(type))
             if (field.IsOptional) members.Add("Has" + field.Name);
-        builder.Append("/// <summary>\n/// 标准 ").Append(type.Name).Append(" 结构，字段按协议声明顺序编码。\n/// </summary>\npublic partial class ")
+        builder.Append("/// <summary>\n/// 标准 ").Append(type.Name).Append(" 结构，字段按协议声明顺序编码。\n/// </summary>\npublic partial ")
+            .Append(type.ValueRecord ? "struct " : "class ")
             .Append(type.Name).Append(" : ").Append(contract).Append(snapshot ? ", IUaBinaryRequest" : string.Empty).Append("\n{\n");
         foreach (var field in type.Fields)
         {
@@ -740,16 +741,17 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             var isReference = !BuiltIns.ContainsKey(Resolve(model, field.Type)) && !model.Enums.ContainsKey(Resolve(model, field.Type));
             if (!EmitInlineValueField(builder, model, field, members))
                 builder.Append("    /// <summary>\n    /// 协议字段 ").Append(field.Name).Append("，保持原始值与存在状态。\n    /// </summary>\n    public ")
-                    .Append(clr).Append(field.IsArray ? "[]?" : field.IsOptional && isReference ? "?" : string.Empty).Append(' ').Append(field.Name).Append(" { get; set; }")
+                    .Append(field.UsesPublicPage ? field.Storage + "?"
+                        : clr + (field.IsArray ? "[]?" : field.IsOptional && isReference ? "?" : string.Empty)).Append(' ').Append(field.Name).Append(" { get; set; }")
                     .Append(!field.IsArray && isReference && !field.IsOptional ? " = null!;" : string.Empty).Append("\n\n");
             if (field.IsOptional)
                 builder.Append("    /// <summary>\n    /// ").Append(field.Name).Append(" 的独立存在标记；false 时不编码该字段，true 保留 null、空值和默认值。\n    /// </summary>\n")
                     .Append("    public bool Has").Append(field.Name).Append(" { get; set; }\n\n");
         }
         builder.Append("    /// <summary>\n    /// 标准 BinaryEncoding 节点编号。\n    /// </summary>\n    public ")
-            .Append(type.BaseName == null ? "virtual" : "override").Append(" uint BinaryEncodingId => ").Append(type.BinaryId).Append("u;\n\n")
+            .Append(type.ValueRecord ? "readonly" : type.BaseName == null ? "virtual" : "override").Append(" uint BinaryEncodingId => ").Append(type.BinaryId).Append("u;\n\n")
             .Append("    /// <summary>\n    /// 通过编译期专用编码器写出结构正文。\n    /// </summary>\n    public ")
-            .Append(type.BaseName == null ? "virtual" : "override").Append(" void Encode(ref UaBinaryWriter writer)\n    {\n        UaProtocolCodec.Write")
+            .Append(type.ValueRecord ? "readonly" : type.BaseName == null ? "virtual" : "override").Append(" void Encode(ref UaBinaryWriter writer)\n    {\n        UaProtocolCodec.Write")
             .Append(type.Name).Append("(ref writer, this);\n    }\n");
         if (type.Kind == "Request")
         {
@@ -903,8 +905,8 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
                     .Append("    /// <summary>\n    /// 直接编码本次调用的头快照，字段顺序与公开模型共用同一协议声明。\n    /// </summary>\n    internal static void Write")
                     .Append(type.Name).Append("(ref UaBinaryWriter writer, ").Append(type.Name)
                     .Append(" value, in UaRequestHeaderSnapshot requestHeader)\n    {\n");
-            builder
-                .Append("        ArgumentNullException.ThrowIfNull(value);\n        writer.EnterStructure();\n        try\n        {\n");
+            if (!type.ValueRecord) builder.Append("        ArgumentNullException.ThrowIfNull(value);\n");
+            builder.Append("        writer.EnterStructure();\n        try\n        {\n");
             if (type.Kind == "Union") builder.Append("            writer.WriteUInt32(0);\n");
             if (optional.Length != 0)
                 builder.Append("            writer.WriteUInt32(").Append(OptionalMaskExpression(fields)).Append(");\n");
@@ -1081,7 +1083,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
     }
 
     /// <summary>
-    /// 标量记录按原字段顺序交付具名参数，避免每项创建可变模型且不维护第二份类型清单。
+    /// 根据协议字段的声明顺序生成标量记录的具名构造参数。
     /// </summary>
     private static string EmitSequenceRecordConsumer(ProtocolModel model, ProtocolType row)
     {
@@ -1251,6 +1253,8 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             return "writer.Write" + builtIn.Suffix + "(" + expression + ");";
         if (model.Enums.TryGetValue(type, out var enumeration))
             return "writer.Write" + BuiltIns[enumeration.Storage].Suffix + "((" + BuiltIns[enumeration.Storage].ClrType + ")" + expression + ");";
+        if (model.Types.Any(item => item.Name == type && item.ValueRecord))
+            return "Write" + type + "(ref writer, " + expression + ");";
         return "Write" + type + "(ref writer, " + expression + " ?? new " + type + "());";
     }
 
@@ -1284,9 +1288,9 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             builder.Append("            writer.WriteUnmanagedArray(value.").Append(field.Name).Append(");\n");
             return;
         }
-        if (type == "Guid")
+        if (type is "Guid" or "DateTime")
         {
-            builder.Append("            writer.WriteGuidArray(value.").Append(field.Name).Append(");\n");
+            builder.Append("            writer.Write").Append(type).Append("Array(value.").Append(field.Name).Append(");\n");
             return;
         }
         if (type is "String" or "XmlElement")
@@ -1326,7 +1330,10 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
         }
         if (type == "DataValue")
         {
-            builder.Append("            writer.WriteDataValueArray(value.").Append(field.Name).Append(");\n");
+            if (field.Storage == "UaHistoryValues")
+                builder.Append("            if (value.").Append(field.Name).Append(" is { } values) values.Write(ref writer);\n")
+                    .Append("            else writer.WriteArrayLength(-1);\n");
+            else builder.Append("            writer.WriteDataValueArray(value.").Append(field.Name).Append(");\n");
             return;
         }
         builder.Append("            var array").Append(index).Append(" = value.").Append(field.Name).Append(";\n")
@@ -1344,6 +1351,11 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
     {
         var type = Resolve(model, field.Type);
         var presence = optionalIndex < 0 ? null : "(mask & (1u << " + optionalIndex.ToString(CultureInfo.InvariantCulture) + ")) != 0";
+        if (field.Storage is "UaHistoryValues" or "UaHistoryModifications" or "UaEventColumns")
+        {
+            builder.Append("            var field").Append(index).Append(" = ").Append(field.Storage).Append(".Read(ref reader);\n");
+            return;
+        }
         if (!field.IsArray || IsBulk(type))
         {
             builder.Append("            var field").Append(index).Append(" = ")
@@ -1591,8 +1603,8 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             builder.Append("            case UaBuiltInType.").Append(item.Key).Append(":\n                if (value.IsArray)\n                {\n");
             if (IsBulk(item.Key))
                 builder.Append("                    writer.WriteUnmanagedArray((").Append(item.Value.ClrType).Append("[]?)value.Value);\n");
-            else if (item.Key == "Guid")
-                builder.Append("                    writer.WriteGuidArray((Guid[]?)value.Value);\n");
+            else if (item.Key is "Guid" or "DateTime")
+                builder.Append("                    writer.Write").Append(item.Key).Append("Array((").Append(item.Key).Append("[]?)value.Value);\n");
             else if (item.Key is "String" or "XmlElement")
                 builder.Append("                    writer.WriteStringArray((string?[]?)value.Value);\n");
             else if (item.Key == "QualifiedName")

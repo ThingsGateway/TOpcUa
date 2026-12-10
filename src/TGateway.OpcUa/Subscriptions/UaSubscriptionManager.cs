@@ -23,10 +23,6 @@ internal sealed class UaSubscriptionManager : IDisposable
     /// 单个服务最多处理的操作数，先检查再分配结果数组。
     /// </summary>
     private readonly int _maximumOperations;
-    /// <summary>单个检查点编码缓冲最多保留4KiB，防止大快照长期占用托管堆。</summary>
-    private const int MaximumRetainedCheckpointCapacity = 4096;
-    /// <summary>仅在订阅状态锁内租出和归还，未使用持久模式时不分配缓冲。</summary>
-    private ArrayBufferWriter<byte>? _checkpointBuffer;
     /// <summary>
     /// 所有状态变更和调度共享此锁，不在锁中执行业务续体或网络发送。
     /// </summary>
@@ -45,6 +41,8 @@ internal sealed class UaSubscriptionManager : IDisposable
     private readonly UaSubscriptionOptions _options;
     /// <summary>事件项共享实际过滤范围预算；持久恢复完整验证后才替换为暂存目录的预算。</summary>
     private UaConditionScopeBudget _conditionScopes;
+    /// <summary>显式配置服务器字节上限时，共用一个重传账本；恢复成功前不替换活动账本。</summary>
+    private UaRetransmissionBudget? _retransmissionBudget;
     /// <summary>
     /// 未配置持久模式时保持空引用，普通订阅不创建存储调度或检查点缓冲。
     /// </summary>
@@ -155,9 +153,10 @@ internal sealed class UaSubscriptionManager : IDisposable
         _maximumOperations = maximumOperations;
         _diagnostics = diagnostics;
         _conditionScopes = new UaConditionScopeBudget(options.MaximumFilteredRetainEntries);
+        if (options.MaximumRetransmissionBytes > 0) _retransmissionBudget = new(options.MaximumRetransmissionBytes);
         _durableOptions = durableOptions;
         if (durableOptions != null)
-            _persistence = new UaSubscriptionPersistence(durableOptions, CaptureCheckpoint, RestoreCheckpoint, clock);
+            _persistence = new UaSubscriptionPersistence(durableOptions, WriteCheckpoint, RestoreCheckpoint, clock);
         _historyStore = historyStore is IUaHistoryCapabilitiesProvider && historyCapabilities is { AccessHistoryData: false } ? null : historyStore;
         _annotationStore = historyStore as IUaAnnotationHistoryStore;
         _historyPageSize = (historyOptions ?? new UaHistoryOptions()).PageSize;
@@ -183,7 +182,8 @@ internal sealed class UaSubscriptionManager : IDisposable
             {
                 id = Next(ref _subscriptionId);
             } while (_subscriptions.ContainsKey(id));
-            var subscription = new UaSubscriptionState(id, request.RequestHeader.AuthenticationToken, request, _options, _clock.GetTimestamp(), _diagnostics)
+            var subscription = new UaSubscriptionState(id, request.RequestHeader.AuthenticationToken, request, _options, _clock.GetTimestamp(),
+                _diagnostics, _retransmissionBudget)
                 { Owner = owner, Authorization = authorization?.ForSubscription(), ClientApplicationUri = authorization?.User.ApplicationUri };
             _subscriptions.Add(id, subscription);
             AddSessionSubscription(subscription);
@@ -980,9 +980,9 @@ internal sealed class UaSubscriptionManager : IDisposable
         Math.Min(UaEncodingLimits.Default.MaxByteStringLength, _durableOptions.MaximumSnapshotBytes));
 
     /// <summary>
-    /// 在唯一状态锁内取得所有持久订阅的同一时刻快照，写入完成后存储等待不再持有该锁。
+    /// 在唯一状态锁内将同一时刻的持久订阅写入本次提交的缓冲，存储等待在锁外完成。
     /// </summary>
-    private byte[] CaptureCheckpoint()
+    private void WriteCheckpoint(IBufferWriter<byte> output)
     {
         lock (_gate)
         {
@@ -998,35 +998,21 @@ internal sealed class UaSubscriptionManager : IDisposable
             var count = 0;
             foreach (var subscription in _subscriptions.Values) if (subscription.Durable) count++;
             var limits = CheckpointLimits;
-            var output = _checkpointBuffer ?? new ArrayBufferWriter<byte>();
-            _checkpointBuffer = null;
-            try
+            var writer = new UaBinaryWriter(output, limits);
+            writer.WriteUInt32(CheckpointVersion);
+            writer.WriteString(_addressSpace.LocalServerUri);
+            writer.WriteDateTime(_clock.GetUtcNow().UtcDateTime);
+            writer.WriteUInt32(_subscriptionId);
+            writer.WriteUInt32(_monitoredItemId);
+            writer.WriteUInt64(_selection);
+            writer.WriteInt32(count);
+            if (count != 0)
             {
-                var writer = new UaBinaryWriter(output, limits);
-                writer.WriteUInt32(CheckpointVersion);
-                writer.WriteString(_addressSpace.LocalServerUri);
-                writer.WriteDateTime(_clock.GetUtcNow().UtcDateTime);
-                writer.WriteUInt32(_subscriptionId);
-                writer.WriteUInt32(_monitoredItemId);
-                writer.WriteUInt64(_selection);
-                writer.WriteInt32(count);
-                if (count != 0)
-                {
-                    if (!_addressSpace.TryGetNode(UaNodeIds.NamespaceArray, out var namespaces)) throw UaSubscriptionSnapshot.Invalid();
-                    writer.WriteDataValue(namespaces!.Read(UaAttributeIds.Value));
-                    writer.WriteByteString(_addressSpace.DurableModelSignature(limits));
-                    foreach (var subscription in _subscriptions.Values)
-                        if (subscription.Durable) subscription.WriteCheckpoint(ref writer, _clock, now);
-                }
-                return output.WrittenSpan.ToArray();
-            }
-            finally
-            {
-                if (!_disposed && output.Capacity <= MaximumRetainedCheckpointCapacity)
-                {
-                    output.Clear();
-                    _checkpointBuffer = output;
-                }
+                if (!_addressSpace.TryGetNode(UaNodeIds.NamespaceArray, out var namespaces)) throw UaSubscriptionSnapshot.Invalid();
+                writer.WriteDataValue(namespaces!.Read(UaAttributeIds.Value));
+                writer.WriteByteString(_addressSpace.DurableModelSignature(limits));
+                foreach (var subscription in _subscriptions.Values)
+                    if (subscription.Durable) subscription.WriteCheckpoint(ref writer, _clock, now);
             }
         }
     }
@@ -1055,6 +1041,7 @@ internal sealed class UaSubscriptionManager : IDisposable
         var slots = _options.MaximumQueuedValues;
         var refreshSlots = _options.MaximumConditionRefreshEvents;
         var conditionScopes = new UaConditionScopeBudget(_options.MaximumFilteredRetainEntries);
+        var retransmissionBudget = _options.MaximumRetransmissionBytes > 0 ? new UaRetransmissionBudget(_options.MaximumRetransmissionBytes) : null;
         if (count != 0)
         {
             var namespaces = reader.ReadDataValue();
@@ -1067,7 +1054,8 @@ internal sealed class UaSubscriptionManager : IDisposable
             for (var index = 0; index < count; index++)
             {
                 var subscription = UaSubscriptionState.ReadCheckpoint(ref reader, _addressSpace, _clock, _options, _durableOptions!,
-                    downtime, _historyStore, _annotationStore != null, ref items, ref aggregates, ref slots, ref refreshSlots, conditionScopes, _diagnostics);
+                    downtime, _historyStore, _annotationStore != null, ref items, ref aggregates, ref slots, ref refreshSlots, conditionScopes,
+                    _diagnostics, retransmissionBudget);
                 if (subscription.LastSelected > selection || !restored.TryAdd(subscription.Id, subscription)) throw UaSubscriptionSnapshot.Invalid();
                 foreach (var item in subscription.Items.Values)
                     if (!identities.Add(item.Id)) throw UaSubscriptionSnapshot.Invalid();
@@ -1082,6 +1070,7 @@ internal sealed class UaSubscriptionManager : IDisposable
             _monitoredItemId = monitoredItemId;
             _selection = selection;
             _conditionScopes = conditionScopes;
+            _retransmissionBudget = retransmissionBudget;
             foreach (var subscription in restored.Values)
             {
                 if (subscription.CheckpointExpired)
@@ -1416,7 +1405,7 @@ internal sealed class UaSubscriptionManager : IDisposable
     }
 
     /// <summary>
-    /// 最终状态优先于正常通知；同会话就绪项沿用优先级和轮转次序，返回值只属于当前请求。
+    /// 最终状态优先于正常通知；按优先级轮转发布，响应使用本次提交后重新授权得到的就绪状态。
     /// </summary>
     private PublishResponse? TakeResponse(UaNodeId session, uint[] results)
     {
@@ -1440,7 +1429,7 @@ internal sealed class UaSubscriptionManager : IDisposable
         selected.LastSelected = ++_selection;
         return new PublishResponse
         {
-            SubscriptionId = selected.Id, NotificationMessage = message, MoreNotifications = selected.HasNotifications(),
+            SubscriptionId = selected.Id, NotificationMessage = message, MoreNotifications = selected.Ready,
             AvailableSequenceNumbers = selected.AvailableSequences(), Results = results
         };
     }
@@ -1744,7 +1733,6 @@ internal sealed class UaSubscriptionManager : IDisposable
             _monitoredItems = 0;
             _aggregateItems = 0;
             _queuedValues = 0;
-            _checkpointBuffer = null;
             timer = _timer;
             _timer = null;
         }

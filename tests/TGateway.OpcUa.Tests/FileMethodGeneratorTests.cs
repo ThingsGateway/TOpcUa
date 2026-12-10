@@ -41,7 +41,7 @@ public sealed class FileMethodGeneratorTests
                 }
             }
             """;
-        var compilation = CSharpCompilation.Create("TemporaryConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, References,
+        var compilation = CSharpCompilation.Create("TemporaryConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaFileMethodGenerator().AsSourceGenerator() }, new[] { new GeneratorInput("FileMethods.xml", schema) });
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics);
@@ -50,11 +50,6 @@ public sealed class FileMethodGeneratorTests
         Assert.That(source, Does.Contain("DataType = UaNodeIds.BaseDataType"));
         Assert.That(generated.Emit(Stream.Null).Diagnostics.Where(item => item.Severity == DiagnosticSeverity.Error), Is.Empty);
     }
-
-    /// <summary>只用当前运行时及真实产品引用进行Emit，不反射执行生成类型。</summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
 
     /// <summary>生成的标准签名可由普通强类型消费者绑定handler，类型身份与Byte模式保持真实合同。</summary>
     [Test]
@@ -75,7 +70,7 @@ public sealed class FileMethodGeneratorTests
                 }
             }
             """;
-        var compilation = CSharpCompilation.Create("FileConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, References,
+        var compilation = CSharpCompilation.Create("FileConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaFileMethodGenerator().AsSourceGenerator() }, new[] { new GeneratorInput("FileMethods.xml", schema) });
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics);
@@ -98,7 +93,7 @@ public sealed class FileMethodGeneratorTests
     public void InvalidFileDeclarationsFailWithoutPartialSource(string schema)
     {
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaFileMethodGenerator().AsSourceGenerator() }, new[] { new GeneratorInput("FileMethods.xml", schema) });
-        driver = driver.RunGenerators(CSharpCompilation.Create("InvalidFiles", references: References));
+        driver = driver.RunGenerators(CSharpCompilation.Create("InvalidFiles", references: GeneratorTestReferences.WithSdk));
         var result = driver.GetRunResult();
         Assert.That(result.GeneratedTrees, Is.Empty);
         Assert.That(result.Diagnostics.Select(item => item.Id), Is.EqualTo(new[] { "TGUA051" }));

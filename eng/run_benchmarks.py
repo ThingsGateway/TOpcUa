@@ -83,6 +83,9 @@ def freeze_package_references(dependencies, destination):
 def comparison_contract(root, suite):
     """执行前固定完整配对身份，策略 URI 从实际生成输入读取，防止只核对总数漏掉某个参数。"""
     expected = []
+    if suite in {"service-messages", "all"}:
+        expected.extend({"type": "ServiceMessageBenchmarks", "parameters": f"Count={count}&Service={service}", "operation": operation}
+                        for count in (1, 100, 1000) for service in ("Read", "Write") for operation in ("Encode", "Decode"))
     if suite in {"nodeid", "all"}:
         expected.extend({"type": "NodeIdFormattingBenchmarks", "parameters": "Shape=" + shape, "operation": "Format"}
                         for shape in ["Numeric0", "NumericNs", "String0", "StringNs", "Guid0", "GuidNs",
@@ -193,7 +196,7 @@ def validate_benchmark_cases(output, contract):
 def run_benchmarks():
     """默认只做 Dry 正确性检查；显式 Short/Medium 才生成可解释的测量样本。"""
     parser = argparse.ArgumentParser(description="Run a frozen-source OPC UA benchmark comparison.")
-    parser.add_argument("--suite", choices=["numeric", "datavalue", "builtin", "text", "diagnostic", "security", "identity", "certificate", "nodeid", "strings", "node-decode", "segmented-scalar", "string-lifetime", "opaque-decode", "localized", "event-fields", "union", "all"], default="all")
+    parser.add_argument("--suite", choices=["numeric", "datavalue", "builtin", "text", "diagnostic", "security", "identity", "certificate", "nodeid", "strings", "node-decode", "segmented-scalar", "string-lifetime", "opaque-decode", "localized", "event-fields", "union", "service-messages", "all"], default="all")
     parser.add_argument("--job", choices=["Dry", "Quick", "Short", "Medium"], default="Dry")
     parser.add_argument("--preflight-only", action="store_true", help="Validate every text input without running a performance job; requires --suite text.")
     parser.add_argument("--input", action="append", default=[], help="Run an explicitly named builtin/text input; the manifest retains this subset scope.")
@@ -315,7 +318,7 @@ def run_benchmarks():
                    "segmented-scalar": "*SegmentedScalarDecodingBenchmarks*", "string-lifetime": "*StringLifetimeDecodingBenchmarks*",
                    "opaque-decode": "*OpaqueNodeIdDecodingBenchmarks*",
                    "localized": "*LocalizedTextDecodingBenchmarks*", "event-fields": "*EventFieldDecodingBenchmarks*",
-                   "union": "*UnionValueBenchmarks*", "all": "*Benchmarks*"}
+                   "union": "*UnionValueBenchmarks*", "service-messages": "*ServiceMessageBenchmarks*", "all": "*Benchmarks*"}
         job_arguments = ["--job", "Short" if args.job == "Quick" else args.job]
         if args.job == "Quick":
             job_arguments.extend(["--launchCount", "1", "--warmupCount", "3", "--iterationCount", "5", "--iterationTime", "100"])

@@ -13,17 +13,10 @@ using TGateway.OpcUa.Generators;
 namespace TGateway.OpcUa.Tests;
 
 /// <summary>
-/// 实际Roslyn增量驱动约束业务JSON字段调用目标及成员冲突，不反射执行生成程序集。
+/// 验证生成的业务 JSON 字段读写绑定及同名成员的编译诊断。
 /// </summary>
 public sealed class BusinessJsonGenerationTests
 {
-    /// <summary>
-    /// 引用当前运行包的真实框架和产品契约，不复制API替身。
-    /// </summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
     /// <summary>
     /// 别名、矩阵和可选字段共同触发静态JSON发射，身份来自明确的业务模型声明。
     /// </summary>
@@ -50,7 +43,7 @@ public sealed class BusinessJsonGenerationTests
     [Test]
     public void ChangedModelRecompilesDirectJsonFieldsAndMatrixShape()
     {
-        var compilation = CSharpCompilation.Create("BusinessJsonConsumer", references: References,
+        var compilation = CSharpCompilation.Create("BusinessJsonConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var original = new GeneratorInput("Business.NodeSet2.xml", Schema);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() }, new[] { original });
@@ -106,7 +99,7 @@ public sealed class BusinessJsonGenerationTests
             "body" => Schema.Replace("Name=\"Count\"", "Name=\"UaBody\"", StringComparison.Ordinal),
             _ => throw new InvalidOperationException("Unknown JSON collision scenario.")
         };
-        var compilation = CSharpCompilation.Create("InvalidBusinessJsonConsumer", references: References,
+        var compilation = CSharpCompilation.Create("InvalidBusinessJsonConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() },
             new[] { new GeneratorInput("Business.NodeSet2.xml", source) });

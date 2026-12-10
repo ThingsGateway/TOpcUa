@@ -18,11 +18,6 @@ public sealed class UserManagementGeneratorTests
 {
     /// <summary>测试消费生产AdditionalFile原文，不另造一份只为测试成立的标准声明。</summary>
     private static readonly string Schema = ReadSchema();
-    /// <summary>编译仅借用正式程序集元数据，不反射执行业务或生成代码。</summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
     /// <summary>四方法完整选择位和准确CLR参数必须可静态编译，目录中的属性/参数类型也同时参与编译。</summary>
     [Test]
     public void GeneratedUserCatalogAndAllFourClientMethodsCompileAgainstThePublicProtocolTypes()
@@ -59,7 +54,7 @@ public sealed class UserManagementGeneratorTests
                 }
             }
             """;
-        var compilation = CSharpCompilation.Create("UserConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, References,
+        var compilation = CSharpCompilation.Create("UserConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var driver = Driver(Schema).RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         Assert.That(diagnostics, Is.Empty); Assert.That(driver.GetRunResult().GeneratedTrees, Has.Length.EqualTo(3));
@@ -90,7 +85,7 @@ public sealed class UserManagementGeneratorTests
     [TestCaseSource(nameof(InvalidSchemas))]
     public void InvalidDeclarationsProduceOnlyTheDedicatedUserManagementDiagnostic(string schema)
     {
-        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidUsers", references: References)).GetRunResult();
+        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidUsers", references: GeneratorTestReferences.WithSdk)).GetRunResult();
         Assert.That(result.GeneratedTrees, Is.Empty); Assert.That(result.Diagnostics.Select(item => item.Id), Is.EqualTo(new[] { "TGUA068" }));
     }
 
@@ -100,7 +95,7 @@ public sealed class UserManagementGeneratorTests
     {
         var first = new GeneratorInput("UserManagement.xml", Schema); var bad = new GeneratorInput("UserManagement.xml", "<UserManagement/>");
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaUserManagementGenerator().AsSourceGenerator() }, new[] { first });
-        var compilation = CSharpCompilation.Create("IncrementalUsers", references: References);
+        var compilation = CSharpCompilation.Create("IncrementalUsers", references: GeneratorTestReferences.WithSdk);
         driver = driver.RunGenerators(compilation); Assert.That(driver.GetRunResult().GeneratedTrees, Has.Length.EqualTo(3));
         driver = driver.ReplaceAdditionalText(first, bad).RunGenerators(compilation);
         Assert.That(driver.GetRunResult().GeneratedTrees, Is.Empty); Assert.That(driver.GetRunResult().Diagnostics.Single().Id, Is.EqualTo("TGUA068"));

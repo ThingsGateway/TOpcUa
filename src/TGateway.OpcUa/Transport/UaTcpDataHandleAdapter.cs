@@ -76,12 +76,21 @@ internal sealed class UaTcpDataHandleAdapter : DeviceSingleStreamDataHandleAdapt
     {
         if (_failed || byteBlock.BytesRemaining < 8)
             return FilterResult.Cache;
-        Span<byte> headerBytes = stackalloc byte[8];
-        byteBlock.TotalSequence.Slice(byteBlock.BytesRead, 8).CopyTo(headerBytes);
+        var unread = byteBlock.TotalSequence;
+        if (byteBlock.BytesRead != 0)
+            unread = unread.Slice(byteBlock.BytesRead);
+        var first = unread.First;
         UaTcpHeader header;
         try
         {
-            header = UaTcpHeader.Read(headerBytes, _maximumLength);
+            if (first.Length >= 8)
+                header = UaTcpHeader.Read(first.Span, _maximumLength);
+            else
+            {
+                Span<byte> headerBytes = stackalloc byte[8];
+                unread.Slice(0, headerBytes.Length).CopyTo(headerBytes);
+                header = UaTcpHeader.Read(headerBytes, _maximumLength);
+            }
         }
         catch (UaException exception)
         {
@@ -97,10 +106,9 @@ internal sealed class UaTcpDataHandleAdapter : DeviceSingleStreamDataHandleAdapt
         }
         if (byteBlock.BytesRemaining < header.Length)
             return FilterResult.Cache;
-        var frame = byteBlock.TotalSequence.Slice(byteBlock.BytesRead, header.Length);
         ReadOnlyMemory<byte> bytes;
-        if (frame.IsSingleSegment)
-            bytes = frame.First;
+        if (first.Length >= header.Length)
+            bytes = first[..header.Length];
         else
         {
             if (_receiveBuffer == null || _receiveBuffer.Length < header.Length)
@@ -109,7 +117,7 @@ internal sealed class UaTcpDataHandleAdapter : DeviceSingleStreamDataHandleAdapt
                     Math.Max(header.Length, (_receiveBuffer?.LongLength ?? 0) * 2));
                 _receiveBuffer = GC.AllocateUninitializedArray<byte>(capacity);
             }
-            frame.CopyTo(_receiveBuffer);
+            unread.Slice(0, header.Length).CopyTo(_receiveBuffer);
             bytes = _receiveBuffer.AsMemory(0, header.Length);
         }
         byteBlock.BytesRead += header.Length;

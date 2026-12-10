@@ -4,7 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace TGateway.OpcUa;
 
 /// <summary>
-/// 携带 UA 状态码的协议或服务异常，诊断文字使用英文。
+/// 报告 OPC UA 协议或服务失败，调用方可通过 <see cref="StatusCode"/> 识别原因。
 /// </summary>
 [SuppressMessage("Roslynator", "RCS1194:Implement exception constructors", Justification = "UA 协议异常必须携带状态码，通用构造函数无法建立该合同。")]
 public sealed class UaException : Exception
@@ -18,7 +18,7 @@ public sealed class UaException : Exception
     public bool IsServiceResponse { get; internal init; }
 
     /// <summary>
-    /// 构造带状态的错误，不丢失原始故障链。
+    /// 保存 UA 状态码、诊断消息和引发错误的底层异常。
     /// </summary>
     public UaException(uint statusCode, string message, Exception? innerException = null) : base(message, innerException)
     {

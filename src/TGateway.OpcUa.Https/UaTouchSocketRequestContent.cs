@@ -7,7 +7,7 @@ using TouchSocket.Http;
 
 namespace TGateway.OpcUa.Https;
 
-/// <summary>直接借用上层已编码正文写入TouchSocket管线，不再物化第二份完整请求或接管内容所有权。</summary>
+/// <summary>将调用方持有的已编码正文直接写入 TouchSocket 管线，正文在发送完成前保持有效。</summary>
 internal sealed class UaTouchSocketRequestContent : HttpContent
 {
     /// <summary>调用方的消息在发送完成前持有内容，当前包装仅同步或异步借用。</summary>

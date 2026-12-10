@@ -157,7 +157,7 @@ public sealed class NodeDynamicValueTests
         Assert.That((await client.ReadAsync(request, timeout.Token)).Results![0].Value!.Value.Value, Is.EqualTo(new[] { 10 }));
     }
 
-    /// <summary>独立真实变量使用同一生产构造和模型安装入口，测试不通过反射注入节点状态。</summary>
+    /// <summary>向地址空间添加使用给定值秩和读写选项的 Int32 变量。</summary>
     private static UaNode Variable(UaAddressSpace space, UaNodeOptions options, int rank = UaValueRanks.Scalar)
     {
         var node = new UaNode(new UaNodeId("dynamic-value", 1), NodeClass.Variable, new UaQualifiedName(1, "Dynamic"), new UaLocalizedText("Dynamic"),

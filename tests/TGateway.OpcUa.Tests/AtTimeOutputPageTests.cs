@@ -92,12 +92,41 @@ public sealed class AtTimeOutputPageTests
         Assert.That(remainder.DataValues[0].Value!.Value.GetDouble(), Is.EqualTo(2));
     }
 
+    /// <summary>规则双时标页只需一列数值，中途偏离时保留完整前缀；修改任一解码结果都不应影响其他页。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void BinaryAtTimePagePreservesBothTimestampsAndIndependentValues(bool irregularServerTime)
+    {
+        const int count = 1000;
+        var values = Enumerable.Range(0, count).Select(i =>
+        {
+            var time = Origin.AddTicks(-7L * i);
+            return new UaDataValue(UaVariant.FromDouble(i == 0 ? -0d : i + 0.5),
+                UaStatusCodes.Uncertain, time, irregularServerTime && i == count / 2 ? time.AddTicks(1) : time, 3, 5);
+        }).ToArray();
+        var wire = UaMessageEncoding.EncodeExtension(new HistoryData { DataValues = values });
+        var independent = (HistoryData)UaMessageEncoding.DecodeExtension(wire)!;
+        var start = GC.GetAllocatedBytesForCurrentThread();
+        var decoded = (HistoryData)UaMessageEncoding.DecodeExtension(wire)!;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+        if (!irregularServerTime)
+            Assert.That(allocated, Is.LessThan(16_000), "The regular two-timestamp page exceeded its allocation budget.");
+        Assert.That(decoded.DataValues, Is.EqualTo(values));
+        Assert.That(UaMessageEncoding.EncodeExtension(decoded).Body, Is.EqualTo(wire.Body));
+
+        var replacement = new UaDataValue(UaVariant.FromInt32(42));
+        decoded.DataValues![1] = replacement;
+        Assert.That(independent.DataValues, Is.EqualTo(values));
+        values[1] = replacement;
+        Assert.That(decoded.DataValues, Is.EqualTo(values));
+    }
+
     /// <summary>原始连续数据库超过两个500条页，计数能证明组合器未截断原始输入。</summary>
     private static UaDataValue[] Database() => Enumerable.Range(0, 1200).Select(static index =>
         new UaDataValue(UaVariant.FromDouble(index), SourceTimestamp: Origin.AddSeconds(index), ServerTimestamp: Origin.AddSeconds(index))).ToArray();
 
     /// <summary>完整解码实际扩展正文，续页与首次页使用相同断言路径。</summary>
-    private static UaDataValue[] Decode(HistoryReadResult result)
+    private static UaHistoryValues Decode(HistoryReadResult result)
     {
         Assert.That(result.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var body = UaMessageEncoding.DecodeExtension(result.HistoryData);
@@ -106,7 +135,7 @@ public sealed class AtTimeOutputPageTests
     }
 
     /// <summary>逐点比较数值、来源时刻和好品质，避免只校验条数遗漏错序或插值错误。</summary>
-    private static void AssertValues(UaDataValue[] actual, DateTime[] times)
+    private static void AssertValues(UaHistoryValues actual, DateTime[] times)
     {
         Assert.That(actual, Has.Length.EqualTo(times.Length));
         for (var index = 0; index < times.Length; index++)

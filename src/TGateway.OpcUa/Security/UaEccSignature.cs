@@ -38,19 +38,18 @@ internal static class UaEccSignature
     }
 
     /// <summary>
-    /// 分段摘要精确证书字节和会话挑战，避免额外拼接完整链及nonce的大数组。
+    /// 会话策略决定 ECDSA 算法。在线上省略算法字段，对精确证书字节和挑战分段求摘要。
     /// </summary>
     internal static SignatureData SignApplication(ECDsa key, ReadOnlySpan<byte> certificate, ReadOnlySpan<byte> nonce, UaEccSecurityPolicy policy)
     {
         policy.ValidateSignatureKey(key);
         Span<byte> digest = stackalloc byte[policy.DigestLength];
         HashApplication(certificate, nonce, digest, policy);
-        return new SignatureData { Algorithm = policy.SignatureUri,
-            Signature = key.SignHash(digest, DSASignatureFormat.IeeeP1363FixedFieldConcatenation) };
+        return new SignatureData { Signature = key.SignHash(digest, DSASignatureFormat.IeeeP1363FixedFieldConcatenation) };
     }
 
     /// <summary>
-    /// 标准算法身份和完整挑战必须一致；失败不能由调用方当作认证成功或续命依据。
+    /// 对端可省略算法或给出已协商的策略 URI；两种表示都须通过同一曲线、摘要、签名长度和挑战验证。
     /// </summary>
     internal static void VerifyApplication(ECDsa key, SignatureData? signature, ReadOnlySpan<byte> certificate,
         ReadOnlySpan<byte> nonce, UaEccSecurityPolicy policy)
@@ -60,7 +59,8 @@ internal static class UaEccSignature
         HashApplication(certificate, nonce, digest, policy);
         try
         {
-            if (signature?.Algorithm != policy.SignatureUri || signature.Signature?.Length != key.KeySize / 8 * 2
+            if (signature?.Signature?.Length != key.KeySize / 8 * 2
+                || !string.IsNullOrEmpty(signature.Algorithm) && signature.Algorithm != policy.Uri
                 || !key.VerifyHash(digest, signature.Signature, DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
                 throw new UaException(UaStatusCodes.BadApplicationSignatureInvalid, "The ECDSA application signature does not match its certificate and nonce.");
         }

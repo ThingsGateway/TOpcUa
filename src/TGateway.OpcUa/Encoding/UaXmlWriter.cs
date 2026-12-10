@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -340,14 +341,28 @@ public sealed class UaXmlWriter : IDisposable
     public void WriteArray<T>(string name, T[]? values, Action<UaXmlWriter, T> writeElement, string namespaceUri = UaXmlNames.TypesNamespace)
     {
         ArgumentNullException.ThrowIfNull(writeElement);
-        if (values != null && values.Length > Limits.MaxArrayLength)
-            throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The XML array exceeds its element limit.");
-        StartElement(name, namespaceUri);
-        if (values == null)
-            WriteNull();
-        else
+        StartArray(name, namespaceUri, values?.Length);
+        if (values != null)
             foreach (var value in values) writeElement(this, value);
         EndElement();
+    }
+
+    /// <summary>完整页按索引逐项编码，仍校验元素数、空字段和 XML 命名空间。</summary>
+    internal void WriteList<T>(string name, IReadOnlyList<T>? values, Action<UaXmlWriter, T> writeElement)
+    {
+        StartArray(name, UaXmlNames.TypesNamespace, values?.Count);
+        if (values != null)
+            for (var i = 0; i < values.Count; i++) writeElement(this, values[i]);
+        EndElement();
+    }
+
+    /// <summary>在写元素前检查数组限额，并为缺失数组写入 XML 空标记。</summary>
+    private void StartArray(string name, string namespaceUri, int? count)
+    {
+        if (count > Limits.MaxArrayLength)
+            throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The XML array exceeds its element limit.");
+        StartElement(name, namespaceUri);
+        if (count == null) WriteNull();
     }
 
     /// <summary>

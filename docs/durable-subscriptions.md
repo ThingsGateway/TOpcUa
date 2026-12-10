@@ -37,6 +37,14 @@ await server.SaveSubscriptionCheckpointAsync(cancellationToken);
 
 检查点保存不是逐请求日志。异常进程终止后仅保证恢复最后一次成功提交的内容；提交后尚未保存的采样、确认、删除或配置可能丢失或重复。默认保存周期为 1 秒，可按业务选择显式提交。运行时不为每次普通采样执行磁盘 I/O。
 
+### 重传额度
+
+在 `UaServer.SubscriptionOptions` 中，`MaximumRetransmissionBytesPerSubscription` 控制单个订阅的重传额度，`MaximumRetransmissionBytes` 控制服务器上全部订阅的共享额度。单位是逻辑保留字节，包含通知正文、重传索引及授权记录。两项默认均为零，表示关闭相应的字节限制。`MaximumRetransmissionMessages` 继续限制每个订阅的条数，默认为 128。
+
+新消息需要腾出空间时，服务器按发送顺序淘汰该订阅最旧的未确认消息。即使释放该订阅全部旧消息也容纳不了新消息时，服务器保留旧消息并正常发布新消息。客户端可从 Publish 响应的 `AvailableSequenceNumbers` 查看当前可重传序号。请求已淘汰或未保留的序号时，Republish 返回 `BadMessageNotAvailable`。
+
+进程重启后，服务器用当前的单订阅和共享额度核验检查点中的未确认消息。下调额度可能导致仍有效的检查点整体恢复失败。
+
 ## 恢复合同
 
 保存内容包含稳定所有者键、原订阅与监控句柄、修订配置、计时余量、触发关联、数据/事件队列、溢出位置、原 EventId、聚合网格与原始输入，以及未确认消息的原序号、时间和独占正文。不保存 Session Token、密码、私钥、连接、回调或在途历史读取器。

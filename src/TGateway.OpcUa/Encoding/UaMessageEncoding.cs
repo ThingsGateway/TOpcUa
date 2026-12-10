@@ -120,7 +120,7 @@ public static class UaMessageEncoding
     }
 
     /// <summary>
-    /// 标准请求同步借用头快照，外部请求保留原独占模型合同；成功后由发送者归还输出缓冲。
+    /// 标准请求直接编码头快照，外部请求使用独立的请求头对象。发送者负责归还返回的缓冲区。
     /// </summary>
     internal static ByteBlock EncodeRequestBuffer(IUaServiceRequest request, in UaRequestHeaderSnapshot requestHeader, UaEncodingLimits? limits = null)
     {
@@ -138,7 +138,7 @@ public static class UaMessageEncoding
         }
     }
 
-    /// <summary>普通和有预算输出共用唯一请求编码入口，保留生成快照与外部请求独占头的原合同。</summary>
+    /// <summary>将请求写入指定缓冲区。生成模型直接编码请求头快照，外部实现取得独立的请求头对象。</summary>
     internal static void WriteRequest(IUaServiceRequest request, in UaRequestHeaderSnapshot requestHeader,
         IBufferWriter<byte> output, UaEncodingLimits? limits = null)
     {
@@ -231,6 +231,15 @@ public static class UaMessageEncoding
     {
         if (value.EncodingId.Kind != 0 || value.EncodingId.NamespaceIndex != 0)
             return null;
+        if (value.Encoding == UaExtensionObjectEncodings.Binary && value.EncodingId.NumericIdentifier == UaBinaryEncodingIds.HistoryData
+            && value.DeferredBody is { } bodyOwner && bodyOwner.TryGetPrivateArray(out var privateBytes)
+            && UaIndexedHistoryValues.CanIndex(privateBytes.Span))
+            return new HistoryData { DataValues = UaIndexedHistoryValues.Read(privateBytes, limits, bodyOwner.TextCache) };
+        if (value.Encoding == UaExtensionObjectEncodings.Binary
+            && value.EncodingId.NumericIdentifier == UaBinaryEncodingIds.HistoryModifiedData
+            && (limits == null || ReferenceEquals(limits, UaEncodingLimits.Default))
+            && value.DeferredBody?.History is { } history)
+            return history.Decode(value.DeferredBody.TextCache);
         if (value.Encoding == UaExtensionObjectEncodings.Binary && value.DeferredBody?.Sparse is { } sparse)
         {
             if (sparse.Length > (limits ?? UaEncodingLimits.Default).MaxMessageLength)

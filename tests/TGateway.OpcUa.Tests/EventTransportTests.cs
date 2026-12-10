@@ -296,7 +296,7 @@ public sealed class EventTransportTests
     /// </summary>
     private static UaExtensionObject FilterReference(uint index) => UaMessageEncoding.EncodeExtension(new ElementOperand { Index = index });
     /// <summary>
-    /// 可空和非空参数都通过标准 LiteralOperand 编码，不借测试入口写入已编译状态。
+    /// 将给定的 Variant 编码为事件过滤器使用的 LiteralOperand。
     /// </summary>
     private static UaExtensionObject FilterLiteral(UaVariant value) => UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = value });
 }

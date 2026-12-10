@@ -49,13 +49,13 @@ public sealed class UaNamespaceMetadataGenerator : IIncrementalGenerator
             using var source = new StringReader(texts[0]);
             using var reader = XmlReader.Create(source, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             var root = XElement.Load(reader);
-            if (root.Name != "NamespaceMetadata" || root.HasAttributes || HasText(root))
+            if (root.Name != "NamespaceMetadata" || root.HasAttributes || UaModelDeclaration.HasText(root))
                 throw new InvalidOperationException("The namespace metadata root is invalid.");
             var fields = root.Elements("Field").ToArray();
             var method = root.Element("Method");
             if (fields.Length != Contracts.Length || root.Elements().Count() != Contracts.Length + 1 || method == null
                 || method.Attributes().Count() != 3 || (string?)method.Attribute("Name") != "ExportNamespace"
-                || (string?)method.Attribute("Inputs") != "0" || (string?)method.Attribute("Outputs") != "0" || method.HasElements || HasText(method))
+                || (string?)method.Attribute("Inputs") != "0" || (string?)method.Attribute("Outputs") != "0" || method.HasElements || UaModelDeclaration.HasText(method))
                 throw new InvalidOperationException("The namespace metadata field set or export method is incomplete.");
             var model = new StringBuilder("#nullable enable\nusing System;\nusing TGateway.OpcUa.Protocol;\nnamespace TGateway.OpcUa;\n\n/// <summary>独立命名空间元数据配置，安装及返回边界复制可变数组和角色正文。</summary>\npublic sealed record UaNamespaceMetadata\n{\n");
             var layout = new StringBuilder("#nullable enable\nusing System;\nusing TGateway.OpcUa.Protocol;\nnamespace TGateway.OpcUa;\n\n/// <summary>Part5字段的唯一编译期目录，配置、节点和客户端共用准确线形状。</summary>\ninternal static class UaNamespaceMetadataLayout\n{\n    /// <summary>必选和可选属性保留独立标准类型、占位及namespace0实例身份。</summary>\n    internal static readonly UaNamespaceMetadataField[] Fields = new UaNamespaceMetadataField[]\n    {\n");
@@ -63,7 +63,7 @@ public sealed class UaNamespaceMetadataGenerator : IIncrementalGenerator
             for (var index = 0; index < fields.Length; index++)
             {
                 var field = fields[index];
-                if (field.Name != "Field" || field.Attributes().Count() != 5 || field.HasElements || HasText(field)
+                if (field.Name != "Field" || field.Attributes().Count() != 5 || field.HasElements || UaModelDeclaration.HasText(field)
                     || field.Attributes().Any(attribute => attribute.Name.LocalName is not ("Name" or "Type" or "Rank" or "Optional" or "Description")))
                     throw new InvalidOperationException("A namespace metadata field contains unknown content.");
                 var name = (string?)field.Attribute("Name"); var type = (string?)field.Attribute("Type");
@@ -118,9 +118,6 @@ public sealed class UaNamespaceMetadataGenerator : IIncrementalGenerator
             output.ReportDiagnostic(Diagnostic.Create(InvalidSchema, Location.None, exception.Message));
         }
     }
-
-    /// <summary>严格元素只允许格式空白，防止未识别正文进入成功生成结果。</summary>
-    private static bool HasText(XElement value) => value.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value));
     /// <summary>中文说明转为合法XML文档，不允许输入截断生成源码的注释。</summary>
     private static string Escape(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 }

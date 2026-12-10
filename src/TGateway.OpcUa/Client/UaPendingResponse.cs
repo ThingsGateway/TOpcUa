@@ -6,7 +6,8 @@ namespace TGateway.OpcUa;
 internal readonly struct UaPendingResponse
 {
     /// <summary>泛型适配器只创建一次委托，具体模型继续由调用方提供的静态解码器产生。</summary>
-    private delegate IUaServiceResponse ReadResponse(ref UaBinaryReader reader, uint encoding, uint handle, Delegate decoder);
+    private delegate IUaServiceResponse? ReadResponse(ref UaBinaryReader reader, uint encoding, uint handle,
+        Delegate decoder, out UaException? serviceError);
 
     /// <summary>保存请求对应的原始解码器和不捕获请求状态的泛型入口。</summary>
     private readonly Delegate _decoder;
@@ -39,10 +40,12 @@ internal readonly struct UaPendingResponse
         => new(encoding, handle, decoder, Decode<T>, session, wait);
 
     /// <summary>在输入仍有效时完成服务身份、正文和尾随字节验证。</summary>
-    internal IUaServiceResponse Read(ref UaBinaryReader reader) => _read(ref reader, _encoding, _handle, _decoder);
+    internal IUaServiceResponse? Read(ref UaBinaryReader reader, out UaException? serviceError)
+        => _read(ref reader, _encoding, _handle, _decoder, out serviceError);
 
     /// <summary>恢复登记时的泛型委托，由客户端共用的校验入口返回完整响应。</summary>
-    private static IUaServiceResponse Decode<T>(ref UaBinaryReader reader, uint encoding, uint handle, Delegate decoder)
+    private static IUaServiceResponse? Decode<T>(ref UaBinaryReader reader, uint encoding, uint handle, Delegate decoder,
+        out UaException? serviceError)
         where T : IUaServiceResponse
-        => UaClient.DecodeResponse(ref reader, encoding, handle, (UaResponseDecoder<T>)decoder);
+        => UaClient.ReadResponse(ref reader, encoding, handle, (UaResponseDecoder<T>)decoder, out serviceError);
 }

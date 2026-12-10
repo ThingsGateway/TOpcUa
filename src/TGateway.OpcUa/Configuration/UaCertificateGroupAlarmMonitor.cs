@@ -36,7 +36,7 @@ internal sealed class UaCertificateGroupAlarmMonitor
     private bool _stopped;
     /// <summary>后台评估失败显式累计；容量或所有权错误不能被报告为正常。</summary>
     private long _failures;
-    /// <summary>供宿主诊断实际后台失败，不通过日志文案驱动监视器。</summary>
+    /// <summary>监视器运行期间累计的后台告警评估失败次数。</summary>
     internal long FailureCount => Interlocked.Read(ref _failures);
 
     /// <summary>检查调度预算后只保存生命周期依赖，安装成功前不创建TimerX。</summary>

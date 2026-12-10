@@ -53,12 +53,7 @@ public class BuiltInBinaryBenchmarks
     public void Setup()
     {
         BenchmarkReference.Verify();
-        _context = Opc.Ua.ServiceMessageContext.CreateEmpty(new BenchmarkTelemetry());
-        _context.MaxArrayLength = _limits.MaxArrayLength;
-        _context.MaxMessageSize = _limits.MaxMessageLength;
-        _context.MaxStringLength = _limits.MaxByteStringLength;
-        _context.MaxByteStringLength = _limits.MaxByteStringLength;
-        _context.MaxEncodingNestingLevels = _limits.MaxDepth;
+        _context = BenchmarkReference.CreateContext(_limits);
         var official = OfficialEncode();
         var candidate = FoundationEncode();
         if (!official.Span.SequenceEqual(candidate.Span))

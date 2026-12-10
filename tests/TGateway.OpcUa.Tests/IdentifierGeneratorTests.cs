@@ -21,16 +21,6 @@ public sealed class IdentifierGeneratorTests
     private const uint ExpectedFailureStatus = 0x80340000u;
 
     /// <summary>
-    /// 编译仅消费运行时已经提供的框架程序集和真实 UaNodeId，不反射调用生成代码。
-    /// </summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(System.IO.Path.PathSeparator)
-        .Append(typeof(UaNodeId).Assembly.Location)
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path))
-        .ToArray();
-
-    /// <summary>
     /// 位模式、带符号秩、NodeId 与数值目录可以在真实 C# 常量表达式和 switch 中使用。
     /// </summary>
     [Test]
@@ -60,7 +50,7 @@ public sealed class IdentifierGeneratorTests
             }
             """;
         var compilation = CSharpCompilation.Create("IdentifierConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) },
-            References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            GeneratorTestReferences.WithSdk, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaProtocolGenerator().AsSourceGenerator() },
             new[] { new GeneratorInput("StandardIdentifiers.xml", identifiers) });
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics);
@@ -92,7 +82,7 @@ public sealed class IdentifierGeneratorTests
     [TestCase("<!DOCTYPE Identifiers [<!ENTITY external SYSTEM 'file:///not-readable'>]><Identifiers>&external;</Identifiers>", TestName = "IdentifierInput_ExternalEntity")]
     public void InvalidIdentifierInputsProduceAnError(string identifiers)
     {
-        var compilation = CSharpCompilation.Create("InvalidIdentifierConsumer", references: References,
+        var compilation = CSharpCompilation.Create("InvalidIdentifierConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaProtocolGenerator().AsSourceGenerator() },
             new[] { new GeneratorInput("StandardIdentifiers.xml", identifiers) });

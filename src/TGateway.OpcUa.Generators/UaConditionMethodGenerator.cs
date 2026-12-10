@@ -41,7 +41,7 @@ public sealed class UaConditionMethodGenerator : IIncrementalGenerator
             using var source = new StringReader(texts[0]);
             using var reader = XmlReader.Create(source, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             var root = XElement.Load(reader);
-            if (root.Name != "ConditionMethods" || root.HasAttributes || !root.HasElements || HasText(root))
+            if (root.Name != "ConditionMethods" || root.HasAttributes || !root.HasElements || UaModelDeclaration.HasText(root))
                 throw new InvalidOperationException("Expected a nonempty ConditionMethods declaration.");
             var names = new HashSet<string>(StringComparer.Ordinal);
             var bindings = new StringBuilder();
@@ -49,7 +49,7 @@ public sealed class UaConditionMethodGenerator : IIncrementalGenerator
             foreach (var element in root.Elements())
             {
                 output.CancellationToken.ThrowIfCancellationRequested();
-                if (element.Name != "Method" || element.Attributes().Count() != 3 || HasText(element))
+                if (element.Name != "Method" || element.Attributes().Count() != 3 || UaModelDeclaration.HasText(element))
                     throw new InvalidOperationException("A condition method has unknown or missing metadata.");
                 var owner = Identifier(element, "Owner");
                 var name = Identifier(element, "Name");
@@ -66,7 +66,7 @@ public sealed class UaConditionMethodGenerator : IIncrementalGenerator
                 var parameterNames = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var argument in element.Elements())
                 {
-                    if (argument.Name != "Input" && argument.Name != "Output" || argument.HasElements || HasText(argument)
+                    if (argument.Name != "Input" && argument.Name != "Output" || argument.HasElements || UaModelDeclaration.HasText(argument)
                         || argument.Attributes().Count() != 3)
                         throw new InvalidOperationException("Invalid condition method parameter metadata.");
                     var argumentName = Identifier(argument, "Name");
@@ -161,13 +161,10 @@ public sealed class UaConditionMethodGenerator : IIncrementalGenerator
     private static string Identifier(XElement element, string attribute)
     {
         var value = (string?)element.Attribute(attribute);
-        if (string.IsNullOrEmpty(value) || value![0] == '@' || !SyntaxFacts.IsValidIdentifier(value) || SyntaxFacts.GetKeywordKind(value) != SyntaxKind.None)
+        if (!UaModelDeclaration.IsIdentifier(value))
             throw new InvalidOperationException("A condition declaration contains an invalid identifier.");
         return value!;
     }
-
-    /// <summary>非空文本不得被静默丢弃，避免拼错的参数声明看似成功。</summary>
-    private static bool HasText(XElement element) => element.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value));
 
     /// <summary>中文用途说明只作为XML注释文本输出，不允许结束标签注入生成源码。</summary>
     private static string EscapeComment(string value) => value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");

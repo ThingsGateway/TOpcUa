@@ -45,9 +45,7 @@ public sealed partial class UaUserManagementClient
         token.ThrowIfCancellationRequested();
         if (response.ResponseHeader == null) throw InvalidResponse(); RequireGood(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } results || results[0] == null) throw InvalidResponse(); var result = results[0]; RequireGood(result.StatusCode);
-        if (result.InputArgumentResults is { Length: > 0 } statuses && statuses.Length != inputs.Length
-            || result.InputArgumentDiagnosticInfos is { Length: > 0 } diagnostics && diagnostics.Length != inputs.Length
-            || result.OutputArguments is { Length: > 0 }) throw InvalidResponse();
+        if (!result.MatchesInputCount(inputs.Length) || result.OutputArguments is { Length: > 0 }) throw InvalidResponse();
         if (result.InputArgumentResults != null) foreach (var status in result.InputArgumentResults) RequireGood(status);
     }
 
@@ -102,6 +100,6 @@ public sealed partial class UaUserManagementClient
     }
     /// <summary>逐项坏状态保留远端实际状态，成功细分类状态仍可正常读取。</summary>
     private static void RequireGood(uint status) { if ((status & UaStatusCodeMasks.Severity) != 0) throw new UaException(status, "The user management service failed."); }
-    /// <summary>损坏响应拒绝本次操作，不用反射或宽松类型转换兜底。</summary>
+    /// <summary>用户管理响应的字段类型、数量或取值不符合协议时，向调用方报告 BadDecodingError。</summary>
     private static UaException InvalidResponse() => new(UaStatusCodes.BadDecodingError, "The user management response violates its standard contract.");
 }

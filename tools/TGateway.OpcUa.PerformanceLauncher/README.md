@@ -38,7 +38,7 @@ dotnet run --project tools/TGateway.OpcUa.PerformanceLauncher -c Release --no-bu
 
 ## 场景目录
 
-目录包含 17 类微基准的 2,598 个操作与参数组合，以及 206 个 TCP 业务与批量组合。输入 `/GuidRandom` 可选择每批 1 个或 256 个节点的随机 GUID 解码，两种规模均轮转 4,096 个确定性输入。每个 TCP 条目可选择 `None`，或三种 RSA 策略各自的 `Sign`、`SignAndEncrypt`，共七种安全配置。缺少外部元数据的八个 RawData 解码组合与原基准保持相同的排除范围。
+目录包含 18 类微基准的 2,610 个操作与参数组合，以及 212 个 TCP 业务与批量组合。输入 `/ServiceMessage` 可选择单点或批量标准读写请求的 Binary 编解码。输入 `/GuidRandom` 可选择每批 1 个或 256 个节点的随机 GUID 解码，两种规模均轮转 4,096 个确定性输入。每个 TCP 条目可选择 `None`，或三种 RSA 策略各自的 `Sign`、`SignAndEncrypt`，共七种安全配置。缺少外部元数据的八个 RawData 解码组合与原基准保持相同的排除范围。
 
 使用 `--list` 输出全部编号。启动器显示场景状态、PID 和完成次数，性能指标由附加的专业分析器采集。TCP 证书使用启动目录的 `profiles/` 下独立临时子目录，场景结束时清理；`--output <目录>` 可指定其位置。
 

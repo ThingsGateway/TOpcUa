@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace TGateway.OpcUa.Generators;
 
-/// <summary>已验证模型批次共用的编译期索引，整批输出结束即释放，不持有Compilation或符号。</summary>
+/// <summary>索引已链接类型的 CLR 归属与子类型闭包，单文件输出只持有其引用范围。</summary>
 internal sealed class UaTypedModelIndex
 {
     /// <summary>完整URI身份到类型定义的索引，构造后各模型输出只读使用。</summary>
@@ -37,5 +37,33 @@ internal sealed class UaTypedModelIndex
                     changed |= SubtypedTypes.Add(type.DataTypeId.Key);
             }
         } while (changed);
+    }
+
+    /// <summary>单文件的引用索引从全批已验证结果投影，保持相同的 URI 比较语义。</summary>
+    private UaTypedModelIndex() { }
+
+    /// <summary>普通字段只需所属类型与其父链。直接子类型字段的验证器遍历全部已知编码，必须借用本代整批索引。</summary>
+    internal UaTypedModelIndex ForOutput(UaLinkedModel model, out bool usesAllEncodings)
+    {
+        usesAllEncodings = model.Types.Values.Any(static type => type.Fields.Any(static field => field.AllowSubtypes));
+        if (usesAllEncodings || model.Types.Count == Types.Count) return this;
+        var result = new UaTypedModelIndex();
+        foreach (var type in model.Types.Values)
+        {
+            if (SubtypedTypes.Contains(type.DataTypeId.Key)) result.SubtypedTypes.Add(type.DataTypeId.Key);
+            foreach (var field in type.Fields)
+            {
+                var id = field.DataType;
+                while (Types.TryGetValue(id.Key, out var dependency) && !result.Types.ContainsKey(id.Key))
+                {
+                    result.Types.Add(id.Key, dependency);
+                    result.Owners.Add(id.Key, Owners[id.Key]);
+                    if (SubtypedTypes.Contains(id.Key)) result.SubtypedTypes.Add(id.Key);
+                    if (dependency.BaseDataTypeId == null) break;
+                    id = dependency.BaseDataTypeId;
+                }
+            }
+        }
+        return result;
     }
 }

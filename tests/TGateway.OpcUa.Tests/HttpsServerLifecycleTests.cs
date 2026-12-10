@@ -14,7 +14,7 @@ namespace TGateway.OpcUa.Tests;
 /// <summary>通过业务方法屏障和原始HTTP正文流验证HTTPS并发、请求取消、原认证代次及停止排空。</summary>
 public sealed class HttpsServerLifecycleTests
 {
-    /// <summary>测试方法位于真实Server对象下，不使用反射入口。</summary>
+    /// <summary>Server 对象下用于挂起请求的测试方法标识。</summary>
     private static readonly UaNodeId HoldId = new("HttpsHold", 1);
 
     /// <summary>HTTPS启动同样冻结仅允许监听前安装的管理模型，拒绝后端点广告和原服务仍然可用。</summary>

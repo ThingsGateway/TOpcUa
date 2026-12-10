@@ -30,7 +30,7 @@ public sealed class UaWebSocketEndpoint : PluginBase, IHttpPlugin, IAsyncDisposa
     /// <summary>启动前固定严格连接和消息预算。</summary>
     private readonly UaWebSocketEndpointOptions _options;
 
-    /// <summary>物理 WebSocket 接收上限从实际 UA 拥有者固定，不能继续使用另一个默认尺寸。</summary>
+    /// <summary>WebSocket 接收的单个 UA 分块沿用服务器或反向监听器的长度上限。</summary>
     private readonly int _maximumChunkLength;
 
     /// <summary>创建时捕获UA拥有者根令牌，根释放取消源后到达的请求仍可准确拒绝。</summary>
@@ -39,7 +39,7 @@ public sealed class UaWebSocketEndpoint : PluginBase, IHttpPlugin, IAsyncDisposa
     /// <summary>准入和停机共享同一短锁，集合包含尚在升级的连接。</summary>
     private readonly object _gate = new();
 
-    /// <summary>每个元素同时代表一个成功取得的连接许可，不另维护易失真的计数。</summary>
+    /// <summary>已占用连接名额的通道，包括等待完成 WebSocket 升级的通道。</summary>
     private readonly HashSet<UaWebSocketChannel> _channels = new();
 
     /// <summary>插件释放只取消所属网络接收，不影响共享 TLS 宿主的其它入口。</summary>

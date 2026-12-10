@@ -62,7 +62,7 @@ public sealed class UaTrustListClient
             var value = (TrustListDataType)(UaMessageEncoding.DecodeExtension(new(new(UaBinaryEncodingIds.TrustListDataType), (byte)UaExtensionObjectEncodings.Binary, stream.ToArray()), Limits()) ?? throw InvalidResponse());
             if (value.SpecifiedLists != masks) throw InvalidResponse(); return value;
         }
-        finally { await CloseBestEffortAsync(handle).ConfigureAwait(false); }
+        finally { await _files.CloseBestEffortAsync(NodeId, handle).ConfigureAwait(false); }
     }
 
     /// <summary>以准确Binary正文分块上传，普通Close只放弃；只有CloseAndUpdate成功才返回提交要求。</summary>
@@ -79,7 +79,7 @@ public sealed class UaTrustListClient
                 await _files.WriteFileAsync(NodeId, handle, bytes.AsSpan(offset, Math.Min(_files.BlockSize, bytes.Length - offset)).ToArray(), cancellationToken).ConfigureAwait(false);
             var required = await CloseAndUpdateAsync(handle, cancellationToken).ConfigureAwait(false); closed = true; return required;
         }
-        finally { if (!closed) await CloseBestEffortAsync(handle).ConfigureAwait(false); }
+        finally { if (!closed) await _files.CloseBestEffortAsync(NodeId, handle).ConfigureAwait(false); }
     }
 
     /// <summary>按标准BrowseName定位方法，签名和线型验证消费源生成目录，远端失败只发送一次。</summary>
@@ -98,8 +98,7 @@ public sealed class UaTrustListClient
             MethodId = targets[0].TargetId.NodeId, InputArguments = inputs } } }, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested(); if (response.ResponseHeader == null) throw InvalidResponse(); Good(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } called || called[0] == null) throw InvalidResponse(); var result = called[0]; Good(result.StatusCode);
-        if (result.InputArgumentResults is { Length: > 0 } statuses && statuses.Length != inputs.Length
-            || result.InputArgumentDiagnosticInfos is { Length: > 0 } diagnostics && diagnostics.Length != inputs.Length) throw InvalidResponse();
+        if (!result.MatchesInputCount(inputs.Length)) throw InvalidResponse();
         if (result.InputArgumentResults != null) foreach (var status in result.InputArgumentResults) Good(status);
         var output = result.OutputArguments ?? Array.Empty<UaVariant>(); if (output.Length != descriptor.Outputs.Length) throw InvalidResponse();
         for (var index = 0; index < output.Length; index++)
@@ -109,13 +108,6 @@ public sealed class UaTrustListClient
                 : value.Type != UaBuiltInType.Boolean || value.Value is not bool) throw InvalidResponse();
         }
         return output;
-    }
-    /// <summary>清理使用独立有界令牌，原调用取消不遗留句柄，清理错误不覆盖原业务错误。</summary>
-    private async ValueTask CloseBestEffortAsync(uint handle)
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        try { await _files.CloseFileAsync(NodeId, handle, timeout.Token).ConfigureAwait(false); }
-        catch (Exception error) when (error is UaException or IOException or OperationCanceledException or ObjectDisposedException) { }
     }
     /// <summary>同一配额约束编解码和下载累计量，防止数组声明绕过正文限制。</summary>
     private UaEncodingLimits Limits() => new(MaximumBytes, MaximumBytes, 256);

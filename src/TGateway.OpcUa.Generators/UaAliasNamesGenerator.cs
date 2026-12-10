@@ -8,7 +8,6 @@ using System.Xml;
 using System.Xml.Linq;
 
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 
 namespace TGateway.OpcUa.Generators;
@@ -47,7 +46,7 @@ public sealed class UaAliasNamesGenerator : IIncrementalGenerator
             using var source = new StringReader(texts[0]);
             using var reader = XmlReader.Create(source, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             var root = XElement.Load(reader);
-            if (root.Name != "AliasNames" || root.HasAttributes || HasText(root))
+            if (root.Name != "AliasNames" || root.HasAttributes || UaModelDeclaration.HasText(root))
                 throw new InvalidOperationException("Expected an AliasNames declaration.");
             var methods = new List<string>();
             var names = new HashSet<string>(StringComparer.Ordinal);
@@ -59,7 +58,7 @@ public sealed class UaAliasNamesGenerator : IIncrementalGenerator
                 var name = Identifier(method, "Name");
                 var result = Identifier(method, "Result");
                 var description = (string?)method.Attribute("Description");
-                if (method.Attributes().Count() != 3 || HasText(method) || !names.Add(name)
+                if (method.Attributes().Count() != 3 || UaModelDeclaration.HasText(method) || !names.Add(name)
                     || name is not ("FindAlias" or "FindAliasVerbose" or "AddAliasesToCategory" or "DeleteAliasesFromCategory")
                     || result != (name == "FindAlias" ? "AliasNameDataType" : name == "FindAliasVerbose" ? "AliasNameVerboseDataType" : "StatusCode")
                     || string.IsNullOrWhiteSpace(description) || description!.Any(value => char.IsControl(value) || value is '\u2028' or '\u2029'))
@@ -76,7 +75,7 @@ public sealed class UaAliasNamesGenerator : IIncrementalGenerator
                     var type = Identifier(argument, "Type");
                     var rank = Identifier(argument, "Rank");
                     if (argument.Name != "Input" && argument.Name != "Output"
-                        || argument.HasElements || HasText(argument) || argument.Attributes().Count() != 3
+                        || argument.HasElements || UaModelDeclaration.HasText(argument) || argument.Attributes().Count() != 3
                         || !arguments.Add(parameter) || rank is not ("Scalar" or "OneDimension"))
                         throw new InvalidOperationException("Invalid or duplicate alias method parameter.");
                     if (argument.Name == "Output")
@@ -127,7 +126,7 @@ public sealed class UaAliasNamesGenerator : IIncrementalGenerator
             foreach (var category in root.Elements("Category"))
             {
                 var name = Identifier(category, "Name"); var parent = Identifier(category, "Parent");
-                if (category.Attributes().Count() != 2 || category.HasElements || HasText(category)
+                if (category.Attributes().Count() != 2 || category.HasElements || UaModelDeclaration.HasText(category)
                     || name is not ("Aliases" or "TagVariables" or "Topics") || !categories.Add(name)
                     || parent != (name == "Aliases" ? "ObjectsFolder" : "Aliases"))
                     throw new InvalidOperationException("Invalid or duplicate standard alias category.");
@@ -162,7 +161,7 @@ public sealed class UaAliasNamesGenerator : IIncrementalGenerator
     private static string Identifier(XElement element, string attribute)
     {
         var value = (string?)element.Attribute(attribute);
-        if (string.IsNullOrEmpty(value) || value![0] == '@' || !SyntaxFacts.IsValidIdentifier(value) || SyntaxFacts.GetKeywordKind(value) != SyntaxKind.None)
+        if (!UaModelDeclaration.IsIdentifier(value))
             throw new InvalidOperationException("An alias declaration contains an invalid identifier.");
         return value!;
     }
@@ -196,11 +195,6 @@ public sealed class UaAliasNamesGenerator : IIncrementalGenerator
     /// 说明文本转为合法XML文档内容，不改变其中文含义。
     /// </summary>
     private static string Escape(string value) => value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
-
-    /// <summary>
-    /// 只允许格式空白，声明节点中的额外正文不能被解析器静默忽略。
-    /// </summary>
-    private static bool HasText(XElement element) => element.Nodes().OfType<XText>().Any(node => !string.IsNullOrWhiteSpace(node.Value));
 
     /// <summary>
     /// 元数据类型只在驱动内部消费，数组在方法构造边界再次复制。

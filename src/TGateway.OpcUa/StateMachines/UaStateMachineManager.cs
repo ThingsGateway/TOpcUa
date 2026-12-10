@@ -64,9 +64,9 @@ public sealed class UaStateMachineManager
                 if (ReferenceEquals(pair.Value, pair.Value.Hierarchy.Root) && !pair.Value.Hierarchy.IsCurrent)
                 {
                     (retired ??= new()).Add(pair.Value.Hierarchy);
+                    pair.Value.Hierarchy.Retire();
                     foreach (var machine in pair.Value.Hierarchy.Machines)
                     {
-                        machine.Retire();
                         _machines.Remove(machine.NodeId);
                     }
                 }
@@ -85,10 +85,10 @@ public sealed class UaStateMachineManager
                 Server.RequireEventReports();
                 var hierarchy = machine.Hierarchy;
                 Server.AddressSpace.RemoveOwnedNodes(hierarchy.Nodes);
+                hierarchy.Retire();
                 foreach (var owned in hierarchy.Machines)
                 {
                     _machines.Remove(owned.NodeId);
-                    owned.Retire();
                 }
             }
         }
@@ -163,7 +163,8 @@ public sealed class UaStateMachineManager
         lock (Gate)
         {
             _stopped = true;
-            foreach (var machine in _machines.Values) machine.Retire();
+            foreach (var machine in _machines.Values)
+                if (ReferenceEquals(machine, machine.Hierarchy.Root)) machine.Hierarchy.Retire();
             _machines.Clear();
         }
     }

@@ -23,11 +23,6 @@ public sealed class ConditionEventGeneratorTests
           <Column Name="Enabled" Owner="ConditionType" Path="EnabledState/Id" Attribute="Value" Type="Boolean" />
         </ConditionEvents>
         """;
-    /// <summary>编译只引用框架及正式产品元数据，不反射执行生成源码。</summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
     /// <summary>实际消费者以固定索引解析服务器选择结果，最终Emit能捕获生成路径、类型和声明错误。</summary>
     [Test]
     public void GeneratedLayoutCompilesWithItsActualProtocolConsumer()
@@ -44,7 +39,7 @@ public sealed class ConditionEventGeneratorTests
                     && values[UaConditionEventLayout.Enabled].GetBoolean();
             }
             """;
-        var compilation = CSharpCompilation.Create("ConditionEventConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, References,
+        var compilation = CSharpCompilation.Create("ConditionEventConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var driver = Driver(Schema).RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics);
         Assert.That(diagnostics, Is.Empty);
@@ -73,7 +68,7 @@ public sealed class ConditionEventGeneratorTests
     [TestCaseSource(nameof(InvalidSchemas))]
     public void InvalidLayoutProducesNoPartialIndicesOrClauses(string schema)
     {
-        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidConditionEvents", references: References)).GetRunResult();
+        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidConditionEvents", references: GeneratorTestReferences.WithSdk)).GetRunResult();
         Assert.That(result.GeneratedTrees, Is.Empty);
         Assert.That(result.Diagnostics.Select(item => item.Id), Is.EqualTo(new[] { "TGUA055" }));
     }

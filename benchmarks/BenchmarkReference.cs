@@ -14,6 +14,18 @@ internal static class BenchmarkReference
     /// <summary>同一固定宿主只核对一次完整依赖闭包；外层运行器仍在结束时重新核对所有冻结文件。</summary>
     private static bool _verified;
 
+    /// <summary>为对照编码器设置与候选实现一致的数组、消息、字符串、字节串和嵌套深度上限。</summary>
+    internal static Opc.Ua.ServiceMessageContext CreateContext(UaEncodingLimits limits)
+    {
+        var context = Opc.Ua.ServiceMessageContext.CreateEmpty(new BenchmarkTelemetry());
+        context.MaxArrayLength = limits.MaxArrayLength;
+        context.MaxMessageSize = limits.MaxMessageLength;
+        context.MaxStringLength = limits.MaxByteStringLength;
+        context.MaxByteStringLength = limits.MaxByteStringLength;
+        context.MaxEncodingNestingLevels = limits.MaxDepth;
+        return context;
+    }
+
     /// <summary>
     /// 用户令牌和证书包装必须分别来自冻结的两个程序集，不能只验证 Core 而遗漏历史传递类型。
     /// </summary>

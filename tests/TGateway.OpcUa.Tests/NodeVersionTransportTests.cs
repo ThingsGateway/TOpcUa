@@ -376,7 +376,7 @@ public sealed class NodeVersionTransportTests
     }
 
     /// <summary>
-    /// 按生成消息接口直接解码对应通知，不反射执行测试或生产类型。
+    /// 从发布响应中解码指定类型的唯一通知。
     /// </summary>
     private static T Decode<T>(PublishResponse response) where T : class, IUaEncodable => response.NotificationMessage.NotificationData!
         .Select(item => UaMessageEncoding.DecodeExtension(item)).OfType<T>().Single();

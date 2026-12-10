@@ -605,14 +605,16 @@ public ref struct UaBinaryReader
     /// <summary>
     /// 将不在 CLR 日期范围内的协议边界饱和至 UTC 最小值或最大值。
     /// </summary>
-    public DateTime ReadDateTime()
+    public DateTime ReadDateTime() => DecodeDateTime(ReadInt64());
+
+    /// <summary>由线上一百纳秒刻度恢复 UTC 时间，两端的饱和值与标量及规则历史列共用。</summary>
+    internal static DateTime DecodeDateTime(long ticks)
     {
-        var ticks = ReadInt64();
         if (ticks <= 0)
             return DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc);
-        if (ticks >= DateTime.MaxValue.Ticks - 504911232000000000L)
+        if (ticks >= DateTime.MaxValue.Ticks - UaBinaryWriter.DateTimeEpochTicks)
             return DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc);
-        return new DateTime(ticks + 504911232000000000L, DateTimeKind.Utc);
+        return new DateTime(ticks + UaBinaryWriter.DateTimeEpochTicks, DateTimeKind.Utc);
     }
 
     /// <summary>
@@ -948,6 +950,10 @@ public ref struct UaBinaryReader
             return _responseBodies.Capture(id, bytes, textCache);
         var copy = GC.AllocateUninitializedArray<byte>(length);
         bytes.CopyTo(copy);
+        if (_responseBodies != null && encoding == UaExtensionObjectEncodings.Binary
+            && id is { Kind: 0, NamespaceIndex: 0, NumericIdentifier: Protocol.UaBinaryEncodingIds.HistoryData }
+            && UaIndexedHistoryValues.CanIndex(copy))
+            return UaExtensionObject.FromOwnedBody(id, encoding, copy.AsMemory(), textCache);
         return textCache != null ? UaExtensionObject.FromOwnedBody(id, encoding, copy, textCache)
             : new UaExtensionObject(id, encoding, copy);
     }

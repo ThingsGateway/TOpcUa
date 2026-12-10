@@ -12,6 +12,9 @@ internal sealed class UaTransientTextCache
     /// <summary>全进程仅共享固定槽位，文本长度和候选数同时受限。</summary>
     private const int Capacity = 512;
 
+    /// <summary>按三十二槽一页分配，只有少量短文本的读取器无需建立整张表。</summary>
+    private const int PageSize = 32;
+
     /// <summary>短名称和事件消息可复用，较长正文直接交付独立字符串。</summary>
     internal const int MaximumByteLength = 64;
 
@@ -27,8 +30,8 @@ internal sealed class UaTransientTextCache
     /// <summary>仅协调整表首次发布，逐字段读取不取得全局锁。</summary>
     private static readonly object Gate = new();
 
-    /// <summary>只保存已通过严格解码的不可变文本，候选冲突和并发替换不修改返回值。</summary>
-    private readonly string?[] _texts = new string?[Capacity];
+    /// <summary>页在首次写入时发布，整表仍由原弱根管理，最多保留五百一十二个短文本。</summary>
+    private readonly string?[]?[] _pages = new string?[Capacity / PageSize][];
 
     /// <summary>读取器首次需要短文本时取得当前表；若上一张已回收则发布新表。</summary>
     internal static UaTransientTextCache GetCurrent()
@@ -52,7 +55,8 @@ internal sealed class UaTransientTextCache
         for (var probe = 0; probe < MaximumProbes; probe++)
         {
             var candidate = (slot + probe) & (Capacity - 1);
-            var text = Volatile.Read(ref _texts[candidate]);
+            var page = Volatile.Read(ref _pages[candidate / PageSize]);
+            var text = page == null ? null : Volatile.Read(ref page[candidate % PageSize]);
             if (text == null) available = candidate;
             else if (UaBinaryReader.MatchesText(bytes, text))
             {
@@ -62,7 +66,14 @@ internal sealed class UaTransientTextCache
         }
         consecutiveMisses++;
         var decoded = encoding.GetString(bytes);
-        Volatile.Write(ref _texts[available], decoded);
+        ref var target = ref _pages[available / PageSize];
+        var destination = Volatile.Read(ref target);
+        if (destination == null)
+        {
+            var created = new string?[PageSize];
+            destination = Interlocked.CompareExchange(ref target, created, null) ?? created;
+        }
+        Volatile.Write(ref destination[available % PageSize], decoded);
         return decoded;
     }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,9 +19,15 @@ internal sealed class UaSubscriptionPersistence : IDisposable
     private readonly UaDurableSubscriptionOptions _options;
 
     /// <summary>
-    /// 同步快照只在管理器状态锁内编码，独占结果可安全跨越异步存储等待。
+    /// 管理器在状态锁内将一致快照编码到当前提交独占的目标。
     /// </summary>
-    private readonly Func<byte[]> _capture;
+    private readonly Action<IBufferWriter<byte>> _capture;
+
+    /// <summary>连续提交最多保留一个容量不超过 4 KiB 的空编码缓冲。</summary>
+    private const int MaximumRetainedCheckpointCapacity = 4096;
+
+    /// <summary>空闲时可供下次提交使用，已交给存储的正文由持有单写者许可的提交独占。</summary>
+    private ArrayBufferWriter<byte>? _checkpointBuffer;
 
     /// <summary>
     /// 恢复回调负责完整校验后一次提交目录，不把部分订阅暴露给监听器。
@@ -65,7 +72,7 @@ internal sealed class UaSubscriptionPersistence : IDisposable
     /// <summary>
     /// 绑定实际状态所有者与独立存储，此时尚不加载档案或创建后台任务。
     /// </summary>
-    internal UaSubscriptionPersistence(UaDurableSubscriptionOptions options, Func<byte[]> capture,
+    internal UaSubscriptionPersistence(UaDurableSubscriptionOptions options, Action<IBufferWriter<byte>> capture,
         Action<ReadOnlyMemory<byte>> restore, TimeProvider clock)
     {
         options.Validate();
@@ -180,12 +187,13 @@ internal sealed class UaSubscriptionPersistence : IDisposable
     /// </summary>
     private async ValueTask CommitAsync(CancellationToken cancellationToken)
     {
+        var buffer = Interlocked.Exchange(ref _checkpointBuffer, null) ?? new ArrayBufferWriter<byte>();
         try
         {
-            var checkpoint = _capture();
-            if (checkpoint.Length > _options.MaximumSnapshotBytes)
+            _capture(buffer);
+            if (buffer.WrittenCount > _options.MaximumSnapshotBytes)
                 throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The durable checkpoint exceeds its configured byte budget.");
-            await _options.Store.SaveAsync(checkpoint, cancellationToken).ConfigureAwait(false);
+            await _options.Store.SaveAsync(buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);
             Interlocked.Exchange(ref _lastCheckpointTicks, _clock.GetUtcNow().UtcTicks);
             Volatile.Write(ref _lastError, null);
         }
@@ -194,6 +202,17 @@ internal sealed class UaSubscriptionPersistence : IDisposable
             Interlocked.Increment(ref _failures);
             Volatile.Write(ref _lastError, error.Message);
             throw;
+        }
+        finally
+        {
+            if (buffer.Capacity <= MaximumRetainedCheckpointCapacity)
+            {
+                buffer.Clear();
+                lock (_gate)
+                {
+                    if (!_stopped) _checkpointBuffer = buffer;
+                }
+            }
         }
     }
 
@@ -223,6 +242,7 @@ internal sealed class UaSubscriptionPersistence : IDisposable
         lock (_gate)
         {
             _stopped = true;
+            _checkpointBuffer = null;
             _timer?.Dispose();
             _timer = null;
         }

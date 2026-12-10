@@ -37,7 +37,7 @@ internal sealed class UaStateMachineGuardPlan
         {
             var element = source[index] ?? throw Invalid("A guard filter element is missing.");
             var operands = element.FilterOperands ?? Array.Empty<UaExtensionObject>();
-            var count = OperandCount(element.FilterOperator);
+            var count = UaFilterOperations.OperandCount(element.FilterOperator);
             if (count == 0) throw new UaException(UaStatusCodes.BadFilterOperatorInvalid, "A guard expression supports only basic filter operators.");
             if (operands.Length > MaximumOperands || (count > 0 ? operands.Length != count : operands.Length < 2))
                 throw new UaException(UaStatusCodes.BadFilterOperandCountMismatch, "The guard filter operand count is invalid.");
@@ -137,18 +137,6 @@ internal sealed class UaStateMachineGuardPlan
         }
         finally { Array.Clear(_values); Array.Clear(_arguments); }
     }
-
-    /// <summary>高级图运算及事件OfType不属于表达式守卫允许的基本运算符。</summary>
-    private static int OperandCount(FilterOperator operation) => operation switch
-    {
-        FilterOperator.IsNull or FilterOperator.Not => 1,
-        FilterOperator.Equals or FilterOperator.GreaterThan or FilterOperator.LessThan or FilterOperator.GreaterThanOrEqual
-            or FilterOperator.LessThanOrEqual or FilterOperator.Like or FilterOperator.And or FilterOperator.Or
-            or FilterOperator.Cast or FilterOperator.BitwiseAnd or FilterOperator.BitwiseOr => 2,
-        FilterOperator.Between => 3,
-        FilterOperator.InList => -1,
-        _ => 0
-    };
 
     /// <summary>表达式错误使用过滤器状态，不能将损坏配置解释为正常false而隐藏问题。</summary>
     private static UaException Invalid(string message) => new(UaStatusCodes.BadFilterOperandInvalid, message);

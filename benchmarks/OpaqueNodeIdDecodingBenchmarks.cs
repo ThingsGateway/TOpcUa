@@ -32,12 +32,7 @@ public class OpaqueNodeIdDecodingBenchmarks
     {
         BenchmarkReference.Verify();
         var limits = UaEncodingLimits.Default;
-        _context = Opc.Ua.ServiceMessageContext.CreateEmpty(new BenchmarkTelemetry());
-        _context.MaxArrayLength = limits.MaxArrayLength;
-        _context.MaxMessageSize = limits.MaxMessageLength;
-        _context.MaxStringLength = limits.MaxByteStringLength;
-        _context.MaxByteStringLength = limits.MaxByteStringLength;
-        _context.MaxEncodingNestingLevels = limits.MaxDepth;
+        _context = BenchmarkReference.CreateContext(limits);
         var input = new byte[Length];
         for (var index = 0; index < input.Length; index++) input[index] = (byte)(index * 31 + 7);
         var expected = new UaNodeId(input, ushort.MaxValue);

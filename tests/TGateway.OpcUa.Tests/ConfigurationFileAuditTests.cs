@@ -37,7 +37,7 @@ public sealed class ConfigurationFileAuditTests
                 UaVariant.FromUInt32(handle), UaVariant.FromUInt32(ConfigurationFileProvider.InitialVersion),
                 new(UaBuiltInType.ExtensionObject, ConfigurationFileFixture.Targets().Select(value => UaMessageEncoding.EncodeExtension(value)).ToArray(), true), new(UaBuiltInType.Double, 0d), new(UaBuiltInType.Double, 0d) } } } }, timeout.Token);
         Assert.That(called.Results!.Single().StatusCode, Is.EqualTo(rejected ? UaStatusCodes.Uncertain : UaStatusCodes.Good));
-        UaVariant[]? fields = null;
+        UaEventFields? fields = null;
         while (fields == null)
         {
             var response = await client.PublishAsync(new(), timeout.Token);

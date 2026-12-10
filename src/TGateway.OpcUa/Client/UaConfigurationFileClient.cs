@@ -66,7 +66,7 @@ public sealed class UaConfigurationFileClient
                 using var closeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 await _files.CloseFileAsync(NodeId, handle, closeTimeout.Token).ConfigureAwait(false);
             }
-            else await CloseBestEffortAsync(handle).ConfigureAwait(false);
+            else await _files.CloseBestEffortAsync(NodeId, handle).ConfigureAwait(false);
         }
     }
 
@@ -112,7 +112,7 @@ public sealed class UaConfigurationFileClient
             var result = await CloseAndUpdateAsync(handle, versionToUpdate, targets, revertAfterTime, restartDelayTime, cancellationToken).ConfigureAwait(false);
             closed = true; return result;
         }
-        finally { if (!closed) await CloseBestEffortAsync(handle).ConfigureAwait(false); }
+        finally { if (!closed) await _files.CloseBestEffortAsync(NodeId, handle).ConfigureAwait(false); }
     }
 
     /// <summary>调用者重连成功后显式确认准确身份，不把任意Guid或空身份解释为当前更新。</summary>
@@ -140,8 +140,7 @@ public sealed class UaConfigurationFileClient
         token.ThrowIfCancellationRequested(); if (response.ResponseHeader == null) throw InvalidResponse(); Good(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } called || called[0] == null) throw InvalidResponse(); var result = called[0];
         if (result.StatusCode != UaStatusCodes.Uncertain || name != "CloseAndUpdate") Good(result.StatusCode);
-        if (result.InputArgumentResults is { Length: > 0 } statuses && statuses.Length != input.Length
-            || result.InputArgumentDiagnosticInfos is { Length: > 0 } diagnostics && diagnostics.Length != input.Length) throw InvalidResponse();
+        if (!result.MatchesInputCount(input.Length)) throw InvalidResponse();
         if (result.InputArgumentResults != null) foreach (var status in result.InputArgumentResults) Good(status);
         if ((result.OutputArguments?.Length ?? 0) != descriptor.Outputs.Length) throw InvalidResponse(); return result;
     }
@@ -155,13 +154,6 @@ public sealed class UaConfigurationFileClient
         if (results[0].Targets is not { Length: 1 } targets || targets[0] == null || targets[0].RemainingPathIndex != uint.MaxValue
             || targets[0].TargetId.ServerIndex != 0 || !string.IsNullOrEmpty(targets[0].TargetId.NamespaceUri) || targets[0].TargetId.NodeId.IsNull) throw InvalidResponse();
         return targets[0].TargetId.NodeId;
-    }
-    /// <summary>取消或坏响应后的关闭使用独立有界令牌，原异常不被清理错误覆盖。</summary>
-    private async ValueTask CloseBestEffortAsync(uint handle)
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        try { await _files.CloseFileAsync(NodeId, handle, timeout.Token).ConfigureAwait(false); }
-        catch (Exception error) when (error is UaException or IOException or OperationCanceledException or ObjectDisposedException) { }
     }
     /// <summary>普通服务和方法失败保留远端准确状态，不把坏响应当作空成功。</summary>
     private static void Good(uint status) { if ((status & UaStatusCodeMasks.Severity) != 0) throw new UaException(status, "The configuration file operation failed."); }

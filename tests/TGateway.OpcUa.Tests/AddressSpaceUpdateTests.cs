@@ -11,7 +11,7 @@ using TGateway.OpcUa.Protocol;
 namespace TGateway.OpcUa.Tests;
 
 /// <summary>
-/// 经真实地址空间入口验证批量图发布、失败回滚及旧实例退场，不通过反射或测试专用生产入口修改状态。
+/// 验证地址空间批量更新的原子发布、失败回滚及被替换节点的生命周期。
 /// </summary>
 public sealed class AddressSpaceUpdateTests
 {

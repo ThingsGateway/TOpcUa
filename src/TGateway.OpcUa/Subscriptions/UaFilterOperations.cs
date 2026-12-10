@@ -9,6 +9,18 @@ namespace TGateway.OpcUa;
 /// </summary>
 internal static class UaFilterOperations
 {
+    /// <summary>基础运算符的固定参数数量，InList 使用变长参数，零表示不支持。</summary>
+    internal static int OperandCount(FilterOperator operation) => operation switch
+    {
+        FilterOperator.IsNull or FilterOperator.Not => 1,
+        FilterOperator.Equals or FilterOperator.GreaterThan or FilterOperator.LessThan or FilterOperator.GreaterThanOrEqual
+            or FilterOperator.LessThanOrEqual or FilterOperator.Like or FilterOperator.And or FilterOperator.Or
+            or FilterOperator.Cast or FilterOperator.BitwiseAnd or FilterOperator.BitwiseOr => 2,
+        FilterOperator.Between => 3,
+        FilterOperator.InList => -1,
+        _ => 0
+    };
+
     /// <summary>
     /// 操作数数量已在计划安装前检查；不能转换的值产生空结果，不中断其他监控项。
     /// </summary>

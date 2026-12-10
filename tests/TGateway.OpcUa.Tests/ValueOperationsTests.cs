@@ -431,7 +431,7 @@ public sealed class ValueOperationsTests
     }
 
     /// <summary>
-    /// 编译期构造正确元素类型的数组，测试输入也不需要反射数组创建或转换。
+    /// 同时生成两个标量和交换元素顺序的一对同类型数组，供值比较用例使用。
     /// </summary>
     private static (object? Value, object? Different, Array Array, Array ChangedArray) Examples<T>(T value, T different)
     {

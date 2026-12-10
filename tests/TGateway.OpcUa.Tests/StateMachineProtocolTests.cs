@@ -32,8 +32,11 @@ public sealed class StateMachineProtocolTests
             RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, timeout.Token);
         Assert.That(subscription.ResponseHeader!.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         var stateId = StateMachineTestModel.Resolve(server, machine.NodeId, new UaQualifiedName(0, "CurrentState"), new UaQualifiedName(0, "Id")).NodeId;
-        var filter = new EventFilter { SelectClauses = new[] { Field("SourceNode"), Field("Transition", "Id"), Field("FromState", "Id"),
-            Field("ToState", "Id"), Field("Transition", "Number"), Field("Transition", "TransitionTime") } };
+        var filter = new EventFilter { SelectClauses = new[] { Field("SourceNode"),
+            Field("FromState"), Field("FromState", "Id"), Field("FromState", "Name"), Field("FromState", "Number"), Field("FromState", "EffectiveDisplayName"),
+            Field("ToState"), Field("ToState", "Id"), Field("ToState", "Name"), Field("ToState", "Number"), Field("ToState", "EffectiveDisplayName"),
+            Field("Transition"), Field("Transition", "Id"), Field("Transition", "Name"), Field("Transition", "Number"),
+            Field("Transition", "TransitionTime"), Field("Transition", "EffectiveTransitionTime") } };
         var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
             TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] {
                 new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
@@ -70,9 +73,11 @@ public sealed class StateMachineProtocolTests
         Assert.That(events, Has.Length.EqualTo(1));
         Assert.That(events[0].ClientHandle, Is.EqualTo(71u));
         var fields = events[0].EventFields!;
-        Assert.That(fields.Take(4).Select(value => value.Value), Is.EqualTo(new object[] { machine.NodeId, model.StartId, model.InitialId, model.ReadyId }));
-        Assert.That(fields[4].GetUInt32(), Is.EqualTo(StateMachineTestModel.StartNumber));
-        Assert.That(fields[5].GetDateTime(), Is.EqualTo(machine.Current.TransitionTime));
+        Assert.That(fields.Select(static value => value.Value), Is.EqualTo(new object[] { machine.NodeId,
+            new UaLocalizedText("Initial"), model.InitialId, StateMachineTestModel.InitialName, StateMachineTestModel.InitialNumber, new UaLocalizedText("Initial"),
+            new UaLocalizedText("Ready"), model.ReadyId, StateMachineTestModel.ReadyName, StateMachineTestModel.ReadyNumber, new UaLocalizedText("Ready"),
+            new UaLocalizedText("Start"), model.StartId, StateMachineTestModel.StartName, StateMachineTestModel.StartNumber,
+            machine.Current.TransitionTime, machine.Current.TransitionTime }));
         var data = bodies.OfType<DataChangeNotification>().SelectMany(value => value.MonitoredItems!).ToArray();
         Assert.That(data.Select(value => value.ClientHandle), Is.All.EqualTo(83u));
         Assert.That(data.Select(value => value.Value.Value?.Value), Does.Contain(model.ReadyId));

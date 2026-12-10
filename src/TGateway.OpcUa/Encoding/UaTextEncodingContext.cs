@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Threading;
 
 using TGateway.OpcUa.Protocol;
+using TouchSocket.Core;
 
 namespace TGateway.OpcUa;
 
@@ -31,6 +33,54 @@ public sealed class UaTextEncodingContext
     /// 字符串与目录预算不随某次解析或格式化增长。
     /// </summary>
     private readonly UaEncodingLimits _limits;
+
+    /// <summary>进程只为最后一次大正文写入所用的活动上下文保存一个已清零缓冲。弱引用使最后一个使用方退出后上下文和缓冲可一起回收。</summary>
+    private static readonly WeakReference<UaTextEncodingContext> IdleBufferOwner = new(null!);
+
+    /// <summary>空闲 JSON 正文容量最多一 MiB。大小不同的操作交错时按上次实际长度决定是否继续保留租约。</summary>
+    private const int MaxIdleJsonCapacity = 1024 * 1024;
+
+    /// <summary>只有当前弱引用指向此实例时才可持有空闲缓冲；活跃编码器各自独占取走的租约。</summary>
+    private ByteBlock? _idleJsonBuffer;
+
+    /// <summary>取走本上下文唯一的空闲缓冲，并发编码或冷上下文从普通编码池取得独立租约。</summary>
+    internal ByteBlock RentJsonBuffer() =>
+        Interlocked.Exchange(ref _idleJsonBuffer, null) ?? UaMessageEncoding.RentEncodingBuffer();
+
+    /// <summary>同一上下文连续交付两次足够大的正文才保留缓冲。更换上下文时摘除旧租约，单次使用直接归还池中。</summary>
+    internal void ReturnJsonBuffer(ByteBlock buffer)
+    {
+        if (buffer.Capacity <= 1024 || buffer.Capacity > MaxIdleJsonCapacity || buffer.Length < buffer.Capacity / 4)
+        {
+            UaMessageEncoding.ReturnEncodingBuffer(buffer);
+            return;
+        }
+        ByteBlock? retired = null;
+        bool repeated;
+        lock (IdleBufferOwner)
+        {
+            repeated = IdleBufferOwner.TryGetTarget(out var prior) && ReferenceEquals(prior, this);
+            if (!repeated)
+            {
+                if (prior != null)
+                    retired = Interlocked.Exchange(ref prior._idleJsonBuffer, null);
+                IdleBufferOwner.SetTarget(this);
+            }
+        }
+        retired?.Dispose();
+        if (repeated)
+        {
+            buffer.Clear();
+            buffer.Reset();
+            lock (IdleBufferOwner)
+            {
+                if (IdleBufferOwner.TryGetTarget(out var owner) && ReferenceEquals(owner, this)
+                    && Interlocked.CompareExchange(ref _idleJsonBuffer, buffer, null) == null)
+                    return;
+            }
+        }
+        buffer.Dispose();
+    }
 
     /// <summary>
     /// 仅在显式注册模型时建立数据类型索引，未注册上下文不为业务分派分配字典。

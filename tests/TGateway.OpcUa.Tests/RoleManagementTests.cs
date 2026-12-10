@@ -9,7 +9,7 @@ using TGateway.OpcUa.Protocol;
 
 namespace TGateway.OpcUa.Tests;
 
-/// <summary>角色管理从真实模型、配置及授权结果验证事务、所有权、错误状态和生命周期，不依赖反射执行。</summary>
+/// <summary>验证角色目录与地址空间的共同提交、映射所有权以及变更失败后的授权状态。</summary>
 public sealed class RoleManagementTests
 {
     /// <summary>宿主明确指定的应用身份用于验证碰撞和同身份后继实例。</summary>

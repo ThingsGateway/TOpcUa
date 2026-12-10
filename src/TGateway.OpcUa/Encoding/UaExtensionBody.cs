@@ -50,6 +50,19 @@ internal sealed class UaExtensionBody
         _textCache = textCache;
     }
 
+    /// <summary>规则历史的数值列和原始事务由响应独占，正常解码无需重建整个正文。</summary>
+    internal UaExtensionBody(UaHistoryBinaryBody body, WeakReference<UaDecodedTextCache>? textCache)
+    {
+        _storage = body;
+        _textCache = textCache;
+    }
+
+    /// <summary>只在公开数组发布前允许直接读取不可变列。</summary>
+    internal UaHistoryBinaryBody? History
+    {
+        get { lock (this) return _storage as UaHistoryBinaryBody; }
+    }
+
     /// <summary>发送模型在调用方保证稳定期间按需编码，公开正文物化后解除模型引用。</summary>
     internal UaExtensionBody(IUaEncodable model)
     {
@@ -77,9 +90,20 @@ internal sealed class UaExtensionBody
         get
         {
             lock (this)
-                if (_storage is not (UaSegmentedBody or UaSparseBody or IUaEncodable))
+                if (_storage is not (UaSegmentedBody or UaSparseBody or UaHistoryBinaryBody or IUaEncodable))
                     return _storage is byte[] array ? array : _memory;
             return GetArray();
+        }
+    }
+
+    /// <summary>只有整份私有接收数组可以交给历史页长时间读取；公开数组发布后由普通解码器取得独立值。</summary>
+    internal bool TryGetPrivateArray(out ReadOnlyMemory<byte> bytes)
+    {
+        lock (this)
+        {
+            bytes = _memory;
+            return _storage == null && !bytes.IsEmpty && MemoryMarshal.TryGetArray(bytes, out var segment)
+                && segment.Count == segment.Array!.Length;
         }
     }
 
@@ -116,6 +140,7 @@ internal sealed class UaExtensionBody
             {
                 if (_storage is UaSegmentedBody body) return BodyBytes + body.RetainedBytes;
                 if (_storage is UaSparseBody sparse) return BodyBytes + sparse.RetainedBytes;
+                if (_storage is UaHistoryBinaryBody history) return BodyBytes + history.RetainedBytes;
                 var length = _storage is byte[] array ? array.Length
                     : MemoryMarshal.TryGetArray(_memory, out var buffer) ? buffer.Array?.Length ?? 0 : _memory.Length;
                 return BodyBytes + ((ArrayHeaderBytes + (long)length + Alignment - 1) & -Alignment);
@@ -143,7 +168,9 @@ internal sealed class UaExtensionBody
         {
             if (_storage is not byte[] array)
             {
-                if (_storage is UaSparseBody sparse)
+                if (_storage is UaHistoryBinaryBody history)
+                    array = history.ToArray();
+                else if (_storage is UaSparseBody sparse)
                 {
                     array = GC.AllocateUninitializedArray<byte>(sparse.Length);
                     sparse.CopyTo(array);

@@ -410,6 +410,6 @@ public sealed class ConditionStateTests
     private ValueTask<CallMethodResult> Call(UaNodeId target, UaNodeId method, params UaVariant[] inputs)
         => _server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = target, MethodId = method, InputArguments = inputs });
 
-    /// <summary>测试按真实限定路径读取已经冻结的事件正文，不反射访问生产状态。</summary>
+    /// <summary>将斜线分隔的字段路径转换为标准命名空间限定名，并读取事件快照中的值。</summary>
     private static UaVariant Field(UaEvent value, string path) => value.Read(UaEvent.FieldKey(path.Split('/').Select(name => new UaQualifiedName(0, name)).ToArray(), UaAttributeIds.Value));
 }

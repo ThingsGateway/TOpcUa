@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Linq;
 using System.Xml.Linq;
 
@@ -17,13 +16,6 @@ namespace TGateway.OpcUa.Tests;
 /// </summary>
 public sealed class OptionSetGenerationTests
 {
-    /// <summary>
-    /// 消费者使用当前产品与运行时引用，编译期检查不能以伪造声明绕过真实 API。
-    /// </summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
     /// <summary>
     /// 负位、超宽位、重复位及有符号存储不能生成被截断的掩码；Union 与位集合也不能重叠声明。
     /// </summary>
@@ -55,7 +47,7 @@ public sealed class OptionSetGenerationTests
         }
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() },
             new[] { new GeneratorInput("Invalid.NodeSet2.xml", xml.ToString()) });
-        driver = driver.RunGenerators(CSharpCompilation.Create("InvalidOptionModel", references: References));
+        driver = driver.RunGenerators(CSharpCompilation.Create("InvalidOptionModel", references: GeneratorTestReferences.WithSdk));
         var result = driver.GetRunResult();
         Assert.That(result.Diagnostics, Has.Length.EqualTo(1));
         Assert.That(result.Diagnostics[0].Id, Is.EqualTo("TGUA002"));
@@ -80,7 +72,7 @@ public sealed class OptionSetGenerationTests
         Assert.That(descriptor.EnumMembers[0].Value, Is.EqualTo(int.MaxValue));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() },
             new[] { new GeneratorInput("Maximum.NodeSet2.xml", xml.ToString()) });
-        driver.RunGeneratorsAndUpdateCompilation(CSharpCompilation.Create("MaximumOptionModel", references: References,
+        driver.RunGeneratorsAndUpdateCompilation(CSharpCompilation.Create("MaximumOptionModel", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)), out var generated, out var diagnostics);
         Assert.That(diagnostics, Is.Empty);
         Assert.That(generated.GetDiagnostics().Where(item => item.Severity == DiagnosticSeverity.Error), Is.Empty);

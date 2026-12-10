@@ -341,8 +341,11 @@ class BenchmarkCoverageTests(unittest.TestCase):
         for name in ["MonitoredItemLifecycle", "DataChange", "DataChangeRepublish", "NodeLifecycle", "Events", "EventsRepeat", "EventsAlternating", "EventsFiltered", "EventsRepublish"]:
             for size in [1, 100, 1000]:
                 self.assertIn((name, size), actual)
-        for name in ["FindServers", "GetEndpoints", "SessionLifecycle", "SubscriptionLifecycle"]:
+        for name in ["FindServers", "GetEndpoints", "SessionLifecycle", "SubscriptionLifecycle",
+                     "ReadNamespaceSlice", "ReadAttributeEncoding", "ReadDiagnosticsFlag"]:
             self.assertIn((name, 1), actual)
+        for name in ["ReadNamespaceSlice", "ReadAttributeEncoding", "ReadDiagnosticsFlag"]:
+            self.assertEqual({size for workload, size in actual if workload == name}, {1})
         for name in ["HistoryRaw", "HistoryPaged", "HistoryReverse", "HistoryAtTime", "HistoryPagedReverse",
                      "HistoryBounds", "HistoryBoundsReverse", "HistoryAtTimeExact", "HistoryAtTimeMixed",
                      "HistoryModified", "HistoryModifiedPaged", "HistoryModifiedReverse", "HistoryModifiedPagedReverse", "HistoryRelease", "HistoryReuse",
@@ -357,16 +360,18 @@ class BenchmarkCoverageTests(unittest.TestCase):
         aggregates = {name for name, _ in actual if name.startswith("Aggregate.")}
         self.assertEqual(len(aggregates), 37)
         self.assertTrue(all((name, 1) in actual for name in aggregates))
-        self.assertEqual(len(actual), 206)
+        self.assertEqual(len(actual), 212)
 
     def test_service_errors_keep_mixed_results_and_every_batch(self):
-        """混合错误服务的三档规模必须进入全量入口，不能被正常成功负载或单项规模替代。"""
-        expected = [(name, size) for name in ["ReadMixed", "WriteMixed"] for size in [1, 100, 1000]]
+        """混合读写保留三档批量，首次查询、继续查询和释放游标各使用单项请求。"""
+        mixed = ["ReadMixed", "WriteMixed"]
+        queries = [(name, 1) for name in ["QueryFirst", "QueryNext", "QueryNextRelease"]]
+        expected = [(name, size) for name in mixed for size in [1, 100, 1000]] + queries
         self.assertEqual([(row["workload"], row["batchSize"]) for row in cases("service-errors", "all")], expected)
         self.assertTrue(set(expected).issubset((row["workload"], row["batchSize"]) for row in cases("all", "all")))
         for size in [1, 100, 1000]:
             self.assertEqual([(row["workload"], row["batchSize"]) for row in cases("service-errors", str(size))],
-                             [("ReadMixed", size), ("WriteMixed", size)])
+                             [(name, size) for name in mixed] + queries)
 
     def test_live_event_selector_keeps_every_publication_flow_and_batch(self):
         """实时事件保留不同消息分布、过滤和重传的完整链路及全部规模，历史查询不能代替事件发布覆盖。"""

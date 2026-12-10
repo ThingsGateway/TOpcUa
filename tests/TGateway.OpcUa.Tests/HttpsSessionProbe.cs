@@ -18,7 +18,7 @@ internal sealed class HttpsSessionProbe(HttpsServerFixture fixture)
     /// <summary>通过正常HttpContent写入保留原正文视图，结束后核对敏感数据清零。</summary>
     internal ConcurrentQueue<ReadOnlyMemory<byte>> Bodies { get; } = new();
 
-    /// <summary>测试自己的屏障可暂停指定业务阶段，不使用日志或生产测试入口。</summary>
+    /// <summary>处理请求前调用的异步回调，可在指定请求上暂停并观察取消。</summary>
     internal Func<IUaServiceRequest, CancellationToken, Task>? Before { get; set; }
 
     /// <summary>显式损坏指定线上响应以验证协议防御，未指定时原样返回真实服务结果。</summary>

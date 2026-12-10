@@ -32,8 +32,7 @@ public sealed partial class UaProgramClient
         if (response.Results is not { Length: 1 } || response.Results[0] is not { } result) throw InvalidResponse();
         RequireGood(result.StatusCode);
         var supplied = inputs?.Length ?? 0;
-        if (result.InputArgumentResults is { Length: > 0 } statuses && statuses.Length != supplied
-            || result.InputArgumentDiagnosticInfos is { Length: > 0 } diagnostics && diagnostics.Length != supplied) throw InvalidResponse();
+        if (!result.MatchesInputCount(supplied)) throw InvalidResponse();
         if (result.InputArgumentResults != null) foreach (var status in result.InputArgumentResults) RequireGood(status);
         return result;
     }

@@ -118,7 +118,7 @@ public sealed class NodeValueBindingTests
         Assert.That(model.DecodeBoundPacket(Body(node)).Sequence, Is.EqualTo(ulong.MaxValue));
     }
 
-    /// <summary>递归循环、共享预算、旧模型及声明错配都不能替换原正文，也不为测试开放生产重置入口。</summary>
+    /// <summary>编码超限、绑定错配或模型登记失效时，节点保留原值，随后仍可接受合法更新。</summary>
     [Test]
     public async Task BudgetsOldModelsAndMismatchedBindingsPreserveTheCurrentValue()
     {

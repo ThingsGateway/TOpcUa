@@ -250,7 +250,7 @@ public sealed class StandardTypeCodecTests
     }
 
     /// <summary>
-    /// 黄金正文直接送入实际静态注册，不使用反射创建或执行模型。
+    /// 按指定编码标识解码预期的二进制扩展正文。
     /// </summary>
     private static IUaEncodable ReadBinary(uint encodingId, string body) => UaMessageEncoding.DecodeExtension(
         new UaExtensionObject(new UaNodeId(encodingId), (byte)UaExtensionObjectEncodings.Binary, Convert.FromHexString(body)))!;

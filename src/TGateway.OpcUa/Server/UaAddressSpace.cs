@@ -13,7 +13,7 @@ using TGateway.OpcUa.Protocol;
 namespace TGateway.OpcUa;
 
 /// <summary>
-/// 独立服务器地址空间，节点检索与引用更新不依赖网关变量模型。
+/// 管理服务器的节点、引用和类型索引，并在模型事务提交后发布变更。
 /// </summary>
 public sealed class UaAddressSpace
 {
@@ -472,6 +472,7 @@ public sealed class UaAddressSpace
                 Volatile.Write(ref _nodes, staged._nodes);
                 Volatile.Write(ref _viewCount, staged._viewCount);
                 Volatile.Write(ref _modelVersion, result.Version);
+                if (staged._stagedRetirements.Count != 0) NamespaceMetadata?.InvalidateImportedDirectory();
                 var timestamp = DateTime.UtcNow;
                 foreach (var change in changes)
                     if ((change.Verb & ModelChangeStructureVerbMask.NodeDeleted) == 0)
@@ -1824,7 +1825,11 @@ public sealed class UaAddressSpace
         else index.Remove(id);
         if (removed.NodeClass == NodeClass.View) Volatile.Write(ref _viewCount, _viewCount - 1);
         RecordSingleModelChange(removed, ModelChangeStructureVerbMask.NodeDeleted);
-        if (_stagedRetirements == null) removed.MarkDeleted();
+        if (_stagedRetirements == null)
+        {
+            removed.MarkDeleted();
+            NamespaceMetadata?.InvalidateImportedDirectory();
+        }
         else _stagedRetirements.Add(removed);
         _nodeSetCatalog?.ReleaseInstance(removed);
         _references.Remove(id);
@@ -2833,7 +2838,7 @@ public sealed class UaAddressSpace
                 value = new UaVariant(UaBuiltInType.Byte, value.Value, true);
             }
 
-            var rank = value.IsArray ? value.Dimensions?.Length ?? UaValueRanks.OneDimension : UaValueRanks.Scalar;
+            var rank = value.GetValueRank();
             var validRank = valueRank switch
             {
                 UaValueRanks.ScalarOrOneDimension => rank is UaValueRanks.Scalar or UaValueRanks.OneDimension,

@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
+using TGateway.OpcUa.Protocol;
 
 namespace TGateway.OpcUa;
 
@@ -8,6 +9,15 @@ namespace TGateway.OpcUa;
 /// </summary>
 public readonly record struct UaDataValue
 {
+    /// <summary>按读取或监控请求裁剪时标，同时清除对应的皮秒部分。</summary>
+    internal UaDataValue WithTimestamps(TimestampsToReturn timestamps) => timestamps switch
+    {
+        TimestampsToReturn.Server => this with { SourceTimestamp = null, SourcePicoseconds = 0 },
+        TimestampsToReturn.Source => this with { ServerTimestamp = null, ServerPicoseconds = 0 },
+        TimestampsToReturn.Neither => this with { SourceTimestamp = null, SourcePicoseconds = 0, ServerTimestamp = null, ServerPicoseconds = 0 },
+        _ => this
+    };
+
     /// <summary>
     /// 一百纳秒内的额外十皮秒分辨率上限，编码拒绝超额值，解码按规范饱和。
     /// </summary>

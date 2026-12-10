@@ -61,8 +61,7 @@ public sealed partial class UaRoleClient
         token.ThrowIfCancellationRequested();
         if (response.ResponseHeader == null) throw InvalidResponse(); RequireGood(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } results || results[0] == null) throw InvalidResponse(); var result = results[0]; RequireGood(result.StatusCode);
-        if (result.InputArgumentResults is { Length: > 0 } statuses && statuses.Length != inputs.Length
-            || result.InputArgumentDiagnosticInfos is { Length: > 0 } diagnostics && diagnostics.Length != inputs.Length) throw InvalidResponse();
+        if (!result.MatchesInputCount(inputs.Length)) throw InvalidResponse();
         if (result.InputArgumentResults != null) foreach (var status in result.InputArgumentResults) RequireGood(status);
         var outputs = result.OutputArguments ?? Array.Empty<UaVariant>(); if (outputs.Length != outputCount) throw InvalidResponse();
         return outputs;

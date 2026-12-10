@@ -230,7 +230,7 @@ public sealed class UaAlarmSummary
             Volatile.Write(ref _view, new(snapshot, _encodedFilter));
     }
 
-    /// <summary>字段身份从原变量及标准属性名派生，不在实现中散落数字NodeId。</summary>
+    /// <summary>在汇总节点的命名空间中，用其节点标识和标准字段名生成子节点标识。</summary>
     private UaNodeId FieldId(string name) => new("AlarmSummary/" + NodeId + "/" + name, NodeId.NamespaceIndex);
 }
 

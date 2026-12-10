@@ -17,13 +17,6 @@ namespace TGateway.OpcUa.Tests;
 public sealed class TcpProtocolGeneratorTests
 {
     /// <summary>
-    /// 动态消费者只使用真实Binary读写器和运行时引用，不通过反射执行业务成员。
-    /// </summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
-    /// <summary>
     /// 真实Emit证明生成静态读写方法能被普通C#直接消费，不依赖服务DataType或反射注册。
     /// </summary>
     [Test]
@@ -51,7 +44,7 @@ public sealed class TcpProtocolGeneratorTests
                 }
             }
             """;
-        var compilation = CSharpCompilation.Create("TcpConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, References,
+        var compilation = CSharpCompilation.Create("TcpConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaTcpProtocolGenerator().AsSourceGenerator() },
             new[] { new GeneratorInput("TcpMessages.xml", schema) });

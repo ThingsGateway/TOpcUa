@@ -331,6 +331,29 @@ public sealed class DurableSubscriptionTests
         Assert.That(_manager.GetMonitoredItems(Target, subscription).ClientHandles, Is.EqualTo(new uint[] { 17, 18 }));
     }
 
+    /// <summary>恢复时按当前字节额度核对全部未确认消息；拒绝后的同一检查点仍可完整恢复及重传。</summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task RetransmissionCheckpointEnforcesCurrentByteBudget(bool serverLimit)
+    {
+        var subscription = Durable();
+        Monitor(subscription);
+        Tick();
+        var message = (await Publish(Session)).NotificationMessage;
+        await _manager.SaveCheckpointAsync();
+        _manager.Dispose();
+        _manager = Manager(_space, serverLimit ? new UaSubscriptionOptions { MaximumRetransmissionBytes = 1 }
+            : new UaSubscriptionOptions { MaximumRetransmissionBytesPerSubscription = 1 });
+        var error = await Assert.ThrowsAsync<UaException>(async () => await _manager.RestoreAsync());
+        Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadDecodingError));
+        Assert.That(Transfer(subscription).StatusCode, Is.EqualTo(UaStatusCodes.BadSubscriptionIdInvalid));
+        await Reopen();
+        Assert.That(Transfer(subscription).AvailableSequenceNumbers, Is.EqualTo(new[] { message.SequenceNumber }));
+        var replay = _manager.Republish(new RepublishRequest { RequestHeader = Header(Target), SubscriptionId = subscription,
+            RetransmitSequenceNumber = message.SequenceNumber });
+        Assert.That(replay.NotificationMessage.NotificationData!.Single().Body, Is.EqualTo(message.NotificationData!.Single().Body));
+    }
+
     /// <summary>
     /// 调用者停止时最后一个检查点包含所有已接纳更新；停止后服务不能重启调度或取得旧目录。
     /// </summary>
@@ -369,7 +392,7 @@ public sealed class DurableSubscriptionTests
     }
 
     /// <summary>
-    /// 恢复事件项只在成功转移后登记事件来源，转移前发生的事件不能借空授权上下文进入队列。
+    /// 恢复时保留已接纳的零严重度并恢复原队列顺序，转移前发生的事件不能进入队列。
     /// </summary>
     [Test]
     public async Task RestoredEventItemsResumeRoutingOnlyAfterAnAuthorizedTransfer()
@@ -389,6 +412,9 @@ public sealed class DurableSubscriptionTests
         }).Results!.Single();
         Assert.That(created.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(_manager.ReportEvent(Event(10)), Is.EqualTo(1));
+        var quiet = new UaEvent(UaNodeIds.BaseEventType, UaNodeIds.Server, "Durable", _clock.GetUtcNow().UtcDateTime,
+            new UaLocalizedText("Quiet event"), 0, allowZeroSeverity: true);
+        Assert.That(_manager.ReportEvent(quiet), Is.EqualTo(1));
         await _manager.SaveCheckpointAsync();
         await Reopen();
         Assert.That(_manager.ReportEvent(Event(20)), Is.Zero);
@@ -397,7 +423,7 @@ public sealed class DurableSubscriptionTests
         Tick();
         var published = await Publish(Target);
         var events = (EventNotificationList)UaMessageEncoding.DecodeExtension(published.NotificationMessage.NotificationData!.Single())!;
-        Assert.That(events.Events!.Select(value => value.EventFields!.Single().GetUInt16()), Is.EqualTo(new ushort[] { 10, 30 }));
+        Assert.That(events.Events!.Select(value => value.EventFields!.Single().GetUInt16()), Is.EqualTo(new ushort[] { 10, 0, 30 }));
     }
 
     /// <summary>

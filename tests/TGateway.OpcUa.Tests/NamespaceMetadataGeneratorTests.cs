@@ -18,11 +18,6 @@ public sealed class NamespaceMetadataGeneratorTests
 {
     /// <summary>原始生产声明随测试包归档，使用者不需要访问仓库工作目录。</summary>
     private static readonly string Schema = ReadSchema();
-    /// <summary>只读取编译引用元数据，不通过反射执行生成模型或生产业务成员。</summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
     /// <summary>配置和双向投影经过真实Roslyn编译，简单源码名称搜索不能代替可消费的字段合同。</summary>
     [Test]
     public void GeneratedConfigurationAndProjectionCompileWithoutRuntimeReflection()
@@ -36,7 +31,7 @@ public sealed class NamespaceMetadataGeneratorTests
             {
                 /// <summary>生成器定义的配置必须能直接作为内部快照。</summary>
                 internal UaNamespaceMetadata Metadata => new() { NamespaceUri = "urn:consumer" };
-                /// <summary>投影借用编译权限而不反射可变DTO。</summary>
+                /// <summary>命名空间的默认角色权限，此示例使用缺省值。</summary>
                 internal UaRolePermissions? RolePermissions => null;
                 /// <summary>用户层权限使用相同静态结构。</summary>
                 internal UaRolePermissions? UserRolePermissions => null;
@@ -75,7 +70,7 @@ public sealed class NamespaceMetadataGeneratorTests
                 }
             }
             """;
-        var compilation = CSharpCompilation.Create("NamespaceConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, References,
+        var compilation = CSharpCompilation.Create("NamespaceConsumer", new[] { CSharpSyntaxTree.ParseText(consumer) }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var driver = Driver(Schema).RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         Assert.That(diagnostics, Is.Empty); Assert.That(driver.GetRunResult().GeneratedTrees, Has.Length.EqualTo(2));
@@ -105,7 +100,7 @@ public sealed class NamespaceMetadataGeneratorTests
     [TestCaseSource(nameof(InvalidSchemas))]
     public void InvalidNamespaceDeclarationsProduceOnlyTheDedicatedDiagnostic(string schema)
     {
-        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidNamespace", references: References)).GetRunResult();
+        var result = Driver(schema).RunGenerators(CSharpCompilation.Create("InvalidNamespace", references: GeneratorTestReferences.WithSdk)).GetRunResult();
         Assert.That(result.GeneratedTrees, Is.Empty); Assert.That(result.Diagnostics.Select(item => item.Id), Is.EqualTo(new[] { "TGUA066" }));
     }
 
@@ -115,7 +110,7 @@ public sealed class NamespaceMetadataGeneratorTests
     {
         var first = new GeneratorInput("NamespaceMetadata.xml", Schema);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaNamespaceMetadataGenerator().AsSourceGenerator() }, new[] { first });
-        var compilation = CSharpCompilation.Create("NamespaceIncremental", references: References);
+        var compilation = CSharpCompilation.Create("NamespaceIncremental", references: GeneratorTestReferences.WithSdk);
         driver = driver.RunGenerators(compilation); Assert.That(driver.GetRunResult().GeneratedTrees, Has.Length.EqualTo(2));
         var bad = new GeneratorInput("NamespaceMetadata.xml", "<NamespaceMetadata/>");
         driver = driver.ReplaceAdditionalText(first, bad).RunGenerators(compilation);

@@ -22,8 +22,9 @@ internal static class UaJsonProtocolEmitter
             var optional = fields.Where(field => field.IsOptional).ToArray();
             builder.Append("    /// <summary>\n    /// 编码").Append(type.Name).Append("，普通默认字段使用写入器选项，抽象边界可强制保留身份。\n    /// </summary>\n")
                 .Append("    public static void Write").Append(type.Name).Append("(UaJsonWriter writer, ").Append(type.Name)
-                .Append("? value, bool includeTypeId = false").Append(type.Kind == "Request" ? ", RequestHeader? requestHeader = null" : string.Empty)
-                .Append(")\n    {\n        if (value == null)\n        {\n            writer.WriteNull();\n            return;\n        }\n")
+                .Append(type.ValueRecord ? "? optional" : "? value").Append(", bool includeTypeId = false").Append(type.Kind == "Request" ? ", RequestHeader? requestHeader = null" : string.Empty)
+                .Append(")\n    {\n        if (").Append(type.ValueRecord ? "optional is not { } value" : "value == null")
+                .Append(")\n        {\n            writer.WriteNull();\n            return;\n        }\n")
                 .Append("        writer.StartObject();\n        if (includeTypeId)\n        {\n            writer.WriteProperty(\"UaTypeId\");\n            writer.WriteNodeId(new UaNodeId(")
                 .Append(type.DataTypeId).Append("u));\n        }\n");
             if (type.Kind == "Union")

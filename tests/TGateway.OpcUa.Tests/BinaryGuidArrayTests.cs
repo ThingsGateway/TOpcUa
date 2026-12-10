@@ -156,10 +156,7 @@ public sealed class BinaryGuidArrayTests
               </Type>
             </Protocol>
             """;
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-            .Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(static path => MetadataReference.CreateFromFile(path));
-        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: references,
+        var compilation = CSharpCompilation.Create("TGateway.OpcUa.Tests", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaProtocolGenerator().AsSourceGenerator() },
             new[] { new GeneratorInput("ProtocolSchema.xml", schema) });

@@ -331,9 +331,7 @@ public sealed class UaMethod
     /// </summary>
     internal CallMethodResult ValidateResult(UaAddressSpace addressSpace, CallMethodResult? result, int supplied)
     {
-        if (result == null
-            || result.InputArgumentResults is { Length: > 0 } inputResults && inputResults.Length != supplied
-            || result.InputArgumentDiagnosticInfos is { Length: > 0 } diagnostics && diagnostics.Length != supplied)
+        if (result == null || !result.MatchesInputCount(supplied))
         {
             return new CallMethodResult
             {

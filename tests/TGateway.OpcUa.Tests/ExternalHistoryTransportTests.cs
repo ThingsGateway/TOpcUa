@@ -142,7 +142,7 @@ public sealed class ExternalHistoryTransportTests
     }
 
     /// <summary>完整解码标准正文并检查单项状态，不能把服务头成功当成数据成功。</summary>
-    private static UaDataValue[] DataValues(HistoryReadResult value)
+    private static UaHistoryValues DataValues(HistoryReadResult value)
     {
         Assert.That(value.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         return ((HistoryData)UaMessageEncoding.DecodeExtension(value.HistoryData)!).DataValues!;

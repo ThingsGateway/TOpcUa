@@ -23,13 +23,6 @@ public sealed class ModelGenerationTests
     private const uint FrameIdentifier = 1001;
 
     /// <summary>
-    /// 编译生成模型时使用真实产品和当前运行时引用，不复制产品 API 声明作为替身。
-    /// </summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
-
-    /// <summary>
     /// 预编译模型按 URI 重映射四种身份，继承/可选/Union/枚举/别名共享独立黄金正文。
     /// </summary>
     [Test]
@@ -111,7 +104,7 @@ public sealed class ModelGenerationTests
         var value = new UaStructureValue(derived.DerivedVector) { ["Counter"] = 7UL, ["Note"] = null };
         Assert.That(Convert.ToHexString(registry.Encode(value).Body!), Is.EqualTo("010000000700000000000000FFFFFFFF"));
         Assert.That(registry.Decode(registry.Encode(value))!["Counter"], Is.EqualTo(7UL));
-        var compilation = CSharpCompilation.Create("MissingBaseConsumer", references: References,
+        var compilation = CSharpCompilation.Create("MissingBaseConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() },
             new[] { new GeneratorInput("Derived.NodeSet2.xml", Fixture("DerivedLibrary.NodeSet2.xml")) });
@@ -128,7 +121,7 @@ public sealed class ModelGenerationTests
     public void GeneratorOutputsCompileAndInputChangesProduceNewPlans()
     {
         var input = Fixture();
-        var compilation = CSharpCompilation.Create("ModelConsumer", references: References,
+        var compilation = CSharpCompilation.Create("ModelConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var original = new GeneratorInput("Plant.NodeSet2.xml", input);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() }, new[] { original });
@@ -153,7 +146,7 @@ public sealed class ModelGenerationTests
     [Test]
     public void ModelMetadataRenamesTheGeneratedApiAndInvalidatesIncrementalOutput()
     {
-        var compilation = CSharpCompilation.Create("ConfiguredConsumer", references: References,
+        var compilation = CSharpCompilation.Create("ConfiguredConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() },
             new[] { new GeneratorInput("Plant.NodeSet2.xml", Fixture()) },
@@ -187,7 +180,7 @@ public sealed class ModelGenerationTests
             .Replace("urn:test:generated:metadata", "urn:test:other:metadata", StringComparison.Ordinal)
             .Replace("</NamespaceUris>", "<Uri>urn:test:generated:main</Uri></NamespaceUris>", StringComparison.Ordinal)
             .Replace("ns=1;s=Base.Binary", "ns=3;s=Base.Binary", StringComparison.Ordinal);
-        var compilation = CSharpCompilation.Create("EncodingCollisionConsumer", references: References,
+        var compilation = CSharpCompilation.Create("EncodingCollisionConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() },
             new[] { new GeneratorInput("First.NodeSet2.xml", first), new GeneratorInput("Second.NodeSet2.xml", second) });
@@ -241,7 +234,7 @@ public sealed class ModelGenerationTests
                 + "</UANodeSet>", StringComparison.Ordinal),
             _ => throw new InvalidOperationException("Unknown invalid model case.")
         };
-        var compilation = CSharpCompilation.Create("InvalidModelConsumer", references: References,
+        var compilation = CSharpCompilation.Create("InvalidModelConsumer", references: GeneratorTestReferences.WithSdk,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() },
             new[] { new GeneratorInput("Bad.NodeSet2.xml", input), new GeneratorInput("Good.NodeSet2.xml", Fixture()

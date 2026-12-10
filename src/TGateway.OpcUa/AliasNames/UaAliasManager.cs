@@ -45,12 +45,12 @@ public sealed class UaAliasManager
     private int _stopped;
 
     /// <summary>
-    /// 当前实例的外部后端和只读贡献者目录，不接管宿主后端资源或引入运行时反射。
+    /// 当前实例的外部别名后端和只读贡献者目录。宿主负责释放自己登记的后端。
     /// </summary>
     public UaAliasStoreRegistry Stores { get; }
 
     /// <summary>
-    /// 内部协作者复用监听前及业务入口相同的配置验证，不另维护可漂移的预算副本。
+    /// 返回已校验的别名配置，外部后端的批处理与本地操作共用其中的限额。
     /// </summary>
     internal UaAliasOptions Options => Limits();
 

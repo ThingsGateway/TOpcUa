@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.IO;
 using System.Linq;
 
 using Microsoft.CodeAnalysis;
@@ -23,13 +22,6 @@ public sealed class CSharpModelGenerationTests
     /// 当前 URI 表与声明顺序不同，绑定不能沿用源 namespace 索引。
     /// </summary>
     private static readonly string[] Namespaces = { UaBinarySchema.UaNamespaceUri, CSharpSchema.ExternalUri, CSharpSchema.NamespaceUri };
-
-    /// <summary>
-    /// 编译使用真实运行时特性和 codec 类型，不以测试自造声明替代产品合同。
-    /// </summary>
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator).Append(typeof(UaNodeId).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
 
     /// <summary>
     /// 独立编译输入由常量特性控制合同，不依赖当前测试程序集中的业务声明。
@@ -275,7 +267,7 @@ public sealed class CSharpModelGenerationTests
             }
             """;
         var partial = CSharpSyntaxTree.ParseText(part);
-        var compilation = CSharpCompilation.Create("PartialModelConsumer", new[] { declaration, partial }, References,
+        var compilation = CSharpCompilation.Create("PartialModelConsumer", new[] { declaration, partial }, GeneratorTestReferences.WithSdk,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { new UaModelGenerator().AsSourceGenerator() });
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics);
@@ -569,6 +561,6 @@ public sealed class CSharpModelGenerationTests
     /// 每次输入都是干净消费者编译，增量 driver 不能从已生成程序集读取旧声明。
     /// </summary>
     private static CSharpCompilation CreateCompilation(string source) => CSharpCompilation.Create("CSharpModelConsumer",
-        new[] { CSharpSyntaxTree.ParseText(source) }, References,
+        new[] { CSharpSyntaxTree.ParseText(source) }, GeneratorTestReferences.WithSdk,
         new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 }
