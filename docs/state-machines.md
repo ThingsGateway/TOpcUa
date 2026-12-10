@@ -1,6 +1,6 @@
 # 独立有限状态机
 
-`UaServer.StateMachines` 从地址空间中的真实 `FiniteStateMachineType` 子类型创建实例。标准类型、字段身份、方法参数和过滤模型使用编译期源生成；运行时不加载官方实现，也不使用反射或动态生成 CLR 类型。完整业务模型与可运行的 TCP 用法见 [SampleStateMachines.cs](../samples/TGateway.OpcUa.QuickStart/SampleStateMachines.cs)。
+`UaServer.StateMachines` 从地址空间中的真实 `FiniteStateMachineType` 子类型创建实例。标准类型、字段身份、方法参数和过滤模型使用编译期源生成；运行时不加载官方实现，也不使用反射或动态生成 CLR 类型。完整业务模型与可运行的 TCP 用法见 [SampleStateMachines.cs](../samples/TOpcUa.QuickStart/SampleStateMachines.cs)。
 
 已实现有限状态机、状态与转换继承、原因方法、普通与表达式 Guard、Choice/Else、可用集合、转换事件及标准告警效果，并增加[层级子机与跨层转换](hierarchical-state-machines.md)、[普通类型成员与独立组件机器](machine-members.md)。Programs合同见[程序](programs.md)，独立及[状态所属程序](owned-programs.md)已有专属生命周期；其余标准对象继续实施。
 
@@ -56,7 +56,7 @@ Choice 是立即退出的伪状态。引擎先准备完整 Choice 链，再一�
 ## 使用例子
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- state-machines-roundtrip opc.tcp://127.0.0.1:48531/state-machines
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- state-machines-roundtrip opc.tcp://127.0.0.1:48531/state-machines
 ```
 
 例子安装真实设备图，先验证联锁拒绝，再经 TCP 写实例输入、调用类型方法，读取规范状态 Id，最后检查停用后的坏品质。标准字段、方法、事件和采样还由 `RealTcpCallsAndNotificationsUseTheStandardStateMachineContract` 直接验证。

@@ -5,7 +5,7 @@ using BenchmarkDotNet.Configs;
 
 using Official = Opc.Ua;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>比较读写服务的完整 Binary 消息。编码交付独占数组，解码交付包含请求头和全部节点的原生对象。</summary>
 [MemoryDiagnoser]
@@ -115,9 +115,12 @@ public class ServiceMessageBenchmarks
 
     /// <summary>从相同编号经生成目录还原完整请求，核对正文已全部消费。</summary>
     [Benchmark, BenchmarkCategory("Decode")]
-    public IUaEncodable FoundationDecode()
+    public IUaEncodable FoundationDecode() => DecodeBinaryMessage(_wire, _limits);
+
+    /// <summary>按标准编码编号读取独立服务对象，消费完整正文并拒绝未知编号或尾随字节。</summary>
+    internal static IUaEncodable DecodeBinaryMessage(byte[] wire, UaEncodingLimits limits)
     {
-        var reader = new UaBinaryReader(_wire, _limits);
+        var reader = new UaBinaryReader(wire, limits);
         var id = reader.ReadNodeId();
         var result = Protocol.UaProtocolCodec.Decode(id.NumericIdentifier, ref reader)
             ?? throw new InvalidOperationException("Unknown service encoding.");

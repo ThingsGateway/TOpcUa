@@ -4,9 +4,9 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-using TGateway.OpcUa.Protocol;
+using TOpcUa.Protocol;
 
-namespace TGateway.OpcUa.InteropIndependent;
+namespace TOpcUa.InteropIndependent;
 
 /// <summary>新客户端仅通过公开服务在官方服务器验证订阅、采样触发、确认与重传。</summary>
 internal static class SubscriptionVerification

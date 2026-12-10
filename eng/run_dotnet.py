@@ -8,14 +8,11 @@ import sys
 
 
 def task_root():
-    """按工作区磁盘预算选择任务目录，也允许外部消费宿主显式指定自己的隔离根。"""
+    """将缓存和验证结果保存在仓库的 .artifacts 目录，或调用方指定的输出目录。"""
     override = os.environ.get("OPCUA_TASK_ROOT")
-    if override:
-        return Path(override).resolve()
-    root = Path(__file__).resolve().parents[1]
-    if root.drive.upper() == "E:" and shutil.disk_usage(root.anchor).free < 10 * 1024**3:
-        return Path("D:/.codex-temp/tgall-src/opcua")
-    return root.parent / ".codex-temp" / "opcua"
+    directory = Path(override).resolve() if override else Path(__file__).resolve().parents[1] / ".artifacts"
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
 
 
 def run_dotnet():
@@ -29,7 +26,8 @@ def run_dotnet():
     environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "true"
     # 源生成基准的子构建从环境继承任务根目录，仍保持进程级隔离。
     environment["OPCUA_ARTIFACTS"] = str(scratch / "artifacts")
-    environment["OPCUA_RESTORE_FALLBACK"] = str(Path.home() / ".nuget" / "packages")
+    fallback = Path(os.environ.get("NUGET_PACKAGES") or Path.home() / ".nuget" / "packages")
+    environment["OPCUA_RESTORE_FALLBACK"] = str(fallback.resolve()) if fallback.is_dir() else ""
     environment["OPCUA_BENCHMARK_HOST_TARGETS"] = str(root / "benchmarks" / "reference" / "BenchmarkHost.targets")
     for variable, directory in [("TEMP", "temp"), ("TMP", "temp"), ("NUGET_HTTP_CACHE_PATH", "http-cache"), ("NUGET_PACKAGES", "packages")]:
         location = scratch / directory

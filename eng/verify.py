@@ -31,7 +31,7 @@ def fingerprint(path):
 
 def source_inputs(root):
     """枚举源码、模型、夹具和传输宿主，结束时重新枚举以识别新增和删除。"""
-    paths = {root / "TGateway.OpcUa.slnx", *root.glob("*.props"), *root.glob("*.targets")}
+    paths = {root / "TOpcUa.slnx", *root.glob("*.props"), *root.glob("*.targets")}
     for directory in ["src", "schema", "tests", "samples", "eng", "benchmarks/transport", "benchmarks/Generators"]:
         for path in (root / directory).rglob("*"):
             if path.suffix.lower() in {".cs", ".csproj", ".props", ".targets", ".xml", ".bsd", ".py", ".config", ".json", ".runsettings"} and not {"obj", "bin", "__pycache__"}.intersection(path.parts):
@@ -49,7 +49,7 @@ def archive_test_runtime(scratch, output, framework):
     destination = output / "runtime" / framework
     destination.mkdir(parents=True)
     identities = []
-    for name in ["TGateway.OpcUa", "TGateway.OpcUa.Tests"]:
+    for name in ["TOpcUa", "TOpcUa.Tests"]:
         original = scratch / "artifacts" / "bin" / name / "Release" / framework / (name + ".dll")
         target = destination / original.name
         before = fingerprint(original)
@@ -147,7 +147,7 @@ def verify():
         for framework in dict.fromkeys(args.framework):
             if args.mode == "tests":
                 results = output / framework
-                step = execute(root, command + ["test", "tests/TGateway.OpcUa.Tests/TGateway.OpcUa.Tests.csproj", "-c", "Release", "-f", framework,
+                step = execute(root, command + ["test", "tests/TOpcUa.Tests/TOpcUa.Tests.csproj", "-c", "Release", "-f", framework,
                                                "--results-directory", str(results), "--logger", "trx"], output / f"{framework}-tests.log", 2400, environment)
                 reports = list(results.glob("*.trx"))
                 if len(reports) != 1:
@@ -164,7 +164,7 @@ def verify():
                 continue
             samples = [args.sample] if args.sample else (["QuickStart"] if args.mode == "samples" else ["Validation", "QuickStart", "History"])
             for sample in samples:
-                project = f"samples/TGateway.OpcUa.{sample}/TGateway.OpcUa.{sample}.csproj"
+                project = f"samples/TOpcUa.{sample}/TOpcUa.{sample}.csproj"
                 arguments = [endpoint()] if sample == "Validation" else ["roundtrip", endpoint()]
                 identity = None
                 if args.mode == "samples":
@@ -183,7 +183,7 @@ def verify():
                     manifest["steps"].append(execute(root, command + ["publish", project, "-c", "Release", "-f", framework, "-r", args.rid,
                                                                     "-p:UaNativePublish=true", "-o", str(published)],
                                                      output / f"{sample}-{framework}-publish.log", 300, environment))
-                    executable = published / f"TGateway.OpcUa.{sample}.exe"
+                    executable = published / f"TOpcUa.{sample}.exe"
                     program = [str(executable)]
                     identity = {"path": str(executable), "sha256": hashlib.sha256(executable.read_bytes()).hexdigest(), "bytes": executable.stat().st_size}
                 runs = [("run", arguments)]

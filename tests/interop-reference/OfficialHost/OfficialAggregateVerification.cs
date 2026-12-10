@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using Opc.Ua;
 using Opc.Ua.Bindings;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>官方Client使用自己的线上模型核对新Server全部37个聚合的独立六点手算向量。</summary>
 internal static class OfficialAggregateVerification

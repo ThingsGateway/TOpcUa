@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\PackNuget.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- 启用本项目的 AOT 兼容性分析和运行时功能配置。 -->
+    <EnableAot>true</EnableAot>
+    <Description>OPC UA client and server for .NET with subscriptions, historical access, complex types and Binary, JSON and XML codecs.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Foundation 的设备、通道和请求池类型位于 TGateway 命名空间。 -->
+    <Using Include="TGateway" />
+    <!-- 完整工作区直接联调 Foundation，独立检出时使用已发布的 SDK 包。 -->
+    <ProjectReference Include="../../../TGateway/TGateway/src/TGateway.Foundation/TGateway.Foundation.csproj" Condition="'$(UseLocalWorkspaceReferences)' == 'true'" />
+    <PackageReference Include="TGateway.Foundation" Version="$(GatewayVersion)" Condition="'$(UseLocalWorkspaceReferences)' != 'true'" />
+    <!-- 核心包只携带生成后的运行时代码，业务模型生成器由消费者按需引用。 -->
+    <ProjectReference Include="..\TOpcUa.Generators\TOpcUa.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" GlobalPropertiesToRemove="PublishAot;PublishTrimmed;RuntimeIdentifier;SelfContained" />
+    <AdditionalFiles Include="..\..\schema\ProtocolSchema.xml" />
+    <AdditionalFiles Include="..\..\schema\StandardIdentifiers.xml" />
+    <AdditionalFiles Include="..\..\schema\SecurityPolicies.xml" />
+    <AdditionalFiles Include="..\..\schema\TcpMessages.xml" />
+    <AdditionalFiles Include="..\..\schema\FileMethods.xml" />
+    <AdditionalFiles Include="..\..\schema\ServerMethods.xml" />
+    <AdditionalFiles Include="..\..\schema\AliasNames.xml" />
+    <AdditionalFiles Include="..\..\schema\NamespaceMetadata.xml" />
+    <AdditionalFiles Include="..\..\schema\RoleModel.xml" />
+    <AdditionalFiles Include="..\..\schema\UserManagement.xml" />
+    <AdditionalFiles Include="..\..\schema\ServerConfiguration.xml" />
+    <AdditionalFiles Include="..\..\schema\CertificateGroupAlarms.xml" />
+    <AdditionalFiles Include="..\..\schema\TrustList.xml" />
+    <AdditionalFiles Include="..\..\schema\ConfigurationFile.xml" />
+    <AdditionalFiles Include="..\..\schema\ConditionMethods.xml" />
+    <AdditionalFiles Include="..\..\schema\ConditionModel.xml" />
+    <AdditionalFiles Include="..\..\schema\ConditionEvents.xml" />
+    <AdditionalFiles Include="..\..\schema\ProgramMethods.xml" />
+    <InternalsVisibleTo Include="TOpcUa.Tests" />
+    <InternalsVisibleTo Include="TOpcUa.Hosting" />
+    <InternalsVisibleTo Include="TOpcUa.Https" />
+    <InternalsVisibleTo Include="TOpcUa.Validation" />
+    <InternalsVisibleTo Include="TOpcUa.Benchmarks" />
+    <InternalsVisibleTo Include="TOpcUa.PerformanceLauncher" />
+    <InternalsVisibleTo Include="TOpcUa.AllocationLauncher" />
+  </ItemGroup>
+</Project>

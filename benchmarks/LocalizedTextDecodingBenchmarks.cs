@@ -4,7 +4,7 @@ using System.Globalization;
 
 using BenchmarkDotNet.Attributes;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>
 /// 对比本地化文本标量流的完整解码，分别测量重复命中、交替、淘汰及唯一文本。

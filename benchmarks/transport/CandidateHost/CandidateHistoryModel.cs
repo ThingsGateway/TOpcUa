@@ -1,6 +1,6 @@
-using TGateway.OpcUa.Protocol;
+using TOpcUa.Protocol;
 
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>独立历史负载仅安装真实归档节点，普通服务负载不承担这些可选节点的成本。</summary>
 internal static class CandidateHistoryModel

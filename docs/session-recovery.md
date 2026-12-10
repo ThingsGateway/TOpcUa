@@ -96,7 +96,7 @@ await using var client = new UaClient
 {
     ApplicationUri = "urn:factory:client",
     ApplicationName = "Factory client",
-    ProductUri = "https://runtime.thingsgateway.cn/",
+    ProductUri = "https://factory.example/products/opcua",
     SessionName = "Production line",
     RequestedSessionTimeout = 600000
 };
@@ -105,18 +105,18 @@ await client.OpenSessionAsync(cancellationToken);
 var actualTimeout = client.RevisedSessionTimeout;
 ```
 
-`RequestedSessionTimeout` 和 `RevisedSessionTimeout` 的单位均为毫秒。申请值须为有限正数，服务器可按自身范围修订；成功会话返回的实际期限可从 `RevisedSessionTimeout` 读取。`ApplicationName` 默认 `TGateway.OpcUa`，`ProductUri` 默认 `urn:TGateway.OpcUa`，`SessionName` 未指定时使用 `ApplicationUri`，申请期限默认 60000。名称须非空白，产品 URI 须为绝对 URI。独立客户端配置互不影响；`ReconnectAsync` 保留这些配置，恢复原会话沿用原修订期限，之后新建会话仍发送该实例的申请值。
+`RequestedSessionTimeout` 和 `RevisedSessionTimeout` 的单位均为毫秒。申请值须为有限正数，服务器可按自身范围修订；成功会话返回的实际期限可从 `RevisedSessionTimeout` 读取。`ApplicationName` 默认 `TOpcUa`，`ProductUri` 默认 `urn:TOpcUa`，`SessionName` 未指定时使用 `ApplicationUri`，申请期限默认 60000。名称须非空白，产品 URI 须为绝对 URI。独立客户端配置互不影响；`ReconnectAsync` 保留这些配置，恢复原会话沿用原修订期限，之后新建会话仍发送该实例的申请值。
 
 `UaServer.MaximumSessions` 默认 1024，包含在线和离线但未到期的 Session。容量满时先清理到期项；普通请求仍检查精确单调期限，错误认证不刷新期限。首个 Session 才启动一个非重入维护任务，目录为空停止任务，服务器停止回收全部 Session。普通服务使用当前绑定，不增加每请求目录查找。
 
 迁移保留订阅身份、确认/重传、浏览续点和空闲历史续点。历史续点的正文预算一起转移，旧在途历史操作继续归旧授权代次，不能向新连接发布迟到结果。成功迁移后旧通道访问原 Session 返回 `BadSecureChannelIdInvalid`。到期或显式关闭清理会话资源。服务器进程重启后需要新建 Session，再接管已保存的[持久订阅](durable-subscriptions.md)；Session Token 不持久化。
 
-一条 UASC 通道可承载多个独立 Session。使用 `UaClient.CreateSessionTransport()` 创建会话，再通过 `CreateSessionTransport(authenticationToken)` 绑定生成的服务调用；各 Session 独立管理身份、限额、续点和订阅，关闭其中一个不影响其它会话。该低层传输借用原物理通道，应用签名、用户证明和恢复挑战由调用方管理。可运行用法见 [SampleChannelSessions.cs](../samples/TGateway.OpcUa.QuickStart/SampleChannelSessions.cs)。
+一条 UASC 通道可承载多个独立 Session。使用 `UaClient.CreateSessionTransport()` 创建会话，再通过 `CreateSessionTransport(authenticationToken)` 绑定生成的服务调用；各 Session 独立管理身份、限额、续点和订阅，关闭其中一个不影响其它会话。该低层传输借用原物理通道，应用签名、用户证明和恢复挑战由调用方管理。可运行用法见 [SampleChannelSessions.cs](../samples/TOpcUa.QuickStart/SampleChannelSessions.cs)。
 
 ## 可执行例子
 
 ```powershell
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- recovery-roundtrip opc.tcp://127.0.0.1:48494/recovery
+python eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- recovery-roundtrip opc.tcp://127.0.0.1:48494/recovery
 ```
 
-[SampleSessionRecovery.cs](../samples/TGateway.OpcUa.QuickStart/SampleSessionRecovery.cs) 使用真实回环 TCP：创建监控项、保存通知、实际断线、恢复原 Token、核对重传序号和精确正文，再写入 45.5、迁移一次并读回，最后显式关闭。预期包含 `PASS: disconnected recovery kept the session, subscription and exact replay; a second channel recovered Setpoint 45.5.`。
+[SampleSessionRecovery.cs](../samples/TOpcUa.QuickStart/SampleSessionRecovery.cs) 使用真实回环 TCP：创建监控项、保存通知、实际断线、恢复原 Token、核对重传序号和精确正文，再写入 45.5、迁移一次并读回，最后显式关闭。预期包含 `PASS: disconnected recovery kept the session, subscription and exact replay; a second channel recovered Setpoint 45.5.`。

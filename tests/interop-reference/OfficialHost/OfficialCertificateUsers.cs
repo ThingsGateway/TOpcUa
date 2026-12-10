@@ -10,7 +10,7 @@ using Opc.Ua;
 
 using OfficialCertificate = Opc.Ua.Security.Certificates.Certificate;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>
 /// 官方公开用户证书处理器的独立验收输入与签名入口，不引用新驱动协议或密码实现。
@@ -30,7 +30,7 @@ internal static class OfficialCertificateUsers
         const int keySize = 2048;
         const string clientAuthenticationOid = "1.3.6.1.5.5.7.3.2";
         using var key = RSA.Create(keySize);
-        var request = new CertificateRequest("CN=TGateway.OpcUa.Interop.User", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var request = new CertificateRequest("CN=TOpcUa.Interop.User", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid(clientAuthenticationOid) }, false));

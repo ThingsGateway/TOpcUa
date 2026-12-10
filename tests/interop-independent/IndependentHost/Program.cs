@@ -7,10 +7,10 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
-using TGateway.OpcUa.Protocol;
-using TGateway.OpcUa.QuickStart;
+using TOpcUa.Protocol;
+using TOpcUa.QuickStart;
 
-namespace TGateway.OpcUa.InteropIndependent;
+namespace TOpcUa.InteropIndependent;
 
 /// <summary>
 /// 只引用新驱动，通过真实 TCP 检查冻结官方服务器的基础服务、方法与线上复杂类型。
@@ -20,7 +20,7 @@ internal static class Program
     /// <summary>
     /// 模型 URI 是两个独立进程之间的公开约定，业务索引必须从 NamespaceArray 读取。
     /// </summary>
-    private const string ModelNamespace = "urn:TGateway.OpcUa:ReferenceModel";
+    private const string ModelNamespace = "urn:TOpcUa:ReferenceModel";
 
     /// <summary>
     /// 普通入口选择 None，安全入口通过显式证书目录和模式建立独立连接。
@@ -75,7 +75,7 @@ internal static class Program
             {
                 VerifyAssembly();
                 using var lifetime = new CancellationTokenSource(TimeSpan.FromSeconds(75));
-                await using var server = new UaServer("urn:TGateway.OpcUa:SecureServer")
+                await using var server = new UaServer("urn:TOpcUa:SecureServer")
                 {
                     AllowAnonymous = false, AllowUnsecuredUserName = true, UserNameValidator = ValidateUserName
                 };

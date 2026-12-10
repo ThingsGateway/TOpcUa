@@ -1,4 +1,4 @@
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>
 /// 同一完整进程的累计分配、托管估计、最近GC的堆与碎片、提交堆、私有字节和CPU计数；内存单位均为字节。

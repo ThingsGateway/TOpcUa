@@ -4,7 +4,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>在计量前生成双方共用的应用身份，各轮复制到独占目录以隔离信任库写入。</summary>
 internal static class TransportCertificates

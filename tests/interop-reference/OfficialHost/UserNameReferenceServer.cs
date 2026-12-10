@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using Opc.Ua;
 using Opc.Ua.Server;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>
 /// 为官方标准服务器注册独立凭据验证器，只启用当前测试批次明确请求的用户名身份。

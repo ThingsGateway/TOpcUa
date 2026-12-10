@@ -85,14 +85,14 @@ var validator = new UaCertificateValidator(new UaCertificateValidationOptions
 在项目根目录创建一套示例身份，再运行两地址三策略例子。`pki-demo`须是尚不存在的目录：
 
 ```powershell
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- security-pki pki-demo
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- endpoint-options-roundtrip opc.tcp://127.0.0.1:4840/a opc.tcp://127.0.0.1:4841/b pki-demo
+python eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- security-pki pki-demo
+python eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- endpoint-options-roundtrip opc.tcp://127.0.0.1:4840/a opc.tcp://127.0.0.1:4841/b pki-demo
 ```
 
 在最后追加 `accept-untrusted`，两端将使用空信任列表和显式接纳选项；仍验证上述身份约束。None用户名例子使用公开演示凭据，关闭匿名：
 
 ```powershell
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- username-none-roundtrip opc.tcp://127.0.0.1:4842/user
+python eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- username-none-roundtrip opc.tcp://127.0.0.1:4842/user
 ```
 
-示例源码为 [SampleEndpointConfiguration.cs](../samples/TGateway.OpcUa.QuickStart/SampleEndpointConfiguration.cs) 和 [SampleSecurity.cs](../samples/TGateway.OpcUa.QuickStart/SampleSecurity.cs)。
+示例源码为 [SampleEndpointConfiguration.cs](../samples/TOpcUa.QuickStart/SampleEndpointConfiguration.cs) 和 [SampleSecurity.cs](../samples/TOpcUa.QuickStart/SampleSecurity.cs)。

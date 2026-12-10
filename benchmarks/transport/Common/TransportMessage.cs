@@ -1,4 +1,4 @@
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>
 /// 标准输入输出只传递计量阶段和结果，不通过控制通道伪造业务响应。

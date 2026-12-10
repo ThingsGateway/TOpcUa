@@ -8,7 +8,7 @@ using Opc.Ua;
 using Opc.Ua.Client;
 using Opc.Ua.Configuration;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>
 /// 冻结官方高层 Session 独立完成端点选择、应用签名、命名空间、保活与通道续期。
@@ -27,12 +27,12 @@ internal static class OfficialSessionClient
         var selected = endpoints.Memory.ToArray().Single(item => item.SecurityMode == mode && item.SecurityPolicyUri == policyUri);
         await using var application = new ApplicationInstance(telemetry)
         {
-            ApplicationName = "TGateway.OpcUa.SecureClient",
+            ApplicationName = "TOpcUa.SecureClient",
             ApplicationType = ApplicationType.Client
         };
         var roleRoot = Path.Combine(directory, "official-client");
-        var configuration = await application.Build(Program.SecureClientUri, "urn:TGateway.OpcUa:Interop").AsClient()
-            .AddSecurityConfiguration(Program.SecurityIdentifiers(roleRoot, "TGateway.OpcUa.SecureClient"), roleRoot)
+        var configuration = await application.Build(Program.SecureClientUri, "urn:TOpcUa:Interop").AsClient()
+            .AddSecurityConfiguration(Program.SecurityIdentifiers(roleRoot, "TOpcUa.SecureClient"), roleRoot)
             .SetAllowUnencryptedUserNameTokens(mode == MessageSecurityMode.None && OfficialUserNames.Enabled)
             .CreateAsync(cancellationToken);
         if (!await application.CheckApplicationInstanceCertificatesAsync(true, ct: cancellationToken))

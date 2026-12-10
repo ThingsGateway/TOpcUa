@@ -2,7 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Globalization;
 
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>
 /// 两套独立实现共享业务输入合同，不共享协议模型、编解码或服务器实现。
@@ -10,13 +10,13 @@ namespace TGateway.OpcUa.TransportBenchmarks;
 internal static class TransportContract
 {
     /// <summary>模型通过URI定位，客户端须读取实际NamespaceArray，不能猜测服务器索引。</summary>
-    internal const string ModelUri = "urn:TGateway.OpcUa:TransportBenchmark";
+    internal const string ModelUri = "urn:TOpcUa:TransportBenchmark";
 
     /// <summary>两个客户端采用相同应用及会话名称，避免名称长度造成不同线载荷。</summary>
-    internal const string ClientUri = "urn:TGateway.OpcUa:TransportBenchmark:Client";
+    internal const string ClientUri = "urn:TOpcUa:TransportBenchmark:Client";
 
     /// <summary>双方服务器的应用身份一致，端点地址由父进程分配独占端口。</summary>
-    internal const string ServerUri = "urn:TGateway.OpcUa:TransportBenchmark:Server";
+    internal const string ServerUri = "urn:TOpcUa:TransportBenchmark:Server";
 
     /// <summary>独立业务对象只包含变量引用，使完整浏览不受服务器标准图规模差异影响。</summary>
     internal const string ValuesName = "Values";
@@ -168,20 +168,24 @@ internal static class TransportContract
     /// <summary>查询负载分别计量首次查询、继续及释放游标的标准拒绝与同会话后继读取。</summary>
     internal static bool IsQueryWorkload(string workload) => workload is "QueryFirst" or "QueryNext" or "QueryNextRelease";
 
+    /// <summary>普通应用服务器对网络发现及 LDS 注册服务返回标准拒绝，随后同会话应仍能读取节点。</summary>
+    internal static bool IsDiscoveryRefusal(string workload) => workload is "FindServersOnNetworkRefused" or "RegisterServerRefused" or "RegisterServer2Refused";
+
     /// <summary>拒绝未实现的负载、非法批量和过小样本，避免静默降级或伪造尾延迟。</summary>
     internal static void Validate(string workload, int batchSize, int operations)
     {
-        if (!HistoryContract.IsWorkload(workload) && !IsEventWorkload(workload) && !IsQueryWorkload(workload) && workload is not ("Read" or "ReadMixed" or "WriteMixed" or "ReadConcurrent4" or "ReadConcurrent16" or "WriteRead" or "Browse" or "BrowsePaged" or "Translate" or "RegisterRead" or "Call"
+        if (!HistoryContract.IsWorkload(workload) && !IsEventWorkload(workload) && !IsQueryWorkload(workload) && !IsDiscoveryRefusal(workload) && workload is not ("Read" or "ReadMixed" or "WriteMixed" or "ReadConcurrent4" or "ReadConcurrent16" or "WriteRead" or "Browse" or "BrowsePaged" or "Translate" or "RegisterRead" or "Call"
             or "FindServers" or "GetEndpoints" or "ReadNamespaceSlice" or "ReadAttributeEncoding" or "ReadDiagnosticsFlag"
             or "SubscriptionLifecycle" or "MonitoredItemLifecycle" or "DataChange" or "DataChangeRepublish"
-            or "NodeLifecycle" or "SessionLifecycle"))
+            or "NodeLifecycle" or "SessionLifecycle" or "CancelUnmatched" or "TransferRetainedOwnership"))
             throw new ArgumentException("The transport workload is not supported.", nameof(workload));
         if (workload.StartsWith("Aggregate.", StringComparison.Ordinal))
             _ = AggregateInputs.Get(workload.Substring("Aggregate.".Length));
         if (batchSize is not (1 or 100 or VariableCount) || operations < 1000 || operations > 100000)
             throw new ArgumentOutOfRangeException(nameof(batchSize), "Use a declared batch size and between 1000 and 100000 operations.");
-        if ((IsQueryWorkload(workload) || workload is "Browse" or "BrowsePaged" or "Call" or "FindServers" or "GetEndpoints"
-                or "ReadNamespaceSlice" or "ReadAttributeEncoding" or "ReadDiagnosticsFlag" or "SubscriptionLifecycle" or "SessionLifecycle") && batchSize != 1)
+        if ((IsQueryWorkload(workload) || IsDiscoveryRefusal(workload) || workload is "Browse" or "BrowsePaged" or "Call" or "FindServers" or "GetEndpoints"
+                or "ReadNamespaceSlice" or "ReadAttributeEncoding" or "ReadDiagnosticsFlag" or "SubscriptionLifecycle" or "SessionLifecycle"
+                or "CancelUnmatched" or "TransferRetainedOwnership") && batchSize != 1)
             throw new ArgumentException($"{workload} requires a batch size of one.", nameof(batchSize));
     }
 }

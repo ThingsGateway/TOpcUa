@@ -13,7 +13,7 @@ using Microsoft.Diagnostics.Tracing.Etlx;
 using Microsoft.Diagnostics.Tracing.Parsers;
 using Microsoft.Diagnostics.Tracing.Parsers.Clr;
 
-namespace TGateway.OpcUa.AllocationProbe;
+namespace TOpcUa.AllocationProbe;
 
 /// <summary>采集指定业务进程的分配调用栈，或离线分析已有EventPipe文件。</summary>
 internal static class Program

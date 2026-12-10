@@ -1,0 +1,596 @@
+[
+  {
+    "text": null,
+    "success": true,
+    "error": "None",
+    "canonical": "i=0",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  },
+  {
+    "text": "",
+    "success": true,
+    "error": "None",
+    "canonical": "i=0",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": "IdentifierMissing"
+  },
+  {
+    "text": " ",
+    "success": false,
+    "error": "IdentifierMissing",
+    "canonical": null,
+    "exceptionType": "System.ArgumentException",
+    "message": "IdentifierMissing",
+    "expectedError": "IdentifierMissing"
+  },
+  {
+    "text": "not a NodeId",
+    "success": false,
+    "error": "IdentifierMissing",
+    "canonical": null,
+    "exceptionType": "System.ArgumentException",
+    "message": "IdentifierMissing",
+    "expectedError": "IdentifierMissing"
+  },
+  {
+    "text": "i",
+    "success": false,
+    "error": "IdentifierMissing",
+    "canonical": null,
+    "exceptionType": "System.ArgumentException",
+    "message": "IdentifierMissing",
+    "expectedError": "IdentifierMissing"
+  },
+  {
+    "text": "i=",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'i=' Error: InvalidIdentifier",
+    "expectedError": "InvalidNumericIdentifier"
+  },
+  {
+    "text": "x=1",
+    "success": false,
+    "error": "IdentifierMissing",
+    "canonical": null,
+    "exceptionType": "System.ArgumentException",
+    "message": "IdentifierMissing",
+    "expectedError": "InvalidIdentifierType"
+  },
+  {
+    "text": "I=1",
+    "success": false,
+    "error": "IdentifierMissing",
+    "canonical": null,
+    "exceptionType": "System.ArgumentException",
+    "message": "IdentifierMissing",
+    "expectedError": "InvalidIdentifierType"
+  },
+  {
+    "text": "i:1",
+    "success": false,
+    "error": "IdentifierMissing",
+    "canonical": null,
+    "exceptionType": "System.ArgumentException",
+    "message": "IdentifierMissing",
+    "expectedError": "IdentifierMissing"
+  },
+  {
+    "text": "ns=",
+    "success": false,
+    "error": "InvalidNamespaceIndex",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'ns=' Error: InvalidNamespaceIndex",
+    "expectedError": "InvalidNamespaceIndex"
+  },
+  {
+    "text": "ns=1",
+    "success": false,
+    "error": "InvalidNamespaceIndex",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'ns=1' Error: InvalidNamespaceIndex",
+    "expectedError": "InvalidNamespaceIndex"
+  },
+  {
+    "text": "ns=;i=1",
+    "success": false,
+    "error": "InvalidNamespaceIndex",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'ns=;i=1' Error: InvalidNamespaceIndex",
+    "expectedError": "InvalidNamespaceIndex"
+  },
+  {
+    "text": "ns=-1;i=1",
+    "success": false,
+    "error": "InvalidNamespaceIndex",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'ns=-1;i=1' Error: InvalidNamespaceIndex",
+    "expectedError": "InvalidNamespaceIndex"
+  },
+  {
+    "text": "ns=+1;i=1",
+    "success": false,
+    "error": "InvalidNamespaceIndex",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'ns=+1;i=1' Error: InvalidNamespaceIndex",
+    "expectedError": "InvalidNamespaceIndex"
+  },
+  {
+    "text": "ns=65536;i=1",
+    "success": false,
+    "error": "InvalidNamespaceIndex",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'ns=65536;i=1' Error: InvalidNamespaceIndex",
+    "expectedError": "InvalidNamespaceIndex"
+  },
+  {
+    "text": "ns= 1;i=1",
+    "success": false,
+    "error": "InvalidNamespaceIndex",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'ns= 1;i=1' Error: InvalidNamespaceIndex",
+    "expectedError": "InvalidNamespaceIndex"
+  },
+  {
+    "text": "ns=1 ;i=1",
+    "success": false,
+    "error": "InvalidNamespaceIndex",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'ns=1 ;i=1' Error: InvalidNamespaceIndex",
+    "expectedError": "InvalidNamespaceIndex"
+  },
+  {
+    "text": "ns=1;",
+    "success": false,
+    "error": "IdentifierMissing",
+    "canonical": null,
+    "exceptionType": "System.ArgumentException",
+    "message": "IdentifierMissing",
+    "expectedError": "IdentifierMissing"
+  },
+  {
+    "text": "ns=1;i",
+    "success": false,
+    "error": "IdentifierMissing",
+    "canonical": null,
+    "exceptionType": "System.ArgumentException",
+    "message": "IdentifierMissing",
+    "expectedError": "IdentifierMissing"
+  },
+  {
+    "text": "ns=1;x=1",
+    "success": false,
+    "error": "IdentifierMissing",
+    "canonical": null,
+    "exceptionType": "System.ArgumentException",
+    "message": "IdentifierMissing",
+    "expectedError": "InvalidIdentifierType"
+  },
+  {
+    "text": "ns=1;ns=2;i=1",
+    "success": false,
+    "error": "IdentifierMissing",
+    "canonical": null,
+    "exceptionType": "System.ArgumentException",
+    "message": "IdentifierMissing",
+    "expectedError": "IdentifierMissing"
+  },
+  {
+    "text": "nsu=urn:test;i=1",
+    "success": false,
+    "error": "InvalidNamespaceUri",
+    "canonical": null,
+    "exceptionType": "System.ArgumentException",
+    "message": "InvalidNamespaceUri",
+    "expectedError": "NamespaceUriNotSupported"
+  },
+  {
+    "text": "svr=1;i=1",
+    "success": false,
+    "error": "IdentifierMissing",
+    "canonical": null,
+    "exceptionType": "System.ArgumentException",
+    "message": "IdentifierMissing",
+    "expectedError": "IdentifierMissing"
+  },
+  {
+    "text": "i=-1",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'i=-1' Error: InvalidIdentifier",
+    "expectedError": "InvalidNumericIdentifier"
+  },
+  {
+    "text": "i=+1",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'i=+1' Error: InvalidIdentifier",
+    "expectedError": "InvalidNumericIdentifier"
+  },
+  {
+    "text": "i= 1",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'i= 1' Error: InvalidIdentifier",
+    "expectedError": "InvalidNumericIdentifier"
+  },
+  {
+    "text": "i=1 ",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'i=1 ' Error: InvalidIdentifier",
+    "expectedError": "InvalidNumericIdentifier"
+  },
+  {
+    "text": "i=4294967296",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'i=4294967296' Error: InvalidIdentifier",
+    "expectedError": "InvalidNumericIdentifier"
+  },
+  {
+    "text": "i=999999999999999999999999999999",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'i=999999999999999999999999999999' Error: InvalidIdentifier",
+    "expectedError": "InvalidNumericIdentifier"
+  },
+  {
+    "text": "i=0x10",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'i=0x10' Error: InvalidIdentifier",
+    "expectedError": "InvalidNumericIdentifier"
+  },
+  {
+    "text": "i=1;",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'i=1;' Error: InvalidIdentifier",
+    "expectedError": "InvalidNumericIdentifier"
+  },
+  {
+    "text": "i=一",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'i=一' Error: InvalidIdentifier",
+    "expectedError": "InvalidNumericIdentifier"
+  },
+  {
+    "text": "i=1\u0000",
+    "success": true,
+    "error": "None",
+    "canonical": "i=1",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  },
+  {
+    "text": "g=",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'g=' Error: InvalidIdentifier",
+    "expectedError": "InvalidGuidIdentifier"
+  },
+  {
+    "text": "g=not-a-guid",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'g=not-a-guid' Error: InvalidIdentifier",
+    "expectedError": "InvalidGuidIdentifier"
+  },
+  {
+    "text": "g={00112233-4455-6677-8899-aabbccddeeff}",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'g={00112233-4455-6677-8899-aabbccddeeff}' Error: InvalidIdentifier",
+    "expectedError": "InvalidGuidIdentifier"
+  },
+  {
+    "text": "g=00112233445566778899aabbccddeeff",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'g=00112233445566778899aabbccddeeff' Error: InvalidIdentifier",
+    "expectedError": "InvalidGuidIdentifier"
+  },
+  {
+    "text": "g=00112233-4455-6677-8899-aabbccddeefg",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'g=00112233-4455-6677-8899-aabbccddeefg' Error: InvalidIdentifier",
+    "expectedError": "InvalidGuidIdentifier"
+  },
+  {
+    "text": "b=A",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'b=A' Error: InvalidIdentifier",
+    "expectedError": "InvalidOpaqueIdentifier"
+  },
+  {
+    "text": "b=AQ",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'b=AQ' Error: InvalidIdentifier",
+    "expectedError": "InvalidOpaqueIdentifier"
+  },
+  {
+    "text": "b=AQI",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'b=AQI' Error: InvalidIdentifier",
+    "expectedError": "InvalidOpaqueIdentifier"
+  },
+  {
+    "text": "b=AQ===",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'b=AQ===' Error: InvalidIdentifier",
+    "expectedError": "InvalidOpaqueIdentifier"
+  },
+  {
+    "text": "b=A?==",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'b=A?==' Error: InvalidIdentifier",
+    "expectedError": "InvalidOpaqueIdentifier"
+  },
+  {
+    "text": "b=__8=",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'b=__8=' Error: InvalidIdentifier",
+    "expectedError": "InvalidOpaqueIdentifier"
+  },
+  {
+    "text": "b=AQ== ",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'b=AQ== ' Error: InvalidIdentifier",
+    "expectedError": "InvalidOpaqueIdentifier"
+  },
+  {
+    "text": "b=AQ==\u000b",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'b=AQ==\u000b' Error: InvalidIdentifier",
+    "expectedError": "InvalidOpaqueIdentifier"
+  },
+  {
+    "text": "b=AQ==\f",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'b=AQ==\f' Error: InvalidIdentifier",
+    "expectedError": "InvalidOpaqueIdentifier"
+  },
+  {
+    "text": "b=AQ==AAAA",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'b=AQ==AAAA' Error: InvalidIdentifier",
+    "expectedError": "InvalidOpaqueIdentifier"
+  },
+  {
+    "text": "b=AQ=I",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'b=AQ=I' Error: InvalidIdentifier",
+    "expectedError": "InvalidOpaqueIdentifier"
+  },
+  {
+    "text": "b====",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'b====' Error: InvalidIdentifier",
+    "expectedError": "InvalidOpaqueIdentifier"
+  },
+  {
+    "text": "b=AQ== =",
+    "success": false,
+    "error": "InvalidIdentifier",
+    "canonical": null,
+    "exceptionType": "Opc.Ua.ServiceResultException",
+    "message": "Cannot parse node id text: 'b=AQ== =' Error: InvalidIdentifier",
+    "expectedError": "InvalidOpaqueIdentifier"
+  },
+  {
+    "text": "i=0",
+    "success": true,
+    "error": "None",
+    "canonical": "i=0",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  },
+  {
+    "text": "i=4294967295",
+    "success": true,
+    "error": "None",
+    "canonical": "i=4294967295",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  },
+  {
+    "text": "i=0001",
+    "success": true,
+    "error": "None",
+    "canonical": "i=1",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  },
+  {
+    "text": "ns=65535;i=4294967295",
+    "success": true,
+    "error": "None",
+    "canonical": "ns=65535;i=4294967295",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  },
+  {
+    "text": "s=",
+    "success": true,
+    "error": "None",
+    "canonical": "s=",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  },
+  {
+    "text": "s=a;b;c",
+    "success": true,
+    "error": "None",
+    "canonical": "s=a;b;c",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  },
+  {
+    "text": "ns=2;s=i=1;ns=3",
+    "success": true,
+    "error": "None",
+    "canonical": "ns=2;s=i=1;ns=3",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  },
+  {
+    "text": "g=00112233-4455-6677-8899-aabbccddeeff",
+    "success": true,
+    "error": "None",
+    "canonical": "g=00112233-4455-6677-8899-aabbccddeeff",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  },
+  {
+    "text": "g= 00112233-4455-6677-8899-aabbccddeeff ",
+    "success": true,
+    "error": "None",
+    "canonical": "g=00112233-4455-6677-8899-aabbccddeeff",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  },
+  {
+    "text": "b=",
+    "success": true,
+    "error": "None",
+    "canonical": "b=",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  },
+  {
+    "text": "b=AQ==",
+    "success": true,
+    "error": "None",
+    "canonical": "b=AQ==",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  },
+  {
+    "text": "b=AR==",
+    "success": true,
+    "error": "None",
+    "canonical": "b=AQ==",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  },
+  {
+    "text": "b=AQJ=",
+    "success": true,
+    "error": "None",
+    "canonical": "b=AQI=",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  },
+  {
+    "text": "b= \tA\rQ\n= = \n",
+    "success": true,
+    "error": "None",
+    "canonical": "b=AQ==",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  },
+  {
+    "text": "ns=1;b=A Q I =",
+    "success": true,
+    "error": "None",
+    "canonical": "ns=1;b=AQI=",
+    "exceptionType": null,
+    "message": null,
+    "expectedError": null
+  }
+]

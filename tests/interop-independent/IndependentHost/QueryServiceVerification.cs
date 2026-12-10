@@ -2,9 +2,9 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-using TGateway.OpcUa.Protocol;
+using TOpcUa.Protocol;
 
-namespace TGateway.OpcUa.InteropIndependent;
+namespace TOpcUa.InteropIndependent;
 
 /// <summary>核对冻结官方Server的查询服务边界，准确不支持不能冒充查询引擎已经实现。</summary>
 internal static class QueryServiceVerification

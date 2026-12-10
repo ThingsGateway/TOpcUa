@@ -1,6 +1,6 @@
-using TGateway.OpcUa.Protocol;
+using TOpcUa.Protocol;
 
-namespace TGateway.OpcUa.InteropIndependent;
+namespace TOpcUa.InteropIndependent;
 
 /// <summary>独立历史夹具只安装声明，运行时地址空间与显式历史provider分别拥有自己的状态。</summary>
 internal static class IndependentHistoryModel

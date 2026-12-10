@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Configs;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>
 /// 逐项对照全部可由Variant承载的内置值和形状，不用数值数组结果外推字符串或复杂包装。

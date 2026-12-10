@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <!-- VS 映射未列出的传递依赖沿用启动项目配置，避免 Release 查找 Debug 引用。 -->
+    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TOpcUa\TOpcUa.csproj" />
+    <ProjectReference Include="..\..\benchmarks\Generators\TOpcUa.BenchmarkGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- 只读取原始参数和本库操作，不构建或加载对照基准宿主。 -->
+    <AdditionalFiles Include="..\..\benchmarks\*Benchmarks.cs" />
+    <AdditionalFiles Include="..\..\benchmarks\transport\Common\TransportBenchmarks.xml" />
+    <AdditionalFiles Include="..\..\benchmarks\transport\Common\AggregateBenchmarks.xml" />
+    <!-- 复用完整 TCP 业务负载及合同，控制台和计量器由启动器自身提供。 -->
+    <Compile Include="..\..\benchmarks\transport\CandidateHost\Candidate*.cs" Link="Transport\%(Filename)%(Extension)" />
+    <Compile Include="..\..\benchmarks\transport\Common\TransportContract.cs;..\..\benchmarks\transport\Common\HistoryContract.cs;..\..\benchmarks\transport\Common\ITransportBenchmarkClient.cs;..\..\benchmarks\transport\Common\TransportSecurity.cs;..\..\benchmarks\transport\Common\TransportCertificates.cs" Link="Transport\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

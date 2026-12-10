@@ -2,7 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Globalization;
 
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>历史读取的共同业务向量，归档由两套公开 HistoryUpdate 服务分别建立。</summary>
 internal static class HistoryContract

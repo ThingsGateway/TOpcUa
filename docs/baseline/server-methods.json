@@ -1,0 +1,87 @@
+{
+  "referenceCommit": "d6fa31bd32b222888396264408e3563f395b2603",
+  "codeImported": false,
+  "inputs": [
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.xml",
+      "sha256": "2b15959259863f0368431d74482e21c88109f04a7766b6fd4815da3f644eb1da"
+    },
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.csv",
+      "sha256": "ca987ff2afdcaaf12a42c849bc31e396ee10de2d0b364b08f1531525cba2fee1"
+    }
+  ],
+  "declarations": "schema/ServerMethods.xml",
+  "declarationsSha256": "c4929c39b40199427c29a7f1c2ba083e9857c3217ebe6028b3c0298b677ce13e",
+  "methods": [
+    {
+      "name": "GetMonitoredItems",
+      "methodType": "GetMonitoredItemsMethodType",
+      "modellingRule": "Optional",
+      "typeId": 11489,
+      "id": 11492,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "SubscriptionId",
+          "Type": "UInt32",
+          "Rank": "Scalar"
+        },
+        {
+          "direction": "Output",
+          "Name": "ServerHandles",
+          "Type": "UInt32",
+          "Rank": "OneDimension"
+        },
+        {
+          "direction": "Output",
+          "Name": "ClientHandles",
+          "Type": "UInt32",
+          "Rank": "OneDimension"
+        }
+      ]
+    },
+    {
+      "name": "ResendData",
+      "methodType": "ResendDataMethodType",
+      "modellingRule": "Optional",
+      "typeId": 12871,
+      "id": 12873,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "SubscriptionId",
+          "Type": "UInt32",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "SetSubscriptionDurable",
+      "methodType": "SetSubscriptionDurableMethodType",
+      "modellingRule": "Optional",
+      "typeId": 12746,
+      "id": 12749,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "SubscriptionId",
+          "Type": "UInt32",
+          "Rank": "Scalar"
+        },
+        {
+          "direction": "Input",
+          "Name": "LifetimeInHours",
+          "Type": "UInt32",
+          "Rank": "Scalar"
+        },
+        {
+          "direction": "Output",
+          "Name": "RevisedLifetimeInHours",
+          "Type": "UInt32",
+          "Rank": "Scalar"
+        }
+      ]
+    }
+  ]
+}

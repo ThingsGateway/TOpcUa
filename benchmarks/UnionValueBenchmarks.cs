@@ -10,7 +10,7 @@ using Opc.Ua;
 
 using OfficialUnion = Opc.Ua.Encoders.Union;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>
 /// 共享同一模型比较动态 Union 的实例、分支更新及完整 Binary 正文。
@@ -21,7 +21,7 @@ public class UnionValueBenchmarks
     /// <summary>
     /// 双方独立模型使用同一个业务命名空间 URI。
     /// </summary>
-    private const string ModelNamespace = "urn:tgateway:benchmark:union";
+    private const string ModelNamespace = "urn:topcua:benchmark:union";
 
     /// <summary>
     /// 业务模型使用第一个应用命名空间项。

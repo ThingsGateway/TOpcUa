@@ -1,0 +1,29 @@
+{
+  "referenceCommit": "d6fa31bd32b222888396264408e3563f395b2603",
+  "inputVersion": "1.05.03",
+  "standardVersion": null,
+  "inputs": [
+    {
+      "path": "tools\\Opc.Ua.SourceGeneration.Core\\Design\\UA Core Services.xml",
+      "sha256": "7b6cf5f90afd09b4ce7428089a43b5a25d02883438093c7ac2630ceba16f63ff"
+    },
+    {
+      "path": "tools\\Opc.Ua.SourceGeneration.Core\\Design\\StandardTypes.xml",
+      "sha256": "2b15959259863f0368431d74482e21c88109f04a7766b6fd4815da3f644eb1da"
+    },
+    {
+      "path": "tools\\Opc.Ua.SourceGeneration.Core\\Design\\BuiltInTypes.xml",
+      "sha256": "93b9d117bca5e49ac5d4a83ac5e7dc72e3696966fe87346e1e52ee7726a79d3b"
+    },
+    {
+      "path": "tools\\Opc.Ua.SourceGeneration.Core\\Design\\StandardTypes.csv",
+      "sha256": "ca987ff2afdcaaf12a42c849bc31e396ee10de2d0b364b08f1531525cba2fee1"
+    },
+    {
+      "path": "src\\Opc.Ua.Core\\Schema\\Opc.Ua.NodeSet.xml",
+      "sha256": "941706381cbdefa840135fca83e01e1189d270c5fd587dfa528290e98aef5518"
+    }
+  ],
+  "outputSha256": "f5e95655bf39625ba8ac4e87f9edd59b23f4b10d8560cf1970eb1d8dd4dc1ac9",
+  "codeImported": false
+}

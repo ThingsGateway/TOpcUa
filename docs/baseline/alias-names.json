@@ -1,0 +1,265 @@
+{
+  "referenceCommit": "d6fa31bd32b222888396264408e3563f395b2603",
+  "codeImported": false,
+  "inputs": [
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.xml",
+      "sha256": "2b15959259863f0368431d74482e21c88109f04a7766b6fd4815da3f644eb1da"
+    },
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.csv",
+      "sha256": "ca987ff2afdcaaf12a42c849bc31e396ee10de2d0b364b08f1531525cba2fee1"
+    }
+  ],
+  "declarations": "schema/AliasNames.xml",
+  "declarationsSha256": "51860baeacfe501e9a8eafa7536dc9bf41d5bc449a97140b1130f494c2ddabae",
+  "protocolSha256": "3558e3dbcaa9dbf5dd17299122545c027b0aa6a8de2546f3cfb9567d3fd124ba",
+  "methods": [
+    {
+      "name": "FindAlias",
+      "methodType": "FindAliasMethodType",
+      "modellingRule": "Mandatory",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "AliasNameSearchPattern",
+          "Type": "String",
+          "Rank": "Scalar"
+        },
+        {
+          "direction": "Input",
+          "Name": "ReferenceTypeFilter",
+          "Type": "NodeId",
+          "Rank": "Scalar"
+        },
+        {
+          "direction": "Output",
+          "Name": "AliasNodeList",
+          "Type": "AliasNameDataType",
+          "Rank": "OneDimension"
+        }
+      ]
+    },
+    {
+      "name": "FindAliasVerbose",
+      "methodType": "FindAliasVerboseMethodType",
+      "modellingRule": "Optional",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "AliasNameSearchPattern",
+          "Type": "String",
+          "Rank": "Scalar"
+        },
+        {
+          "direction": "Input",
+          "Name": "ReferenceTypeFilter",
+          "Type": "NodeId",
+          "Rank": "Scalar"
+        },
+        {
+          "direction": "Output",
+          "Name": "AliasNodeList",
+          "Type": "AliasNameVerboseDataType",
+          "Rank": "OneDimension"
+        }
+      ]
+    },
+    {
+      "name": "AddAliasesToCategory",
+      "methodType": "AddAliasesToCategoryMethodType",
+      "modellingRule": "Optional",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "AliasNames",
+          "Type": "String",
+          "Rank": "OneDimension"
+        },
+        {
+          "direction": "Input",
+          "Name": "TargetNodes",
+          "Type": "ExpandedNodeId",
+          "Rank": "OneDimension"
+        },
+        {
+          "direction": "Input",
+          "Name": "TargetServers",
+          "Type": "String",
+          "Rank": "OneDimension"
+        },
+        {
+          "direction": "Input",
+          "Name": "TargetReferenceType",
+          "Type": "NodeId",
+          "Rank": "Scalar"
+        },
+        {
+          "direction": "Output",
+          "Name": "ErrorCodes",
+          "Type": "StatusCode",
+          "Rank": "OneDimension"
+        }
+      ]
+    },
+    {
+      "name": "DeleteAliasesFromCategory",
+      "methodType": "DeleteAliasesFromCategoryMethodType",
+      "modellingRule": "Optional",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "AliasNames",
+          "Type": "String",
+          "Rank": "OneDimension"
+        },
+        {
+          "direction": "Input",
+          "Name": "TargetNodes",
+          "Type": "ExpandedNodeId",
+          "Rank": "OneDimension"
+        },
+        {
+          "direction": "Output",
+          "Name": "ErrorCodes",
+          "Type": "StatusCode",
+          "Rank": "OneDimension"
+        }
+      ]
+    }
+  ],
+  "categories": [
+    {
+      "name": "Aliases",
+      "parent": "ObjectsFolder",
+      "typeDefinition": "AliasNameCategoryType"
+    },
+    {
+      "name": "TagVariables",
+      "parent": "Aliases",
+      "typeDefinition": "AliasNameCategoryType"
+    },
+    {
+      "name": "Topics",
+      "parent": "Aliases",
+      "typeDefinition": "AliasNameCategoryType"
+    }
+  ],
+  "structures": [
+    {
+      "name": "AliasNameDataType",
+      "fields": [
+        {
+          "Name": "AliasName",
+          "Type": "QualifiedName",
+          "Array": "false"
+        },
+        {
+          "Name": "ReferencedNodes",
+          "Type": "ExpandedNodeId",
+          "Array": "true"
+        }
+      ]
+    },
+    {
+      "name": "AliasNameVerboseDataType",
+      "fields": [
+        {
+          "Name": "AliasName",
+          "Type": "QualifiedName",
+          "Array": "false"
+        },
+        {
+          "Name": "ReferencedNodes",
+          "Type": "ExpandedNodeId",
+          "Array": "true"
+        },
+        {
+          "Name": "ServerUris",
+          "Type": "String",
+          "Array": "true"
+        },
+        {
+          "Name": "AliasNameCategoryId",
+          "Type": "NodeId",
+          "Array": "false"
+        }
+      ]
+    }
+  ],
+  "identities": {
+    "AliasNameCategoryType_FindAlias": 23462,
+    "AliasNameCategoryType_FindAlias_InputArguments": 23463,
+    "AliasNameCategoryType_FindAlias_OutputArguments": 23464,
+    "AliasNameCategoryType_SubAliasNameCategories_Placeholder_FindAlias": 23459,
+    "AliasNameCategoryType_SubAliasNameCategories_Placeholder_FindAlias_InputArguments": 23460,
+    "AliasNameCategoryType_SubAliasNameCategories_Placeholder_FindAlias_OutputArguments": 23461,
+    "Aliases_FindAlias": 23476,
+    "Aliases_FindAlias_InputArguments": 23477,
+    "Aliases_FindAlias_OutputArguments": 23478,
+    "TagVariables_FindAlias": 23485,
+    "TagVariables_FindAlias_InputArguments": 23486,
+    "TagVariables_FindAlias_OutputArguments": 23487,
+    "Topics_FindAlias": 23494,
+    "Topics_FindAlias_InputArguments": 23495,
+    "Topics_FindAlias_OutputArguments": 23496,
+    "AliasNameCategoryType_FindAliasVerbose": 23963,
+    "AliasNameCategoryType_FindAliasVerbose_InputArguments": 23964,
+    "AliasNameCategoryType_FindAliasVerbose_OutputArguments": 23971,
+    "AliasNameCategoryType_SubAliasNameCategories_Placeholder_FindAliasVerbose": 23930,
+    "AliasNameCategoryType_SubAliasNameCategories_Placeholder_FindAliasVerbose_InputArguments": 23931,
+    "AliasNameCategoryType_SubAliasNameCategories_Placeholder_FindAliasVerbose_OutputArguments": 23935,
+    "Aliases_FindAliasVerbose": 24054,
+    "Aliases_FindAliasVerbose_InputArguments": 24055,
+    "Aliases_FindAliasVerbose_OutputArguments": 24056,
+    "TagVariables_FindAliasVerbose": 24063,
+    "TagVariables_FindAliasVerbose_InputArguments": 24064,
+    "TagVariables_FindAliasVerbose_OutputArguments": 24065,
+    "Topics_FindAliasVerbose": 24072,
+    "Topics_FindAliasVerbose_InputArguments": 24073,
+    "Topics_FindAliasVerbose_OutputArguments": 24074,
+    "AliasNameCategoryType_AddAliasesToCategory": 23972,
+    "AliasNameCategoryType_AddAliasesToCategory_InputArguments": 23973,
+    "AliasNameCategoryType_AddAliasesToCategory_OutputArguments": 23974,
+    "AliasNameCategoryType_SubAliasNameCategories_Placeholder_AddAliasesToCategory": 23936,
+    "AliasNameCategoryType_SubAliasNameCategories_Placeholder_AddAliasesToCategory_InputArguments": 23937,
+    "AliasNameCategoryType_SubAliasNameCategories_Placeholder_AddAliasesToCategory_OutputArguments": 23959,
+    "Aliases_AddAliasesToCategory": 24057,
+    "Aliases_AddAliasesToCategory_InputArguments": 24058,
+    "Aliases_AddAliasesToCategory_OutputArguments": 24059,
+    "TagVariables_AddAliasesToCategory": 24066,
+    "TagVariables_AddAliasesToCategory_InputArguments": 24067,
+    "TagVariables_AddAliasesToCategory_OutputArguments": 24068,
+    "Topics_AddAliasesToCategory": 24075,
+    "Topics_AddAliasesToCategory_InputArguments": 24076,
+    "Topics_AddAliasesToCategory_OutputArguments": 24077,
+    "AliasNameCategoryType_DeleteAliasesFromCategory": 23975,
+    "AliasNameCategoryType_DeleteAliasesFromCategory_InputArguments": 23976,
+    "AliasNameCategoryType_DeleteAliasesFromCategory_OutputArguments": 23986,
+    "AliasNameCategoryType_SubAliasNameCategories_Placeholder_DeleteAliasesFromCategory": 23960,
+    "AliasNameCategoryType_SubAliasNameCategories_Placeholder_DeleteAliasesFromCategory_InputArguments": 23961,
+    "AliasNameCategoryType_SubAliasNameCategories_Placeholder_DeleteAliasesFromCategory_OutputArguments": 23962,
+    "Aliases_DeleteAliasesFromCategory": 24060,
+    "Aliases_DeleteAliasesFromCategory_InputArguments": 24061,
+    "Aliases_DeleteAliasesFromCategory_OutputArguments": 24062,
+    "TagVariables_DeleteAliasesFromCategory": 24069,
+    "TagVariables_DeleteAliasesFromCategory_InputArguments": 24070,
+    "TagVariables_DeleteAliasesFromCategory_OutputArguments": 24071,
+    "Topics_DeleteAliasesFromCategory": 24078,
+    "Topics_DeleteAliasesFromCategory_InputArguments": 24079,
+    "Topics_DeleteAliasesFromCategory_OutputArguments": 24080,
+    "AliasNameType": 23455,
+    "AliasNameCategoryType": 23456,
+    "AliasFor": 23469,
+    "AliasNameCategoryType_Alias_Placeholder": 23457,
+    "AliasNameCategoryType_SubAliasNameCategories_Placeholder": 23458,
+    "AliasNameCategoryType_SubAliasNameCategories_Placeholder_LastChange": 32849,
+    "AliasNameCategoryType_LastChange": 32850,
+    "Aliases": 23470,
+    "Aliases_LastChange": 32852,
+    "TagVariables": 23479,
+    "TagVariables_LastChange": 32854,
+    "Topics": 23488,
+    "Topics_LastChange": 32856
+  }
+}

@@ -17,10 +17,15 @@
   <Workload Name="QueryFirst" Group="ServiceErrors" Batch="false" />
   <Workload Name="QueryNext" Group="ServiceErrors" Batch="false" />
   <Workload Name="QueryNextRelease" Group="ServiceErrors" Batch="false" />
+  <Workload Name="FindServersOnNetworkRefused" Group="ServiceErrors" Batch="false" />
+  <Workload Name="RegisterServerRefused" Group="ServiceErrors" Batch="false" />
+  <Workload Name="RegisterServer2Refused" Group="ServiceErrors" Batch="false" />
   <Workload Name="Call" Group="Services" Batch="false" />
   <Workload Name="FindServers" Group="Services" Batch="false" />
   <Workload Name="GetEndpoints" Group="Services" Batch="false" />
   <Workload Name="SessionLifecycle" Group="Services" Batch="false" />
+  <Workload Name="CancelUnmatched" Group="Services" Batch="false" />
+  <Workload Name="TransferRetainedOwnership" Group="Services" Batch="false" />
   <Workload Name="SubscriptionLifecycle" Group="Services" Batch="false" />
   <Workload Name="MonitoredItemLifecycle" Group="Services" Batch="true" />
   <Workload Name="DataChange" Group="Services" Batch="true" />

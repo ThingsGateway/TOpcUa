@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <NamespaceUris><Uri>urn:TOpcUa:Validation:Legacy</Uri></NamespaceUris>
+  <UADataType NodeId="ns=1;s=LegacyMeasurement" BrowseName="1:LegacyMeasurement">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">Structure</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=LegacyMeasurement.Binary</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=LegacyMeasurement.Xml</Reference>
+    </References>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=LegacyMeasurement.Binary" BrowseName="0:Default Binary" />
+  <UAObject NodeId="ns=1;s=LegacyMeasurement.Xml" BrowseName="0:Default XML" />
+</UANodeSet>

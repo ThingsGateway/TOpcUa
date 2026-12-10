@@ -13,7 +13,7 @@ await using var server = new UaServer
 
 变量须显式允许CurrentRead和HistoryRead，归档由宿主或HistoryUpdate提交；普通Write不自动归档。实际provider的逐变量Stepped和聚合品质同时用于实时计算，显式请求品质可以覆盖默认值。没有历史provider、缺少历史权限、Disabled或起点不早于当前时刻时使用当前采样。内部同步状态接口不启动无人完成的历史等待；真实服务使用异步入口。
 
-完整可运行例子见[SampleAggregateInitialHistory](../samples/TGateway.OpcUa.Validation/SampleAggregateInitialHistory.cs)。它归档0、10、20、30、40五个一秒间隔值，从四秒前创建两秒Average区间，检查首次通知的5和25、完整品质及区间双时标，再删除自有订阅。先检查CreateMonitoredItems的逐项状态和AggregateFilterResult；新订阅的首个Publish可以合法返回空保活，继续消费实际通知。
+完整可运行例子见[SampleAggregateInitialHistory](../samples/TOpcUa.Validation/SampleAggregateInitialHistory.cs)。它归档0、10、20、30、40五个一秒间隔值，从四秒前创建两秒Average区间，检查首次通知的5和25、完整品质及区间双时标，再删除自有订阅。先检查CreateMonitoredItems的逐项状态和AggregateFilterResult；新订阅的首个Publish可以合法返回空保活，继续消费实际通知。
 
 初值查询固定开读时的终点，未来右边界不提前进入实时结果。来源时刻严格递增，历史和实时值同一来源时刻只计算一次，归档快照优先。填充期间继续有界采样，完成前不输出缺少历史的区间。原始数组和扩展正文保留独占所有权，IndexRange与普通节点读取使用同一实现，消费者修改通知不能污染Republish。
 

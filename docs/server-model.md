@@ -53,8 +53,8 @@ ServerStatus通过HasComponent连接Server，六个状态字段和六个BuildInf
 ## 可运行例子
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- server-model-roundtrip opc.tcp://127.0.0.1:48547/server-model
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- server-model-roundtrip opc.tcp://127.0.0.1:48547/server-model
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- server-model-roundtrip opc.tcp://127.0.0.1:48547/server-model
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- server-model-roundtrip opc.tcp://127.0.0.1:48547/server-model
 ```
 
-[SampleServerModel.cs](../samples/TGateway.OpcUa.QuickStart/SampleServerModel.cs)真实翻译嵌套路径、读取完整状态/产品/实际容量、发布动态时间、拒绝状态写入，关闭后核对Shutdown。全程不启动Gateway。
+[SampleServerModel.cs](../samples/TOpcUa.QuickStart/SampleServerModel.cs)真实翻译嵌套路径、读取完整状态/产品/实际容量、发布动态时间、拒绝状态写入，关闭后核对Shutdown。全程不启动Gateway。

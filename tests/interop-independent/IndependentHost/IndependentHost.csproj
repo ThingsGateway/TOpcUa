@@ -11,13 +11,13 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- 安全示例使用相同公开配置和业务模型，互操作宿主不引用官方协议类型。 -->
-    <Compile Include="..\..\..\samples\TGateway.OpcUa.QuickStart\SampleSecurity.cs" Link="SampleSecurity.cs" />
-    <Compile Include="..\..\..\samples\TGateway.OpcUa.QuickStart\SampleUserCertificate.cs" Link="SampleUserCertificate.cs" />
-    <Compile Include="..\..\..\samples\TGateway.OpcUa.QuickStart\SampleModel.cs" Link="SampleModel.cs" />
+    <Compile Include="..\..\..\samples\TOpcUa.QuickStart\SampleSecurity.cs" Link="SampleSecurity.cs" />
+    <Compile Include="..\..\..\samples\TOpcUa.QuickStart\SampleUserCertificate.cs" Link="SampleUserCertificate.cs" />
+    <Compile Include="..\..\..\samples\TOpcUa.QuickStart\SampleModel.cs" Link="SampleModel.cs" />
     <!-- 共享模型安装事件和动态类型方法，互操作宿主必须链接其完整实现。 -->
-    <Compile Include="..\..\..\samples\TGateway.OpcUa.QuickStart\SampleEvents.cs" Link="SampleEvents.cs" />
-    <Compile Include="..\..\..\samples\TGateway.OpcUa.QuickStart\SampleModelChanges.cs" Link="SampleModelChanges.cs" />
+    <Compile Include="..\..\..\samples\TOpcUa.QuickStart\SampleEvents.cs" Link="SampleEvents.cs" />
+    <Compile Include="..\..\..\samples\TOpcUa.QuickStart\SampleModelChanges.cs" Link="SampleModelChanges.cs" />
     <!-- 新客户端宿主只引用生产库，不通过官方类型或测试适配层发送协议请求。 -->
-    <ProjectReference Include="..\..\..\src\TGateway.OpcUa\TGateway.OpcUa.csproj" />
+    <ProjectReference Include="..\..\..\src\TOpcUa\TOpcUa.csproj" />
   </ItemGroup>
 </Project>

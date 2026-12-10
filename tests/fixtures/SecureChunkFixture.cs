@@ -4,9 +4,9 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 
-using TGateway.OpcUa.Protocol;
+using TOpcUa.Protocol;
 
-namespace TGateway.OpcUa.Verification;
+namespace TOpcUa.Verification;
 
 /// <summary>
 /// 管理公开测试身份与分块实例，测试结束时排空全部实例；不修改产品内部状态或证书库。

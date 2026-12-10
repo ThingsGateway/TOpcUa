@@ -4,7 +4,7 @@ using System.Buffers;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Configs;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>
 /// 在相同配额、输入与输出所有权下对照固定提交官方库的数值数组编解码。

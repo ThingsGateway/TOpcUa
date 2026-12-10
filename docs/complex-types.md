@@ -11,7 +11,7 @@ value["Label"] = "updated";
 var writtenValue = loader.Registry.Encode(value);
 ```
 
-`dataTypeId` 是变量声明的数据类型节点；`extensionObject` 来自该变量的真实 Read 结果。写回使用 `writtenValue` 构造 ExtensionObject Variant，再调用客户端 Write。完整的现代可选结构/Union 示例在 [QuickStart](../samples/TGateway.OpcUa.QuickStart/README.md)；旧版字典的真实读改写、分页与导入流程对应测试。
+`dataTypeId` 是变量声明的数据类型节点；`extensionObject` 来自该变量的真实 Read 结果。写回使用 `writtenValue` 构造 ExtensionObject Variant，再调用客户端 Write。完整的现代可选结构/Union 示例在 [QuickStart](../samples/TOpcUa.QuickStart/README.md)；旧版字典的真实读改写、分页与导入流程对应测试。
 
 需要独立修改模型值时可直接复制，不必先编码再解码：
 

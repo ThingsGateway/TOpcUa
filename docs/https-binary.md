@@ -1,6 +1,6 @@
 # HTTPS Binary 客户端传输
 
-`UaHttpsTransport` 实现 Part6 HTTPS Binary 客户端映射，使用现有 `IUaServiceTransport` 和源生成 Binary 服务编解码。宿主提供并拥有 `HttpClient` 消息管线；`TGateway.OpcUa.Https` 的 `UaTouchSocketHttpHandler` 实际执行 TouchSocket 网络I/O、TLS及有界连接池。正文是标准 Binary 编码身份和服务结构，没有 UA TCP 消息头或 UASC 分块。
+`UaHttpsTransport` 实现 Part6 HTTPS Binary 客户端映射，使用现有 `IUaServiceTransport` 和源生成 Binary 服务编解码。宿主提供并拥有 `HttpClient` 消息管线；`TOpcUa.Https` 的 `UaTouchSocketHttpHandler` 实际执行 TouchSocket 网络I/O、TLS及有界连接池。正文是标准 Binary 编码身份和服务结构，没有 UA TCP 消息头或 UASC 分块。
 
 [HTTPS 服务端](https-server.md)使用 TouchSocket；[UaHttpsClient](https-client.md)提供托管会话、认证、原会话捕获和内建消费者失效。[应用安全](https-application-security.md)支持经典/增强 RSA/ECC mTLS 和独立证书用户，[Compact JSON](https-json.md)共用同一服务及会话。
 
@@ -10,9 +10,9 @@
 using System;
 using System.Net.Http;
 using System.Threading;
-using TGateway.OpcUa;
-using TGateway.OpcUa.Https;
-using TGateway.OpcUa.Protocol;
+using TOpcUa;
+using TOpcUa.Https;
+using TOpcUa.Protocol;
 
 /// <summary>宿主拥有HTTP连接池，传输只取消和释放自己的在途请求。</summary>
 static async System.Threading.Tasks.Task DiscoverAsync(Uri endpoint, CancellationToken token)
@@ -56,14 +56,14 @@ static async System.Threading.Tasks.Task DiscoverAsync(Uri endpoint, Cancellatio
 
 ## 可运行例子
 
-[SampleHttpsBinary.cs](../samples/TGateway.OpcUa.QuickStart/SampleHttpsBinary.cs) 默认使用系统 TLS 信任，成功后列出实际发现端点：
+[SampleHttpsBinary.cs](../samples/TOpcUa.QuickStart/SampleHttpsBinary.cs) 默认使用系统 TLS 信任，成功后列出实际发现端点：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- https-client https://localhost:48443/ua/binary
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- https-client https://localhost:48443/ua/binary
 ```
 
 可选第三参数提供显式测试根 DER/PEM，只影响该客户端的自定义根链；主机名、用途及有效期仍由 TLS/BCL 校验。此离线测试模式关闭证书下载和撤销查询，部署时由宿主配置所需撤销策略，不安装系统证书：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- https-client https://localhost:48443/ua/binary E:/path/to/test-root.der
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- https-client https://localhost:48443/ua/binary E:/path/to/test-root.der
 ```

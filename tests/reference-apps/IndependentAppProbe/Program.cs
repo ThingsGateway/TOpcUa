@@ -6,10 +6,10 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
-using TGateway.OpcUa.Protocol;
-using TGateway.OpcUa.QuickStart;
+using TOpcUa.Protocol;
+using TOpcUa.QuickStart;
 
-namespace TGateway.OpcUa.ReferenceApplications;
+namespace TOpcUa.ReferenceApplications;
 
 /// <summary>
 /// 通过独立进程对接未经修改的官方参考应用，当前只验收明确的 None/匿名基础协议子集。
@@ -122,7 +122,7 @@ internal static class Program
         var ns = checked((ushort)index);
         var integer = new UaNodeId("Scalar_Static_Int32", ns);
         var unsigned = new UaNodeId("Scalar_Static_UInt64", ns);
-        var unknown = new UaNodeId("TGateway.OpcUa.ApplicationProbe.Unknown", ns);
+        var unknown = new UaNodeId("TOpcUa.ApplicationProbe.Unknown", ns);
         var initial = await ReadAsync(client, new[] { integer, unsigned, unknown }, cancellationToken);
         RequireStatus(initial[0].StatusCode, UaStatusCodes.Good);
         RequireStatus(initial[1].StatusCode, UaStatusCodes.Good);

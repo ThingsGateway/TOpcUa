@@ -9,9 +9,9 @@ using System;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using TGateway.OpcUa;
-using TGateway.OpcUa.Https;
-using TGateway.OpcUa.Protocol;
+using TOpcUa;
+using TOpcUa.Https;
+using TOpcUa.Protocol;
 
 /// <summary>固定实际服务器的URI目录，所有网络I/O由TouchSocket执行，认证及服务模型继续使用共同运行时。</summary>
 static async Task ReadAsync(Uri endpoint, UaTextEncodingContext context, CancellationToken token)
@@ -38,8 +38,8 @@ static async Task ReadAsync(Uri endpoint, UaTextEncodingContext context, Cancell
 服务端和客户端共用原服务、方法、订阅及重传运行时。源生成普通服务直接使用 JSON 模型；显式使用原 Binary decoder 委托的泛型入口仍会执行该委托，通过临时 Binary 正文桥接并清零，计入最终性能成本。共享请求对象和 RequestHeader 不会被认证覆盖写回。
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.HttpsServer -c Release -f net10.0 -- json https://localhost:48443/ua/json E:/path/server.pfx
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- https-json-managed-session https://localhost:48443/ua/json E:/path/root.der
+python -B eng/run_dotnet.py run --project samples/TOpcUa.HttpsServer -c Release -f net10.0 -- json https://localhost:48443/ua/json E:/path/server.pfx
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- https-json-managed-session https://localhost:48443/ua/json E:/path/root.der
 ```
 
 `https-json-client` 发现，`https-json-session` 显式会话，`https-json-managed-session` 托管会话。独立用户服务模式为 `json-certificate-user`、`json-enhanced-certificate-user`，客户端模式分别为 `https-json-certificate-user-session`、`https-json-enhanced-certificate-user-session`，参数与 Binary 证书用户例子一致。

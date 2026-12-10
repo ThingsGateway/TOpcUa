@@ -28,8 +28,8 @@ await methods.ResendDataAsync(subscriptionId, cancellationToken);
 var notification = await client.PublishAsync(new PublishRequest(), cancellationToken);
 ```
 
-真实独立例子为 [SampleSubscriptionMethods.cs](../samples/TGateway.OpcUa.QuickStart/SampleSubscriptionMethods.cs)。它建立 Server/Client、创建监控、核对完整句柄配对、初值 17、重发后的新序号与精确正文、Republish，最后独立五秒期限删除自有订阅。
+真实独立例子为 [SampleSubscriptionMethods.cs](../samples/TOpcUa.QuickStart/SampleSubscriptionMethods.cs)。它建立 Server/Client、创建监控、核对完整句柄配对、初值 17、重发后的新序号与精确正文、Republish，最后独立五秒期限删除自有订阅。
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- subscription-methods-roundtrip opc.tcp://127.0.0.1:48496/subscription-methods
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- subscription-methods-roundtrip opc.tcp://127.0.0.1:48496/subscription-methods
 ```

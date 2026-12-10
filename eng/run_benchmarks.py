@@ -42,7 +42,7 @@ def fingerprint(path):
 
 def source_inputs(root):
     """覆盖运行时、生成器、负载和构建入口，结束时重新枚举以同时发现修改、增加与删除。"""
-    paths = {root / "TGateway.OpcUa.slnx", *root.glob("*.props"), *root.glob("*.targets")}
+    paths = {root / "TOpcUa.slnx", *root.glob("*.props"), *root.glob("*.targets")}
     for directory in ["src", "schema", "benchmarks", "eng"]:
         for path in (root / directory).rglob("*"):
             if path.suffix in {".cs", ".csproj", ".props", ".targets", ".xml", ".py", ".config", ".json"} and not {"obj", "bin", "__pycache__"}.intersection(path.parts):
@@ -83,6 +83,9 @@ def freeze_package_references(dependencies, destination):
 def comparison_contract(root, suite):
     """执行前固定完整配对身份，策略 URI 从实际生成输入读取，防止只核对总数漏掉某个参数。"""
     expected = []
+    if suite in {"channel-messages", "all"}:
+        expected.extend({"type": "ChannelMessageBenchmarks", "parameters": f"Message={message}", "operation": operation}
+                        for message in ("Issue", "Renew", "TokenResponse", "Close") for operation in ("Encode", "Decode"))
     if suite in {"service-messages", "all"}:
         expected.extend({"type": "ServiceMessageBenchmarks", "parameters": f"Count={count}&Service={service}", "operation": operation}
                         for count in (1, 100, 1000) for service in ("Read", "Write") for operation in ("Encode", "Decode"))
@@ -95,9 +98,10 @@ def comparison_contract(root, suite):
                         for shape in ["AsciiRepeat", "AsciiUnique", "CjkRepeat", "UnicodeAlternating", "EmojiRepeat",
                                       "LongUnicodeRepeat", "UnicodeUnique", "MixedUnicode"])
     if suite in {"node-decode", "all"}:
-        expected.extend({"type": "NodeIdentityDecodingBenchmarks", "parameters": f"Count={count}&Shape={shape}", "operation": "Decode"}
+        expected.extend({"type": "NodeIdentityDecodingBenchmarks", "parameters": f"Count={count}&Shape={shape}", "operation": operation}
                         for count in [1, 256] for shape in ["NumericRepeat", "StringRepeat", "UnicodeRepeat", "GuidRepeat",
-                            "GuidAlternating", "GuidNamespace", "GuidUnique", "GuidStreaming", "GuidCollision", "GuidMixed", "GuidRandom", "OpaqueRepeat"])
+                            "GuidAlternating", "GuidNamespace", "GuidUnique", "GuidStreaming", "GuidCollision", "GuidMixed", "GuidRandom", "OpaqueRepeat"]
+                        for operation in ("Decode", "DecodeTyped"))
     if suite in {"segmented-scalar", "all"}:
         expected.extend({"type": "SegmentedScalarDecodingBenchmarks",
                          "parameters": f"Count=256&SegmentLength={length}&Shape={shape}", "operation": "Decode"}
@@ -196,7 +200,7 @@ def validate_benchmark_cases(output, contract):
 def run_benchmarks():
     """默认只做 Dry 正确性检查；显式 Short/Medium 才生成可解释的测量样本。"""
     parser = argparse.ArgumentParser(description="Run a frozen-source OPC UA benchmark comparison.")
-    parser.add_argument("--suite", choices=["numeric", "datavalue", "builtin", "text", "diagnostic", "security", "identity", "certificate", "nodeid", "strings", "node-decode", "segmented-scalar", "string-lifetime", "opaque-decode", "localized", "event-fields", "union", "service-messages", "all"], default="all")
+    parser.add_argument("--suite", choices=["numeric", "datavalue", "builtin", "text", "diagnostic", "security", "identity", "certificate", "nodeid", "strings", "node-decode", "segmented-scalar", "string-lifetime", "opaque-decode", "localized", "event-fields", "union", "service-messages", "channel-messages", "all"], default="all")
     parser.add_argument("--job", choices=["Dry", "Quick", "Short", "Medium"], default="Dry")
     parser.add_argument("--preflight-only", action="store_true", help="Validate every text input without running a performance job; requires --suite text.")
     parser.add_argument("--input", action="append", default=[], help="Run an explicitly named builtin/text input; the manifest retains this subset scope.")
@@ -245,23 +249,23 @@ def run_benchmarks():
         # 冷缓存还原与实际编译分别计时，编译预算不再包含下载等待，也不重复还原。
         benchmark_properties = ["-p:OtherTargetFrameworks=net10.0", "-p:GeneratePackageOnBuild=false",
                                 "-p:SmartAssemblyIsEnabled=false"]
-        manifest["steps"].append(execute(root, command + ["restore", "benchmarks/TGateway.OpcUa.Benchmarks.csproj",
+        manifest["steps"].append(execute(root, command + ["restore", "benchmarks/TOpcUa.Benchmarks.csproj",
                                                         "-p:Configuration=Release", *benchmark_properties, *build_arguments],
                                          output / "benchmark-restore.log", 600, environment))
-        manifest["steps"].append(execute(root, command + ["build", "benchmarks/TGateway.OpcUa.Benchmarks.csproj", "-c", "Release",
+        manifest["steps"].append(execute(root, command + ["build", "benchmarks/TOpcUa.Benchmarks.csproj", "-c", "Release",
                                                         "--no-restore", *benchmark_properties, *build_arguments],
                                          output / "benchmark-build.log", 180, environment))
         manifest["inputs"] = source_inputs(root)
         artifacts = scratch / "artifacts"
         original = scratch / "reference" / "bin" / "Opc.Ua.Types" / "Release" / "net10.0" / "Opc.Ua.Types.dll"
-        executable = artifacts / "bin" / "TGateway.OpcUa.Benchmarks" / "Release" / "net10.0" / "TGateway.OpcUa.Benchmarks.dll"
+        executable = artifacts / "bin" / "TOpcUa.Benchmarks" / "Release" / "net10.0" / "TOpcUa.Benchmarks.dll"
         loaded = executable.parent / "Opc.Ua.Types.dll"
         manifest["referenceAssembly"] = fingerprint(original)
         manifest["loadedReferenceAssembly"] = fingerprint(loaded)
         manifest["benchmarkAssembly"] = fingerprint(executable)
-        manifest["candidateAssembly"] = fingerprint(executable.parent / "TGateway.OpcUa.dll")
+        manifest["candidateAssembly"] = fingerprint(executable.parent / "TOpcUa.dll")
         environment["OPCUA_CANDIDATE_SHA256"] = manifest["candidateAssembly"]["sha256"]
-        candidate = output / "runtime" / "TGateway.OpcUa.dll"
+        candidate = output / "runtime" / "TOpcUa.dll"
         # 保留运行时解析所需的完整输出，并让子进程逐项核对基础库与其依赖闭包。
         manifest["excludedBenchmarkBuildDirectories"] = freeze_runtime(executable.parent, candidate.parent)
         manifest["frozenRuntimeFiles"] = [fingerprint(path) for path in sorted(candidate.parent.rglob("*")) if path.is_file()]
@@ -271,7 +275,7 @@ def run_benchmarks():
         environment["OPCUA_CANDIDATE_ASSEMBLY"] = str(candidate)
         package_references = output / "frozen-packages.props"
         manifest["frozenPackageReferences"] = freeze_package_references(
-            candidate.parent / "TGateway.OpcUa.Benchmarks.deps.json", package_references)
+            candidate.parent / "TOpcUa.Benchmarks.deps.json", package_references)
         environment["OPCUA_BENCHMARK_PACKAGES"] = str(package_references)
         environment["OPCUA_BENCHMARK_INPUTS"] = ";".join(args.input)
         if manifest["referenceAssembly"]["sha256"] != manifest["loadedReferenceAssembly"]["sha256"]:
@@ -318,7 +322,8 @@ def run_benchmarks():
                    "segmented-scalar": "*SegmentedScalarDecodingBenchmarks*", "string-lifetime": "*StringLifetimeDecodingBenchmarks*",
                    "opaque-decode": "*OpaqueNodeIdDecodingBenchmarks*",
                    "localized": "*LocalizedTextDecodingBenchmarks*", "event-fields": "*EventFieldDecodingBenchmarks*",
-                   "union": "*UnionValueBenchmarks*", "service-messages": "*ServiceMessageBenchmarks*", "all": "*Benchmarks*"}
+                   "union": "*UnionValueBenchmarks*", "service-messages": "*ServiceMessageBenchmarks*",
+                   "channel-messages": "*ChannelMessageBenchmarks*", "all": "*Benchmarks*"}
         job_arguments = ["--job", "Short" if args.job == "Quick" else args.job]
         if args.job == "Quick":
             job_arguments.extend(["--launchCount", "1", "--warmupCount", "3", "--iterationCount", "5", "--iterationTime", "100"])

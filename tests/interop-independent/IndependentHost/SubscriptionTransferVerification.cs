@@ -2,9 +2,9 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-using TGateway.OpcUa.Protocol;
+using TOpcUa.Protocol;
 
-namespace TGateway.OpcUa.InteropIndependent;
+namespace TOpcUa.InteropIndependent;
 
 /// <summary>新Client在官方Server逐步验证活动及保留订阅的真实跨Session转移，不重建监控项或重放业务写入。</summary>
 internal static class SubscriptionTransferVerification

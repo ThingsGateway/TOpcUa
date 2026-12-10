@@ -30,7 +30,7 @@ var result = await client.HistoryUpdateAsync(new HistoryUpdateRequest
 
 原始数据和注释身份共同受样本／字节预算约束。失去身份、未知提交结果或通知容量不足后保持明确坏品质，通过新过滤器和权威归档恢复；不静默丢失条目后返回正常零值。等待许可时取消不会调用 provider 或污染已经确认的计数。过滤器切换、Disabled、删除、节点退役和会话退场沿现有监控生命周期处理。
 
-可运行例子：[SampleAnnotationMonitoring](../samples/TGateway.OpcUa.Validation/SampleAnnotationMonitoring.cs)。它通过真实 TCP 插入原始历史和独立注释，检查初值3／1、实时删除后的计数1、重传正文、普通 Value 和自有订阅清理：
+可运行例子：[SampleAnnotationMonitoring](../samples/TOpcUa.Validation/SampleAnnotationMonitoring.cs)。它通过真实 TCP 插入原始历史和独立注释，检查初值3／1、实时删除后的计数1、重传正文、普通 Value 和自有订阅清理：
 
 ```powershell
 python eng/verify.py samples --sample Validation

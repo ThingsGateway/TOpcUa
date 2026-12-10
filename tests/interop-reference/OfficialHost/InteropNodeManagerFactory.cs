@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 using Opc.Ua;
 using Opc.Ua.Server;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>
 /// 在官方服务生命周期内创建异步节点管理器，业务命名空间由实际服务器分配索引。
@@ -14,7 +14,7 @@ internal sealed class InteropNodeManagerFactory : IAsyncNodeManagerFactory
     /// <summary>
     /// 测试模型的稳定身份由 URI 表示，客户端不能猜测它在服务器中的索引。
     /// </summary>
-    internal const string ModelNamespace = "urn:TGateway.OpcUa:ReferenceModel";
+    internal const string ModelNamespace = "urn:TOpcUa:ReferenceModel";
 
     /// <summary>
     /// 提前向官方主节点管理器声明此工厂负责的命名空间。

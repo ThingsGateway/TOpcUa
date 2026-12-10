@@ -22,9 +22,9 @@ server.AddressSpace.RemoveNodeSets(new[] { "urn:example:machine" }, token);
 可运行的 TCP 生命周期例子：
 
 ```powershell
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- nodeset-roundtrip
+python eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- nodeset-roundtrip
 ```
 
-[SampleNodeSets.cs](../samples/TGateway.OpcUa.QuickStart/SampleNodeSets.cs) 在同一客户端会话中读取安装值、替换值、卸载错误及重新安装值，同时验证 URI 索引和旧实例退役。输出包含 `PASS: NodeSet installed, replaced, removed and reinstalled over TCP; URI identity stayed stable.`。
+[SampleNodeSets.cs](../samples/TOpcUa.QuickStart/SampleNodeSets.cs) 在同一客户端会话中读取安装值、替换值、卸载错误及重新安装值，同时验证 URI 索引和旧实例退役。输出包含 `PASS: NodeSet installed, replaced, removed and reinstalled over TCP; URI identity stayed stable.`。
 
 验证来源。性能覆盖解析、别名链、目录绑定、跨文档定义、事务副本、远程边、值转换、模型目录和旧实例同时存活的成本，归入 S04/X09/B05/B06/B09。

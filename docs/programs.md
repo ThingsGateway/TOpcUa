@@ -1,9 +1,9 @@
 # Programs
 
-`UaServer.Programs` 在独立宿主上提供 Part 10 程序类型与调用实例，不需要 TGateway 宿主。标准模型、四状态、九转换、五种控制方法及客户端入口从人工维护声明源生成；运行行为独立实现。完整例子为 [SamplePrograms.cs](../samples/TGateway.OpcUa.QuickStart/SamplePrograms.cs)。
+`UaServer.Programs` 提供 OPC UA Part 10 程序类型和调用实例。客户端可以通过五种标准控制方法驱动程序在四个状态间转换。[SamplePrograms.cs](../samples/TOpcUa.QuickStart/SamplePrograms.cs)
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 -- programs-roundtrip opc.tcp://127.0.0.1:48493/programs
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 -- programs-roundtrip opc.tcp://127.0.0.1:48493/programs
 ```
 
 例子定义一个具有 `ProcessedCount` 最终结果的业务程序，经真实 TCP 执行 Start、Suspend、Resume、Halt、Reset、Start、Halt，读取最终结果及真实会话诊断，检查七个转换事件，再通过 DeleteNodes 删除已停止实例。目标框架为 `net10.0`。
@@ -30,7 +30,7 @@ python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGat
 
 创建初态只允许 Ready 或 Halted，与整棵子机在模型发布前一次安装。普通有限状态机可作为加工子机；父状态控制其进入、退出和卸载，子机的独立方法不冒充程序控制。程序的[普通类型成员与独立组件机器](machine-members.md)另有真实继承展开、方法和完整路径句柄；独立组件不受程序活动状态控制，组件方法与转换不改程序控制诊断。
 
-普通组件中的独立 Program 使用自己注册类型的默认配置，独立保存诊断、结果和重复次数，整组累计本类型及共享祖先容量。通过 `Programs.Get(componentMachine.NodeId)` 获取原程序句柄；专属 `UaProgram.Remove`、客户端删除与 AutoDelete 只卸载该程序拥有的子树，保留容器和兄弟。完整例子为 [SampleComponentPrograms.cs](../samples/TGateway.OpcUa.QuickStart/SampleComponentPrograms.cs)，入口 `component-programs-roundtrip`。真正由 `HasSubStateMachine` 关联的[状态所属 Program 子机](owned-programs.md)由父状态控制活动性，保留自己的结果/诊断和重复预算，不能被客户端单独删除；可信宿主Remove和显式AutoDelete按原组退场。例子为 `owned-programs-roundtrip`。
+普通组件中的独立 Program 使用自己注册类型的默认配置，独立保存诊断、结果和重复次数，整组累计本类型及共享祖先容量。通过 `Programs.Get(componentMachine.NodeId)` 获取原程序句柄；专属 `UaProgram.Remove`、客户端删除与 AutoDelete 只卸载该程序拥有的子树，保留容器和兄弟。完整例子为 [SampleComponentPrograms.cs](../samples/TOpcUa.QuickStart/SampleComponentPrograms.cs)，入口 `component-programs-roundtrip`。真正由 `HasSubStateMachine` 关联的[状态所属 Program 子机](owned-programs.md)由父状态控制活动性，保留自己的结果/诊断和重复预算，不能被客户端单独删除；可信宿主Remove和显式AutoDelete按原组退场。例子为 `owned-programs-roundtrip`。
 
 标准 XML 同时将 Reset 声明为 SuspendedToHalted 与 SuspendedToReady 的原因。模型保留全部标准 HasCause 引用，运行明确选择 **Suspended Reset → Ready**，与冻结官方 `ProgramStateMachineState.CauseMappings` 一致，不按转换数组顺序任选。来源及唯一差异见 [programs.json](baseline/programs.json)，`eng/verify_programs.py` 独立核对四状态、九转换、五原型和八个运行原因。
 

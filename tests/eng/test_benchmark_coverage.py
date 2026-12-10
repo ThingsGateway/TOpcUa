@@ -55,7 +55,7 @@ class BenchmarkCoverageTests(unittest.TestCase):
         """直接编入的计量器、两方客户端和聚合生成器变化必须使原验证快照失效。"""
         with tempfile.TemporaryDirectory(dir=task_root(), prefix="linked-verification-") as directory:
             root = Path(directory)
-            (root / "TGateway.OpcUa.slnx").write_text("<Solution />", encoding="utf-8")
+            (root / "TOpcUa.slnx").write_text("<Solution />", encoding="utf-8")
             sources = [root / "benchmarks/transport/Common/TransportMeasurement.cs",
                        root / "benchmarks/transport/CandidateHost/CandidateClient.cs",
                        root / "benchmarks/transport/ReferenceHost/ReferenceClient.cs",
@@ -142,9 +142,10 @@ class BenchmarkCoverageTests(unittest.TestCase):
 
     def test_node_decoding_suite_preserves_every_identity_and_size(self):
         """首次创建、批量命中和批量未命中都必须进入全部入口，不能仅保留有利的 GUID 输入。"""
-        expected = [{"type": "NodeIdentityDecodingBenchmarks", "parameters": f"Count={count}&Shape={shape}", "operation": "Decode"}
+        expected = [{"type": "NodeIdentityDecodingBenchmarks", "parameters": f"Count={count}&Shape={shape}", "operation": operation}
                     for count in [1, 256] for shape in ["NumericRepeat", "StringRepeat", "UnicodeRepeat", "GuidRepeat",
-                        "GuidAlternating", "GuidNamespace", "GuidUnique", "GuidStreaming", "GuidCollision", "GuidMixed", "GuidRandom", "OpaqueRepeat"]]
+                        "GuidAlternating", "GuidNamespace", "GuidUnique", "GuidStreaming", "GuidCollision", "GuidMixed", "GuidRandom", "OpaqueRepeat"]
+                    for operation in ("Decode", "DecodeTyped")]
         self.assertEqual(comparison_contract(ROOT, "node-decode"), expected)
         self.assertEqual([row for row in comparison_contract(ROOT, "all") if row["type"] == "NodeIdentityDecodingBenchmarks"], expected)
 
@@ -163,9 +164,11 @@ class BenchmarkCoverageTests(unittest.TestCase):
                 expected = {"&".join(f"{name}={value}" for (name, _), value in zip(parameters, values))
                             for values in itertools.product(*(values for _, values in parameters))}
                 actual = comparison_contract(ROOT, suite)
-                self.assertEqual(len(actual), len(expected))
-                self.assertEqual({row["parameters"] for row in actual}, expected)
-                self.assertTrue(all(row["type"] == kind and row["operation"] == "Decode" for row in actual))
+                operations = {"Decode", "DecodeTyped"} if kind == "NodeIdentityDecodingBenchmarks" else {"Decode"}
+                identities = {(p, op) for p in expected for op in operations}
+                self.assertEqual(len(actual), len(identities))
+                self.assertEqual({(row["parameters"], row["operation"]) for row in actual}, identities)
+                self.assertTrue(all(row["type"] == kind for row in actual))
                 self.assertEqual([row for row in all_rows if row["type"] == kind], actual)
 
     def test_all_covers_every_declared_benchmark_type(self):
@@ -328,7 +331,7 @@ class BenchmarkCoverageTests(unittest.TestCase):
         """同一显示截断前缀不能合并不同模式或大规模矩阵。"""
         for name in ["Xml.ExtensionObject.Matrix16384", "JsonVerbose.ExtensionObject.Matrix16384"]:
             row = {"Type": "BuiltInTextBenchmarks", "Parameters": "Input=truncated",
-                   "FullName": f'TGateway.OpcUa.Benchmarks.BuiltInTextBenchmarks.FoundationDecode(Input: "{name}")'}
+                   "FullName": f'TOpcUa.Benchmarks.BuiltInTextBenchmarks.FoundationDecode(Input: "{name}")'}
             self.assertEqual(scenario_parameters(row), "Input=" + name)
 
     def test_transport_all_includes_pagination_translation_and_registered_reads(self):
@@ -342,9 +345,9 @@ class BenchmarkCoverageTests(unittest.TestCase):
             for size in [1, 100, 1000]:
                 self.assertIn((name, size), actual)
         for name in ["FindServers", "GetEndpoints", "SessionLifecycle", "SubscriptionLifecycle",
-                     "ReadNamespaceSlice", "ReadAttributeEncoding", "ReadDiagnosticsFlag"]:
+                     "ReadNamespaceSlice", "ReadAttributeEncoding", "ReadDiagnosticsFlag", "CancelUnmatched", "TransferRetainedOwnership"]:
             self.assertIn((name, 1), actual)
-        for name in ["ReadNamespaceSlice", "ReadAttributeEncoding", "ReadDiagnosticsFlag"]:
+        for name in ["ReadNamespaceSlice", "ReadAttributeEncoding", "ReadDiagnosticsFlag", "CancelUnmatched", "TransferRetainedOwnership"]:
             self.assertEqual({size for workload, size in actual if workload == name}, {1})
         for name in ["HistoryRaw", "HistoryPaged", "HistoryReverse", "HistoryAtTime", "HistoryPagedReverse",
                      "HistoryBounds", "HistoryBoundsReverse", "HistoryAtTimeExact", "HistoryAtTimeMixed",
@@ -360,18 +363,19 @@ class BenchmarkCoverageTests(unittest.TestCase):
         aggregates = {name for name, _ in actual if name.startswith("Aggregate.")}
         self.assertEqual(len(aggregates), 37)
         self.assertTrue(all((name, 1) in actual for name in aggregates))
-        self.assertEqual(len(actual), 212)
+        self.assertEqual(len(actual), 217)
 
     def test_service_errors_keep_mixed_results_and_every_batch(self):
-        """混合读写保留三档批量，首次查询、继续查询和释放游标各使用单项请求。"""
+        """混合读写按批量展开，查询与发现服务的拒绝场景均固定为单项请求。"""
         mixed = ["ReadMixed", "WriteMixed"]
-        queries = [(name, 1) for name in ["QueryFirst", "QueryNext", "QueryNextRelease"]]
-        expected = [(name, size) for name in mixed for size in [1, 100, 1000]] + queries
+        single = [(name, 1) for name in ["QueryFirst", "QueryNext", "QueryNextRelease", "FindServersOnNetworkRefused",
+                                        "RegisterServerRefused", "RegisterServer2Refused"]]
+        expected = [(name, size) for name in mixed for size in [1, 100, 1000]] + single
         self.assertEqual([(row["workload"], row["batchSize"]) for row in cases("service-errors", "all")], expected)
         self.assertTrue(set(expected).issubset((row["workload"], row["batchSize"]) for row in cases("all", "all")))
         for size in [1, 100, 1000]:
             self.assertEqual([(row["workload"], row["batchSize"]) for row in cases("service-errors", str(size))],
-                             [(name, size) for name in mixed] + queries)
+                             [(name, size) for name in mixed] + single)
 
     def test_live_event_selector_keeps_every_publication_flow_and_batch(self):
         """实时事件保留不同消息分布、过滤和重传的完整链路及全部规模，历史查询不能代替事件发布覆盖。"""

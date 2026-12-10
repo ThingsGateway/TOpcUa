@@ -1,8 +1,8 @@
 using System.Threading.Tasks;
 
-using TGateway.OpcUa.Protocol;
+using TOpcUa.Protocol;
 
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>为真实网络负载安装一千个独立变量和有参数元数据的求和方法。</summary>
 internal static class CandidateModel

@@ -68,7 +68,7 @@ byte[] json = UaJsonEncoding.EncodeVariant(emptyGuid, options: options);
 具体裸值通过 `UaJsonWriter` 对应的类型方法写入：开启该选项时 `WriteGuid(Guid.Empty)` 输出 `null`，`WriteDateTime(default)` 仍输出 `"0001-01-01T00:00:00Z"`。未知扩展对象中的 `UaType`、`Value` 可以是业务字段，始终原样保留。完整示例：
 
 ```powershell
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- json-defaults
+python eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- json-defaults
 ```
 
 标准消息使用相同对象内的 `UaTypeId` 与结构字段，身份是 DataType，而非 BinaryEncoding 节点：
@@ -91,7 +91,7 @@ byte[] json = UaJsonEncoding.EncodeMessage(request, context);
 var copy = (ReadRequest)UaJsonEncoding.DecodeMessage(json, context);
 ```
 
-也可以用 `UaJsonProtocolCodec.WriteReadRequest` / `ReadReadRequest` 处理外部已知类型的结构正文；写入时 `includeTypeId` 控制是否包含类型身份。完整可运行入口见[SampleJsonCodec](../samples/TGateway.OpcUa.Validation/SampleJsonCodec.cs)，运行方法见[Validation README](../samples/TGateway.OpcUa.Validation/README.md)。
+也可以用 `UaJsonProtocolCodec.WriteReadRequest` / `ReadReadRequest` 处理外部已知类型的结构正文；写入时 `includeTypeId` 控制是否包含类型身份。完整可运行入口见[SampleJsonCodec](../samples/TOpcUa.Validation/SampleJsonCodec.cs)，运行方法见[Validation README](../samples/TOpcUa.Validation/README.md)。
 
 ## 业务模型
 
@@ -134,7 +134,7 @@ UaVariant restored = UaJsonEncoding.DecodeVariant(inlineJson, discoveredContext)
 
 JSON 的内联 null 结构可以独立保存；转为 Binary 时，按照其线格式和官方编码器行为写出默认结构字段。此归一适用于标量、结构数组和结构矩阵元素，外层可选存在位仍保留，null 数组继续使用 null 数组长度。静态与动态 Binary 默认路径直接写字段，不创建临时默认结构；必填递归没有有限正文时受结构深度配额拒绝。未知 JSON 原样重放只校验语法和身份，即使后来注册模型也不自动改写所保留的字节。
 
-NodeSet2、BSD、C# 的真实线上发现和 JSON 互读分别见 [SampleGeneratedModel](../samples/TGateway.OpcUa.Validation/SampleGeneratedModel.cs)、[SampleBinaryModel](../samples/TGateway.OpcUa.Validation/SampleBinaryModel.cs)、[SampleCSharpModel](../samples/TGateway.OpcUa.Validation/SampleCSharpModel.cs)。
+NodeSet2、BSD、C# 的真实线上发现和 JSON 互读分别见 [SampleGeneratedModel](../samples/TOpcUa.Validation/SampleGeneratedModel.cs)、[SampleBinaryModel](../samples/TOpcUa.Validation/SampleBinaryModel.cs)、[SampleCSharpModel](../samples/TOpcUa.Validation/SampleCSharpModel.cs)。
 
 ## 身份、所有权与限制
 

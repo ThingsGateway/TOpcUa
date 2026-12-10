@@ -21,10 +21,10 @@ server.AddressSpace.AddNode(new UaNode(typeVersion, NodeClass.Variable,
 server.AddressSpace.AddReference(motorType, UaNodeIds.HasProperty, typeVersion);
 ```
 
-完整可运行入口为 [SampleModelChanges.cs](../samples/TGateway.OpcUa.QuickStart/SampleModelChanges.cs)。在项目根目录执行：
+完整可运行入口为 [SampleModelChanges.cs](../samples/TOpcUa.QuickStart/SampleModelChanges.cs)。在项目根目录执行：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 -- roundtrip opc.tcp://127.0.0.1:48450/node-version
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 -- roundtrip opc.tcp://127.0.0.1:48450/node-version
 ```
 
 示例安装标准属性，通过真实 Call 事务替换 Int32/Int64 模型并重新连接属性，随后经 TCP 读取并比较版本，同时验证 ModelChange 使装载器重新发现布局、旧描述器的值被拒绝。输出必须包含：

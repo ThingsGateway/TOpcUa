@@ -1,0 +1,240 @@
+[
+  {
+    "Name": "null-string",
+    "Binary": "DP////8=",
+    "SelfDescribing": {
+      "UaType": 12
+    }
+  },
+  {
+    "Name": "null-bytes",
+    "Binary": "D/////8=",
+    "SelfDescribing": {
+      "UaType": 15
+    }
+  },
+  {
+    "Name": "null-xml",
+    "Binary": "EP////8=",
+    "SelfDescribing": {
+      "UaType": 16
+    }
+  },
+  {
+    "Name": "null-extension",
+    "Binary": "FgAAAA==",
+    "SelfDescribing": {
+      "UaType": 22
+    }
+  },
+  {
+    "Name": "null-datavalue",
+    "Binary": "FwA=",
+    "SelfDescribing": {
+      "UaType": 23
+    }
+  },
+  {
+    "Name": "explicit-empty-datavalue",
+    "Binary": "FwA=",
+    "SelfDescribing": {
+      "UaType": 23,
+      "Value": {}
+    }
+  },
+  {
+    "Name": "minimum-guid-array",
+    "Binary": "jgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+    "SelfDescribing": {
+      "UaType": 14,
+      "Value": [
+        null,
+        null
+      ]
+    }
+  },
+  {
+    "Name": "minimum-date-array",
+    "Binary": "jQIAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "SelfDescribing": {
+      "UaType": 13,
+      "Value": [
+        "0001-01-01T00:00:00Z",
+        "0001-01-01T00:00:00Z"
+      ]
+    }
+  },
+  {
+    "Name": "empty-qualified-name",
+    "Binary": "FAAAAAAAAA==",
+    "SelfDescribing": {
+      "UaType": 20
+    }
+  },
+  {
+    "Name": "localized-locale-only",
+    "Binary": "FQEFAAAAemgtQ04=",
+    "SelfDescribing": {
+      "UaType": 21,
+      "Value": {
+        "Locale": "zh-CN"
+      }
+    }
+  },
+  {
+    "Name": "null-string-array",
+    "Binary": "jP////8=",
+    "SelfDescribing": {
+      "UaType": 12,
+      "Value": []
+    }
+  },
+  {
+    "Name": "empty-string-array",
+    "Binary": "jAAAAAA=",
+    "SelfDescribing": {
+      "UaType": 12,
+      "Value": []
+    }
+  },
+  {
+    "Name": "empty-guid-array",
+    "Binary": "jgAAAAA=",
+    "SelfDescribing": {
+      "UaType": 14,
+      "Value": []
+    }
+  },
+  {
+    "Name": "empty-date-array",
+    "Binary": "jQAAAAA=",
+    "SelfDescribing": {
+      "UaType": 13,
+      "Value": []
+    }
+  },
+  {
+    "Name": "empty-datavalue-array",
+    "Binary": "lwAAAAA=",
+    "SelfDescribing": {
+      "UaType": 23,
+      "Value": []
+    }
+  },
+  {
+    "Name": "empty-variant-array",
+    "Binary": "mAAAAAA=",
+    "SelfDescribing": {
+      "UaType": 24,
+      "Value": []
+    }
+  },
+  {
+    "Name": "null-string-elements",
+    "Binary": "jAIAAAD/////AAAAAA==",
+    "SelfDescribing": {
+      "UaType": 12,
+      "Value": [
+        null,
+        ""
+      ]
+    }
+  },
+  {
+    "Name": "datavalue-default-guid",
+    "Binary": "FwEOAAAAAAAAAAAAAAAAAAAAAA==",
+    "SelfDescribing": {
+      "UaType": 23,
+      "Value": {
+        "UaType": 14
+      }
+    }
+  },
+  {
+    "Name": "datavalue-default-date",
+    "Binary": "FwENAAAAAAAAAAA=",
+    "SelfDescribing": {
+      "UaType": 23,
+      "Value": {
+        "UaType": 13
+      }
+    }
+  },
+  {
+    "Name": "datavalue-null-string",
+    "Binary": "FwEM/////w==",
+    "SelfDescribing": {
+      "UaType": 23,
+      "Value": {
+        "UaType": 12
+      }
+    }
+  },
+  {
+    "Name": "datavalue-default-guid-status",
+    "Binary": "FwMOAAAAAAAAAAAAAAAAAAAAAAAAdIA=",
+    "SelfDescribing": {
+      "UaType": 23,
+      "Value": {
+        "UaType": 14,
+        "Status": {
+          "Code": 2155085824,
+          "Symbol": "BadTypeMismatch"
+        }
+      }
+    }
+  },
+  {
+    "Name": "nested-datavalue-default-guid",
+    "Binary": "FwEXAQ4AAAAAAAAAAAAAAAAAAAAA",
+    "SelfDescribing": {
+      "UaType": 23,
+      "Value": {
+        "UaType": 23,
+        "Value": {
+          "UaType": 14
+        }
+      }
+    }
+  },
+  {
+    "Name": "datavalue-array-defaults",
+    "Binary": "lwMAAAABDgAAAAAAAAAAAAAAAAAAAAABDQAAAAAAAAAAAA==",
+    "SelfDescribing": {
+      "UaType": 23,
+      "Value": [
+        {
+          "UaType": 14
+        },
+        {
+          "UaType": 13
+        },
+        {}
+      ]
+    }
+  },
+  {
+    "Name": "variant-array-defaults",
+    "Binary": "mAQAAAAOAAAAAAAAAAAAAAAAAAAAAA0AAAAAAAAAAAz/////FwEOAAAAAAAAAAAAAAAAAAAAAA==",
+    "SelfDescribing": {
+      "UaType": 24,
+      "Value": [
+        {
+          "UaType": 14
+        },
+        {
+          "UaType": 13
+        },
+        {
+          "UaType": 12
+        },
+        {
+          "UaType": 23,
+          "Value": {
+            "UaType": 14
+          }
+        }
+      ]
+    }
+  }
+]

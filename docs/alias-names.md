@@ -29,10 +29,10 @@ static void InstallAliases(UaServer server)
 
 `UaAliasNamesClient` 借用已有 `IUaServiceTransport`，不拥有 Session，也不重放未知结果的变更。四个入口由声明生成：`FindAliasAsync`、`FindAliasVerboseAsync`、`AddAliasesToCategoryAsync`、`DeleteAliasesFromCategoryAsync`。请求及响应遵循实际方法的参数顺序、秩和编码身份，服务状态、方法状态、逐参数状态、单输出和逐项状态数量均严格检查。损坏结构、错误状态宽度及取消后的迟到结果明确拒绝。
 
-完整可运行入口为 [SampleAliasNames.cs](../samples/TGateway.OpcUa.QuickStart/SampleAliasNames.cs)：
+完整可运行入口为 [SampleAliasNames.cs](../samples/TOpcUa.QuickStart/SampleAliasNames.cs)：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- alias-names-roundtrip opc.tcp://127.0.0.1:48548/aliases
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- alias-names-roundtrip opc.tcp://127.0.0.1:48548/aliases
 ```
 
 例子在明确的环回 None 端点上，仅为自定义演示分类关闭线上变更的加密管理员要求。它真实调用四个方法、递归查找 Unicode 名称、核对精确逐项错误、浏览实际目标，删除别名后继续读回23.5。

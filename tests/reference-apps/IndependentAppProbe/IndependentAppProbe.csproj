@@ -10,10 +10,10 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- 应用验收只复用自己的示例模型和生产 API，不引用官方协议类型。 -->
-    <Compile Include="..\..\..\samples\TGateway.OpcUa.QuickStart\SampleModel.cs" Link="SampleModel.cs" />
+    <Compile Include="..\..\..\samples\TOpcUa.QuickStart\SampleModel.cs" Link="SampleModel.cs" />
     <!-- 共享模型安装事件和动态类型方法，原始应用探针必须链接其完整实现。 -->
-    <Compile Include="..\..\..\samples\TGateway.OpcUa.QuickStart\SampleEvents.cs" Link="SampleEvents.cs" />
-    <Compile Include="..\..\..\samples\TGateway.OpcUa.QuickStart\SampleModelChanges.cs" Link="SampleModelChanges.cs" />
-    <ProjectReference Include="..\..\..\src\TGateway.OpcUa\TGateway.OpcUa.csproj" />
+    <Compile Include="..\..\..\samples\TOpcUa.QuickStart\SampleEvents.cs" Link="SampleEvents.cs" />
+    <Compile Include="..\..\..\samples\TOpcUa.QuickStart\SampleModelChanges.cs" Link="SampleModelChanges.cs" />
+    <ProjectReference Include="..\..\..\src\TOpcUa\TOpcUa.csproj" />
   </ItemGroup>
 </Project>

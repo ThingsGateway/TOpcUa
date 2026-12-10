@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using Opc.Ua;
 using Opc.Ua.Client;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>官方Classic引擎经公开订阅API验证自动发布、确认、会话恢复或重建及远端资源删除。</summary>
 internal static class OfficialClassicSubscriptionVerification

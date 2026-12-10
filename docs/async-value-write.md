@@ -29,7 +29,7 @@ server.AddressSpace.AddNode(node);
 可运行示例演示等待业务确认时读取旧值、确认后读取新值、拒绝后保留新值：
 
 ```powershell
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- async-write-roundtrip opc.tcp://127.0.0.1:48491/async-write
+python eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- async-write-roundtrip opc.tcp://127.0.0.1:48491/async-write
 ```
 
-源码：[SampleAsyncValueWrite.cs](../samples/TGateway.OpcUa.QuickStart/SampleAsyncValueWrite.cs)。
+源码：[SampleAsyncValueWrite.cs](../samples/TOpcUa.QuickStart/SampleAsyncValueWrite.cs)。

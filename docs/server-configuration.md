@@ -66,8 +66,8 @@ if (rejected.Length != 0)
 服务器先配置 `UserCertificateAuthentication`，再调用 `EnableServerConfiguration(new() { EnableUserTokenGroup = true })`。初始目录来自用户认证自己的 `CertificateValidator`，不会继承应用证书根、应用链或应用私钥。宿主通过 `configuration.UserTokenTrustList` 暂存修改；远端通过以下入口访问标准用户目录：
 
 ```csharp
-using TGateway.OpcUa;
-using TGateway.OpcUa.Protocol;
+using TOpcUa;
+using TOpcUa.Protocol;
 
 var users = new UaTrustListClient(client, UaTrustListIds.UserInstance);
 var original = await users.ReadAsync(cancellationToken: cancellationToken);
@@ -94,18 +94,18 @@ await new UaServerConfigurationClient(client).ApplyChangesAsync(cancellationToke
 在项目根执行，证书目录使用新的任务路径：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- security-pki ./sample-output/configuration-example/pki
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- server-configuration-roundtrip opc.tcp://127.0.0.1:48562/configuration SignAndEncrypt ./sample-output/configuration-example/pki
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- security-pki ./sample-output/configuration-example/pki
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- server-configuration-roundtrip opc.tcp://127.0.0.1:48562/configuration SignAndEncrypt ./sample-output/configuration-example/pki
 ```
 
-[SampleServerConfiguration](../samples/TGateway.OpcUa.QuickStart/SampleServerConfiguration.cs) 显式创建演示管理员，演示未信任身份拒绝、拒绝记录删除和重新登记、CSR、TrustList取消、失败诊断、自签证书轮换及新身份握手。目标框架为net10.0，支持可选策略参数；示例凭据不是部署默认值。
+[SampleServerConfiguration](../samples/TOpcUa.QuickStart/SampleServerConfiguration.cs) 显式创建演示管理员，演示未信任身份拒绝、拒绝记录删除和重新登记、CSR、TrustList取消、失败诊断、自签证书轮换及新身份握手。目标框架为net10.0，支持可选策略参数；示例凭据不是部署默认值。
 
 同一示例证书目录可运行独立的用户组例子：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- user-token-group-roundtrip opc.tcp://127.0.0.1:48563/user-group SignAndEncrypt ./sample-output/configuration-example/pki
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- user-token-group-roundtrip opc.tcp://127.0.0.1:48563/user-group SignAndEncrypt ./sample-output/configuration-example/pki
 ```
 
-[SampleUserTokenGroup](../samples/TGateway.OpcUa.QuickStart/SampleUserTokenGroup.cs) 演示管理员与证书用户的独立 Session、暂存与取消、撤权及拒绝记录、恢复目录后重新认证原 Session。应用身份始终保留，示例成功后正常退出。
+[SampleUserTokenGroup](../samples/TOpcUa.QuickStart/SampleUserTokenGroup.cs) 演示管理员与证书用户的独立 Session、暂存与取消、撤权及拒绝记录、恢复目录后重新认证原 Session。应用身份始终保留，示例成功后正常退出。
 
 九个标准方法均有运行实现，其中 `ResetToServerDefaults` 通过显式 `ResetProvider` 启用；未配置提供者仍准确返回 `BadNotSupported`。恢复在完整响应后公告关机、等待宽限、执行供应商配置并真实停止服务器，失败/取消与等待合同见[恢复供应商默认配置](configuration-reset.md)。[配置专用审计](configuration-audit.md)按实际目录报告请求和成功变更；失败、取消与相同正文不冒充生效，例子为 `configuration-audit-roundtrip`。完整配置文件见[ConfigurationFile](configuration-file.md)。独立 HTTPS 证书组、附加证书组及配置组专用告警生命周期仍在实施。

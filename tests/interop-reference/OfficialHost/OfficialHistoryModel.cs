@@ -4,7 +4,7 @@ using Opc.Ua;
 using Opc.Ua.Server.Historian;
 using Opc.Ua.Server.Historian.InMemory;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>官方夹具只使用官方内存历史provider，时间保留关闭且容量显式有界。</summary>
 internal sealed class OfficialHistoryModel : IDisposable

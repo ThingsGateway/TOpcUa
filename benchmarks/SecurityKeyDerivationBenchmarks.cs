@@ -2,7 +2,7 @@ using System;
 
 using BenchmarkDotNet.Attributes;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>
 /// 比较通道初建或续期时双方向完整派生，双方均包含所选策略的两份最终独占数组。

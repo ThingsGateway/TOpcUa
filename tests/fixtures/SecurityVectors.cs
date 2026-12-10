@@ -1,7 +1,7 @@
 using System;
 using System.Text.Json;
 
-namespace TGateway.OpcUa.Verification;
+namespace TOpcUa.Verification;
 
 /// <summary>
 /// NUnit 与原生验收宿主读取同一份独立黄金数据，不在执行时用待测实现重新计算期望。

@@ -2,15 +2,14 @@
 
 独立服务器通过 `UaServer.Authorization` 配置授权。用户名、用户证书或匿名身份先完成真实认证；`ResolveRoles` 收到不可变的 `UaAuthenticatedUser`，包含令牌类别、主体、应用 URI 和会话令牌。用户名主体为实际账户名，证书主体为用户证书 SHA256，匿名主体为客户端应用 URI。密码及用户签名不进入授权对象。
 
-可运行示例在 [SampleAuthorization.cs](../samples/TGateway.OpcUa.QuickStart/SampleAuthorization.cs)，展示加密用户名会话、动态撤权、拒绝写入后的原值、权限分离和恢复。它只使用公开 API，不启动 TGateway。
+示例使用加密的用户名会话演示动态撤权、拒绝写入后读取原值、权限分离和恢复。[SampleAuthorization.cs](../samples/TOpcUa.QuickStart/SampleAuthorization.cs)
 
-在项目根目录运行，身份目录必须为本次新目录：
+在项目根目录运行下列命令。示例在系统临时目录中创建一套新的应用证书和私钥。
 
 ```powershell
-$authorizationStamp = Get-Date -Format yyyyMMdd-HHmmss
-$authorizationPki = Join-Path (Resolve-Path ..).Path ".codex-temp\opcua\examples\authorization\$authorizationStamp"
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- security-pki $authorizationPki
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- authorization-roundtrip opc.tcp://127.0.0.1:48491/authorization SignAndEncrypt $authorizationPki
+$authorizationPki = Join-Path ([IO.Path]::GetTempPath()) ("TOpcUa-authorization-" + [guid]::NewGuid().ToString("N"))
+dotnet run --project samples/TOpcUa.QuickStart -c Release -- security-pki $authorizationPki
+dotnet run --project samples/TOpcUa.QuickStart -c Release -- authorization-roundtrip opc.tcp://127.0.0.1:48491/authorization SignAndEncrypt $authorizationPki
 ```
 
 预期输出：

@@ -2,13 +2,16 @@ using System;
 using System.Buffers;
 
 using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Configs;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>
 /// 对照完整节点标量流的解码成本，分别保留重复、交替和唯一身份的负载。
 /// </summary>
 [MemoryDiagnoser]
+[GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByCategory)]
+[CategoriesColumn]
 public class NodeIdentityDecodingBenchmarks
 {
     /// <summary>跨批轮转四千零九十六个身份，避免把固定输入的缓存命中当作持续变化的成本。</summary>
@@ -69,6 +72,10 @@ public class NodeIdentityDecodingBenchmarks
             if (FoundationDecode() != OfficialDecode())
                 throw new InvalidOperationException("Node decoding consumed different namespace values.");
         _candidateBatch = _officialBatch = 0;
+        for (var batch = 0; batch < _encoded.Length; batch++)
+            if (FoundationDecodeTyped() != OfficialDecodeTyped())
+                throw new InvalidOperationException("Typed node decoding consumed different namespace values.");
+        _candidateBatch = _officialBatch = 0;
     }
 
     /// <summary>每个批次分别核对双方线格式、完整身份与来源清空后的所有权。</summary>
@@ -96,10 +103,11 @@ public class NodeIdentityDecodingBenchmarks
         var officialDecoded = new Opc.Ua.NodeId[Count];
         for (var index = 0; index < Count; index++)
         {
-            decoded[index] = (UaNodeId)reader.ReadVariant().Value!;
+            var candidate = reader.ReadVariant();
+            decoded[index] = candidate.GetNodeId();
             var reference = official.ReadVariant(null);
-            officialDecoded[index] = (Opc.Ua.NodeId)reference.AsBoxedObject()!;
-            if (officialDecoded[index] != reference.GetNodeId())
+            officialDecoded[index] = reference.GetNodeId();
+            if (decoded[index] != (UaNodeId)candidate.Value! || officialDecoded[index] != (Opc.Ua.NodeId)reference.AsBoxedObject()!)
                 throw new InvalidOperationException("Boxed and typed node identities differ.");
             if (decoded[index] != values[index] || officialDecoded[index].ToString() != values[index].ToString())
                 throw new InvalidOperationException("A decoded node differs from its complete input identity.");
@@ -153,12 +161,10 @@ public class NodeIdentityDecodingBenchmarks
     /// <summary>
     /// 消费全部节点的命名空间，保留真实解码器、Variant 和节点载体的成本。
     /// </summary>
-    [Benchmark]
+    [Benchmark, BenchmarkCategory("Decode")]
     public int FoundationDecode()
     {
-        var encoded = _encoded[_candidateBatch];
-        if (++_candidateBatch == _encoded.Length) _candidateBatch = 0;
-        var reader = new UaBinaryReader(encoded);
+        var reader = new UaBinaryReader(NextBatch(ref _candidateBatch));
         var sum = 0;
         for (var index = 0; index < Count; index++)
             sum += ((UaNodeId)reader.ReadVariant().Value!).NamespaceIndex;
@@ -169,15 +175,44 @@ public class NodeIdentityDecodingBenchmarks
     /// <summary>
     /// 官方通过通用对象入口交付每个节点，再拆箱读取命名空间；读取器的创建和释放计入每次操作。
     /// </summary>
-    [Benchmark(Baseline = true)]
+    [Benchmark(Baseline = true), BenchmarkCategory("Decode")]
     public int OfficialDecode()
     {
-        var encoded = _encoded[_officialBatch];
-        if (++_officialBatch == _encoded.Length) _officialBatch = 0;
-        using var reader = new Opc.Ua.BinaryDecoder(encoded, _context);
+        using var reader = new Opc.Ua.BinaryDecoder(NextBatch(ref _officialBatch), _context);
         var sum = 0;
         for (var index = 0; index < Count; index++)
             sum += ((Opc.Ua.NodeId)reader.ReadVariant(null).AsBoxedObject()!).NamespaceIndex;
         return sum;
+    }
+
+    /// <summary>已知字段类型为节点标识时，直接读取每个 Variant 的节点值并消费整份消息。</summary>
+    [Benchmark, BenchmarkCategory("DecodeTyped")]
+    public int FoundationDecodeTyped()
+    {
+        var reader = new UaBinaryReader(NextBatch(ref _candidateBatch));
+        var sum = 0;
+        for (var index = 0; index < Count; index++)
+            sum += reader.ReadVariant().GetNodeId().NamespaceIndex;
+        reader.EnsureEnd();
+        return sum;
+    }
+
+    /// <summary>官方使用对应的类型化访问器，解码同一批完整节点并读取命名空间。</summary>
+    [Benchmark(Baseline = true), BenchmarkCategory("DecodeTyped")]
+    public int OfficialDecodeTyped()
+    {
+        using var reader = new Opc.Ua.BinaryDecoder(NextBatch(ref _officialBatch), _context);
+        var sum = 0;
+        for (var index = 0; index < Count; index++)
+            sum += reader.ReadVariant(null).GetNodeId().NamespaceIndex;
+        return sum;
+    }
+
+    /// <summary>按当前实现的独立游标取完整消息，耗尽固定输入后从首批重新开始。</summary>
+    private byte[] NextBatch(ref int batch)
+    {
+        var encoded = _encoded[batch];
+        if (++batch == _encoded.Length) batch = 0;
+        return encoded;
     }
 }

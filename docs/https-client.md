@@ -15,9 +15,9 @@ using System;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using TGateway.OpcUa;
-using TGateway.OpcUa.Https;
-using TGateway.OpcUa.Protocol;
+using TOpcUa;
+using TOpcUa.Https;
+using TOpcUa.Protocol;
 
 /// <summary>宿主负责可信TLS，客户端负责认证Token，业务请求无需手动填认证头。</summary>
 static async Task<UaDataValue> ReadAsync(Uri endpoint, UaNodeId nodeId, CancellationToken token)
@@ -82,10 +82,10 @@ await client.ReactivateSessionAsync(new UaUserNameIdentity
 
 ## 可运行例子
 
-先运行 [TouchSocket 服务器](../samples/TGateway.OpcUa.HttpsServer/README.md)，再执行：
+先运行 [TouchSocket 服务器](../samples/TOpcUa.HttpsServer/README.md)，再执行：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- https-managed-session https://localhost:48443/ua/binary E:/path/to/test-root.der
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- https-managed-session https://localhost:48443/ua/binary E:/path/to/test-root.der
 ```
 
 例子托管创建和激活，读取 `ns=1;s=HttpsSampleValue`，重新激活并核对原 Session/Token 与捕获句柄，再加一写入并回读、关闭后验证旧会话句柄拒绝。`https-mutual-session` 共用同一流程并签署真实 mTLS 应用证明，`https-enhanced-session` 另以 `RSA_DH_AesGcm` 绑定真实 TLS 双叶。系统已信任证书时省略最后参数；显式测试根只影响该客户端，不安装系统证书。原 `https-session` 显式 Token 例子继续保留。

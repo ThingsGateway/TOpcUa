@@ -14,7 +14,7 @@ using Opc.Ua.Bindings;
 
 using OfficialCertificate = Opc.Ua.Security.Certificates.Certificate;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>
 /// 以冻结官方库提供独立客户端与服务器进程，双方互操作均不调用新库的任何代码。
@@ -24,12 +24,12 @@ internal static class Program
     /// <summary>
     /// 两个独立进程共同约定的安全客户端 URI，与签发的 SAN 保持完全一致。
     /// </summary>
-    internal const string SecureClientUri = "urn:TGateway.OpcUa:SecureClient";
+    internal const string SecureClientUri = "urn:TOpcUa:SecureClient";
 
     /// <summary>
     /// 安全服务器 URI 同时用于显式证书、监听配置和会话端点。
     /// </summary>
-    internal const string SecureServerUri = "urn:TGateway.OpcUa:SecureServer";
+    internal const string SecureServerUri = "urn:TOpcUa:SecureServer";
 
     /// <summary>
     /// QuickStart 业务模型的命名空间和节点身份，在独立进程之间以协议数据约定。
@@ -153,7 +153,7 @@ internal static class Program
         var channel = discovery.TransportChannel;
         await using var application = securityMode == MessageSecurityMode.None ? null : new ApplicationInstance(telemetry)
         {
-            ApplicationName = "TGateway.OpcUa.SecureClient",
+            ApplicationName = "TOpcUa.SecureClient",
             ApplicationType = ApplicationType.Client
         };
         using var localCertificate = pkiRoot == null ? null : new OfficialCertificate(File.ReadAllBytes(Path.Combine(pkiRoot, "client.pfx")),
@@ -163,8 +163,8 @@ internal static class Program
         if (application != null)
         {
             var roleRoot = Path.Combine(pkiRoot!, "official-client");
-            var configuration = await application.Build(SecureClientUri, "urn:TGateway.OpcUa:Interop").AsClient()
-                .AddSecurityConfiguration(SecurityIdentifiers(roleRoot, "TGateway.OpcUa.SecureClient"), roleRoot)
+            var configuration = await application.Build(SecureClientUri, "urn:TOpcUa:Interop").AsClient()
+                .AddSecurityConfiguration(SecurityIdentifiers(roleRoot, "TOpcUa.SecureClient"), roleRoot)
                 .CreateAsync(cancellationToken);
             var endpointConfiguration = EndpointConfiguration.Create();
             endpointConfiguration.SecurityTokenLifetime = 10000;
@@ -189,8 +189,8 @@ internal static class Program
             RequestHeader = Header(token, ref handle),
             ClientDescription = new ApplicationDescription
             {
-                ApplicationUri = securityMode == MessageSecurityMode.None ? "urn:TGateway.OpcUa:OfficialInterop" : SecureClientUri,
-                ProductUri = "urn:TGateway.OpcUa:OfficialInterop",
+                ApplicationUri = securityMode == MessageSecurityMode.None ? "urn:TOpcUa:OfficialInterop" : SecureClientUri,
+                ProductUri = "urn:TOpcUa:OfficialInterop",
                 ApplicationName = new LocalizedText("OfficialInterop"),
                 ApplicationType = ApplicationType.Client
             },
@@ -398,7 +398,7 @@ internal static class Program
         foreach (var role in new[] { "client", "server" })
         {
             using var key = RSA.Create(2048);
-            var name = role == "client" ? "TGateway.OpcUa.SecureClient" : "TGateway.OpcUa.SecureServer";
+            var name = role == "client" ? "TOpcUa.SecureClient" : "TOpcUa.SecureServer";
             var request = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=" + name + ", DC=localhost", key,
                 HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));

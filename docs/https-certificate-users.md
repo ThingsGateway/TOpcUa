@@ -37,7 +37,7 @@ using System.Net.Http;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
-using TGateway.OpcUa;
+using TOpcUa;
 
 /// <summary>宿主拥有可信TLS连接池，客户端独立拥有用户签名句柄和固定服务器公共身份。</summary>
 static async Task RunAsync(Uri endpoint, HttpClient http, X509Certificate2 user,
@@ -68,20 +68,20 @@ static async Task RunAsync(Uri endpoint, HttpClient http, X509Certificate2 user,
 
 ## 独立进程例子
 
-服务器叶的 SAN 应用 URI 为 `urn:TGateway.OpcUa:HttpsSample`，TLS SAN 包含实际主机名或 IP，具有服务器 TLS 和 UA 应用签名/封装用途。用户叶只用于签名及客户端身份，分别提供 RSA 与 P384 PFX。示例 `root.der` 是显式离线根。
+服务器叶的 SAN 应用 URI 为 `urn:TOpcUa:HttpsSample`，TLS SAN 包含实际主机名或 IP，具有服务器 TLS 和 UA 应用签名/封装用途。用户叶只用于签名及客户端身份，分别提供 RSA 与 P384 PFX。示例 `root.der` 是显式离线根。
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.HttpsServer -c Release -f net10.0 -- certificate-user https://localhost:48443/ua/binary E:/path/server.pfx E:/path/root.der
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- https-certificate-user-session https://localhost:48443/ua/binary E:/path/user-rsa.pfx E:/path/server.der E:/path/root.der
+python -B eng/run_dotnet.py run --project samples/TOpcUa.HttpsServer -c Release -f net10.0 -- certificate-user https://localhost:48443/ua/binary E:/path/server.pfx E:/path/root.der
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- https-certificate-user-session https://localhost:48443/ua/binary E:/path/user-rsa.pfx E:/path/server.der E:/path/root.der
 ```
 
 增强用户使用另一组模式；服务器应用证书继续为 RSA：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.HttpsServer -c Release -f net10.0 -- enhanced-certificate-user https://localhost:48443/ua/binary E:/path/server.pfx E:/path/root.der
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- https-enhanced-certificate-user-session https://localhost:48443/ua/binary E:/path/user-p384.pfx E:/path/server.der E:/path/root.der
+python -B eng/run_dotnet.py run --project samples/TOpcUa.HttpsServer -c Release -f net10.0 -- enhanced-certificate-user https://localhost:48443/ua/binary E:/path/server.pfx E:/path/root.der
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- https-enhanced-certificate-user-session https://localhost:48443/ua/binary E:/path/user-p384.pfx E:/path/server.der E:/path/root.der
 ```
 
 每组从初值 42 开始，检查原 Session/Token 和捕获句柄、再激活、写 43 并回读、关闭和旧句柄拒绝。用 Ctrl+C 正常停止当前服务，再启动另一组。PFX 密码可作为各命令最后一个参数。
 
-示例用户验证器显式信任根签发的合法用户并返回允许；实际宿主应将 `UserCertificateAuthentication.Validator` 接到自己的账户授权。可运行源码分别为 [SampleHttpsCertificateUser](../samples/TGateway.OpcUa.QuickStart/SampleHttpsCertificateUser.cs) 和 [TouchSocket 服务](../samples/TGateway.OpcUa.HttpsServer/Program.cs)。
+示例用户验证器显式信任根签发的合法用户并返回允许；实际宿主应将 `UserCertificateAuthentication.Validator` 接到自己的账户授权。可运行源码分别为 [SampleHttpsCertificateUser](../samples/TOpcUa.QuickStart/SampleHttpsCertificateUser.cs) 和 [TouchSocket 服务](../samples/TOpcUa.HttpsServer/Program.cs)。

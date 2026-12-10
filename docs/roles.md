@@ -86,8 +86,8 @@ RoleOptions默认限制256角色、全目录8192映射及每段4096严格UTF8字
 ## 可运行例子
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- security-pki ./sample-output/roles-example/pki
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- roles-roundtrip opc.tcp://127.0.0.1:48551/roles SignAndEncrypt ./sample-output/roles-example/pki
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- security-pki ./sample-output/roles-example/pki
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- roles-roundtrip opc.tcp://127.0.0.1:48551/roles SignAndEncrypt ./sample-output/roles-example/pki
 ```
 
-[SampleRoles](../samples/TGateway.OpcUa.QuickStart/SampleRoles.cs)通过真实加密用户名会话验证八方法、六属性、两开关、原会话撤权/恢复与删除，关闭JSON反射也可运行。
+[SampleRoles](../samples/TOpcUa.QuickStart/SampleRoles.cs)通过真实加密用户名会话验证八方法、六属性、两开关、原会话撤权/恢复与删除，关闭JSON反射也可运行。

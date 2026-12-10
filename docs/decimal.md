@@ -4,8 +4,8 @@
 
 ```csharp
 using System.Numerics;
-using TGateway.OpcUa;
-using TGateway.OpcUa.Protocol;
+using TOpcUa;
+using TOpcUa.Protocol;
 
 var value = new UaDecimal((BigInteger.One << 190) + 7, scale: 12);
 var binary = UaMessageEncoding.EncodeExtension(value);
@@ -27,10 +27,10 @@ server.AddressSpace.AddNode(node);
 
 NodeSet2／BSD／C# 模型中的 Decimal 字段使用 `UaExtensionObject` CLR 存储；专用数值通过上面的静态 codec 生成正文。NodeSet 源生成模型还校验 Decimal 字段及其标量别名的具体身份，数组和矩阵逐元素检查。动态发现器可装载 Decimal 本身及其别名，注册表保留字段身份并拒绝把普通结构写入 Decimal 字段。未知厂商类型仍按原合同保留，不能冒充已知 Decimal。
 
-可运行的完整例子见 [SampleDecimal.cs](../samples/TGateway.OpcUa.Validation/SampleDecimal.cs)，在项目目录执行：
+可运行的完整例子见 [SampleDecimal.cs](../samples/TOpcUa.Validation/SampleDecimal.cs)，在项目目录执行：
 
 ```powershell
 python eng/verify.py samples --sample Validation
 ```
 
-例子实际执行 Decimal 类型发现、XML 网络读取、整数修改、Binary 写入和再次读取，整数超过 UInt64／CLR decimal。静态模型、动态描述器和运行时 NodeSet 测试见 [DecimalTests](../tests/TGateway.OpcUa.Tests/DecimalTests.cs)、[DecimalModelTests](../tests/TGateway.OpcUa.Tests/DecimalModelTests.cs) 和 [DecimalTransportTests](../tests/TGateway.OpcUa.Tests/DecimalTransportTests.cs)。
+例子实际执行 Decimal 类型发现、XML 网络读取、整数修改、Binary 写入和再次读取，整数超过 UInt64／CLR decimal。静态模型、动态描述器和运行时 NodeSet 测试见 [DecimalTests](../tests/TOpcUa.Tests/DecimalTests.cs)、[DecimalModelTests](../tests/TOpcUa.Tests/DecimalModelTests.cs) 和 [DecimalTransportTests](../tests/TOpcUa.Tests/DecimalTransportTests.cs)。

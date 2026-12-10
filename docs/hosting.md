@@ -1,6 +1,6 @@
 # 独立配置、DI 与 Generic Host
 
-`TGateway.OpcUa.Hosting` 是可选装配项目。协议核心不引用 Generic Host，也不依赖网关进程。配置通过 `UaHostingJsonContext` 的编译期 JSON 类型信息读取，具名实例通过显式工厂创建；没有程序集扫描、动态激活或反射配置绑定。
+`TOpcUa.Hosting` 是可选装配项目。协议核心不引用 Generic Host，也不依赖网关进程。配置通过 `UaHostingJsonContext` 的编译期 JSON 类型信息读取，具名实例通过显式工厂创建；没有程序集扫描、动态激活或反射配置绑定。
 
 ## 配置与使用
 
@@ -20,7 +20,7 @@
 }
 ```
 
-读取 UTF-8 文件后调用 `UaHostingConfiguration.Parse(bytes)`，再以 `builder.Services.AddOpcUa(configuration)` 注册到 Generic Host。完整可运行入口见 [Hosted 例子](../samples/TGateway.OpcUa.Hosted/README.md)。Host 按配置顺序启动 Server，再启动 Client；停止时按相反顺序退场。启用 Host 的并发启动时，服务间的就绪依赖由宿主显式协调。
+读取 UTF-8 文件后调用 `UaHostingConfiguration.Parse(bytes)`，再以 `builder.Services.AddOpcUa(configuration)` 注册到 Generic Host。完整可运行入口见 [Hosted 例子](../samples/TOpcUa.Hosted/README.md)。Host 按配置顺序启动 Server，再启动 Client；停止时按相反顺序退场。启用 Host 的并发启动时，服务间的就绪依赖由宿主显式协调。
 
 运行后使用 `host.Services.GetOpcUaServer("plant")` 或 `GetOpcUaClient("plant")` 借用实例。相同角色的名称按 Ordinal 区分大小写；Client 和 Server 可以同名。默认 Client 连接后建立 Session；发现专用连接设置 `openSession: false`。正常停止关闭活动 Session，`deleteSubscriptionsOnStop` 控制关闭会话的标准参数。
 

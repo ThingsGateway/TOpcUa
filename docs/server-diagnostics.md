@@ -46,7 +46,7 @@ server.Diagnostics.Enabled = true;
 从项目目录执行，目标框架为 `net10.0`：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- diagnostics-roundtrip opc.tcp://127.0.0.1:48546/diagnostics
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- diagnostics-roundtrip opc.tcp://127.0.0.1:48546/diagnostics
 ```
 
-例子实际创建会话、订阅和监控项，发布及重传通知，核对公开身份、请求与通知计数、未确认消息、采样诊断空数组、停采恢复以及关闭后的资源归零。入口为 [SampleServerDiagnostics.cs](../samples/TGateway.OpcUa.QuickStart/SampleServerDiagnostics.cs)。
+例子实际创建会话、订阅和监控项，发布及重传通知，核对公开身份、请求与通知计数、未确认消息、采样诊断空数组、停采恢复以及关闭后的资源归零。入口为 [SampleServerDiagnostics.cs](../samples/TOpcUa.QuickStart/SampleServerDiagnostics.cs)。

@@ -10,7 +10,7 @@ using Opc.Ua.Bindings;
 
 using OfficialCertificate = Opc.Ua.Security.Certificates.Certificate;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>官方原始Client以真实协议在新Server进行活动和保留订阅的跨Session接管，完整核对所有权及缓存。</summary>
 internal sealed class OfficialSubscriptionTransferVerification

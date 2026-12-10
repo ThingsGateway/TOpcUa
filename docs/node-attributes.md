@@ -32,7 +32,7 @@ DataTypeDefinition写入不自动迁移或重新编码已存储的不透明Exten
 
 ## 用法
 
-以下片段用于已启动的独立 `UaServer` 与已激活的 `UaClient`，无需 TGateway 宿主。实际 TCP 用例见 [NodeAttributeWriteTests.cs](../tests/TGateway.OpcUa.Tests/NodeAttributeWriteTests.cs)。
+以下片段使用已启动的 `UaServer` 和已激活会话的 `UaClient`。
 
 ```csharp
 var signal = new UaNodeId("Temperature", 1);
@@ -89,7 +89,7 @@ if (server.AddressSpace.TryGetNode(UaNodeIds.Server, out var serverNode))
 历史能力位声明允许执行的操作，实际历史数据仍由已配置的 `HistoryStore` 提供。
 
 ```powershell
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 -- attributes-roundtrip opc.tcp://127.0.0.1:48493/attributes
+python eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 -- attributes-roundtrip opc.tcp://127.0.0.1:48493/attributes
 ```
 
 示例通过公开Write、Read、Translate及复杂类型发现API验证改名、显示名、声明、拒绝原子性和恢复，最后用独立期望字节核对新Double字段正文。它使用显式None策略的回环端点；角色和加密用户名例子另见授权文档。

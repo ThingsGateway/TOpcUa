@@ -42,10 +42,10 @@ if (!id.IsNull) {
 
 `MountNamespaceFileAsync` 挂载只读 `UaContentFileProvider`，可选回调产生该 URI 的实际交换字节。`GetNamespaceFileAsync/ExportNamespaceAsync` 配合既有 `UaFileSystemClient` 读取。文件方法需要显式 `PermissionType.Call`；仅有 Read/Browse 不授予调用。导出先产生候选字节，再复核原会话、权限、挂载和停机状态后提交；失败保持旧正文，已打开读者保留旧快照。宿主明确提供其交换格式；卸载排空导出与文件句柄，借用 provider 保留给宿主。
 
-完整真实 TCP 例子为 [SampleNamespaceMetadata.cs](../samples/TGateway.OpcUa.QuickStart/SampleNamespaceMetadata.cs)：
+完整真实 TCP 例子为 [SampleNamespaceMetadata.cs](../samples/TOpcUa.QuickStart/SampleNamespaceMetadata.cs)：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- namespace-metadata-roundtrip opc.tcp://127.0.0.1:48550/namespaces
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- namespace-metadata-roundtrip opc.tcp://127.0.0.1:48550/namespaces
 ```
 
 例子验证自动/显式发现、当前会话撤权与恢复、标准文件导出、旧新快照及清理。验证范围。

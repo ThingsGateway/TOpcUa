@@ -10,10 +10,10 @@
 
 显式抑制与人工控制共用控制位，并与自动来源求OR。禁用报告Retain=false并保留未处理分支；启用恢复资格并建立统计基线，不增加物理激活次数。禁用期间只改变抑制位不报告；一次组合控制只生成一次当前事件，重复指令不改变EventId。提交共用模型协调锁与事件报告门，停机不能切断已校验批次中的两个告警；不承诺对任意进程或内存故障回滚。
 
-[SampleAlarmEffects.cs](../samples/TGateway.OpcUa.QuickStart/SampleAlarmEffects.cs) 经TCP读回并确认原事件：
+[SampleAlarmEffects.cs](../samples/TOpcUa.QuickStart/SampleAlarmEffects.cs) 经TCP读回并确认原事件：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- alarm-effects-roundtrip opc.tcp://127.0.0.1:48539/alarm-effects
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- alarm-effects-roundtrip opc.tcp://127.0.0.1:48539/alarm-effects
 ```
 
 ## 信任列表过期告警
@@ -34,7 +34,7 @@ var trustAlarm = server.Conditions.Create(new UaConditionOptions
 trustAlarm.EvaluateTrustList();
 ```
 
-[SampleAlarmTypes.cs](../samples/TGateway.OpcUa.QuickStart/SampleAlarmTypes.cs) 的 `alarm-types-roundtrip` 同时验证TCP标准元数据和过期后更新立即恢复。
+[SampleAlarmTypes.cs](../samples/TOpcUa.QuickStart/SampleAlarmTypes.cs) 的 `alarm-types-roundtrip` 同时验证TCP标准元数据和过期后更新立即恢复。
 
 ## 标准自动告警汇总
 
@@ -74,10 +74,10 @@ Server 父节点汇总本服务器全部启用告警；其他父节点包含自�
 
 `MaximumAlarmSummaries` 默认 64，零禁用安装。`summary.Remove()` 只卸载自身原节点；根或父节点删除、同编号替代及停机使旧句柄永久失效并归还容量。汇总不创建线程、轮询器或隐藏订阅；未安装时不分配汇总目录或遍历额外来源。写入沿模型与条件共用协调锁，协议动态读和采样投影不可变视图。相同统计和过滤正文不分配新的汇总视图。严重程度索引只保存实际出现的键及引用数，避免为每个空汇总预分配两个千项表。
 
-可执行例子 [SampleAlarmSummary.cs](../samples/TGateway.OpcUa.QuickStart/SampleAlarmSummary.cs) 经真实 TCP 解析标准属性、确认历史代次、更新严重程度过滤并验证正常后继：
+可执行例子 [SampleAlarmSummary.cs](../samples/TOpcUa.QuickStart/SampleAlarmSummary.cs) 经真实 TCP 解析标准属性、确认历史代次、更新严重程度过滤并验证正常后继：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- alarm-summary-roundtrip opc.tcp://127.0.0.1:48537/alarm-summary
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- alarm-summary-roundtrip opc.tcp://127.0.0.1:48537/alarm-summary
 ```
 
 ## 创建与评估
@@ -103,10 +103,10 @@ var snapshot = alarm.ImportState(new UaConditionUpdate
 
 `OperationHandler` 可以把标准确认映射为宿主业务确认，但回调期间不能再次修改同一条件。将确认产生的业务通知加入宿主现有队列，在回调返回后再导入；不要在回调内等待一个需要同一条件锁的队列任务。`SourceName` 随原代次保存，后续标准确认仍保留该来源名称。
 
-[SampleConditionImport.cs](../samples/TGateway.OpcUa.QuickStart/SampleConditionImport.cs) 提供完整TCP调用例：
+[SampleConditionImport.cs](../samples/TOpcUa.QuickStart/SampleConditionImport.cs) 提供完整TCP调用例：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- condition-import-roundtrip opc.tcp://127.0.0.1:48545/condition-import
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- condition-import-roundtrip opc.tcp://127.0.0.1:48545/condition-import
 ```
 
 ```csharp
@@ -162,10 +162,10 @@ await methods.ConditionRefresh2Async(subscriptionId, monitoredItemId, cancellati
 
 Silence、Suppress/Unsuppress、Reset、RemoveFromService/PlaceInService 及其带注释重载分别报告 `AuditConditionSilenceEventType`、`AuditConditionSuppressionEventType`、`AuditConditionResetEventType` 和 `AuditConditionOutOfServiceEventType`。成功及参数错误均保留真实方法、状态码、AuditEntryId和应用身份，失败不会提交控制状态或注释。
 
-可运行例子为 [SampleAlarmTypes.cs](../samples/TGateway.OpcUa.QuickStart/SampleAlarmTypes.cs)，用真实TCP进行静音、声音恢复、浏览和字段读取，再由宿主评估证书更换和设备恢复：
+可运行例子为 [SampleAlarmTypes.cs](../samples/TOpcUa.QuickStart/SampleAlarmTypes.cs)，用真实TCP进行静音、声音恢复、浏览和字段读取，再由宿主评估证书更换和设备恢复：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- alarm-types-roundtrip opc.tcp://127.0.0.1:48529/alarm-types
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- alarm-types-roundtrip opc.tcp://127.0.0.1:48529/alarm-types
 ```
 
 例子的证书正文是用于说明所有权和传输的示例字节，生产宿主应提供实际受监测证书。偏差目标由例子安装的 `ActuatorTarget` 变量提供。此入口和既有三个告警例子均不启动 Gateway。
@@ -255,10 +255,10 @@ Reset 清零全部计数、周期和持续时间，更新 StartTime，并重新�
 
 默认未安装指标时不分配指标目录、不解析额外来源图。服务器 `MaximumAlarmMetrics` 默认64，零禁用。根或父对象删除/替代会退役原指标并回收容量，旧句柄不能接管同编号替代对象；父对象临时取消订阅能力时读/Reset 返回 `BadNotSupported`。显式 `metrics.Remove()` 仅删除仍由本实例拥有的模型。可写条件与模型提交共用写入协调锁，防止提交回调和条件安装产生反向锁序；动态指标节点投影不可变视图，不进入该锁。
 
-可运行例子 [SampleAlarmMetrics.cs](../samples/TGateway.OpcUa.QuickStart/SampleAlarmMetrics.cs) 经真实 TCP 浏览路径、读取计数/峰值/Rate、复位和正常后继。它在25秒期限内运行，尚未完成一分钟区间时准确返回零，完整周期边界另由可推进单调时钟用例验证：
+可运行例子 [SampleAlarmMetrics.cs](../samples/TOpcUa.QuickStart/SampleAlarmMetrics.cs) 经真实 TCP 浏览路径、读取计数/峰值/Rate、复位和正常后继。它在25秒期限内运行，尚未完成一分钟区间时准确返回零，完整周期边界另由可推进单调时钟用例验证：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- alarm-metrics-roundtrip opc.tcp://127.0.0.1:48531/alarm-metrics
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- alarm-metrics-roundtrip opc.tcp://127.0.0.1:48531/alarm-metrics
 ```
 
 ## 刷新与客户端缓存
@@ -295,22 +295,22 @@ python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGat
 
 ## 可运行例子
 
-[SampleConditions](../samples/TGateway.OpcUa.QuickStart/SampleConditions.cs) 使用公开 API 完成真实 TCP 刷新、确认、复核、重新激活、宿主重新告警、运行控制否决、转换元数据和删除清除，所有等待共享调用方取消期限。
+[SampleConditions](../samples/TOpcUa.QuickStart/SampleConditions.cs) 使用公开 API 完成真实 TCP 刷新、确认、复核、重新激活、宿主重新告警、运行控制否决、转换元数据和删除清除，所有等待共享调用方取消期限。
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- conditions-roundtrip opc.tcp://127.0.0.1:48497/conditions
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- conditions-roundtrip opc.tcp://127.0.0.1:48497/conditions
 ```
 
 成功输出：`PASS: condition refresh, generated methods, acknowledgement, confirmation, reactivation, host re-alarm, control veto, transition metadata and final removal over TCP.`
 
-[SampleAlarmGroups](../samples/TGateway.OpcUa.QuickStart/SampleAlarmGroups.cs) 运行动态成员查询、抑制来源交接、首发标记、人工解除与规则合并，以及计数复位：
+[SampleAlarmGroups](../samples/TOpcUa.QuickStart/SampleAlarmGroups.cs) 运行动态成员查询、抑制来源交接、首发标记、人工解除与规则合并，以及计数复位：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- alarm-groups-roundtrip opc.tcp://127.0.0.1:48499/alarm-groups
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- alarm-groups-roundtrip opc.tcp://127.0.0.1:48499/alarm-groups
 ```
 
-[SampleFilteredRetain](../samples/TGateway.OpcUa.QuickStart/SampleFilteredRetain.cs)运行两个独立Session，核对标准能力、两轮进入/退出、原EventId、两个缓存隔离及不重复清除：
+[SampleFilteredRetain](../samples/TOpcUa.QuickStart/SampleFilteredRetain.cs)运行两个独立Session，核对标准能力、两轮进入/退出、原EventId、两个缓存隔离及不重复清除：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- filtered-retain-roundtrip opc.tcp://127.0.0.1:48498/filtered-retain
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 --no-restore -- filtered-retain-roundtrip opc.tcp://127.0.0.1:48498/filtered-retain
 ```

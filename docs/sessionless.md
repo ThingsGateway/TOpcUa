@@ -41,11 +41,11 @@ var response = await service.ReadAsync(new ReadRequest
 可运行加密闭环：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- security-pki E:/path/to/new-sessionless-pki
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- tcp-sessionless-roundtrip opc.tcp://127.0.0.1:48491/sessionless SignAndEncrypt E:/path/to/new-sessionless-pki
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- security-pki E:/path/to/new-sessionless-pki
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- tcp-sessionless-roundtrip opc.tcp://127.0.0.1:48491/sessionless SignAndEncrypt E:/path/to/new-sessionless-pki
 ```
 
-[SampleTcpSessionless.cs](../samples/TGateway.OpcUa.QuickStart/SampleTcpSessionless.cs) 在当前进程生成一次性凭据，验证无 Session 读写、真实通道续期和普通 Session 共存。生产部署应接入自己的令牌校验和凭据生命周期。
+[SampleTcpSessionless.cs](../samples/TOpcUa.QuickStart/SampleTcpSessionless.cs) 在当前进程生成一次性凭据，验证无 Session 读写、真实通道续期和普通 Session 共存。生产部署应接入自己的令牌校验和凭据生命周期。
 
 ## HTTPS 与 WebApi
 
@@ -82,8 +82,8 @@ HTTP Bearer、平台身份或其他上游认证通过 `new UaHttpsEndpoint(trans
 独立示例：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.HttpsServer -c Release -f net10.0 -- webapi-sessionless https://localhost:48443/ua/api E:/path/to/server.pfx
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- webapi-sessionless https://localhost:48443/ua/api E:/path/to/test-root.der
+python -B eng/run_dotnet.py run --project samples/TOpcUa.HttpsServer -c Release -f net10.0 -- webapi-sessionless https://localhost:48443/ua/api E:/path/to/server.pfx
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- webapi-sessionless https://localhost:48443/ua/api E:/path/to/test-root.der
 ```
 
 服务器显式允许示例节点匿名读写并公开八路由详细文档。客户端直接读取 `ns=1;s=HttpsSampleValue`，加一写入并回读，不执行发现或创建 Session。TLS 根只作用于当前进程，Ctrl+C 正常排空服务器。真实 TLS、认证、权限和生命周期的验证范围。

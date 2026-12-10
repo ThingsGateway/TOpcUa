@@ -21,4 +21,4 @@ await files.DownloadAsync(binding.RootId, destination, cancellationToken);
 
 所有标准调用仍走真实服务与节点授权。父节点必须存在且为 Object，无效父节点先于 Provider 打开和模型实例安装拒绝。绑定根是文件，没有目录子项，目录创建/删除/移动接口明确不支持；卸载删除协议模型，Provider 内容仍可由宿主复用。
 
-[files-roundtrip](../samples/TGateway.OpcUa.QuickStart/SampleFileSystem.cs) 同时演示物理文件和 Server 下单文件内存绑定，验证异步提交的精确正文及后继下载。可执行命令见[文件系统](file-system.md)。
+[files-roundtrip](../samples/TOpcUa.QuickStart/SampleFileSystem.cs) 同时演示物理文件和 Server 下单文件内存绑定，验证异步提交的精确正文及后继下载。可执行命令见[文件系统](file-system.md)。

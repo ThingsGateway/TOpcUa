@@ -1,6 +1,8 @@
 <Project>
   <!-- 发布版本由单一入口维护，运行时库与生成器使用同一版本。 -->
   <Import Project="OpcUaVersion.props" />
+  <!-- 常规工程与外置基准子宿主使用同一组依赖版本。 -->
+  <Import Project="PackageVersions.props" />
 
   <PropertyGroup>
     <!-- 子进程基准构建继承同一任务输出根目录，不向源码或系统临时目录写入。 -->
@@ -14,11 +16,6 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <IsPackable>false</IsPackable>
     <NuGetAuditMode>all</NuGetAuditMode>
-    <!-- 集中维护运行时和编译期依赖版本，示例与库复用同一组依赖。 -->
-    <TGatewayFoundationVersion>2.4.5</TGatewayFoundationVersion>
-    <TouchSocketVersion>4.3.11</TouchSocketVersion>
-    <MicrosoftExtensionsVersion>11.0.0</MicrosoftExtensionsVersion>
-    <MicrosoftCodeAnalysisVersion>5.0.0</MicrosoftCodeAnalysisVersion>
     <!-- 完整工作区默认联调源码，可显式关闭以验证已发布的 Foundation 包。 -->
     <UseLocalWorkspaceReferences Condition="'$(UseLocalWorkspaceReferences)' == '' AND Exists('$(MSBuildThisFileDirectory)..\TGateway\TGateway\src\TGateway.Foundation\TGateway.Foundation.csproj')">true</UseLocalWorkspaceReferences>
     <!-- 同级离线包目录仅在存在时追加，独立仓库仍使用正常 NuGet 源。 -->

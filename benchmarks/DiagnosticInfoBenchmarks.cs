@@ -4,7 +4,7 @@ using System.Buffers;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Configs;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>
 /// DiagnosticInfo不属于合法Variant正文，单独对照缺失、空、完整字段及递归诊断的成本。

@@ -1,0 +1,5599 @@
+{
+  "referenceCommit": "d6fa31bd32b222888396264408e3563f395b2603",
+  "codeImported": false,
+  "statusFrozenBlobSha256": "00b7177f28e9e98423f4ee6fb03fae6770b032f937565f260e72fdcce79d1c16",
+  "inputs": [
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.xml",
+      "sha256": "2b15959259863f0368431d74482e21c88109f04a7766b6fd4815da3f644eb1da"
+    },
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.csv",
+      "sha256": "ca987ff2afdcaaf12a42c849bc31e396ee10de2d0b364b08f1531525cba2fee1"
+    },
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/Status Codes.csv",
+      "sha256": "26726cef7f227a901aad37fe29cb5ee219e9ec3c364d51458086eed3dc372afb"
+    }
+  ],
+  "declarations": [
+    {
+      "path": "schema/ConditionModel.xml",
+      "sha256": "f9a5979f8eae58ac12437751db4a42deba09bc903e8593f6b73e4a1eb5f5d4d7"
+    },
+    {
+      "path": "schema/ConditionMethods.xml",
+      "sha256": "540a54c6e63b056ffa7b51f38e0279d74fb16391e50e8a8c3e7293a7d0b4ce51"
+    },
+    {
+      "path": "schema/ConditionEvents.xml",
+      "sha256": "60b2327ca2b8fe6b3b3dbf30d9eb9ac6ca51a49abe6a9c463712aa03fb0d5fde"
+    }
+  ],
+  "types": [
+    {
+      "name": "BuildInfoType",
+      "id": 3051,
+      "declaration": {
+        "Name": "BuildInfoType",
+        "Class": "VariableType",
+        "Base": "BaseDataVariableType",
+        "DataType": "BuildInfo",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "ServerStatusType",
+      "id": 2138,
+      "declaration": {
+        "Name": "ServerStatusType",
+        "Class": "VariableType",
+        "Base": "BaseDataVariableType",
+        "DataType": "ServerStatusDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType",
+      "id": 2172,
+      "declaration": {
+        "Name": "SubscriptionDiagnosticsType",
+        "Class": "VariableType",
+        "Base": "BaseDataVariableType",
+        "DataType": "SubscriptionDiagnosticsDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "ServerDiagnosticsSummaryType",
+      "id": 2150,
+      "declaration": {
+        "Name": "ServerDiagnosticsSummaryType",
+        "Class": "VariableType",
+        "Base": "BaseDataVariableType",
+        "DataType": "ServerDiagnosticsSummaryDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType",
+      "id": 2197,
+      "declaration": {
+        "Name": "SessionDiagnosticsVariableType",
+        "Class": "VariableType",
+        "Base": "BaseDataVariableType",
+        "DataType": "SessionDiagnosticsDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "SessionSecurityDiagnosticsType",
+      "id": 2244,
+      "declaration": {
+        "Name": "SessionSecurityDiagnosticsType",
+        "Class": "VariableType",
+        "Base": "BaseDataVariableType",
+        "DataType": "SessionSecurityDiagnosticsDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AlarmStateVariableType",
+      "id": 32244,
+      "declaration": {
+        "Name": "AlarmStateVariableType",
+        "Class": "VariableType",
+        "Base": "BaseDataVariableType",
+        "DataType": "AlarmMask",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AudioVariableType",
+      "id": 17986,
+      "declaration": {
+        "Name": "AudioVariableType",
+        "Class": "VariableType",
+        "Base": "BaseDataVariableType",
+        "DataType": "AudioDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AlarmRateVariableType",
+      "id": 17277,
+      "declaration": {
+        "Name": "AlarmRateVariableType",
+        "Class": "VariableType",
+        "Base": "BaseDataVariableType",
+        "DataType": "Double",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AlarmMetricsType",
+      "id": 17279,
+      "declaration": {
+        "Name": "AlarmMetricsType",
+        "Class": "ObjectType",
+        "Base": "BaseObjectType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "StateVariableType",
+      "id": 2755,
+      "declaration": {
+        "Name": "StateVariableType",
+        "Class": "VariableType",
+        "Base": "BaseDataVariableType",
+        "DataType": "LocalizedText",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "FiniteStateVariableType",
+      "id": 2760,
+      "declaration": {
+        "Name": "FiniteStateVariableType",
+        "Class": "VariableType",
+        "Base": "StateVariableType",
+        "DataType": "LocalizedText",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "TransitionVariableType",
+      "id": 2762,
+      "declaration": {
+        "Name": "TransitionVariableType",
+        "Class": "VariableType",
+        "Base": "BaseDataVariableType",
+        "DataType": "LocalizedText",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "FiniteTransitionVariableType",
+      "id": 2767,
+      "declaration": {
+        "Name": "FiniteTransitionVariableType",
+        "Class": "VariableType",
+        "Base": "TransitionVariableType",
+        "DataType": "LocalizedText",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "StateMachineType",
+      "id": 2299,
+      "declaration": {
+        "Name": "StateMachineType",
+        "Class": "ObjectType",
+        "Base": "BaseObjectType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "StateType",
+      "id": 2307,
+      "declaration": {
+        "Name": "StateType",
+        "Class": "ObjectType",
+        "Base": "BaseObjectType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "InitialStateType",
+      "id": 2309,
+      "declaration": {
+        "Name": "InitialStateType",
+        "Class": "ObjectType",
+        "Base": "StateType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "ChoiceStateType",
+      "id": 15109,
+      "declaration": {
+        "Name": "ChoiceStateType",
+        "Class": "ObjectType",
+        "Base": "StateType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "GuardVariableType",
+      "id": 15113,
+      "declaration": {
+        "Name": "GuardVariableType",
+        "Class": "VariableType",
+        "Base": "BaseDataVariableType",
+        "DataType": "LocalizedText",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "ExpressionGuardVariableType",
+      "id": 15128,
+      "declaration": {
+        "Name": "ExpressionGuardVariableType",
+        "Class": "VariableType",
+        "Base": "GuardVariableType",
+        "DataType": "LocalizedText",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "ElseGuardVariableType",
+      "id": 15317,
+      "declaration": {
+        "Name": "ElseGuardVariableType",
+        "Class": "VariableType",
+        "Base": "GuardVariableType",
+        "DataType": "LocalizedText",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "TransitionType",
+      "id": 2310,
+      "declaration": {
+        "Name": "TransitionType",
+        "Class": "ObjectType",
+        "Base": "BaseObjectType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "TransitionEventType",
+      "id": 2311,
+      "declaration": {
+        "Name": "TransitionEventType",
+        "Class": "ObjectType",
+        "Base": "BaseEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "FiniteStateMachineType",
+      "id": 2771,
+      "declaration": {
+        "Name": "FiniteStateMachineType",
+        "Class": "ObjectType",
+        "Base": "StateMachineType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "ProgramDiagnostic2Type",
+      "id": 15383,
+      "declaration": {
+        "Name": "ProgramDiagnostic2Type",
+        "Class": "VariableType",
+        "Base": "BaseDataVariableType",
+        "DataType": "ProgramDiagnostic2DataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType",
+      "id": 2391,
+      "declaration": {
+        "Name": "ProgramStateMachineType",
+        "Class": "ObjectType",
+        "Base": "FiniteStateMachineType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "ProgramTransitionEventType",
+      "id": 2378,
+      "declaration": {
+        "Name": "ProgramTransitionEventType",
+        "Class": "ObjectType",
+        "Base": "TransitionEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "TwoStateVariableType",
+      "id": 8995,
+      "declaration": {
+        "Name": "TwoStateVariableType",
+        "Class": "VariableType",
+        "Base": "StateVariableType",
+        "DataType": "LocalizedText",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "ConditionVariableType",
+      "id": 9002,
+      "declaration": {
+        "Name": "ConditionVariableType",
+        "Class": "VariableType",
+        "Base": "BaseDataVariableType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "SystemEventType",
+      "id": 2130,
+      "declaration": {
+        "Name": "SystemEventType",
+        "Class": "ObjectType",
+        "Base": "BaseEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "RefreshStartEventType",
+      "id": 2787,
+      "declaration": {
+        "Name": "RefreshStartEventType",
+        "Class": "ObjectType",
+        "Base": "SystemEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "RefreshEndEventType",
+      "id": 2788,
+      "declaration": {
+        "Name": "RefreshEndEventType",
+        "Class": "ObjectType",
+        "Base": "SystemEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "RefreshRequiredEventType",
+      "id": 2789,
+      "declaration": {
+        "Name": "RefreshRequiredEventType",
+        "Class": "ObjectType",
+        "Base": "SystemEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "AuditEventType",
+      "id": 2052,
+      "declaration": {
+        "Name": "AuditEventType",
+        "Class": "ObjectType",
+        "Base": "BaseEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "AuditUpdateMethodEventType",
+      "id": 2127,
+      "declaration": {
+        "Name": "AuditUpdateMethodEventType",
+        "Class": "ObjectType",
+        "Base": "AuditEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "CertificateUpdateRequestedAuditEventType",
+      "id": 32306,
+      "declaration": {
+        "Name": "CertificateUpdateRequestedAuditEventType",
+        "Class": "ObjectType",
+        "Base": "AuditUpdateMethodEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "CertificateUpdatedAuditEventType",
+      "id": 12620,
+      "declaration": {
+        "Name": "CertificateUpdatedAuditEventType",
+        "Class": "ObjectType",
+        "Base": "AuditUpdateMethodEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "TrustListUpdateRequestedAuditEventType",
+      "id": 32260,
+      "declaration": {
+        "Name": "TrustListUpdateRequestedAuditEventType",
+        "Class": "ObjectType",
+        "Base": "AuditUpdateMethodEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "TrustListUpdatedAuditEventType",
+      "id": 12561,
+      "declaration": {
+        "Name": "TrustListUpdatedAuditEventType",
+        "Class": "ObjectType",
+        "Base": "AuditUpdateMethodEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "ConfigurationUpdatedAuditEventType",
+      "id": 15541,
+      "declaration": {
+        "Name": "ConfigurationUpdatedAuditEventType",
+        "Class": "ObjectType",
+        "Base": "AuditEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "AuditUpdateStateEventType",
+      "id": 2315,
+      "declaration": {
+        "Name": "AuditUpdateStateEventType",
+        "Class": "ObjectType",
+        "Base": "AuditUpdateMethodEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "AuditProgramTransitionEventType",
+      "id": 11856,
+      "declaration": {
+        "Name": "AuditProgramTransitionEventType",
+        "Class": "ObjectType",
+        "Base": "AuditUpdateStateEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "AuditConditionEventType",
+      "id": 2790,
+      "declaration": {
+        "Name": "AuditConditionEventType",
+        "Class": "ObjectType",
+        "Base": "AuditUpdateMethodEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AuditConditionEnableEventType",
+      "id": 2803,
+      "declaration": {
+        "Name": "AuditConditionEnableEventType",
+        "Class": "ObjectType",
+        "Base": "AuditConditionEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AuditConditionCommentEventType",
+      "id": 2829,
+      "declaration": {
+        "Name": "AuditConditionCommentEventType",
+        "Class": "ObjectType",
+        "Base": "AuditConditionEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AuditConditionRespondEventType",
+      "id": 8927,
+      "declaration": {
+        "Name": "AuditConditionRespondEventType",
+        "Class": "ObjectType",
+        "Base": "AuditConditionEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AuditConditionAcknowledgeEventType",
+      "id": 8944,
+      "declaration": {
+        "Name": "AuditConditionAcknowledgeEventType",
+        "Class": "ObjectType",
+        "Base": "AuditConditionEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AuditConditionConfirmEventType",
+      "id": 8961,
+      "declaration": {
+        "Name": "AuditConditionConfirmEventType",
+        "Class": "ObjectType",
+        "Base": "AuditConditionEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AuditConditionShelvingEventType",
+      "id": 11093,
+      "declaration": {
+        "Name": "AuditConditionShelvingEventType",
+        "Class": "ObjectType",
+        "Base": "AuditConditionEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AuditConditionSuppressionEventType",
+      "id": 17225,
+      "declaration": {
+        "Name": "AuditConditionSuppressionEventType",
+        "Class": "ObjectType",
+        "Base": "AuditConditionEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AuditConditionSilenceEventType",
+      "id": 17242,
+      "declaration": {
+        "Name": "AuditConditionSilenceEventType",
+        "Class": "ObjectType",
+        "Base": "AuditConditionEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AuditConditionResetEventType",
+      "id": 15013,
+      "declaration": {
+        "Name": "AuditConditionResetEventType",
+        "Class": "ObjectType",
+        "Base": "AuditConditionEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AuditConditionOutOfServiceEventType",
+      "id": 17259,
+      "declaration": {
+        "Name": "AuditConditionOutOfServiceEventType",
+        "Class": "ObjectType",
+        "Base": "AuditConditionEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "BaseConditionClassType",
+      "id": 11163,
+      "declaration": {
+        "Name": "BaseConditionClassType",
+        "Class": "ObjectType",
+        "Base": "BaseObjectType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "ProcessConditionClassType",
+      "id": 11164,
+      "declaration": {
+        "Name": "ProcessConditionClassType",
+        "Class": "ObjectType",
+        "Base": "BaseConditionClassType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "MaintenanceConditionClassType",
+      "id": 11165,
+      "declaration": {
+        "Name": "MaintenanceConditionClassType",
+        "Class": "ObjectType",
+        "Base": "BaseConditionClassType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "SystemConditionClassType",
+      "id": 11166,
+      "declaration": {
+        "Name": "SystemConditionClassType",
+        "Class": "ObjectType",
+        "Base": "BaseConditionClassType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "SafetyConditionClassType",
+      "id": 17218,
+      "declaration": {
+        "Name": "SafetyConditionClassType",
+        "Class": "ObjectType",
+        "Base": "BaseConditionClassType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "HighlyManagedAlarmConditionClassType",
+      "id": 17219,
+      "declaration": {
+        "Name": "HighlyManagedAlarmConditionClassType",
+        "Class": "ObjectType",
+        "Base": "BaseConditionClassType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "TrainingConditionClassType",
+      "id": 17220,
+      "declaration": {
+        "Name": "TrainingConditionClassType",
+        "Class": "ObjectType",
+        "Base": "BaseConditionClassType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "StatisticalConditionClassType",
+      "id": 18665,
+      "declaration": {
+        "Name": "StatisticalConditionClassType",
+        "Class": "ObjectType",
+        "Base": "BaseConditionClassType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "TestingConditionClassType",
+      "id": 17221,
+      "declaration": {
+        "Name": "TestingConditionClassType",
+        "Class": "ObjectType",
+        "Base": "BaseConditionClassType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "ConditionType",
+      "id": 2782,
+      "declaration": {
+        "Name": "ConditionType",
+        "Class": "ObjectType",
+        "Base": "BaseEventType",
+        "DataType": "BaseDataType",
+        "Abstract": "true"
+      }
+    },
+    {
+      "name": "DialogConditionType",
+      "id": 2830,
+      "declaration": {
+        "Name": "DialogConditionType",
+        "Class": "ObjectType",
+        "Base": "ConditionType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType",
+      "id": 2881,
+      "declaration": {
+        "Name": "AcknowledgeableConditionType",
+        "Class": "ObjectType",
+        "Base": "ConditionType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AlarmConditionType",
+      "id": 2915,
+      "declaration": {
+        "Name": "AlarmConditionType",
+        "Class": "ObjectType",
+        "Base": "AcknowledgeableConditionType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "ShelvedStateMachineType",
+      "id": 2929,
+      "declaration": {
+        "Name": "ShelvedStateMachineType",
+        "Class": "ObjectType",
+        "Base": "FiniteStateMachineType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "LimitAlarmType",
+      "id": 2955,
+      "declaration": {
+        "Name": "LimitAlarmType",
+        "Class": "ObjectType",
+        "Base": "AlarmConditionType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "ExclusiveLimitStateMachineType",
+      "id": 9318,
+      "declaration": {
+        "Name": "ExclusiveLimitStateMachineType",
+        "Class": "ObjectType",
+        "Base": "FiniteStateMachineType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "ExclusiveLimitAlarmType",
+      "id": 9341,
+      "declaration": {
+        "Name": "ExclusiveLimitAlarmType",
+        "Class": "ObjectType",
+        "Base": "LimitAlarmType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "ExclusiveLevelAlarmType",
+      "id": 9482,
+      "declaration": {
+        "Name": "ExclusiveLevelAlarmType",
+        "Class": "ObjectType",
+        "Base": "ExclusiveLimitAlarmType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "ExclusiveRateOfChangeAlarmType",
+      "id": 9623,
+      "declaration": {
+        "Name": "ExclusiveRateOfChangeAlarmType",
+        "Class": "ObjectType",
+        "Base": "ExclusiveLimitAlarmType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "ExclusiveDeviationAlarmType",
+      "id": 9764,
+      "declaration": {
+        "Name": "ExclusiveDeviationAlarmType",
+        "Class": "ObjectType",
+        "Base": "ExclusiveLimitAlarmType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType",
+      "id": 9906,
+      "declaration": {
+        "Name": "NonExclusiveLimitAlarmType",
+        "Class": "ObjectType",
+        "Base": "LimitAlarmType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "NonExclusiveLevelAlarmType",
+      "id": 10060,
+      "declaration": {
+        "Name": "NonExclusiveLevelAlarmType",
+        "Class": "ObjectType",
+        "Base": "NonExclusiveLimitAlarmType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "NonExclusiveRateOfChangeAlarmType",
+      "id": 10214,
+      "declaration": {
+        "Name": "NonExclusiveRateOfChangeAlarmType",
+        "Class": "ObjectType",
+        "Base": "NonExclusiveLimitAlarmType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "NonExclusiveDeviationAlarmType",
+      "id": 10368,
+      "declaration": {
+        "Name": "NonExclusiveDeviationAlarmType",
+        "Class": "ObjectType",
+        "Base": "NonExclusiveLimitAlarmType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "DiscreteAlarmType",
+      "id": 10523,
+      "declaration": {
+        "Name": "DiscreteAlarmType",
+        "Class": "ObjectType",
+        "Base": "AlarmConditionType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "OffNormalAlarmType",
+      "id": 10637,
+      "declaration": {
+        "Name": "OffNormalAlarmType",
+        "Class": "ObjectType",
+        "Base": "DiscreteAlarmType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "TripAlarmType",
+      "id": 10751,
+      "declaration": {
+        "Name": "TripAlarmType",
+        "Class": "ObjectType",
+        "Base": "OffNormalAlarmType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "SystemOffNormalAlarmType",
+      "id": 11753,
+      "declaration": {
+        "Name": "SystemOffNormalAlarmType",
+        "Class": "ObjectType",
+        "Base": "OffNormalAlarmType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "TrustListOutOfDateAlarmType",
+      "id": 19297,
+      "declaration": {
+        "Name": "TrustListOutOfDateAlarmType",
+        "Class": "ObjectType",
+        "Base": "SystemOffNormalAlarmType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "InstrumentDiagnosticAlarmType",
+      "id": 18347,
+      "declaration": {
+        "Name": "InstrumentDiagnosticAlarmType",
+        "Class": "ObjectType",
+        "Base": "OffNormalAlarmType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "SystemDiagnosticAlarmType",
+      "id": 18496,
+      "declaration": {
+        "Name": "SystemDiagnosticAlarmType",
+        "Class": "ObjectType",
+        "Base": "OffNormalAlarmType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "CertificateExpirationAlarmType",
+      "id": 13225,
+      "declaration": {
+        "Name": "CertificateExpirationAlarmType",
+        "Class": "ObjectType",
+        "Base": "SystemOffNormalAlarmType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "DiscrepancyAlarmType",
+      "id": 17080,
+      "declaration": {
+        "Name": "DiscrepancyAlarmType",
+        "Class": "ObjectType",
+        "Base": "AlarmConditionType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AlarmGroupType",
+      "id": 16405,
+      "declaration": {
+        "Name": "AlarmGroupType",
+        "Class": "ObjectType",
+        "Base": "FolderType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    },
+    {
+      "name": "AlarmSuppressionGroupType",
+      "id": 32064,
+      "declaration": {
+        "Name": "AlarmSuppressionGroupType",
+        "Class": "ObjectType",
+        "Base": "AlarmGroupType",
+        "DataType": "BaseDataType",
+        "Abstract": "false"
+      }
+    }
+  ],
+  "fields": [
+    {
+      "name": "BuildInfoType_ProductUri",
+      "id": 3052,
+      "declaration": {
+        "Name": "ProductUri",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "BuildInfoType_ManufacturerName",
+      "id": 3053,
+      "declaration": {
+        "Name": "ManufacturerName",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "BuildInfoType_ProductName",
+      "id": 3054,
+      "declaration": {
+        "Name": "ProductName",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "BuildInfoType_SoftwareVersion",
+      "id": 3055,
+      "declaration": {
+        "Name": "SoftwareVersion",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "BuildInfoType_BuildNumber",
+      "id": 3056,
+      "declaration": {
+        "Name": "BuildNumber",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "BuildInfoType_BuildDate",
+      "id": 3057,
+      "declaration": {
+        "Name": "BuildDate",
+        "Type": "UtcTime",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerStatusType_StartTime",
+      "id": 2139,
+      "declaration": {
+        "Name": "StartTime",
+        "Type": "UtcTime",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerStatusType_CurrentTime",
+      "id": 2140,
+      "declaration": {
+        "Name": "CurrentTime",
+        "Type": "UtcTime",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerStatusType_State",
+      "id": 2141,
+      "declaration": {
+        "Name": "State",
+        "Type": "ServerState",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerStatusType_BuildInfo",
+      "id": 2142,
+      "declaration": {
+        "Name": "BuildInfo",
+        "Type": "BuildInfo",
+        "TypeDefinition": "BuildInfoType"
+      }
+    },
+    {
+      "name": "ServerStatusType_BuildInfo_ProductUri",
+      "id": 3698,
+      "declaration": {
+        "Name": "ProductUri",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerStatusType_BuildInfo_ManufacturerName",
+      "id": 3699,
+      "declaration": {
+        "Name": "ManufacturerName",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerStatusType_BuildInfo_ProductName",
+      "id": 3700,
+      "declaration": {
+        "Name": "ProductName",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerStatusType_BuildInfo_SoftwareVersion",
+      "id": 3701,
+      "declaration": {
+        "Name": "SoftwareVersion",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerStatusType_BuildInfo_BuildNumber",
+      "id": 3702,
+      "declaration": {
+        "Name": "BuildNumber",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerStatusType_BuildInfo_BuildDate",
+      "id": 3703,
+      "declaration": {
+        "Name": "BuildDate",
+        "Type": "UtcTime",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerStatusType_SecondsTillShutdown",
+      "id": 2752,
+      "declaration": {
+        "Name": "SecondsTillShutdown",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerStatusType_ShutdownReason",
+      "id": 2753,
+      "declaration": {
+        "Name": "ShutdownReason",
+        "Type": "LocalizedText",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_SessionId",
+      "id": 2173,
+      "declaration": {
+        "Name": "SessionId",
+        "Type": "NodeId",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_SubscriptionId",
+      "id": 2174,
+      "declaration": {
+        "Name": "SubscriptionId",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_Priority",
+      "id": 2175,
+      "declaration": {
+        "Name": "Priority",
+        "Type": "Byte",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_PublishingInterval",
+      "id": 2176,
+      "declaration": {
+        "Name": "PublishingInterval",
+        "Type": "Duration",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_MaxKeepAliveCount",
+      "id": 2177,
+      "declaration": {
+        "Name": "MaxKeepAliveCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_MaxLifetimeCount",
+      "id": 8888,
+      "declaration": {
+        "Name": "MaxLifetimeCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_MaxNotificationsPerPublish",
+      "id": 2179,
+      "declaration": {
+        "Name": "MaxNotificationsPerPublish",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_PublishingEnabled",
+      "id": 2180,
+      "declaration": {
+        "Name": "PublishingEnabled",
+        "Type": "Boolean",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_ModifyCount",
+      "id": 2181,
+      "declaration": {
+        "Name": "ModifyCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_EnableCount",
+      "id": 2182,
+      "declaration": {
+        "Name": "EnableCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_DisableCount",
+      "id": 2183,
+      "declaration": {
+        "Name": "DisableCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_RepublishRequestCount",
+      "id": 2184,
+      "declaration": {
+        "Name": "RepublishRequestCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_RepublishMessageRequestCount",
+      "id": 2185,
+      "declaration": {
+        "Name": "RepublishMessageRequestCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_RepublishMessageCount",
+      "id": 2186,
+      "declaration": {
+        "Name": "RepublishMessageCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_TransferRequestCount",
+      "id": 2187,
+      "declaration": {
+        "Name": "TransferRequestCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_TransferredToAltClientCount",
+      "id": 2188,
+      "declaration": {
+        "Name": "TransferredToAltClientCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_TransferredToSameClientCount",
+      "id": 2189,
+      "declaration": {
+        "Name": "TransferredToSameClientCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_PublishRequestCount",
+      "id": 2190,
+      "declaration": {
+        "Name": "PublishRequestCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_DataChangeNotificationsCount",
+      "id": 2191,
+      "declaration": {
+        "Name": "DataChangeNotificationsCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_EventNotificationsCount",
+      "id": 2998,
+      "declaration": {
+        "Name": "EventNotificationsCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_NotificationsCount",
+      "id": 2193,
+      "declaration": {
+        "Name": "NotificationsCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_LatePublishRequestCount",
+      "id": 8889,
+      "declaration": {
+        "Name": "LatePublishRequestCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_CurrentKeepAliveCount",
+      "id": 8890,
+      "declaration": {
+        "Name": "CurrentKeepAliveCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_CurrentLifetimeCount",
+      "id": 8891,
+      "declaration": {
+        "Name": "CurrentLifetimeCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_UnacknowledgedMessageCount",
+      "id": 8892,
+      "declaration": {
+        "Name": "UnacknowledgedMessageCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_DiscardedMessageCount",
+      "id": 8893,
+      "declaration": {
+        "Name": "DiscardedMessageCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_MonitoredItemCount",
+      "id": 8894,
+      "declaration": {
+        "Name": "MonitoredItemCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_DisabledMonitoredItemCount",
+      "id": 8895,
+      "declaration": {
+        "Name": "DisabledMonitoredItemCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_MonitoringQueueOverflowCount",
+      "id": 8896,
+      "declaration": {
+        "Name": "MonitoringQueueOverflowCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_NextSequenceNumber",
+      "id": 8897,
+      "declaration": {
+        "Name": "NextSequenceNumber",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SubscriptionDiagnosticsType_EventQueueOverflowCount",
+      "id": 8902,
+      "declaration": {
+        "Name": "EventQueueOverflowCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerDiagnosticsSummaryType_ServerViewCount",
+      "id": 2151,
+      "declaration": {
+        "Name": "ServerViewCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerDiagnosticsSummaryType_CurrentSessionCount",
+      "id": 2152,
+      "declaration": {
+        "Name": "CurrentSessionCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerDiagnosticsSummaryType_CumulatedSessionCount",
+      "id": 2153,
+      "declaration": {
+        "Name": "CumulatedSessionCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerDiagnosticsSummaryType_SecurityRejectedSessionCount",
+      "id": 2154,
+      "declaration": {
+        "Name": "SecurityRejectedSessionCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerDiagnosticsSummaryType_RejectedSessionCount",
+      "id": 2155,
+      "declaration": {
+        "Name": "RejectedSessionCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerDiagnosticsSummaryType_SessionTimeoutCount",
+      "id": 2156,
+      "declaration": {
+        "Name": "SessionTimeoutCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerDiagnosticsSummaryType_SessionAbortCount",
+      "id": 2157,
+      "declaration": {
+        "Name": "SessionAbortCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerDiagnosticsSummaryType_CurrentSubscriptionCount",
+      "id": 2160,
+      "declaration": {
+        "Name": "CurrentSubscriptionCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerDiagnosticsSummaryType_CumulatedSubscriptionCount",
+      "id": 2161,
+      "declaration": {
+        "Name": "CumulatedSubscriptionCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerDiagnosticsSummaryType_PublishingIntervalCount",
+      "id": 2159,
+      "declaration": {
+        "Name": "PublishingIntervalCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerDiagnosticsSummaryType_SecurityRejectedRequestsCount",
+      "id": 2162,
+      "declaration": {
+        "Name": "SecurityRejectedRequestsCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ServerDiagnosticsSummaryType_RejectedRequestsCount",
+      "id": 2163,
+      "declaration": {
+        "Name": "RejectedRequestsCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_SessionId",
+      "id": 2198,
+      "declaration": {
+        "Name": "SessionId",
+        "Type": "NodeId",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_SessionName",
+      "id": 2199,
+      "declaration": {
+        "Name": "SessionName",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_ClientDescription",
+      "id": 2200,
+      "declaration": {
+        "Name": "ClientDescription",
+        "Type": "ApplicationDescription",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_ServerUri",
+      "id": 2201,
+      "declaration": {
+        "Name": "ServerUri",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_EndpointUrl",
+      "id": 2202,
+      "declaration": {
+        "Name": "EndpointUrl",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_LocaleIds",
+      "id": 2203,
+      "declaration": {
+        "Name": "LocaleIds",
+        "Type": "LocaleId",
+        "Rank": "OneDimension",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_ActualSessionTimeout",
+      "id": 2204,
+      "declaration": {
+        "Name": "ActualSessionTimeout",
+        "Type": "Duration",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_MaxResponseMessageSize",
+      "id": 3050,
+      "declaration": {
+        "Name": "MaxResponseMessageSize",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_ClientConnectionTime",
+      "id": 2205,
+      "declaration": {
+        "Name": "ClientConnectionTime",
+        "Type": "UtcTime",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_ClientLastContactTime",
+      "id": 2206,
+      "declaration": {
+        "Name": "ClientLastContactTime",
+        "Type": "UtcTime",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_CurrentSubscriptionsCount",
+      "id": 2207,
+      "declaration": {
+        "Name": "CurrentSubscriptionsCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_CurrentMonitoredItemsCount",
+      "id": 2208,
+      "declaration": {
+        "Name": "CurrentMonitoredItemsCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_CurrentPublishRequestsInQueue",
+      "id": 2209,
+      "declaration": {
+        "Name": "CurrentPublishRequestsInQueue",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_UnauthorizedRequestCount",
+      "id": 11892,
+      "declaration": {
+        "Name": "UnauthorizedRequestCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_TotalRequestCount",
+      "id": 8900,
+      "declaration": {
+        "Name": "TotalRequestCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_ReadCount",
+      "id": 2217,
+      "declaration": {
+        "Name": "ReadCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_HistoryReadCount",
+      "id": 2218,
+      "declaration": {
+        "Name": "HistoryReadCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_WriteCount",
+      "id": 2219,
+      "declaration": {
+        "Name": "WriteCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_HistoryUpdateCount",
+      "id": 2220,
+      "declaration": {
+        "Name": "HistoryUpdateCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_CallCount",
+      "id": 2221,
+      "declaration": {
+        "Name": "CallCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_CreateMonitoredItemsCount",
+      "id": 2222,
+      "declaration": {
+        "Name": "CreateMonitoredItemsCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_ModifyMonitoredItemsCount",
+      "id": 2223,
+      "declaration": {
+        "Name": "ModifyMonitoredItemsCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_SetMonitoringModeCount",
+      "id": 2224,
+      "declaration": {
+        "Name": "SetMonitoringModeCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_SetTriggeringCount",
+      "id": 2225,
+      "declaration": {
+        "Name": "SetTriggeringCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_DeleteMonitoredItemsCount",
+      "id": 2226,
+      "declaration": {
+        "Name": "DeleteMonitoredItemsCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_CreateSubscriptionCount",
+      "id": 2227,
+      "declaration": {
+        "Name": "CreateSubscriptionCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_ModifySubscriptionCount",
+      "id": 2228,
+      "declaration": {
+        "Name": "ModifySubscriptionCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_SetPublishingModeCount",
+      "id": 2229,
+      "declaration": {
+        "Name": "SetPublishingModeCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_PublishCount",
+      "id": 2230,
+      "declaration": {
+        "Name": "PublishCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_RepublishCount",
+      "id": 2231,
+      "declaration": {
+        "Name": "RepublishCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_TransferSubscriptionsCount",
+      "id": 2232,
+      "declaration": {
+        "Name": "TransferSubscriptionsCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_DeleteSubscriptionsCount",
+      "id": 2233,
+      "declaration": {
+        "Name": "DeleteSubscriptionsCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_AddNodesCount",
+      "id": 2234,
+      "declaration": {
+        "Name": "AddNodesCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_AddReferencesCount",
+      "id": 2235,
+      "declaration": {
+        "Name": "AddReferencesCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_DeleteNodesCount",
+      "id": 2236,
+      "declaration": {
+        "Name": "DeleteNodesCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_DeleteReferencesCount",
+      "id": 2237,
+      "declaration": {
+        "Name": "DeleteReferencesCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_BrowseCount",
+      "id": 2238,
+      "declaration": {
+        "Name": "BrowseCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_BrowseNextCount",
+      "id": 2239,
+      "declaration": {
+        "Name": "BrowseNextCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_TranslateBrowsePathsToNodeIdsCount",
+      "id": 2240,
+      "declaration": {
+        "Name": "TranslateBrowsePathsToNodeIdsCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_QueryFirstCount",
+      "id": 2241,
+      "declaration": {
+        "Name": "QueryFirstCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_QueryNextCount",
+      "id": 2242,
+      "declaration": {
+        "Name": "QueryNextCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_RegisterNodesCount",
+      "id": 2730,
+      "declaration": {
+        "Name": "RegisterNodesCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionDiagnosticsVariableType_UnregisterNodesCount",
+      "id": 2731,
+      "declaration": {
+        "Name": "UnregisterNodesCount",
+        "Type": "ServiceCounterDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionSecurityDiagnosticsType_SessionId",
+      "id": 2245,
+      "declaration": {
+        "Name": "SessionId",
+        "Type": "NodeId",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionSecurityDiagnosticsType_ClientUserIdOfSession",
+      "id": 2246,
+      "declaration": {
+        "Name": "ClientUserIdOfSession",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionSecurityDiagnosticsType_ClientUserIdHistory",
+      "id": 2247,
+      "declaration": {
+        "Name": "ClientUserIdHistory",
+        "Type": "String",
+        "Rank": "OneDimension",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionSecurityDiagnosticsType_AuthenticationMechanism",
+      "id": 2248,
+      "declaration": {
+        "Name": "AuthenticationMechanism",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionSecurityDiagnosticsType_Encoding",
+      "id": 2249,
+      "declaration": {
+        "Name": "Encoding",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionSecurityDiagnosticsType_TransportProtocol",
+      "id": 2250,
+      "declaration": {
+        "Name": "TransportProtocol",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionSecurityDiagnosticsType_SecurityMode",
+      "id": 2251,
+      "declaration": {
+        "Name": "SecurityMode",
+        "Type": "MessageSecurityMode",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionSecurityDiagnosticsType_SecurityPolicyUri",
+      "id": 2252,
+      "declaration": {
+        "Name": "SecurityPolicyUri",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "SessionSecurityDiagnosticsType_ClientCertificate",
+      "id": 3058,
+      "declaration": {
+        "Name": "ClientCertificate",
+        "Type": "ByteString",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "AlarmStateVariableType_HighestActiveSeverity",
+      "id": 32245,
+      "declaration": {
+        "Name": "HighestActiveSeverity",
+        "Type": "UInt16"
+      }
+    },
+    {
+      "name": "AlarmStateVariableType_HighestUnackSeverity",
+      "id": 32246,
+      "declaration": {
+        "Name": "HighestUnackSeverity",
+        "Type": "UInt16"
+      }
+    },
+    {
+      "name": "AlarmStateVariableType_ActiveCount",
+      "id": 32247,
+      "declaration": {
+        "Name": "ActiveCount",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "AlarmStateVariableType_UnacknowledgedCount",
+      "id": 32248,
+      "declaration": {
+        "Name": "UnacknowledgedCount",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "AlarmStateVariableType_UnconfirmedCount",
+      "id": 32249,
+      "declaration": {
+        "Name": "UnconfirmedCount",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "AlarmStateVariableType_Filter",
+      "id": 32250,
+      "declaration": {
+        "Name": "Filter",
+        "Type": "ContentFilter"
+      }
+    },
+    {
+      "name": "AudioVariableType_ListId",
+      "id": 17988,
+      "declaration": {
+        "Name": "ListId",
+        "Type": "String"
+      }
+    },
+    {
+      "name": "AudioVariableType_AgencyId",
+      "id": 17989,
+      "declaration": {
+        "Name": "AgencyId",
+        "Type": "String"
+      }
+    },
+    {
+      "name": "AudioVariableType_VersionId",
+      "id": 17990,
+      "declaration": {
+        "Name": "VersionId",
+        "Type": "String"
+      }
+    },
+    {
+      "name": "AlarmRateVariableType_Rate",
+      "id": 17278,
+      "declaration": {
+        "Name": "Rate",
+        "Type": "UInt16"
+      }
+    },
+    {
+      "name": "AlarmMetricsType_AlarmCount",
+      "id": 17280,
+      "declaration": {
+        "Name": "AlarmCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "AlarmMetricsType_StartTime",
+      "id": 17991,
+      "declaration": {
+        "Name": "StartTime",
+        "Type": "UtcTime",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "AlarmMetricsType_MaximumActiveState",
+      "id": 17281,
+      "declaration": {
+        "Name": "MaximumActiveState",
+        "Type": "Duration",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "AlarmMetricsType_MaximumUnAck",
+      "id": 17282,
+      "declaration": {
+        "Name": "MaximumUnAck",
+        "Type": "Duration",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "AlarmMetricsType_CurrentAlarmRate",
+      "id": 17284,
+      "declaration": {
+        "Name": "CurrentAlarmRate",
+        "Type": "Double",
+        "TypeDefinition": "AlarmRateVariableType"
+      }
+    },
+    {
+      "name": "AlarmMetricsType_CurrentAlarmRate_Rate",
+      "id": 17285,
+      "declaration": {
+        "Name": "Rate",
+        "Type": "UInt16"
+      }
+    },
+    {
+      "name": "AlarmMetricsType_MaximumAlarmRate",
+      "id": 17286,
+      "declaration": {
+        "Name": "MaximumAlarmRate",
+        "Type": "Double",
+        "TypeDefinition": "AlarmRateVariableType"
+      }
+    },
+    {
+      "name": "AlarmMetricsType_MaximumAlarmRate_Rate",
+      "id": 17287,
+      "declaration": {
+        "Name": "Rate",
+        "Type": "UInt16"
+      }
+    },
+    {
+      "name": "AlarmMetricsType_MaximumReAlarmCount",
+      "id": 17283,
+      "declaration": {
+        "Name": "MaximumReAlarmCount",
+        "Type": "UInt32",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "AlarmMetricsType_AverageAlarmRate",
+      "id": 17288,
+      "declaration": {
+        "Name": "AverageAlarmRate",
+        "Type": "Double",
+        "TypeDefinition": "AlarmRateVariableType"
+      }
+    },
+    {
+      "name": "AlarmMetricsType_AverageAlarmRate_Rate",
+      "id": 17289,
+      "declaration": {
+        "Name": "Rate",
+        "Type": "UInt16"
+      }
+    },
+    {
+      "name": "StateVariableType_Id",
+      "id": 2756,
+      "declaration": {
+        "Name": "Id",
+        "Type": "BaseDataType"
+      }
+    },
+    {
+      "name": "StateVariableType_Name",
+      "id": 2757,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "StateVariableType_Number",
+      "id": 2758,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "StateVariableType_EffectiveDisplayName",
+      "id": 2759,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "FiniteStateVariableType_Id",
+      "id": 2761,
+      "declaration": {
+        "Name": "Id",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "TransitionVariableType_Id",
+      "id": 2763,
+      "declaration": {
+        "Name": "Id",
+        "Type": "BaseDataType"
+      }
+    },
+    {
+      "name": "TransitionVariableType_Name",
+      "id": 2764,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "TransitionVariableType_Number",
+      "id": 2765,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "TransitionVariableType_TransitionTime",
+      "id": 2766,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "TransitionVariableType_EffectiveTransitionTime",
+      "id": 11456,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "FiniteTransitionVariableType_Id",
+      "id": 2768,
+      "declaration": {
+        "Name": "Id",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "StateMachineType_CurrentState",
+      "id": 2769,
+      "declaration": {
+        "Name": "CurrentState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "StateVariableType"
+      }
+    },
+    {
+      "name": "StateMachineType_CurrentState_Id",
+      "id": 3720,
+      "declaration": {
+        "Name": "Id",
+        "Type": "BaseDataType"
+      }
+    },
+    {
+      "name": "StateMachineType_CurrentState_Name",
+      "id": 3721,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "StateMachineType_CurrentState_Number",
+      "id": 3722,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "StateMachineType_CurrentState_EffectiveDisplayName",
+      "id": 3723,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "StateMachineType_LastTransition",
+      "id": 2770,
+      "declaration": {
+        "Name": "LastTransition",
+        "Type": "LocalizedText",
+        "TypeDefinition": "TransitionVariableType"
+      }
+    },
+    {
+      "name": "StateMachineType_LastTransition_Id",
+      "id": 3724,
+      "declaration": {
+        "Name": "Id",
+        "Type": "BaseDataType"
+      }
+    },
+    {
+      "name": "StateMachineType_LastTransition_Name",
+      "id": 3725,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "StateMachineType_LastTransition_Number",
+      "id": 3726,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "StateMachineType_LastTransition_TransitionTime",
+      "id": 3727,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "StateMachineType_LastTransition_EffectiveTransitionTime",
+      "id": 11458,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "StateType_StateNumber",
+      "id": 2308,
+      "declaration": {
+        "Name": "StateNumber",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "ExpressionGuardVariableType_Expression",
+      "id": 15129,
+      "declaration": {
+        "Name": "Expression",
+        "Type": "ContentFilter"
+      }
+    },
+    {
+      "name": "TransitionType_TransitionNumber",
+      "id": 2312,
+      "declaration": {
+        "Name": "TransitionNumber",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "TransitionEventType_Transition",
+      "id": 2774,
+      "declaration": {
+        "Name": "Transition",
+        "Type": "LocalizedText",
+        "TypeDefinition": "TransitionVariableType"
+      }
+    },
+    {
+      "name": "TransitionEventType_Transition_Id",
+      "id": 3754,
+      "declaration": {
+        "Name": "Id",
+        "Type": "BaseDataType"
+      }
+    },
+    {
+      "name": "TransitionEventType_Transition_Name",
+      "id": 3755,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "TransitionEventType_Transition_Number",
+      "id": 3756,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "TransitionEventType_Transition_TransitionTime",
+      "id": 3757,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "TransitionEventType_Transition_EffectiveTransitionTime",
+      "id": 11460,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "TransitionEventType_FromState",
+      "id": 2775,
+      "declaration": {
+        "Name": "FromState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "StateVariableType"
+      }
+    },
+    {
+      "name": "TransitionEventType_FromState_Id",
+      "id": 3746,
+      "declaration": {
+        "Name": "Id",
+        "Type": "BaseDataType"
+      }
+    },
+    {
+      "name": "TransitionEventType_FromState_Name",
+      "id": 3747,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "TransitionEventType_FromState_Number",
+      "id": 3748,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "TransitionEventType_FromState_EffectiveDisplayName",
+      "id": 3749,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "TransitionEventType_ToState",
+      "id": 2776,
+      "declaration": {
+        "Name": "ToState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "StateVariableType"
+      }
+    },
+    {
+      "name": "TransitionEventType_ToState_Id",
+      "id": 3750,
+      "declaration": {
+        "Name": "Id",
+        "Type": "BaseDataType"
+      }
+    },
+    {
+      "name": "TransitionEventType_ToState_Name",
+      "id": 3751,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "TransitionEventType_ToState_Number",
+      "id": 3752,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "TransitionEventType_ToState_EffectiveDisplayName",
+      "id": 3753,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "FiniteStateMachineType_CurrentState",
+      "id": 2772,
+      "declaration": {
+        "Name": "CurrentState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "FiniteStateVariableType"
+      }
+    },
+    {
+      "name": "FiniteStateMachineType_CurrentState_Id",
+      "id": 3728,
+      "declaration": {
+        "Name": "Id",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "FiniteStateMachineType_CurrentState_Name",
+      "id": 3729,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "FiniteStateMachineType_CurrentState_Number",
+      "id": 3730,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "FiniteStateMachineType_CurrentState_EffectiveDisplayName",
+      "id": 3731,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "FiniteStateMachineType_LastTransition",
+      "id": 2773,
+      "declaration": {
+        "Name": "LastTransition",
+        "Type": "LocalizedText",
+        "TypeDefinition": "FiniteTransitionVariableType"
+      }
+    },
+    {
+      "name": "FiniteStateMachineType_LastTransition_Id",
+      "id": 3732,
+      "declaration": {
+        "Name": "Id",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "FiniteStateMachineType_LastTransition_Name",
+      "id": 3733,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "FiniteStateMachineType_LastTransition_Number",
+      "id": 3734,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "FiniteStateMachineType_LastTransition_TransitionTime",
+      "id": 3735,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "FiniteStateMachineType_LastTransition_EffectiveTransitionTime",
+      "id": 11459,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "FiniteStateMachineType_AvailableStates",
+      "id": 17635,
+      "declaration": {
+        "Name": "AvailableStates",
+        "Type": "NodeId",
+        "Rank": "OneDimension",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "FiniteStateMachineType_AvailableTransitions",
+      "id": 17636,
+      "declaration": {
+        "Name": "AvailableTransitions",
+        "Type": "NodeId",
+        "Rank": "OneDimension",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramDiagnostic2Type_CreateSessionId",
+      "id": 15384,
+      "declaration": {
+        "Name": "CreateSessionId",
+        "Type": "NodeId",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramDiagnostic2Type_CreateClientName",
+      "id": 15385,
+      "declaration": {
+        "Name": "CreateClientName",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramDiagnostic2Type_InvocationCreationTime",
+      "id": 15386,
+      "declaration": {
+        "Name": "InvocationCreationTime",
+        "Type": "UtcTime",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramDiagnostic2Type_LastTransitionTime",
+      "id": 15387,
+      "declaration": {
+        "Name": "LastTransitionTime",
+        "Type": "UtcTime"
+      }
+    },
+    {
+      "name": "ProgramDiagnostic2Type_LastMethodCall",
+      "id": 15388,
+      "declaration": {
+        "Name": "LastMethodCall",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramDiagnostic2Type_LastMethodSessionId",
+      "id": 15389,
+      "declaration": {
+        "Name": "LastMethodSessionId",
+        "Type": "NodeId",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramDiagnostic2Type_LastMethodInputArguments",
+      "id": 15390,
+      "declaration": {
+        "Name": "LastMethodInputArguments",
+        "Type": "Argument",
+        "Rank": "OneDimension",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramDiagnostic2Type_LastMethodOutputArguments",
+      "id": 15391,
+      "declaration": {
+        "Name": "LastMethodOutputArguments",
+        "Type": "Argument",
+        "Rank": "OneDimension",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramDiagnostic2Type_LastMethodInputValues",
+      "id": 15392,
+      "declaration": {
+        "Name": "LastMethodInputValues",
+        "Type": "BaseDataType",
+        "Rank": "OneDimension",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramDiagnostic2Type_LastMethodOutputValues",
+      "id": 15393,
+      "declaration": {
+        "Name": "LastMethodOutputValues",
+        "Type": "BaseDataType",
+        "Rank": "OneDimension",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramDiagnostic2Type_LastMethodCallTime",
+      "id": 15394,
+      "declaration": {
+        "Name": "LastMethodCallTime",
+        "Type": "UtcTime",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramDiagnostic2Type_LastMethodReturnStatus",
+      "id": 15395,
+      "declaration": {
+        "Name": "LastMethodReturnStatus",
+        "Type": "StatusCode",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_Creatable",
+      "id": 2392,
+      "declaration": {
+        "Name": "Creatable",
+        "Type": "Boolean",
+        "TypeOnly": "true"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_Deletable",
+      "id": 2393,
+      "declaration": {
+        "Name": "Deletable",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_AutoDelete",
+      "id": 2394,
+      "declaration": {
+        "Name": "AutoDelete",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_RecycleCount",
+      "id": 2395,
+      "declaration": {
+        "Name": "RecycleCount",
+        "Type": "Int32"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_InstanceCount",
+      "id": 2396,
+      "declaration": {
+        "Name": "InstanceCount",
+        "Type": "UInt32",
+        "TypeOnly": "true"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_MaxInstanceCount",
+      "id": 2397,
+      "declaration": {
+        "Name": "MaxInstanceCount",
+        "Type": "UInt32",
+        "TypeOnly": "true"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_MaxRecycleCount",
+      "id": 2398,
+      "declaration": {
+        "Name": "MaxRecycleCount",
+        "Type": "UInt32",
+        "TypeOnly": "true"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ProgramDiagnostic",
+      "id": 2399,
+      "declaration": {
+        "Name": "ProgramDiagnostic",
+        "Type": "ProgramDiagnostic2DataType",
+        "TypeDefinition": "ProgramDiagnostic2Type"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ProgramDiagnostic_CreateSessionId",
+      "id": 3840,
+      "declaration": {
+        "Name": "CreateSessionId",
+        "Type": "NodeId",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ProgramDiagnostic_CreateClientName",
+      "id": 3841,
+      "declaration": {
+        "Name": "CreateClientName",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ProgramDiagnostic_InvocationCreationTime",
+      "id": 3842,
+      "declaration": {
+        "Name": "InvocationCreationTime",
+        "Type": "UtcTime",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ProgramDiagnostic_LastTransitionTime",
+      "id": 3843,
+      "declaration": {
+        "Name": "LastTransitionTime",
+        "Type": "UtcTime"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ProgramDiagnostic_LastMethodCall",
+      "id": 3844,
+      "declaration": {
+        "Name": "LastMethodCall",
+        "Type": "String",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ProgramDiagnostic_LastMethodSessionId",
+      "id": 3845,
+      "declaration": {
+        "Name": "LastMethodSessionId",
+        "Type": "NodeId",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ProgramDiagnostic_LastMethodInputArguments",
+      "id": 3846,
+      "declaration": {
+        "Name": "LastMethodInputArguments",
+        "Type": "Argument",
+        "Rank": "OneDimension",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ProgramDiagnostic_LastMethodOutputArguments",
+      "id": 3847,
+      "declaration": {
+        "Name": "LastMethodOutputArguments",
+        "Type": "Argument",
+        "Rank": "OneDimension",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ProgramDiagnostic_LastMethodInputValues",
+      "id": 15038,
+      "declaration": {
+        "Name": "LastMethodInputValues",
+        "Type": "BaseDataType",
+        "Rank": "OneDimension",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ProgramDiagnostic_LastMethodOutputValues",
+      "id": 15040,
+      "declaration": {
+        "Name": "LastMethodOutputValues",
+        "Type": "BaseDataType",
+        "Rank": "OneDimension",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ProgramDiagnostic_LastMethodCallTime",
+      "id": 3848,
+      "declaration": {
+        "Name": "LastMethodCallTime",
+        "Type": "UtcTime",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ProgramDiagnostic_LastMethodReturnStatus",
+      "id": 3849,
+      "declaration": {
+        "Name": "LastMethodReturnStatus",
+        "Type": "StatusCode",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_FinalResultData",
+      "id": 3850,
+      "declaration": {
+        "Name": "FinalResultData",
+        "TypeDefinition": "BaseObjectType"
+      }
+    },
+    {
+      "name": "ProgramTransitionEventType_IntermediateResult",
+      "id": 2379,
+      "declaration": {
+        "Name": "IntermediateResult",
+        "Type": "BaseDataType",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "TwoStateVariableType_Id",
+      "id": 8996,
+      "declaration": {
+        "Name": "Id",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "TwoStateVariableType_TransitionTime",
+      "id": 9000,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "TwoStateVariableType_EffectiveTransitionTime",
+      "id": 9001,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "TwoStateVariableType_TrueState",
+      "id": 11110,
+      "declaration": {
+        "Name": "TrueState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "TwoStateVariableType_FalseState",
+      "id": 11111,
+      "declaration": {
+        "Name": "FalseState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "ConditionVariableType_SourceTimestamp",
+      "id": 9003,
+      "declaration": {
+        "Name": "SourceTimestamp",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AuditEventType_ActionTimeStamp",
+      "id": 2053,
+      "declaration": {
+        "Name": "ActionTimeStamp",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AuditEventType_Status",
+      "id": 2054,
+      "declaration": {
+        "Name": "Status",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "AuditEventType_ServerId",
+      "id": 2055,
+      "declaration": {
+        "Name": "ServerId",
+        "Type": "String"
+      }
+    },
+    {
+      "name": "AuditEventType_ClientAuditEntryId",
+      "id": 2056,
+      "declaration": {
+        "Name": "ClientAuditEntryId",
+        "Type": "String"
+      }
+    },
+    {
+      "name": "AuditEventType_ClientUserId",
+      "id": 2057,
+      "declaration": {
+        "Name": "ClientUserId",
+        "Type": "String"
+      }
+    },
+    {
+      "name": "AuditEventType_ClientApplicationUri",
+      "id": 19811,
+      "declaration": {
+        "Name": "ClientApplicationUri",
+        "Type": "String"
+      }
+    },
+    {
+      "name": "AuditUpdateMethodEventType_MethodId",
+      "id": 2128,
+      "declaration": {
+        "Name": "MethodId",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "AuditUpdateMethodEventType_StatusCodeId",
+      "id": 19305,
+      "declaration": {
+        "Name": "StatusCodeId",
+        "Type": "StatusCode"
+      }
+    },
+    {
+      "name": "AuditUpdateMethodEventType_InputArguments",
+      "id": 2129,
+      "declaration": {
+        "Name": "InputArguments",
+        "Type": "BaseDataType",
+        "Rank": "OneDimension"
+      }
+    },
+    {
+      "name": "AuditUpdateMethodEventType_OutputArguments",
+      "id": 19306,
+      "declaration": {
+        "Name": "OutputArguments",
+        "Type": "BaseDataType",
+        "Rank": "OneDimension"
+      }
+    },
+    {
+      "name": "CertificateUpdatedAuditEventType_CertificateGroup",
+      "id": 13735,
+      "declaration": {
+        "Name": "CertificateGroup",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "CertificateUpdatedAuditEventType_CertificateType",
+      "id": 13736,
+      "declaration": {
+        "Name": "CertificateType",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "TrustListUpdatedAuditEventType_TrustListId",
+      "id": 32281,
+      "declaration": {
+        "Name": "TrustListId",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "ConfigurationUpdatedAuditEventType_OldVersion",
+      "id": 15542,
+      "declaration": {
+        "Name": "OldVersion",
+        "Type": "VersionTime"
+      }
+    },
+    {
+      "name": "ConfigurationUpdatedAuditEventType_NewVersion",
+      "id": 15543,
+      "declaration": {
+        "Name": "NewVersion",
+        "Type": "VersionTime"
+      }
+    },
+    {
+      "name": "AuditUpdateStateEventType_OldStateId",
+      "id": 2777,
+      "declaration": {
+        "Name": "OldStateId",
+        "Type": "BaseDataType"
+      }
+    },
+    {
+      "name": "AuditUpdateStateEventType_NewStateId",
+      "id": 2778,
+      "declaration": {
+        "Name": "NewStateId",
+        "Type": "BaseDataType"
+      }
+    },
+    {
+      "name": "AuditProgramTransitionEventType_TransitionNumber",
+      "id": 11875,
+      "declaration": {
+        "Name": "TransitionNumber",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "AuditConditionCommentEventType_ConditionEventId",
+      "id": 17222,
+      "declaration": {
+        "Name": "ConditionEventId",
+        "Type": "ByteString"
+      }
+    },
+    {
+      "name": "AuditConditionCommentEventType_Comment",
+      "id": 11851,
+      "declaration": {
+        "Name": "Comment",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AuditConditionRespondEventType_SelectedResponse",
+      "id": 11852,
+      "declaration": {
+        "Name": "SelectedResponse",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "AuditConditionAcknowledgeEventType_ConditionEventId",
+      "id": 17223,
+      "declaration": {
+        "Name": "ConditionEventId",
+        "Type": "ByteString"
+      }
+    },
+    {
+      "name": "AuditConditionAcknowledgeEventType_Comment",
+      "id": 11853,
+      "declaration": {
+        "Name": "Comment",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AuditConditionConfirmEventType_ConditionEventId",
+      "id": 17224,
+      "declaration": {
+        "Name": "ConditionEventId",
+        "Type": "ByteString"
+      }
+    },
+    {
+      "name": "AuditConditionConfirmEventType_Comment",
+      "id": 11854,
+      "declaration": {
+        "Name": "Comment",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AuditConditionShelvingEventType_ShelvingTime",
+      "id": 11855,
+      "declaration": {
+        "Name": "ShelvingTime",
+        "Type": "Double"
+      }
+    },
+    {
+      "name": "ConditionType_SupportsFilteredRetain",
+      "id": 32060,
+      "declaration": {
+        "Name": "SupportsFilteredRetain",
+        "Type": "Boolean",
+        "TypeOnly": "true"
+      }
+    },
+    {
+      "name": "ConditionType_ConditionName",
+      "id": 9009,
+      "declaration": {
+        "Name": "ConditionName",
+        "Type": "String"
+      }
+    },
+    {
+      "name": "ConditionType_ConditionClassId",
+      "id": 11112,
+      "declaration": {
+        "Name": "ConditionClassId",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "ConditionType_ConditionClassName",
+      "id": 11113,
+      "declaration": {
+        "Name": "ConditionClassName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "ConditionType_BranchId",
+      "id": 9010,
+      "declaration": {
+        "Name": "BranchId",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "ConditionType_Retain",
+      "id": 3874,
+      "declaration": {
+        "Name": "Retain",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "ConditionType_EnabledState",
+      "id": 9011,
+      "declaration": {
+        "Name": "EnabledState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "TwoStateVariableType"
+      }
+    },
+    {
+      "name": "ConditionType_EnabledState_Id",
+      "id": 9012,
+      "declaration": {
+        "Name": "Id",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "ConditionType_EnabledState_Name",
+      "id": 9013,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "ConditionType_EnabledState_Number",
+      "id": 9014,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "ConditionType_EnabledState_EffectiveDisplayName",
+      "id": 9015,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "ConditionType_EnabledState_TransitionTime",
+      "id": 9016,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "ConditionType_EnabledState_EffectiveTransitionTime",
+      "id": 9017,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "ConditionType_EnabledState_TrueState",
+      "id": 9018,
+      "declaration": {
+        "Name": "TrueState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "ConditionType_EnabledState_FalseState",
+      "id": 9019,
+      "declaration": {
+        "Name": "FalseState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "ConditionType_Quality",
+      "id": 9020,
+      "declaration": {
+        "Name": "Quality",
+        "Type": "StatusCode",
+        "TypeDefinition": "ConditionVariableType"
+      }
+    },
+    {
+      "name": "ConditionType_Quality_SourceTimestamp",
+      "id": 9021,
+      "declaration": {
+        "Name": "SourceTimestamp",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "ConditionType_LastSeverity",
+      "id": 9022,
+      "declaration": {
+        "Name": "LastSeverity",
+        "Type": "UInt16",
+        "TypeDefinition": "ConditionVariableType"
+      }
+    },
+    {
+      "name": "ConditionType_LastSeverity_SourceTimestamp",
+      "id": 9023,
+      "declaration": {
+        "Name": "SourceTimestamp",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "ConditionType_Comment",
+      "id": 9024,
+      "declaration": {
+        "Name": "Comment",
+        "Type": "LocalizedText",
+        "TypeDefinition": "ConditionVariableType"
+      }
+    },
+    {
+      "name": "ConditionType_Comment_SourceTimestamp",
+      "id": 9025,
+      "declaration": {
+        "Name": "SourceTimestamp",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "ConditionType_ClientUserId",
+      "id": 9026,
+      "declaration": {
+        "Name": "ClientUserId",
+        "Type": "String"
+      }
+    },
+    {
+      "name": "DialogConditionType_DialogState",
+      "id": 9055,
+      "declaration": {
+        "Name": "DialogState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "TwoStateVariableType"
+      }
+    },
+    {
+      "name": "DialogConditionType_DialogState_Id",
+      "id": 9056,
+      "declaration": {
+        "Name": "Id",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "DialogConditionType_DialogState_Name",
+      "id": 9057,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "DialogConditionType_DialogState_Number",
+      "id": 9058,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "DialogConditionType_DialogState_EffectiveDisplayName",
+      "id": 9059,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "DialogConditionType_DialogState_TransitionTime",
+      "id": 9060,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "DialogConditionType_DialogState_EffectiveTransitionTime",
+      "id": 9061,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "DialogConditionType_DialogState_TrueState",
+      "id": 9062,
+      "declaration": {
+        "Name": "TrueState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "DialogConditionType_DialogState_FalseState",
+      "id": 9063,
+      "declaration": {
+        "Name": "FalseState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "DialogConditionType_Prompt",
+      "id": 2831,
+      "declaration": {
+        "Name": "Prompt",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "DialogConditionType_ResponseOptionSet",
+      "id": 9064,
+      "declaration": {
+        "Name": "ResponseOptionSet",
+        "Type": "LocalizedText",
+        "Rank": "OneDimension"
+      }
+    },
+    {
+      "name": "DialogConditionType_DefaultResponse",
+      "id": 9065,
+      "declaration": {
+        "Name": "DefaultResponse",
+        "Type": "Int32"
+      }
+    },
+    {
+      "name": "DialogConditionType_OkResponse",
+      "id": 9066,
+      "declaration": {
+        "Name": "OkResponse",
+        "Type": "Int32"
+      }
+    },
+    {
+      "name": "DialogConditionType_CancelResponse",
+      "id": 9067,
+      "declaration": {
+        "Name": "CancelResponse",
+        "Type": "Int32"
+      }
+    },
+    {
+      "name": "DialogConditionType_LastResponse",
+      "id": 9068,
+      "declaration": {
+        "Name": "LastResponse",
+        "Type": "Int32"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_AckedState",
+      "id": 9093,
+      "declaration": {
+        "Name": "AckedState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "TwoStateVariableType"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_AckedState_Id",
+      "id": 9094,
+      "declaration": {
+        "Name": "Id",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_AckedState_Name",
+      "id": 9095,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_AckedState_Number",
+      "id": 9096,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_AckedState_EffectiveDisplayName",
+      "id": 9097,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_AckedState_TransitionTime",
+      "id": 9098,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_AckedState_EffectiveTransitionTime",
+      "id": 9099,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_AckedState_TrueState",
+      "id": 9100,
+      "declaration": {
+        "Name": "TrueState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_AckedState_FalseState",
+      "id": 9101,
+      "declaration": {
+        "Name": "FalseState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_ConfirmedState",
+      "id": 9102,
+      "declaration": {
+        "Name": "ConfirmedState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "TwoStateVariableType"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_ConfirmedState_Id",
+      "id": 9103,
+      "declaration": {
+        "Name": "Id",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_ConfirmedState_Name",
+      "id": 9104,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_ConfirmedState_Number",
+      "id": 9105,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_ConfirmedState_EffectiveDisplayName",
+      "id": 9106,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_ConfirmedState_TransitionTime",
+      "id": 9107,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_ConfirmedState_EffectiveTransitionTime",
+      "id": 9108,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_ConfirmedState_TrueState",
+      "id": 9109,
+      "declaration": {
+        "Name": "TrueState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AcknowledgeableConditionType_ConfirmedState_FalseState",
+      "id": 9110,
+      "declaration": {
+        "Name": "FalseState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ActiveState",
+      "id": 9160,
+      "declaration": {
+        "Name": "ActiveState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "TwoStateVariableType"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ActiveState_Id",
+      "id": 9161,
+      "declaration": {
+        "Name": "Id",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ActiveState_Name",
+      "id": 9162,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ActiveState_Number",
+      "id": 9163,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ActiveState_EffectiveDisplayName",
+      "id": 9164,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ActiveState_TransitionTime",
+      "id": 9165,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ActiveState_EffectiveTransitionTime",
+      "id": 9166,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ActiveState_TrueState",
+      "id": 9167,
+      "declaration": {
+        "Name": "TrueState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ActiveState_FalseState",
+      "id": 9168,
+      "declaration": {
+        "Name": "FalseState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SuppressedState",
+      "id": 9169,
+      "declaration": {
+        "Name": "SuppressedState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "TwoStateVariableType"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SuppressedState_Id",
+      "id": 9170,
+      "declaration": {
+        "Name": "Id",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SuppressedState_Name",
+      "id": 9171,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SuppressedState_Number",
+      "id": 9172,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SuppressedState_EffectiveDisplayName",
+      "id": 9173,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SuppressedState_TransitionTime",
+      "id": 9174,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SuppressedState_EffectiveTransitionTime",
+      "id": 9175,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SuppressedState_TrueState",
+      "id": 9176,
+      "declaration": {
+        "Name": "TrueState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SuppressedState_FalseState",
+      "id": 9177,
+      "declaration": {
+        "Name": "FalseState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_OutOfServiceState",
+      "id": 16371,
+      "declaration": {
+        "Name": "OutOfServiceState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "TwoStateVariableType"
+      }
+    },
+    {
+      "name": "AlarmConditionType_OutOfServiceState_Id",
+      "id": 16372,
+      "declaration": {
+        "Name": "Id",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "AlarmConditionType_OutOfServiceState_Name",
+      "id": 16373,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "AlarmConditionType_OutOfServiceState_Number",
+      "id": 16374,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "AlarmConditionType_OutOfServiceState_EffectiveDisplayName",
+      "id": 16375,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_OutOfServiceState_TransitionTime",
+      "id": 16376,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AlarmConditionType_OutOfServiceState_EffectiveTransitionTime",
+      "id": 16377,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AlarmConditionType_OutOfServiceState_TrueState",
+      "id": 16378,
+      "declaration": {
+        "Name": "TrueState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_OutOfServiceState_FalseState",
+      "id": 16379,
+      "declaration": {
+        "Name": "FalseState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SilenceState",
+      "id": 16380,
+      "declaration": {
+        "Name": "SilenceState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "TwoStateVariableType"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SilenceState_Id",
+      "id": 16381,
+      "declaration": {
+        "Name": "Id",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SilenceState_Name",
+      "id": 16382,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SilenceState_Number",
+      "id": 16383,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SilenceState_EffectiveDisplayName",
+      "id": 16384,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SilenceState_TransitionTime",
+      "id": 16385,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SilenceState_EffectiveTransitionTime",
+      "id": 16386,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SilenceState_TrueState",
+      "id": 16387,
+      "declaration": {
+        "Name": "TrueState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SilenceState_FalseState",
+      "id": 16388,
+      "declaration": {
+        "Name": "FalseState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_LatchedState",
+      "id": 18190,
+      "declaration": {
+        "Name": "LatchedState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "TwoStateVariableType"
+      }
+    },
+    {
+      "name": "AlarmConditionType_LatchedState_Id",
+      "id": 18191,
+      "declaration": {
+        "Name": "Id",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "AlarmConditionType_LatchedState_Name",
+      "id": 18192,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "AlarmConditionType_LatchedState_Number",
+      "id": 18193,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "AlarmConditionType_LatchedState_EffectiveDisplayName",
+      "id": 18194,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_LatchedState_TransitionTime",
+      "id": 18195,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AlarmConditionType_LatchedState_EffectiveTransitionTime",
+      "id": 18196,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AlarmConditionType_LatchedState_TrueState",
+      "id": 18197,
+      "declaration": {
+        "Name": "TrueState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_LatchedState_FalseState",
+      "id": 18198,
+      "declaration": {
+        "Name": "FalseState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ShelvingState",
+      "id": 9178,
+      "declaration": {
+        "Name": "ShelvingState",
+        "TypeDefinition": "ShelvedStateMachineType"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ShelvingState_CurrentState",
+      "id": 9179,
+      "declaration": {
+        "Name": "CurrentState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "FiniteStateVariableType"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ShelvingState_CurrentState_Id",
+      "id": 9180,
+      "declaration": {
+        "Name": "Id",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ShelvingState_CurrentState_Name",
+      "id": 9181,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ShelvingState_CurrentState_Number",
+      "id": 9182,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ShelvingState_CurrentState_EffectiveDisplayName",
+      "id": 9183,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ShelvingState_LastTransition",
+      "id": 9184,
+      "declaration": {
+        "Name": "LastTransition",
+        "Type": "LocalizedText",
+        "TypeDefinition": "FiniteTransitionVariableType"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ShelvingState_LastTransition_Id",
+      "id": 9185,
+      "declaration": {
+        "Name": "Id",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ShelvingState_LastTransition_Name",
+      "id": 9186,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ShelvingState_LastTransition_Number",
+      "id": 9187,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ShelvingState_LastTransition_TransitionTime",
+      "id": 9188,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ShelvingState_LastTransition_EffectiveTransitionTime",
+      "id": 11466,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ShelvingState_AvailableStates",
+      "id": 17658,
+      "declaration": {
+        "Name": "AvailableStates",
+        "Type": "NodeId",
+        "Rank": "OneDimension",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ShelvingState_AvailableTransitions",
+      "id": 17659,
+      "declaration": {
+        "Name": "AvailableTransitions",
+        "Type": "NodeId",
+        "Rank": "OneDimension",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ShelvingState_UnshelveTime",
+      "id": 9189,
+      "declaration": {
+        "Name": "UnshelveTime",
+        "Type": "Double"
+      }
+    },
+    {
+      "name": "AlarmConditionType_SuppressedOrShelved",
+      "id": 9215,
+      "declaration": {
+        "Name": "SuppressedOrShelved",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "AlarmConditionType_MaxTimeShelved",
+      "id": 9216,
+      "declaration": {
+        "Name": "MaxTimeShelved",
+        "Type": "Double"
+      }
+    },
+    {
+      "name": "AlarmConditionType_AudibleEnabled",
+      "id": 16389,
+      "declaration": {
+        "Name": "AudibleEnabled",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "AlarmConditionType_AudibleSound",
+      "id": 16390,
+      "declaration": {
+        "Name": "AudibleSound",
+        "Type": "AudioDataType",
+        "TypeDefinition": "AudioVariableType"
+      }
+    },
+    {
+      "name": "AlarmConditionType_AudibleSound_ListId",
+      "id": 17865,
+      "declaration": {
+        "Name": "ListId",
+        "Type": "String"
+      }
+    },
+    {
+      "name": "AlarmConditionType_AudibleSound_AgencyId",
+      "id": 17866,
+      "declaration": {
+        "Name": "AgencyId",
+        "Type": "String"
+      }
+    },
+    {
+      "name": "AlarmConditionType_AudibleSound_VersionId",
+      "id": 17867,
+      "declaration": {
+        "Name": "VersionId",
+        "Type": "String"
+      }
+    },
+    {
+      "name": "AlarmConditionType_OnDelay",
+      "id": 16395,
+      "declaration": {
+        "Name": "OnDelay",
+        "Type": "Double"
+      }
+    },
+    {
+      "name": "AlarmConditionType_OffDelay",
+      "id": 16396,
+      "declaration": {
+        "Name": "OffDelay",
+        "Type": "Double"
+      }
+    },
+    {
+      "name": "AlarmConditionType_FirstInGroupFlag",
+      "id": 16397,
+      "declaration": {
+        "Name": "FirstInGroupFlag",
+        "Type": "Boolean",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "AlarmConditionType_FirstInGroup",
+      "id": 16398,
+      "declaration": {
+        "Name": "FirstInGroup",
+        "TypeDefinition": "AlarmGroupType"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ReAlarmTime",
+      "id": 16400,
+      "declaration": {
+        "Name": "ReAlarmTime",
+        "Type": "Double"
+      }
+    },
+    {
+      "name": "AlarmConditionType_ReAlarmRepeatCount",
+      "id": 16401,
+      "declaration": {
+        "Name": "ReAlarmRepeatCount",
+        "Type": "Int16",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "AlarmConditionType_InputNode",
+      "id": 11120,
+      "declaration": {
+        "Name": "InputNode",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "ShelvedStateMachineType_UnshelveTime",
+      "id": 9115,
+      "declaration": {
+        "Name": "UnshelveTime",
+        "Type": "Double"
+      }
+    },
+    {
+      "name": "LimitAlarmType_HighHighLimit",
+      "id": 11124,
+      "declaration": {
+        "Name": "HighHighLimit",
+        "Type": "Double"
+      }
+    },
+    {
+      "name": "LimitAlarmType_HighLimit",
+      "id": 11125,
+      "declaration": {
+        "Name": "HighLimit",
+        "Type": "Double"
+      }
+    },
+    {
+      "name": "LimitAlarmType_LowLimit",
+      "id": 11126,
+      "declaration": {
+        "Name": "LowLimit",
+        "Type": "Double"
+      }
+    },
+    {
+      "name": "LimitAlarmType_LowLowLimit",
+      "id": 11127,
+      "declaration": {
+        "Name": "LowLowLimit",
+        "Type": "Double"
+      }
+    },
+    {
+      "name": "ExclusiveLimitAlarmType_LimitState",
+      "id": 9455,
+      "declaration": {
+        "Name": "LimitState",
+        "TypeDefinition": "ExclusiveLimitStateMachineType"
+      }
+    },
+    {
+      "name": "ExclusiveLimitAlarmType_LimitState_CurrentState",
+      "id": 9456,
+      "declaration": {
+        "Name": "CurrentState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "FiniteStateVariableType"
+      }
+    },
+    {
+      "name": "ExclusiveLimitAlarmType_LimitState_CurrentState_Id",
+      "id": 9457,
+      "declaration": {
+        "Name": "Id",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "ExclusiveLimitAlarmType_LimitState_CurrentState_Name",
+      "id": 9458,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "ExclusiveLimitAlarmType_LimitState_CurrentState_Number",
+      "id": 9459,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "ExclusiveLimitAlarmType_LimitState_CurrentState_EffectiveDisplayName",
+      "id": 9460,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "ExclusiveLimitAlarmType_LimitState_LastTransition",
+      "id": 9461,
+      "declaration": {
+        "Name": "LastTransition",
+        "Type": "LocalizedText",
+        "TypeDefinition": "FiniteTransitionVariableType"
+      }
+    },
+    {
+      "name": "ExclusiveLimitAlarmType_LimitState_LastTransition_Id",
+      "id": 9462,
+      "declaration": {
+        "Name": "Id",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "ExclusiveLimitAlarmType_LimitState_LastTransition_Name",
+      "id": 9463,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "ExclusiveLimitAlarmType_LimitState_LastTransition_Number",
+      "id": 9464,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "ExclusiveLimitAlarmType_LimitState_LastTransition_TransitionTime",
+      "id": 9465,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "ExclusiveLimitAlarmType_LimitState_LastTransition_EffectiveTransitionTime",
+      "id": 11470,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "ExclusiveLimitAlarmType_LimitState_AvailableStates",
+      "id": 17670,
+      "declaration": {
+        "Name": "AvailableStates",
+        "Type": "NodeId",
+        "Rank": "OneDimension",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ExclusiveLimitAlarmType_LimitState_AvailableTransitions",
+      "id": 17671,
+      "declaration": {
+        "Name": "AvailableTransitions",
+        "Type": "NodeId",
+        "Rank": "OneDimension",
+        "TypeDefinition": "BaseDataVariableType"
+      }
+    },
+    {
+      "name": "ExclusiveDeviationAlarmType_SetpointNode",
+      "id": 9905,
+      "declaration": {
+        "Name": "SetpointNode",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighHighState",
+      "id": 10020,
+      "declaration": {
+        "Name": "HighHighState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "TwoStateVariableType"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighHighState_Id",
+      "id": 10021,
+      "declaration": {
+        "Name": "Id",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighHighState_Name",
+      "id": 10022,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighHighState_Number",
+      "id": 10023,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighHighState_EffectiveDisplayName",
+      "id": 10024,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighHighState_TransitionTime",
+      "id": 10025,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighHighState_EffectiveTransitionTime",
+      "id": 10026,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighHighState_TrueState",
+      "id": 10027,
+      "declaration": {
+        "Name": "TrueState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighHighState_FalseState",
+      "id": 10028,
+      "declaration": {
+        "Name": "FalseState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighState",
+      "id": 10029,
+      "declaration": {
+        "Name": "HighState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "TwoStateVariableType"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighState_Id",
+      "id": 10030,
+      "declaration": {
+        "Name": "Id",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighState_Name",
+      "id": 10031,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighState_Number",
+      "id": 10032,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighState_EffectiveDisplayName",
+      "id": 10033,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighState_TransitionTime",
+      "id": 10034,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighState_EffectiveTransitionTime",
+      "id": 10035,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighState_TrueState",
+      "id": 10036,
+      "declaration": {
+        "Name": "TrueState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_HighState_FalseState",
+      "id": 10037,
+      "declaration": {
+        "Name": "FalseState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowState",
+      "id": 10038,
+      "declaration": {
+        "Name": "LowState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "TwoStateVariableType"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowState_Id",
+      "id": 10039,
+      "declaration": {
+        "Name": "Id",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowState_Name",
+      "id": 10040,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowState_Number",
+      "id": 10041,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowState_EffectiveDisplayName",
+      "id": 10042,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowState_TransitionTime",
+      "id": 10043,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowState_EffectiveTransitionTime",
+      "id": 10044,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowState_TrueState",
+      "id": 10045,
+      "declaration": {
+        "Name": "TrueState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowState_FalseState",
+      "id": 10046,
+      "declaration": {
+        "Name": "FalseState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowLowState",
+      "id": 10047,
+      "declaration": {
+        "Name": "LowLowState",
+        "Type": "LocalizedText",
+        "TypeDefinition": "TwoStateVariableType"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowLowState_Id",
+      "id": 10048,
+      "declaration": {
+        "Name": "Id",
+        "Type": "Boolean"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowLowState_Name",
+      "id": 10049,
+      "declaration": {
+        "Name": "Name",
+        "Type": "QualifiedName"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowLowState_Number",
+      "id": 10050,
+      "declaration": {
+        "Name": "Number",
+        "Type": "UInt32"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowLowState_EffectiveDisplayName",
+      "id": 10051,
+      "declaration": {
+        "Name": "EffectiveDisplayName",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowLowState_TransitionTime",
+      "id": 10052,
+      "declaration": {
+        "Name": "TransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowLowState_EffectiveTransitionTime",
+      "id": 10053,
+      "declaration": {
+        "Name": "EffectiveTransitionTime",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowLowState_TrueState",
+      "id": 10054,
+      "declaration": {
+        "Name": "TrueState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "NonExclusiveLimitAlarmType_LowLowState_FalseState",
+      "id": 10055,
+      "declaration": {
+        "Name": "FalseState",
+        "Type": "LocalizedText"
+      }
+    },
+    {
+      "name": "NonExclusiveDeviationAlarmType_SetpointNode",
+      "id": 10522,
+      "declaration": {
+        "Name": "SetpointNode",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "OffNormalAlarmType_NormalState",
+      "id": 11158,
+      "declaration": {
+        "Name": "NormalState",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "TrustListOutOfDateAlarmType_TrustListId",
+      "id": 19446,
+      "declaration": {
+        "Name": "TrustListId",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "TrustListOutOfDateAlarmType_LastUpdateTime",
+      "id": 19447,
+      "declaration": {
+        "Name": "LastUpdateTime",
+        "Type": "UtcTime"
+      }
+    },
+    {
+      "name": "TrustListOutOfDateAlarmType_UpdateFrequency",
+      "id": 19448,
+      "declaration": {
+        "Name": "UpdateFrequency",
+        "Type": "Duration"
+      }
+    },
+    {
+      "name": "CertificateExpirationAlarmType_ExpirationDate",
+      "id": 13325,
+      "declaration": {
+        "Name": "ExpirationDate",
+        "Type": "DateTime"
+      }
+    },
+    {
+      "name": "CertificateExpirationAlarmType_ExpirationLimit",
+      "id": 14900,
+      "declaration": {
+        "Name": "ExpirationLimit",
+        "Type": "Double"
+      }
+    },
+    {
+      "name": "CertificateExpirationAlarmType_CertificateType",
+      "id": 13326,
+      "declaration": {
+        "Name": "CertificateType",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "CertificateExpirationAlarmType_Certificate",
+      "id": 13327,
+      "declaration": {
+        "Name": "Certificate",
+        "Type": "ByteString"
+      }
+    },
+    {
+      "name": "DiscrepancyAlarmType_TargetValueNode",
+      "id": 17215,
+      "declaration": {
+        "Name": "TargetValueNode",
+        "Type": "NodeId"
+      }
+    },
+    {
+      "name": "DiscrepancyAlarmType_ExpectedTime",
+      "id": 17216,
+      "declaration": {
+        "Name": "ExpectedTime",
+        "Type": "Double"
+      }
+    },
+    {
+      "name": "DiscrepancyAlarmType_Tolerance",
+      "id": 17217,
+      "declaration": {
+        "Name": "Tolerance",
+        "Type": "Double"
+      }
+    }
+  ],
+  "states": [
+    {
+      "name": "ProgramStateMachineType_Halted",
+      "id": 2406,
+      "numberId": 2407,
+      "declaration": {
+        "Name": "Halted",
+        "Number": "11"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_Ready",
+      "id": 2400,
+      "numberId": 2401,
+      "declaration": {
+        "Name": "Ready",
+        "Number": "12"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_Running",
+      "id": 2402,
+      "numberId": 2403,
+      "declaration": {
+        "Name": "Running",
+        "Number": "13"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_Suspended",
+      "id": 2404,
+      "numberId": 2405,
+      "declaration": {
+        "Name": "Suspended",
+        "Number": "14"
+      }
+    },
+    {
+      "name": "ShelvedStateMachineType_Unshelved",
+      "id": 2930,
+      "numberId": 6098,
+      "declaration": {
+        "Name": "Unshelved",
+        "Number": "1"
+      }
+    },
+    {
+      "name": "ShelvedStateMachineType_TimedShelved",
+      "id": 2932,
+      "numberId": 6100,
+      "declaration": {
+        "Name": "TimedShelved",
+        "Number": "2"
+      }
+    },
+    {
+      "name": "ShelvedStateMachineType_OneShotShelved",
+      "id": 2933,
+      "numberId": 6101,
+      "declaration": {
+        "Name": "OneShotShelved",
+        "Number": "3"
+      }
+    },
+    {
+      "name": "ExclusiveLimitStateMachineType_HighHigh",
+      "id": 9329,
+      "numberId": 9330,
+      "declaration": {
+        "Name": "HighHigh",
+        "Number": "1"
+      }
+    },
+    {
+      "name": "ExclusiveLimitStateMachineType_High",
+      "id": 9331,
+      "numberId": 9332,
+      "declaration": {
+        "Name": "High",
+        "Number": "2"
+      }
+    },
+    {
+      "name": "ExclusiveLimitStateMachineType_Low",
+      "id": 9333,
+      "numberId": 9334,
+      "declaration": {
+        "Name": "Low",
+        "Number": "3"
+      }
+    },
+    {
+      "name": "ExclusiveLimitStateMachineType_LowLow",
+      "id": 9335,
+      "numberId": 9336,
+      "declaration": {
+        "Name": "LowLow",
+        "Number": "4"
+      }
+    }
+  ],
+  "transitions": [
+    {
+      "name": "ProgramStateMachineType_HaltedToReady",
+      "id": 2408,
+      "numberId": 2409,
+      "declaration": {
+        "Name": "HaltedToReady",
+        "Number": "1",
+        "From": "Halted",
+        "To": "Ready",
+        "Causes": "Reset",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ReadyToRunning",
+      "id": 2410,
+      "numberId": 2411,
+      "declaration": {
+        "Name": "ReadyToRunning",
+        "Number": "2",
+        "From": "Ready",
+        "To": "Running",
+        "Causes": "Start",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_RunningToHalted",
+      "id": 2412,
+      "numberId": 2413,
+      "declaration": {
+        "Name": "RunningToHalted",
+        "Number": "3",
+        "From": "Running",
+        "To": "Halted",
+        "Causes": "Halt",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_RunningToReady",
+      "id": 2414,
+      "numberId": 2415,
+      "declaration": {
+        "Name": "RunningToReady",
+        "Number": "4",
+        "From": "Running",
+        "To": "Ready",
+        "Causes": "",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_RunningToSuspended",
+      "id": 2416,
+      "numberId": 2417,
+      "declaration": {
+        "Name": "RunningToSuspended",
+        "Number": "5",
+        "From": "Running",
+        "To": "Suspended",
+        "Causes": "Suspend",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_SuspendedToRunning",
+      "id": 2418,
+      "numberId": 2419,
+      "declaration": {
+        "Name": "SuspendedToRunning",
+        "Number": "6",
+        "From": "Suspended",
+        "To": "Running",
+        "Causes": "Resume",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_SuspendedToHalted",
+      "id": 2420,
+      "numberId": 2421,
+      "declaration": {
+        "Name": "SuspendedToHalted",
+        "Number": "7",
+        "From": "Suspended",
+        "To": "Halted",
+        "Causes": "Halt Reset",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_SuspendedToReady",
+      "id": 2422,
+      "numberId": 2423,
+      "declaration": {
+        "Name": "SuspendedToReady",
+        "Number": "8",
+        "From": "Suspended",
+        "To": "Ready",
+        "Causes": "Reset",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ReadyToHalted",
+      "id": 2424,
+      "numberId": 2425,
+      "declaration": {
+        "Name": "ReadyToHalted",
+        "Number": "9",
+        "From": "Ready",
+        "To": "Halted",
+        "Causes": "Halt",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ShelvedStateMachineType_UnshelvedToTimedShelved",
+      "id": 2935,
+      "numberId": 11322,
+      "declaration": {
+        "Name": "UnshelvedToTimedShelved",
+        "Number": "12",
+        "From": "Unshelved",
+        "To": "TimedShelved",
+        "Causes": "TimedShelve TimedShelve2"
+      }
+    },
+    {
+      "name": "ShelvedStateMachineType_UnshelvedToOneShotShelved",
+      "id": 2936,
+      "numberId": 11323,
+      "declaration": {
+        "Name": "UnshelvedToOneShotShelved",
+        "Number": "13",
+        "From": "Unshelved",
+        "To": "OneShotShelved",
+        "Causes": "OneShotShelve OneShotShelve2"
+      }
+    },
+    {
+      "name": "ShelvedStateMachineType_TimedShelvedToUnshelved",
+      "id": 2940,
+      "numberId": 11324,
+      "declaration": {
+        "Name": "TimedShelvedToUnshelved",
+        "Number": "21",
+        "From": "TimedShelved",
+        "To": "Unshelved",
+        "Causes": "Unshelve Unshelve2"
+      }
+    },
+    {
+      "name": "ShelvedStateMachineType_TimedShelvedToOneShotShelved",
+      "id": 2942,
+      "numberId": 11325,
+      "declaration": {
+        "Name": "TimedShelvedToOneShotShelved",
+        "Number": "23",
+        "From": "TimedShelved",
+        "To": "OneShotShelved",
+        "Causes": "OneShotShelve OneShotShelve2"
+      }
+    },
+    {
+      "name": "ShelvedStateMachineType_OneShotShelvedToUnshelved",
+      "id": 2943,
+      "numberId": 11326,
+      "declaration": {
+        "Name": "OneShotShelvedToUnshelved",
+        "Number": "31",
+        "From": "OneShotShelved",
+        "To": "Unshelved",
+        "Causes": "Unshelve Unshelve2"
+      }
+    },
+    {
+      "name": "ShelvedStateMachineType_OneShotShelvedToTimedShelved",
+      "id": 2945,
+      "numberId": 11327,
+      "declaration": {
+        "Name": "OneShotShelvedToTimedShelved",
+        "Number": "32",
+        "From": "OneShotShelved",
+        "To": "TimedShelved",
+        "Causes": "TimedShelve TimedShelve2"
+      }
+    },
+    {
+      "name": "ExclusiveLimitStateMachineType_LowLowToLow",
+      "id": 9337,
+      "numberId": 11340,
+      "declaration": {
+        "Name": "LowLowToLow",
+        "Number": "43",
+        "From": "LowLow",
+        "To": "Low",
+        "Causes": ""
+      }
+    },
+    {
+      "name": "ExclusiveLimitStateMachineType_LowToLowLow",
+      "id": 9338,
+      "numberId": 11341,
+      "declaration": {
+        "Name": "LowToLowLow",
+        "Number": "34",
+        "From": "Low",
+        "To": "LowLow",
+        "Causes": ""
+      }
+    },
+    {
+      "name": "ExclusiveLimitStateMachineType_HighHighToHigh",
+      "id": 9339,
+      "numberId": 11342,
+      "declaration": {
+        "Name": "HighHighToHigh",
+        "Number": "12",
+        "From": "HighHigh",
+        "To": "High",
+        "Causes": ""
+      }
+    },
+    {
+      "name": "ExclusiveLimitStateMachineType_HighToHighHigh",
+      "id": 9340,
+      "numberId": 11343,
+      "declaration": {
+        "Name": "HighToHighHigh",
+        "Number": "21",
+        "From": "High",
+        "To": "HighHigh",
+        "Causes": ""
+      }
+    }
+  ],
+  "methods": [
+    {
+      "name": "ConditionType_Disable",
+      "id": 9028,
+      "parameters": []
+    },
+    {
+      "name": "ConditionType_Enable",
+      "id": 9027,
+      "parameters": []
+    },
+    {
+      "name": "ConditionType_AddComment",
+      "id": 9029,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "EventId",
+          "Type": "ByteString",
+          "Rank": "Scalar"
+        },
+        {
+          "direction": "Input",
+          "Name": "Comment",
+          "Type": "LocalizedText",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "ConditionType_ConditionRefresh",
+      "id": 3875,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "SubscriptionId",
+          "Type": "UInt32",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "ConditionType_ConditionRefresh2",
+      "id": 12912,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "SubscriptionId",
+          "Type": "UInt32",
+          "Rank": "Scalar"
+        },
+        {
+          "direction": "Input",
+          "Name": "MonitoredItemId",
+          "Type": "UInt32",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "AcknowledgeableConditionType_Acknowledge",
+      "id": 9111,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "EventId",
+          "Type": "ByteString",
+          "Rank": "Scalar"
+        },
+        {
+          "direction": "Input",
+          "Name": "Comment",
+          "Type": "LocalizedText",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "AcknowledgeableConditionType_Confirm",
+      "id": 9113,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "EventId",
+          "Type": "ByteString",
+          "Rank": "Scalar"
+        },
+        {
+          "direction": "Input",
+          "Name": "Comment",
+          "Type": "LocalizedText",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "AlarmConditionType_Silence",
+      "id": 16402,
+      "parameters": []
+    },
+    {
+      "name": "AlarmConditionType_Suppress",
+      "id": 16403,
+      "parameters": []
+    },
+    {
+      "name": "AlarmConditionType_Suppress2",
+      "id": 24316,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "Comment",
+          "Type": "LocalizedText",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "AlarmConditionType_Unsuppress",
+      "id": 17868,
+      "parameters": []
+    },
+    {
+      "name": "AlarmConditionType_Unsuppress2",
+      "id": 24318,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "Comment",
+          "Type": "LocalizedText",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "AlarmConditionType_RemoveFromService",
+      "id": 17869,
+      "parameters": []
+    },
+    {
+      "name": "AlarmConditionType_RemoveFromService2",
+      "id": 24320,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "Comment",
+          "Type": "LocalizedText",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "AlarmConditionType_PlaceInService",
+      "id": 17870,
+      "parameters": []
+    },
+    {
+      "name": "AlarmConditionType_PlaceInService2",
+      "id": 24322,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "Comment",
+          "Type": "LocalizedText",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "AlarmConditionType_Reset",
+      "id": 18199,
+      "parameters": []
+    },
+    {
+      "name": "AlarmConditionType_Reset2",
+      "id": 24324,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "Comment",
+          "Type": "LocalizedText",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "AlarmConditionType_GetGroupMemberships",
+      "id": 24744,
+      "parameters": [
+        {
+          "direction": "Output",
+          "Name": "Groups",
+          "Type": "NodeId",
+          "Rank": "OneDimension"
+        }
+      ]
+    },
+    {
+      "name": "ShelvedStateMachineType_TimedShelve",
+      "id": 2949,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "ShelvingTime",
+          "Type": "Double",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "ShelvedStateMachineType_TimedShelve2",
+      "id": 24756,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "ShelvingTime",
+          "Type": "Double",
+          "Rank": "Scalar"
+        },
+        {
+          "direction": "Input",
+          "Name": "Comment",
+          "Type": "LocalizedText",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "ShelvedStateMachineType_Unshelve",
+      "id": 2947,
+      "parameters": []
+    },
+    {
+      "name": "ShelvedStateMachineType_Unshelve2",
+      "id": 24758,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "Comment",
+          "Type": "LocalizedText",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "ShelvedStateMachineType_OneShotShelve",
+      "id": 2948,
+      "parameters": []
+    },
+    {
+      "name": "ShelvedStateMachineType_OneShotShelve2",
+      "id": 24760,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "Comment",
+          "Type": "LocalizedText",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "DialogConditionType_Respond",
+      "id": 9069,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "SelectedResponse",
+          "Type": "Int32",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "DialogConditionType_Respond2",
+      "id": 24312,
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "SelectedResponse",
+          "Type": "Int32",
+          "Rank": "Scalar"
+        },
+        {
+          "direction": "Input",
+          "Name": "Comment",
+          "Type": "LocalizedText",
+          "Rank": "Scalar"
+        }
+      ]
+    },
+    {
+      "name": "AlarmMetricsType_Reset",
+      "id": 18666,
+      "parameters": []
+    }
+  ],
+  "eventColumns": [
+    {
+      "index": 0,
+      "Name": "EventType",
+      "Owner": "BaseEventType",
+      "Path": "EventType",
+      "Attribute": "Value",
+      "Type": "NodeId"
+    },
+    {
+      "index": 1,
+      "Name": "EventId",
+      "Owner": "BaseEventType",
+      "Path": "EventId",
+      "Attribute": "Value",
+      "Type": "ByteString"
+    },
+    {
+      "index": 2,
+      "Name": "ConditionId",
+      "Owner": "ConditionType",
+      "Path": "",
+      "Attribute": "NodeId",
+      "Type": "NodeId"
+    },
+    {
+      "index": 3,
+      "Name": "BranchId",
+      "Owner": "ConditionType",
+      "Path": "BranchId",
+      "Attribute": "Value",
+      "Type": "NodeId"
+    },
+    {
+      "index": 4,
+      "Name": "Retain",
+      "Owner": "ConditionType",
+      "Path": "Retain",
+      "Attribute": "Value",
+      "Type": "Boolean"
+    },
+    {
+      "index": 5,
+      "Name": "Enabled",
+      "Owner": "ConditionType",
+      "Path": "EnabledState/Id",
+      "Attribute": "Value",
+      "Type": "Boolean"
+    },
+    {
+      "index": 6,
+      "Name": "Acked",
+      "Owner": "AcknowledgeableConditionType",
+      "Path": "AckedState/Id",
+      "Attribute": "Value",
+      "Type": "Boolean"
+    },
+    {
+      "index": 7,
+      "Name": "Confirmed",
+      "Owner": "AcknowledgeableConditionType",
+      "Path": "ConfirmedState/Id",
+      "Attribute": "Value",
+      "Type": "Boolean"
+    },
+    {
+      "index": 8,
+      "Name": "Active",
+      "Owner": "AlarmConditionType",
+      "Path": "ActiveState/Id",
+      "Attribute": "Value",
+      "Type": "Boolean"
+    },
+    {
+      "index": 9,
+      "Name": "Severity",
+      "Owner": "BaseEventType",
+      "Path": "Severity",
+      "Attribute": "Value",
+      "Type": "UInt16"
+    },
+    {
+      "index": 10,
+      "Name": "Message",
+      "Owner": "BaseEventType",
+      "Path": "Message",
+      "Attribute": "Value",
+      "Type": "LocalizedText"
+    },
+    {
+      "index": 11,
+      "Name": "Time",
+      "Owner": "BaseEventType",
+      "Path": "Time",
+      "Attribute": "Value",
+      "Type": "DateTime"
+    },
+    {
+      "index": 12,
+      "Name": "ReceiveTime",
+      "Owner": "BaseEventType",
+      "Path": "ReceiveTime",
+      "Attribute": "Value",
+      "Type": "DateTime"
+    },
+    {
+      "index": 13,
+      "Name": "SourceNode",
+      "Owner": "BaseEventType",
+      "Path": "SourceNode",
+      "Attribute": "Value",
+      "Type": "NodeId"
+    },
+    {
+      "index": 14,
+      "Name": "Quality",
+      "Owner": "ConditionType",
+      "Path": "Quality",
+      "Attribute": "Value",
+      "Type": "StatusCode"
+    },
+    {
+      "index": 15,
+      "Name": "Comment",
+      "Owner": "ConditionType",
+      "Path": "Comment",
+      "Attribute": "Value",
+      "Type": "LocalizedText"
+    }
+  ],
+  "statuses": {
+    "BadRefreshInProgress": 2157379584,
+    "BadConditionAlreadyDisabled": 2157445120,
+    "BadConditionDisabled": 2157510656,
+    "BadEventIdUnknown": 2157576192,
+    "BadConditionAlreadyEnabled": 2160852992,
+    "BadDialogNotActive": 2160918528,
+    "BadDialogResponseInvalid": 2160984064,
+    "BadConditionBranchAlreadyAcked": 2161049600,
+    "BadConditionBranchAlreadyConfirmed": 2161115136,
+    "BadConditionAlreadyShelved": 2161180672,
+    "BadConditionNotShelved": 2161246208,
+    "BadShelvingTimeOutOfRange": 2161311744
+  }
+}

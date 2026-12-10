@@ -1,0 +1,65 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TOpcUa/TOpcUa.csproj" />
+    <Project Path="src/TOpcUa.Hosting/TOpcUa.Hosting.csproj" />
+    <Project Path="src/TOpcUa.Https/TOpcUa.Https.csproj" />
+    <Project Path="src/TOpcUa.Generators/TOpcUa.Generators.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TOpcUa.Tests/TOpcUa.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/interop/">
+    <Project Path="tests/interop-independent/IndependentHost/IndependentHost.csproj" />
+    <Project Path="tests/reference-apps/IndependentAppProbe/IndependentAppProbe.csproj" />
+    <!-- 官方对照宿主需要独立检出源码，按需显式构建。 -->
+    <Project Path="tests/interop-reference/OfficialHost/OfficialHost.csproj">
+      <Build Project="false" />
+    </Project>
+  </Folder>
+  <Folder Name="/tests/props/">
+    <File Path="tests/interop-reference/ReferenceHost.props" />
+    <File Path="tests/interop-reference/ReferenceHost.targets" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <!-- 微基准需要已冻结的官方 DLL，不参与常规构建及打包。 -->
+    <Project Path="benchmarks/TOpcUa.Benchmarks.csproj">
+      <Build Project="false" />
+    </Project>
+    <Project Path="benchmarks/Generators/TOpcUa.BenchmarkGenerators.csproj" />
+    <Project Path="benchmarks/transport/CandidateHost/CandidateTransportHost.csproj" />
+    <!-- 对照进程同样保持独立的官方实现与构建入口。 -->
+    <Project Path="benchmarks/transport/ReferenceHost/ReferenceTransportHost.csproj">
+      <Build Project="false" />
+    </Project>
+  </Folder>
+  <Folder Name="/benchmarks/props/">
+    <File Path="benchmarks/reference/BenchmarkHost.targets" />
+    <File Path="benchmarks/reference/Reference.props" />
+    <File Path="benchmarks/reference/Reference.targets" />
+    <File Path="benchmarks/transport/ReferenceHost.props" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/TOpcUa.Hosted/TOpcUa.Hosted.csproj" />
+    <Project Path="samples/TOpcUa.HttpsServer/TOpcUa.HttpsServer.csproj" />
+    <Project Path="samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj" />
+    <Project Path="samples/TOpcUa.Validation/TOpcUa.Validation.csproj" />
+    <Project Path="samples/TOpcUa.History/TOpcUa.History.csproj" />
+  </Folder>
+  <Folder Name="/eng/">
+    <!-- 分配诊断工具保持独立项目入口，供本地采集和离线分析使用。 -->
+    <Project Path="eng/AllocationProbe/AllocationProbe.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/TOpcUa.PerformanceLauncher/TOpcUa.PerformanceLauncher.csproj" />
+    <Project Path="tools/TOpcUa.AllocationLauncher/TOpcUa.AllocationLauncher.csproj" />
+  </Folder>
+  <Folder Name="/props/">
+    <File Path=".editorconfig" />
+    <File Path=".gitignore" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Build.targets" />
+    <File Path="OpcUaVersion.props" />
+    <File Path="PackNuget.props" />
+    <File Path="README.md" />
+  </Folder>
+</Solution>

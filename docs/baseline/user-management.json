@@ -1,0 +1,273 @@
+{
+  "referenceCommit": "d6fa31bd32b222888396264408e3563f395b2603",
+  "codeImported": false,
+  "inputs": [
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.xml",
+      "sha256": "2b15959259863f0368431d74482e21c88109f04a7766b6fd4815da3f644eb1da"
+    },
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.csv",
+      "sha256": "ca987ff2afdcaaf12a42c849bc31e396ee10de2d0b364b08f1531525cba2fee1"
+    },
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/Status Codes.csv",
+      "sha256": "26726cef7f227a901aad37fe29cb5ee219e9ec3c364d51458086eed3dc372afb"
+    }
+  ],
+  "declarations": [
+    {
+      "path": "schema/UserManagement.xml",
+      "sha256": "66209d0895cab5c0adb9e5444249b8926978a1fb4135a3f03dac7e8bd5662b66"
+    },
+    {
+      "path": "schema/ProtocolSchema.xml",
+      "sha256": "3558e3dbcaa9dbf5dd17299122545c027b0aa6a8de2546f3cfb9567d3fd124ba"
+    },
+    {
+      "path": "schema/StandardIdentifiers.xml",
+      "sha256": "dfb9f3812a50e0607320f4769f074eef5d1a2f5e1d4ae71e7aa37adca948400a"
+    }
+  ],
+  "fields": [
+    {
+      "Name": "Users",
+      "Type": "UserManagementDataType",
+      "Rank": "OneDimension",
+      "Optional": "false"
+    },
+    {
+      "Name": "PasswordLength",
+      "Type": "Range",
+      "Rank": "Scalar",
+      "Optional": "false"
+    },
+    {
+      "Name": "PasswordOptions",
+      "Type": "PasswordOptionsMask",
+      "Rank": "Scalar",
+      "Optional": "false"
+    },
+    {
+      "Name": "PasswordRestrictions",
+      "Type": "LocalizedText",
+      "Rank": "Scalar",
+      "Optional": "true"
+    }
+  ],
+  "methods": [
+    {
+      "name": "AddUser",
+      "inputs": [
+        {
+          "Name": "UserName",
+          "Type": "String"
+        },
+        {
+          "Name": "Password",
+          "Type": "String"
+        },
+        {
+          "Name": "UserConfiguration",
+          "Type": "UserConfigurationMask"
+        },
+        {
+          "Name": "Description",
+          "Type": "String"
+        }
+      ],
+      "outputs": [],
+      "permission": "SecurityAdminOnly",
+      "encryptionRequired": true
+    },
+    {
+      "name": "ModifyUser",
+      "inputs": [
+        {
+          "Name": "UserName",
+          "Type": "String"
+        },
+        {
+          "Name": "ModifyPassword",
+          "Type": "Boolean"
+        },
+        {
+          "Name": "Password",
+          "Type": "String"
+        },
+        {
+          "Name": "ModifyUserConfiguration",
+          "Type": "Boolean"
+        },
+        {
+          "Name": "UserConfiguration",
+          "Type": "UserConfigurationMask"
+        },
+        {
+          "Name": "ModifyDescription",
+          "Type": "Boolean"
+        },
+        {
+          "Name": "Description",
+          "Type": "String"
+        }
+      ],
+      "outputs": [],
+      "permission": "SecurityAdminOnly",
+      "encryptionRequired": true
+    },
+    {
+      "name": "RemoveUser",
+      "inputs": [
+        {
+          "Name": "UserName",
+          "Type": "String"
+        }
+      ],
+      "outputs": [],
+      "permission": "SecurityAdminOnly",
+      "encryptionRequired": true
+    },
+    {
+      "name": "ChangePassword",
+      "inputs": [
+        {
+          "Name": "OldPassword",
+          "Type": "String"
+        },
+        {
+          "Name": "NewPassword",
+          "Type": "String"
+        }
+      ],
+      "outputs": [],
+      "permission": "SecurityAdminOrAnonymousWithCall",
+      "encryptionRequired": true
+    }
+  ],
+  "masks": {
+    "PasswordOptionsMask": [
+      {
+        "Name": "SupportInitialPasswordChange",
+        "Number": "1"
+      },
+      {
+        "Name": "SupportDisableUser",
+        "Number": "2"
+      },
+      {
+        "Name": "SupportDisableDeleteForUser",
+        "Number": "4"
+      },
+      {
+        "Name": "SupportNoChangeForUser",
+        "Number": "8"
+      },
+      {
+        "Name": "SupportDescriptionForUser",
+        "Number": "16"
+      },
+      {
+        "Name": "RequiresUpperCaseCharacters",
+        "Number": "32"
+      },
+      {
+        "Name": "RequiresLowerCaseCharacters",
+        "Number": "64"
+      },
+      {
+        "Name": "RequiresDigitCharacters",
+        "Number": "128"
+      },
+      {
+        "Name": "RequiresSpecialCharacters",
+        "Number": "256"
+      }
+    ],
+    "UserConfigurationMask": [
+      {
+        "Name": "NoDelete",
+        "Number": "1"
+      },
+      {
+        "Name": "Disabled",
+        "Number": "2"
+      },
+      {
+        "Name": "NoChangeByUser",
+        "Number": "4"
+      },
+      {
+        "Name": "MustChangePassword",
+        "Number": "8"
+      }
+    ]
+  },
+  "structure": [
+    {
+      "Name": "UserName",
+      "Type": "String",
+      "Array": "false"
+    },
+    {
+      "Name": "UserConfiguration",
+      "Type": "UserConfigurationMask",
+      "Array": "false"
+    },
+    {
+      "Name": "Description",
+      "Type": "String",
+      "Array": "false"
+    }
+  ],
+  "identities": {
+    "UserManagementType": 24264,
+    "UserManagement": 24290,
+    "ServerConfigurationType": 12581,
+    "ServerConfiguration": 12637,
+    "UserManagementType_Users": 24265,
+    "UserManagement_Users": 24301,
+    "UserManagementType_PasswordLength": 24266,
+    "UserManagement_PasswordLength": 24302,
+    "UserManagementType_PasswordOptions": 24267,
+    "UserManagement_PasswordOptions": 24303,
+    "UserManagementType_PasswordRestrictions": 24268,
+    "UserManagement_PasswordRestrictions": 24291,
+    "AddUserMethodType": 24282,
+    "AddUserMethodType_InputArguments": 24283,
+    "UserManagementType_AddUser": 24269,
+    "UserManagementType_AddUser_InputArguments": 24270,
+    "UserManagement_AddUser": 24304,
+    "UserManagement_AddUser_InputArguments": 24305,
+    "ModifyUserMethodType": 24284,
+    "ModifyUserMethodType_InputArguments": 24285,
+    "UserManagementType_ModifyUser": 24271,
+    "UserManagementType_ModifyUser_InputArguments": 24272,
+    "UserManagement_ModifyUser": 24306,
+    "UserManagement_ModifyUser_InputArguments": 24307,
+    "RemoveUserMethodType": 24286,
+    "RemoveUserMethodType_InputArguments": 24287,
+    "UserManagementType_RemoveUser": 24273,
+    "UserManagementType_RemoveUser_InputArguments": 24274,
+    "UserManagement_RemoveUser": 24308,
+    "UserManagement_RemoveUser_InputArguments": 24309,
+    "ChangePasswordMethodType": 24288,
+    "ChangePasswordMethodType_InputArguments": 24289,
+    "UserManagementType_ChangePassword": 24275,
+    "UserManagementType_ChangePassword_InputArguments": 24276,
+    "UserManagement_ChangePassword": 24310,
+    "UserManagement_ChangePassword_InputArguments": 24311,
+    "PasswordOptionsMask": 24277,
+    "UserConfigurationMask": 24279,
+    "UserManagementDataType": 24281,
+    "UserManagementDataType_Encoding_DefaultBinary": 24292,
+    "UserManagementDataType_Encoding_DefaultXml": 24296
+  },
+  "statuses": {
+    "GoodPasswordChangeRequired": 15663104,
+    "BadInvalidSelfReference": 2154233856,
+    "BadConfigurationError": 2156462080
+  },
+  "initialPasswordChangeOptional": true,
+  "mustChangePasswordGrantsOnlyAnonymous": true
+}

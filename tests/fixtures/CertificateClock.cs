@@ -1,6 +1,6 @@
 using System;
 
-namespace TGateway.OpcUa.Verification;
+namespace TOpcUa.Verification;
 
 /// <summary>
 /// 证书验收独占的固定时钟，让生效、失效和 CRL 截止边界具有明确的同一时刻。

@@ -12,7 +12,7 @@ using OfficialStructure = Opc.Ua.Encoders.Structure;
 using OfficialOptional = Opc.Ua.Encoders.StructureWithOptionalFields;
 using OfficialUnion = Opc.Ua.Encoders.Union;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>
 /// 提供可写标量、只读极值、范围数组与方法，供新客户端独立检查线上值和逐项失败。

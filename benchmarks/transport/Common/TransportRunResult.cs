@@ -1,4 +1,4 @@
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>
 /// 保留每次实际操作的Stopwatch原始计数及完整进程快照；失败样本不删除，也不进入成功性能配对。

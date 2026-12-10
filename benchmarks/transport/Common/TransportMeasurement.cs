@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>
 /// 串行窗口收集全进程成本，包含真实请求分配；逐请求时钟和校验成本在双方保持一致。

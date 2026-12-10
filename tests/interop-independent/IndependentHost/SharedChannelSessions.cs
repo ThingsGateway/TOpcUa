@@ -5,9 +5,9 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
-using TGateway.OpcUa.Protocol;
+using TOpcUa.Protocol;
 
-namespace TGateway.OpcUa.InteropIndependent;
+namespace TOpcUa.InteropIndependent;
 
 /// <summary>通过生产公开入口在官方服务器的同一UASC创建额外匿名会话，应用证明独立使用BCL签验。</summary>
 internal static class SharedChannelSessions

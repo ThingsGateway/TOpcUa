@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>新驱动的独立进程入口，控制消息只安排测量阶段，业务请求始终经过真实TCP。</summary>
 internal static class Program

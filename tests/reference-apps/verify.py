@@ -22,9 +22,8 @@ sys.dont_write_bytecode = True
 # 复用任务级进程执行与来源检查，官方应用不经过辅助 OfficialHost。
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "eng"))
-from run_benchmarks import fingerprint
 from run_dotnet import task_root
-from verify import endpoint, execute
+from verify import endpoint, execute, fingerprint
 from verify_interop import interop_inputs, wait_ready
 
 # 启动探测只协商 UA TCP；固定格式和有界配额不作为业务协议通过证据。
@@ -211,7 +210,7 @@ def run_pair(output, contract, official_source, probe_source, environment, manif
     if native:
         env["OPCUA_APP_EXECUTABLE_SHA256"] = fingerprint(independent)["sha256"]
     else:
-        env["OPCUA_APP_CANDIDATE_SHA256"] = fingerprint(probe / "TGateway.OpcUa.dll")["sha256"]
+        env["OPCUA_APP_CANDIDATE_SHA256"] = fingerprint(probe / "TOpcUa.dll")["sha256"]
     original = [shutil.which("dotnet"), str(official / f"ConsoleReference{official_name}.dll")]
     if official_name == "Client":
         server_command = independent_command + ["server", url]
@@ -317,11 +316,11 @@ def main():
                                                  output / f"probe-{framework}-publish.log", 300, environment))
                 managed = scratch / "artifacts/bin/IndependentAppProbe/Release" / framework / "win-x64"
                 manifest.setdefault("nativePublishInputs", {})[framework] = {
-                    "candidateAssembly": fingerprint(managed / "TGateway.OpcUa.dll"),
+                    "candidateAssembly": fingerprint(managed / "TOpcUa.dll"),
                     "executable": fingerprint(package / "IndependentAppProbe.exe")}
             else:
                 package = scratch / "artifacts/bin/IndependentAppProbe/Release" / framework
-                manifest.setdefault("candidateAssemblies", {})[framework] = fingerprint(package / "TGateway.OpcUa.dll")
+                manifest.setdefault("candidateAssemblies", {})[framework] = fingerprint(package / "TOpcUa.dll")
             for contract in expected:
                 if contract["framework"] == framework and contract["execution"] == mode:
                     name = "Client" if contract["direction"] == "official-client" else "Server"

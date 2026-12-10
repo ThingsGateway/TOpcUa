@@ -61,7 +61,7 @@ LDS 离线或拒绝注销时，`DisposeAsync` 仍在预算内结束本地生命�
 先启动拥有注册服务的 LDS，再在项目根目录运行：
 
 ```powershell
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 -- discovery-roundtrip opc.tcp://127.0.0.1:48493/registered opc.tcp://127.0.0.1:4840/
+python eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 -- discovery-roundtrip opc.tcp://127.0.0.1:48493/registered opc.tcp://127.0.0.1:4840/
 ```
 
 目标框架为 net10.0。入口是 `SampleDiscoveryRegistration.cs`：真实业务会话读取运行状态，保留有限时间观察续租，退出时检查离线确认。没有两次在线尝试、在线成功或离线确认，均返回非零；普通 QuickStart `server` 不充当 LDS。

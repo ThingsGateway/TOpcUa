@@ -23,7 +23,7 @@ public UaHistoryCapabilities Capabilities { get; } = new()
 
 MaxReturnDataValues与MaxReturnEventValues分别取服务器PageSize和provider对应上限的较小值；provider的零表示没有额外限制。真实HistoryRead使用相同上限，客户端较小的NumValuesPerNode进一步收紧。新鲜查询及其全部续点保持固定页大小，数据上限不影响事件页。未声明读取能力时相应标准属性公布零。
 
-所有能力属性为只读标量，类型和实例使用不同标准NodeId；函数目录成员通过Organizes引用指向AggregateFunctionType对象。实际网络用法见[SampleHistoryCapabilities](../samples/TGateway.OpcUa.Validation/SampleHistoryCapabilities.cs)。
+所有能力属性为只读标量，类型和实例使用不同标准NodeId；函数目录成员通过Organizes引用指向AggregateFunctionType对象。实际网络用法见[SampleHistoryCapabilities](../samples/TOpcUa.Validation/SampleHistoryCapabilities.cs)。
 
 内置provider通过`IUaHistoryDataConfigurationProvider`公布实际计算合同。`UaHistoryOptions.DataConfigurations`按变量身份指定不可变`UaHistoricalDataConfiguration`；未覆盖的变量使用`Stepped`和`AggregateConfiguration`默认值。构造时复制配置字典，后续清空原字典不会改变计算。不同配置使用非零命名空间的`ConfigurationId`，多个变量可以共享具有完全相同值的配置身份：
 
@@ -45,4 +45,4 @@ using var history = new UaMemoryHistoryStore(options);
 
 首次启动时，已有历史变量通过`HasHistoricalConfiguration`引用真实`HistoricalDataConfigurationType`对象，包含Stepped、四个品质属性、ServerTimestampSupported和函数目录。默认对象使用源生成`UaNodeIds.HAConfiguration`及标准子节点；业务配置的子身份由完整根身份无歧义派生。配置身份冲突、非法品质或与宿主已有节点冲突会拒绝整个启动模型，不发布部分图。
 
-逐变量Stepped同时作用于指定时刻和时间加权历史聚合；`UseServerCapabilitiesDefaults`使用该变量品质，显式请求配置仍可覆盖。完整TCP例子见[SampleHistoricalConfiguration](../samples/TGateway.OpcUa.Validation/SampleHistoricalConfiguration.cs)。配置由宿主提供，不写入文件归档；重开时须重新提供，省略时采用本次默认值。实时[历史初值](aggregate-initial-history.md)和独立[注释输入](aggregate-annotations.md)已接入；运行时新增历史变量的自动配置绑定与完整namespace0仍继续实施。
+逐变量Stepped同时作用于指定时刻和时间加权历史聚合；`UseServerCapabilitiesDefaults`使用该变量品质，显式请求配置仍可覆盖。完整TCP例子见[SampleHistoricalConfiguration](../samples/TOpcUa.Validation/SampleHistoricalConfiguration.cs)。配置由宿主提供，不写入文件归档；重开时须重新提供，省略时采用本次默认值。实时[历史初值](aggregate-initial-history.md)和独立[注释输入](aggregate-annotations.md)已接入；运行时新增历史变量的自动配置绑定与完整namespace0仍继续实施。

@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using Opc.Ua;
 using Opc.Ua.Bindings;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>官方Client以自己的事件模型验证新Server实际报告、筛选修改和完整通知生命周期。</summary>
 internal sealed class OfficialEventVerification

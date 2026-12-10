@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using Opc.Ua;
 using Opc.Ua.Bindings;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>官方Client直接提交四种节点管理服务，独立核对新Server的创建、引用方向、注册和删除副作用。</summary>
 internal sealed class OfficialNodeManagementVerification

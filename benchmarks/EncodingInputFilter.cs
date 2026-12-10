@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using BenchmarkDotNet.Filters;
 using BenchmarkDotNet.Running;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>按完整输入身份选择编码负载，并排除缺少外部元数据的 RawData 解码。</summary>
 internal sealed class EncodingInputFilter : IFilter

@@ -10,7 +10,7 @@ using System.Xml;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Configs;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>
 /// 对照全部内置值的现代 JSON 三种模式与 XML，编码、解码分别包含完整独占正文成本。

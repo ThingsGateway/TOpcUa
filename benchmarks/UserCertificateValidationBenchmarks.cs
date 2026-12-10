@@ -8,7 +8,7 @@ using BenchmarkDotNet.Attributes;
 using OfficialCertificate = Opc.Ua.Security.Certificates.Certificate;
 using OfficialValidationOptions = Opc.Ua.Security.Certificates.CertificateValidationOptions;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>
 /// 对同一用户叶和独立签名比较完整证明与显式信任检查，双方均不缓存验证结果或访问证书目录。

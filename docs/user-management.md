@@ -62,10 +62,10 @@ await users.RemoveUserAsync("worker", cancellationToken);
 项目根执行，证书目录须为新的任务路径：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- security-pki ./sample-output/user-example/pki
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- user-management-roundtrip opc.tcp://127.0.0.1:48561/users SignAndEncrypt ./sample-output/user-example/pki
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- security-pki ./sample-output/user-example/pki
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- user-management-roundtrip opc.tcp://127.0.0.1:48561/users SignAndEncrypt ./sample-output/user-example/pki
 ```
 
-[SampleUserManagement](../samples/TGateway.OpcUa.QuickStart/SampleUserManagement.cs) 显式创建演示管理员，真实加密执行四方法、首次改密、准确激活状态、业务权限、重新激活、元数据更新和删除。演示密码不是库的部署默认值，目标框架为 net10.0。
+[SampleUserManagement](../samples/TOpcUa.QuickStart/SampleUserManagement.cs) 显式创建演示管理员，真实加密执行四方法、首次改密、准确激活状态、业务权限、重新激活、元数据更新和删除。演示密码不是库的部署默认值，目标框架为 net10.0。
 
 UserManagement.xml 仅为源生成输入，运行时直接建 AddressSpace。`python -B eng/verify_user_management.py` 独立核对四属性、四签名、两 masks、结构、41身份、3状态及访问声明。

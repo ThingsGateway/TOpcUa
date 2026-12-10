@@ -12,18 +12,18 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
-namespace TGateway.OpcUa.Generators;
+namespace TOpcUa.Generators;
 
 /// <summary>从原始基准声明生成本库负载和固定进程目录，编译启动器时只读取源码，不加载对照宿主。</summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class UaPerformanceLauncherGenerator : IIncrementalGenerator
 {
     /// <summary>无法生成的参数或操作必须阻止编译，避免目录静默遗漏真实负载。</summary>
-    private static readonly DiagnosticDescriptor InvalidInput = new("TGUA902", "Invalid profiling workload", "{0}",
+    private static readonly DiagnosticDescriptor InvalidInput = new("TOPCUA902", "Invalid profiling workload", "{0}",
         "Benchmark", DiagnosticSeverity.Error, true);
 
     /// <summary>生成的负载保留原方法需要的 BCL 名称，协议类型从父命名空间解析。</summary>
-    private const string Header = "#nullable enable\nusing System;\nusing System.Buffers;\nusing System.Buffers.Binary;\nusing System.Collections.Generic;\nusing System.Globalization;\nusing System.IO;\nusing System.Linq;\nusing System.Security.Cryptography;\nusing System.Security.Cryptography.X509Certificates;\nusing System.Text;\nusing System.Text.Json;\nusing System.Threading.Tasks;\nusing System.Xml;\nnamespace TGateway.OpcUa.PerformanceLauncher;\n";
+    private const string Header = "#nullable enable\nusing System;\nusing System.Buffers;\nusing System.Buffers.Binary;\nusing System.Collections.Generic;\nusing System.Globalization;\nusing System.IO;\nusing System.Linq;\nusing System.Security.Cryptography;\nusing System.Security.Cryptography.X509Certificates;\nusing System.Text;\nusing System.Text.Json;\nusing System.Threading.Tasks;\nusing System.Xml;\nnamespace TOpcUa.PerformanceLauncher;\n";
 
     /// <summary>基准源码和传输目录共同作为增量输入，其他宿主不生成启动器代码。</summary>
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -36,11 +36,11 @@ public sealed class UaPerformanceLauncherGenerator : IIncrementalGenerator
         var host = context.CompilationProvider.Select(static (compilation, _) => compilation.AssemblyName);
         context.RegisterSourceOutput(host.Combine(files), static (output, input) =>
         {
-            if (input.Left is not ("TGateway.OpcUa.PerformanceLauncher" or "TGateway.OpcUa.AllocationLauncher")) return;
+            if (input.Left is not ("TOpcUa.PerformanceLauncher" or "TOpcUa.AllocationLauncher")) return;
             try
             {
                 var files = input.Right.ToDictionary(static item => item.Key, static item => item.Value);
-                if (input.Left == "TGateway.OpcUa.AllocationLauncher") GenerateAllocationCatalog(output, files);
+                if (input.Left == "TOpcUa.AllocationLauncher") GenerateAllocationCatalog(output, files);
                 else Generate(output, files);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)

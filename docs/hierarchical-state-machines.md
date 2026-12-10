@@ -2,7 +2,7 @@
 
 专用Program也可作为真实状态子机，父状态进入/退出、结果/诊断保留、程序预算与整组删除见[状态所属Programs](owned-programs.md)。父子共享标准状态声明时，所属机器本地端点优先；仅查询后代且匹配多个实例路径仍拒绝歧义。父业务类型应以同限定名/编号/StateType覆盖所属状态，再挂接业务子机，避免修改全局标准声明。
 
-`UaServer.StateMachines.Create` 一次编译并安装整棵状态机树。基础合同见[状态机](state-machines.md)，TCP 例子见 [SampleHierarchicalStateMachines.cs](../samples/TGateway.OpcUa.QuickStart/SampleHierarchicalStateMachines.cs)。实现依据 OPC 10000-16 的 4.4.6、4.4.16～4.4.19、4.5；业务逻辑独立实现，标准字段和协议编解码使用源生成。
+`UaServer.StateMachines.Create` 一次编译并安装整棵状态机树。基础合同见[状态机](state-machines.md)，TCP 例子见 [SampleHierarchicalStateMachines.cs](../samples/TOpcUa.QuickStart/SampleHierarchicalStateMachines.cs)。实现依据 OPC 10000-16 的 4.4.6、4.4.16～4.4.19、4.5；业务逻辑独立实现，标准字段和协议编解码使用源生成。
 
 ## 声明和实例
 
@@ -45,7 +45,7 @@ equipment.Remove();
 ## 使用例子
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- hierarchical-machines-roundtrip opc.tcp://127.0.0.1:48531/hierarchy
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- hierarchical-machines-roundtrip opc.tcp://127.0.0.1:48531/hierarchy
 ```
 
 例子经TCP调用父/子类型方法、按完整路径读取子机规范状态、跨层返回父初态，再核对坏品质与卸载。事件和采样由协议用例直接验证。

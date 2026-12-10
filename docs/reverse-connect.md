@@ -49,7 +49,7 @@ RHE的两个字段按UTF-8分别小于4096字节；超长、空/相对/非TCP端
 ## 可执行例子
 
 ```powershell
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- reverse-roundtrip opc.tcp://127.0.0.1:48494/reverse-server opc.tcp://127.0.0.1:48495/reverse-listener
+python eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- reverse-roundtrip opc.tcp://127.0.0.1:48494/reverse-server opc.tcp://127.0.0.1:48495/reverse-listener
 ```
 
-[SampleReverseConnect.cs](../samples/TGateway.OpcUa.QuickStart/SampleReverseConnect.cs) 使用持续目标，实际写入47.5、断线、再次接受反向通道、恢复原Token并精确读回，最后分别释放目标、客户端、监听器和服务器。预期输出 `PASS: reverse TCP preserved the server/client roles, Setpoint 47.5 and the original session after reconnect.`。
+[SampleReverseConnect.cs](../samples/TOpcUa.QuickStart/SampleReverseConnect.cs) 使用持续目标，实际写入47.5、断线、再次接受反向通道、恢复原Token并精确读回，最后分别释放目标、客户端、监听器和服务器。预期输出 `PASS: reverse TCP preserved the server/client roles, Setpoint 47.5 and the original session after reconnect.`。

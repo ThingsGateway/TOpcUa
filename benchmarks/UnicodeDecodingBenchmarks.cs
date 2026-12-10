@@ -3,7 +3,7 @@ using System.Buffers;
 
 using BenchmarkDotNet.Attributes;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>
 /// 同一批完整字段由双方正式读取器消费，重复和独特名称分别测量，避免仅呈现命中路径。

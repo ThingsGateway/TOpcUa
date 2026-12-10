@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>官方独立进程使用无输出日志上下文，保留其内部计量和真实后台生命周期。</summary>
 internal sealed class ReferenceTelemetry : Opc.Ua.TelemetryContextBase

@@ -1,4 +1,4 @@
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>
 /// 一项具名线格式负载保存双方原生值，名称区分标量、空数组、空正文和矩阵身份。

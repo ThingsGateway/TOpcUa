@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using Opc.Ua;
 using Opc.Ua.Bindings;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>官方Client直接验证新Server原始历史、真实更新、会话分页、修改旧值及删除，不使用新驱动类型。</summary>
 internal sealed class OfficialHistoryVerification

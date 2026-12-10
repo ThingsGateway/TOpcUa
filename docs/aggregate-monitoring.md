@@ -25,7 +25,7 @@ var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsReq
 }, cancellationToken);
 ```
 
-`signalId` 是已安装的变量，`subscription` 由 CreateSubscription 返回。先检查每项 StatusCode，再解码成功项的 FilterResult，使用 RevisedStartTime、RevisedProcessingInterval、RevisedAggregateConfiguration。可运行例子见 [SampleAggregateMonitoring](../samples/TGateway.OpcUa.Validation/SampleAggregateMonitoring.cs)。
+`signalId` 是已安装的变量，`subscription` 由 CreateSubscription 返回。先检查每项 StatusCode，再解码成功项的 FilterResult，使用 RevisedStartTime、RevisedProcessingInterval、RevisedAggregateConfiguration。可运行例子见 [SampleAggregateMonitoring](../samples/TOpcUa.Validation/SampleAggregateMonitoring.cs)。
 
 处理间隔至少为修订采样间隔的两倍和 `UaSubscriptionOptions.MinimumProcessingInterval`，缺省下界1000毫秒。过早的 StartTime 按原网格修订到队列可保留窗口；不满足样本预算的处理间隔明确拒绝。监控项复制品质配置和原始编码正文，调用方后续修改过滤器、原始数组或通知数组不会改变已经保留的样本。
 

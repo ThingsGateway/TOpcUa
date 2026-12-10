@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <NamespaceUris><Uri>urn:TOpcUa:Validation:Generated</Uri></NamespaceUris>
+  <!-- 整数位集合使用真实 UInt64 存储；结构位集合的成员 Value 是位索引。 -->
+  <UADataType NodeId="ns=1;s=Access" BrowseName="1:Access">
+    <References><Reference ReferenceType="HasSubtype" IsForward="false">UInt64</Reference></References>
+    <Definition Name="Access" IsOptionSet="true"><Field Name="Read" Value="0" /><Field Name="High" Value="63" /></Definition>
+  </UADataType>
+  <UADataType NodeId="ns=1;s=Features" BrowseName="1:Features">
+    <References><Reference ReferenceType="HasSubtype" IsForward="false">OptionSet</Reference><Reference ReferenceType="HasEncoding">ns=1;s=Features.Binary</Reference><Reference ReferenceType="HasEncoding">ns=1;s=Features.Xml</Reference></References>
+    <Definition Name="Features" IsOptionSet="true"><Field Name="Primary" Value="0" /><Field Name="Extended" Value="71" /></Definition>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=Features.Binary" BrowseName="0:Default Binary" />
+  <UAObject NodeId="ns=1;s=Features.Xml" BrowseName="0:Default XML" />
+  <UADataType NodeId="ns=1;s=Measurement" BrowseName="1:Measurement">
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">Structure</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Measurement.Binary</Reference>
+      <Reference ReferenceType="HasEncoding">ns=1;s=Measurement.Xml</Reference>
+    </References>
+    <Definition Name="Measurement">
+      <Field Name="Sequence" DataType="UInt64" />
+      <Field Name="Reading" DataType="Double" />
+      <Field Name="Samples" DataType="Double" ValueRank="1" />
+      <Field Name="Access" DataType="ns=1;s=Access" />
+      <Field Name="Features" DataType="ns=1;s=Features" />
+      <Field Name="Label" DataType="String" IsOptional="true" />
+    </Definition>
+  </UADataType>
+  <UAObject NodeId="ns=1;s=Measurement.Binary" BrowseName="0:Default Binary" />
+  <UAObject NodeId="ns=1;s=Measurement.Xml" BrowseName="0:Default XML" />
+</UANodeSet>

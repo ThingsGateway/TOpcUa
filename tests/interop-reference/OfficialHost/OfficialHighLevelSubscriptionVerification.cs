@@ -7,7 +7,7 @@ using Opc.Ua.Client;
 using SubscriptionOptions = Opc.Ua.Client.Subscriptions.SubscriptionOptions;
 using MonitoredItemOptions = Opc.Ua.Client.Subscriptions.MonitoredItems.MonitoredItemOptions;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>官方公开V2订阅管理器独立完成自动Publish、确认、会话恢复或重建和标准删除。</summary>
 internal static class OfficialHighLevelSubscriptionVerification

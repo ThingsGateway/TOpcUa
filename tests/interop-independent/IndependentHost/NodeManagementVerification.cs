@@ -3,9 +3,9 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-using TGateway.OpcUa.Protocol;
+using TOpcUa.Protocol;
 
-namespace TGateway.OpcUa.InteropIndependent;
+namespace TOpcUa.InteropIndependent;
 
 /// <summary>新Client通过官方Server真实节点管理服务核对部分失败、属性、引用方向和删除后的会话可用性。</summary>
 internal static class NodeManagementVerification

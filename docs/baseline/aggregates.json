@@ -1,0 +1,632 @@
+{
+  "referenceCommit": "d6fa31bd32b222888396264408e3563f395b2603",
+  "aggregateCount": 37,
+  "scope": "standard aggregate declarations, identifiers and calculator registration paths",
+  "inputs": [
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.xml",
+      "sha256": "2b15959259863f0368431d74482e21c88109f04a7766b6fd4815da3f644eb1da",
+      "bytes": 528156
+    },
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.csv",
+      "sha256": "ca987ff2afdcaaf12a42c849bc31e396ee10de2d0b364b08f1531525cba2fee1",
+      "bytes": 1321833
+    },
+    {
+      "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+      "sha256": "81c00a847ffbd734d37a0c666791bbd60de3aa02235cef57a93471747e85ea3b",
+      "bytes": 16876
+    },
+    {
+      "path": "src/Opc.Ua.Server/Aggregates/AggregateManager.cs",
+      "sha256": "6cdc63729a9be059c64fa4ff93cc57f7ad3225f0cd7ba9b6aa9f8f28d79eabbe",
+      "bytes": 9163
+    },
+    {
+      "path": "src/Opc.Ua.Server/Aggregates/IAggregateCalculator.cs",
+      "sha256": "67d291ff95aeb516df5f6c09a6350153ae73be42c8bc2c096f9ced354a5f1b18",
+      "bytes": 1691
+    },
+    {
+      "path": "src/Opc.Ua.Server/Aggregates/ServerAggregateFilter.cs",
+      "sha256": "b25269b090c7e749e8771a0e9cbadef01586b979ecb9c41a2837eb0dbd21cf06",
+      "bytes": 6224
+    },
+    {
+      "path": "src/Opc.Ua.Server/Server/StandardServer.cs",
+      "sha256": "fe977e63e1ba7cf7d133b5df30c9d1819b0455db8f70d75ed53c830348bd689d",
+      "bytes": 192742
+    },
+    {
+      "path": "src/Opc.Ua.Server/Server/StandardServer.Lifecycle.cs",
+      "sha256": "6e4375cfde79ec49f9e473732b2720adf8122c8121c8e9627f9c32e3ca2a0366",
+      "bytes": 42252
+    },
+    {
+      "path": "src/Opc.Ua.Server/Historian/HistorianDispatcher.cs",
+      "sha256": "c30eb94eb8507d0064fa45d7b168467c36ac649c31b822a3d7edfc37ee8a7c31",
+      "bytes": 204498
+    },
+    {
+      "path": "src/Opc.Ua.Server/NodeManager/AsyncCustomNodeManager.cs",
+      "sha256": "57b64379979e5bd19d3809d10a6d0fddcd43dcae51716b0ee00d1ca1cfb9e2a9",
+      "bytes": 561101
+    },
+    {
+      "path": "src/Opc.Ua.Server/NodeManager/NodeManagerServiceDispatcher.History.cs",
+      "sha256": "fbefb7f7ceabed2668fde9bbea76956966ad705bda45d9aaf652852f4d991f44",
+      "bytes": 16426
+    },
+    {
+      "path": "src/Opc.Ua.Server/Subscription/MonitoredItem/AggregationFilterHandler.cs",
+      "sha256": "4f59db10a5e778e5934ac2fd66177a75422aa279eb3b1236d9bde01602652a69",
+      "bytes": 16386
+    },
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Generators/AggregateFunctionIdsGenerator.cs",
+      "sha256": "8f4cab2d296ef04ea70af39e7b99cddfebf31c57483b58be82dd425fb4d0c551",
+      "bytes": 5433
+    },
+    {
+      "path": "tests/Opc.Ua.Server.Tests/AggregatorsTests.cs",
+      "sha256": "fb2810dfbdb7ebb9ec187be0d1289f0cf2496d4f46a2a04f00fe6f291a9798f6",
+      "bytes": 37358
+    },
+    {
+      "path": "src/Opc.Ua.Server/Aggregates/AggregateCalculator.cs",
+      "sha256": "877e84744aeefd4bd9a62fba5e1bc6e65f1475a390dbf236e818cd1e6bffb99c",
+      "bytes": 80118
+    },
+    {
+      "path": "src/Opc.Ua.Server/Aggregates/AverageAggregateCalculator.cs",
+      "sha256": "afa1dd8dd06b213bb64ad0bdc0a4b434a4b3844ed8cc52f4dd5b2154e23c3d58",
+      "bytes": 8630
+    },
+    {
+      "path": "src/Opc.Ua.Server/Aggregates/CountAggregateCalculator.cs",
+      "sha256": "5dae276853555f35f559834be40221469a4a386138b8d0eee943b5318b5d7c82",
+      "bytes": 23532
+    },
+    {
+      "path": "src/Opc.Ua.Server/Aggregates/MinMaxAggregateCalculator.cs",
+      "sha256": "6414a291133b0927a65877b69a113511b507f4094e61147004ce8ec9cc3f338f",
+      "bytes": 19432
+    },
+    {
+      "path": "src/Opc.Ua.Server/Aggregates/StartEndAggregateCalculator.cs",
+      "sha256": "e7eb290a01ee90f8651b1a4a339be9e871283ce6335a6a9abf180edccdd94732",
+      "bytes": 12185
+    },
+    {
+      "path": "src/Opc.Ua.Server/Aggregates/StatusAggregateCalculator.cs",
+      "sha256": "d7c587ec86cc8d8d7a1694a8a8821d901793d0577f54057ac9726cd225454a99",
+      "bytes": 8552
+    },
+    {
+      "path": "src/Opc.Ua.Server/Aggregates/StdDevAggregateCalculator.cs",
+      "sha256": "4857987b72ed52f789a89ff89ce51309b68deb1241e3437b0bb7abc175429711",
+      "bytes": 10230
+    }
+  ],
+  "aggregates": [
+    {
+      "capabilityId": "C10.Aggregate.Interpolative",
+      "symbol": "AggregateFunction_Interpolative",
+      "numericId": 2341,
+      "browseName": "Interpolative",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "AggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 53
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/AggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.Average",
+      "symbol": "AggregateFunction_Average",
+      "numericId": 2342,
+      "browseName": "Average",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "AverageAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 59
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/AverageAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.TimeAverage",
+      "symbol": "AggregateFunction_TimeAverage",
+      "numericId": 2343,
+      "browseName": "TimeAverage",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "AverageAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 65
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/AverageAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.TimeAverage2",
+      "symbol": "AggregateFunction_TimeAverage2",
+      "numericId": 11285,
+      "browseName": "TimeAverage2",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "AverageAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 71
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/AverageAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.Total",
+      "symbol": "AggregateFunction_Total",
+      "numericId": 2344,
+      "browseName": "Total",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "AverageAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 77
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/AverageAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.Total2",
+      "symbol": "AggregateFunction_Total2",
+      "numericId": 11304,
+      "browseName": "Total2",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "AverageAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 83
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/AverageAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.Minimum",
+      "symbol": "AggregateFunction_Minimum",
+      "numericId": 2346,
+      "browseName": "Minimum",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "MinMaxAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 89
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/MinMaxAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.Maximum",
+      "symbol": "AggregateFunction_Maximum",
+      "numericId": 2347,
+      "browseName": "Maximum",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "MinMaxAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 95
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/MinMaxAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.MinimumActualTime",
+      "symbol": "AggregateFunction_MinimumActualTime",
+      "numericId": 2348,
+      "browseName": "MinimumActualTime",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "MinMaxAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 101
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/MinMaxAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.MaximumActualTime",
+      "symbol": "AggregateFunction_MaximumActualTime",
+      "numericId": 2349,
+      "browseName": "MaximumActualTime",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "MinMaxAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 107
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/MinMaxAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.Range",
+      "symbol": "AggregateFunction_Range",
+      "numericId": 2350,
+      "browseName": "Range",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "MinMaxAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 113
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/MinMaxAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.Minimum2",
+      "symbol": "AggregateFunction_Minimum2",
+      "numericId": 11286,
+      "browseName": "Minimum2",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "MinMaxAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 119
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/MinMaxAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.Maximum2",
+      "symbol": "AggregateFunction_Maximum2",
+      "numericId": 11287,
+      "browseName": "Maximum2",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "MinMaxAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 125
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/MinMaxAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.MinimumActualTime2",
+      "symbol": "AggregateFunction_MinimumActualTime2",
+      "numericId": 11305,
+      "browseName": "MinimumActualTime2",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "MinMaxAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 131
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/MinMaxAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.MaximumActualTime2",
+      "symbol": "AggregateFunction_MaximumActualTime2",
+      "numericId": 11306,
+      "browseName": "MaximumActualTime2",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "MinMaxAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 137
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/MinMaxAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.Range2",
+      "symbol": "AggregateFunction_Range2",
+      "numericId": 11288,
+      "browseName": "Range2",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "MinMaxAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 143
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/MinMaxAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.AnnotationCount",
+      "symbol": "AggregateFunction_AnnotationCount",
+      "numericId": 2351,
+      "browseName": "AnnotationCount",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "CountAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 155
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/CountAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.Count",
+      "symbol": "AggregateFunction_Count",
+      "numericId": 2352,
+      "browseName": "Count",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "CountAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 149
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/CountAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.DurationInStateZero",
+      "symbol": "AggregateFunction_DurationInStateZero",
+      "numericId": 11307,
+      "browseName": "DurationInStateZero",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "CountAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 161
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/CountAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.DurationInStateNonZero",
+      "symbol": "AggregateFunction_DurationInStateNonZero",
+      "numericId": 11308,
+      "browseName": "DurationInStateNonZero",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "CountAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 167
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/CountAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.NumberOfTransitions",
+      "symbol": "AggregateFunction_NumberOfTransitions",
+      "numericId": 2355,
+      "browseName": "NumberOfTransitions",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "CountAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 173
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/CountAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.Start",
+      "symbol": "AggregateFunction_Start",
+      "numericId": 2357,
+      "browseName": "Start",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "StartEndAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 179
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/StartEndAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.End",
+      "symbol": "AggregateFunction_End",
+      "numericId": 2358,
+      "browseName": "End",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "StartEndAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 185
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/StartEndAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.Delta",
+      "symbol": "AggregateFunction_Delta",
+      "numericId": 2359,
+      "browseName": "Delta",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "StartEndAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 191
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/StartEndAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.StartBound",
+      "symbol": "AggregateFunction_StartBound",
+      "numericId": 11505,
+      "browseName": "StartBound",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "StartEndAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 197
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/StartEndAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.EndBound",
+      "symbol": "AggregateFunction_EndBound",
+      "numericId": 11506,
+      "browseName": "EndBound",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "StartEndAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 203
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/StartEndAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.DeltaBounds",
+      "symbol": "AggregateFunction_DeltaBounds",
+      "numericId": 11507,
+      "browseName": "DeltaBounds",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "StartEndAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 209
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/StartEndAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.DurationGood",
+      "symbol": "AggregateFunction_DurationGood",
+      "numericId": 2360,
+      "browseName": "DurationGood",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "StatusAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 215
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/StatusAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.DurationBad",
+      "symbol": "AggregateFunction_DurationBad",
+      "numericId": 2361,
+      "browseName": "DurationBad",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "StatusAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 221
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/StatusAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.PercentGood",
+      "symbol": "AggregateFunction_PercentGood",
+      "numericId": 2362,
+      "browseName": "PercentGood",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "StatusAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 227
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/StatusAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.PercentBad",
+      "symbol": "AggregateFunction_PercentBad",
+      "numericId": 2363,
+      "browseName": "PercentBad",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "StatusAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 233
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/StatusAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.WorstQuality",
+      "symbol": "AggregateFunction_WorstQuality",
+      "numericId": 2364,
+      "browseName": "WorstQuality",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "StatusAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 239
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/StatusAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.WorstQuality2",
+      "symbol": "AggregateFunction_WorstQuality2",
+      "numericId": 11292,
+      "browseName": "WorstQuality2",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "StatusAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 245
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/StatusAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.StandardDeviationSample",
+      "symbol": "AggregateFunction_StandardDeviationSample",
+      "numericId": 11426,
+      "browseName": "StandardDeviationSample",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "StdDevAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 263
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/StdDevAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.StandardDeviationPopulation",
+      "symbol": "AggregateFunction_StandardDeviationPopulation",
+      "numericId": 11427,
+      "browseName": "StandardDeviationPopulation",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "StdDevAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 251
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/StdDevAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.VarianceSample",
+      "symbol": "AggregateFunction_VarianceSample",
+      "numericId": 11428,
+      "browseName": "VarianceSample",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "StdDevAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 269
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/StdDevAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    },
+    {
+      "capabilityId": "C10.Aggregate.VariancePopulation",
+      "symbol": "AggregateFunction_VariancePopulation",
+      "numericId": 11429,
+      "browseName": "VariancePopulation",
+      "typeDefinition": "AggregateFunctionType",
+      "calculator": "StdDevAggregateCalculator",
+      "registrationSource": {
+        "path": "src/Opc.Ua.Server/Aggregates/Aggregators.cs",
+        "line": 257
+      },
+      "calculatorSource": "src/Opc.Ua.Server/Aggregates/StdDevAggregateCalculator.cs",
+      "baselineStatus": "registered-and-dispatched-in-source"
+    }
+  ]
+}

@@ -10,7 +10,7 @@ await using var server = new UaServer { HistoryStore = history, HistoryOptions =
 
 宿主拥有 provider，服务器拥有会话游标。先释放客户端和服务器，再释放 provider。变量通过 `UaNodeOptions.AccessLevel` 显式配置 `AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite`；静态 `UserAccessLevel` 不能超过总体访问位。`Historizing` 表示归档状态，当前由宿主或 HistoryUpdate 显式提交，普通 Write 不自动复制到历史存储。
 
-完整可运行用法见 [SampleHistory.cs](../samples/TGateway.OpcUa.Validation/SampleHistory.cs)：源生成标准请求／响应及静态数值分派实际验证插入、替换、逐项错误、原始分页、修改记录、指定时刻插值、处理历史和注释。
+完整可运行用法见 [SampleHistory.cs](../samples/TOpcUa.Validation/SampleHistory.cs)：源生成标准请求／响应及静态数值分派实际验证插入、替换、逐项错误、原始分页、修改记录、指定时刻插值、处理历史和注释。
 
 历史请求中的标准详情可用 `UaExtensionObject.FromModel(details)`，让 Binary 编码直接读取源生成模型并写入发送缓冲。发送完成前保持详情和数组内容稳定；需要立即固定正文时使用 `UaMessageEncoding.EncodeExtension(details)`。两种生命周期见[发送标准模型](standard-types.md#发送标准模型)。
 
@@ -49,7 +49,7 @@ var details = new ReadProcessedDetails
 
 事件归档使用 `IUaEventHistoryStore`，两个内置 provider 均实现此合同。来源对象或视图通过 `EventNotifierType.HistoryRead | EventNotifierType.HistoryWrite` 显式开放访问。`UpdateEventDetails.Filter.SelectClauses` 固定一批的字段合同，`EventData` 逐行提交；插入／更新必须提供 EventType 与 Time，缺省 EventId 由服务器生成并持久化。EventId 的完整字节是替换／删除身份，同 Time 的多个事件保持独立；Replace 可只提供 EventId 和需修改的字段，未选字段保留，只有 Replace 接受字段 IndexRange。
 
-`ReadEventDetails` 使用事件选择及条件过滤，`ReadEventDetails2.ReadModified` 返回带作者与修改时间的 `HistoryModifiedEvent`，`ReadEventDetailsSorted.SortClause` 支持稳定的多字段排序。不同端点的正向范围为 `[StartTime, EndTime)`，反向范围为 `(EndTime, StartTime]`，结束时刻的全部 EventId 一起排除；相等端点和单端点读取保留锚点的全部事件。空结果及过滤后的尾页直接结束。查询、旧正文及字段计划属于游标快照，后续替换不会改变已打开的读取；排序键数量、保存正文及会话游标均有预算。游标预算包含快照保留的全部字段，未选入响应的字段同样计入。`DeleteEventDetails` 按 EventId 逐项删除并保存旧版本。完整例子见 [SampleEventHistory.cs](../samples/TGateway.OpcUa.Validation/SampleEventHistory.cs)。
+`ReadEventDetails` 使用事件选择及条件过滤，`ReadEventDetails2.ReadModified` 返回带作者与修改时间的 `HistoryModifiedEvent`，`ReadEventDetailsSorted.SortClause` 支持稳定的多字段排序。不同端点的正向范围为 `[StartTime, EndTime)`，反向范围为 `(EndTime, StartTime]`，结束时刻的全部 EventId 一起排除；相等端点和单端点读取保留锚点的全部事件。空结果及过滤后的尾页直接结束。查询、旧正文及字段计划属于游标快照，后续替换不会改变已打开的读取；排序键数量、保存正文及会话游标均有预算。游标预算包含快照保留的全部字段，未选入响应的字段同样计入。`DeleteEventDetails` 按 EventId 逐项删除并保存旧版本。完整例子见 [SampleEventHistory.cs](../samples/TOpcUa.Validation/SampleEventHistory.cs)。
 
 直接调用内置 provider 的 `IUaHistoryReader.ReadAsync` 时，每页事件字段及其可变数组由调用方独占；修改已读页面不会改变归档或其他游标。取消读取不会推进该游标，之后可继续读取原位置。自定义 provider 应保持相同的页面所有权约定，并准确报告 `RetainedBytes`，供服务器执行会话总预算检查。
 
@@ -126,6 +126,6 @@ return details switch
 
 provider 还可实现 `IUaHistoryRequestValidator.ValidateReadAsync`，在处理任何新节点读取前验证整请求的业务时间跨度或时间点数。此入口抛出的 `UaException` 返回 ServiceFault；节点打开或读取中的错误保持逐节点状态。纯续点消费、释放不重复验证，未实现接口时保留逐节点处理。
 
-完整用法见 [外部历史示例](../samples/TGateway.OpcUa.QuickStart/README.md#外部历史数据源)。
+完整用法见 [外部历史示例](../samples/TOpcUa.QuickStart/README.md#外部历史数据源)。
 
-两个独立进程的持久化例子见 [History 示例](../samples/TGateway.OpcUa.History/README.md)。标准HistoryServerCapabilities、provider显式声明及实际页上限见[能力发现](history-capabilities.md)，实时数据函数见[聚合监控](aggregate-monitoring.md)。
+两个独立进程的持久化例子见 [History 示例](../samples/TOpcUa.History/README.md)。标准HistoryServerCapabilities、provider显式声明及实际页上限见[能力发现](history-capabilities.md)，实时数据函数见[聚合监控](aggregate-monitoring.md)。

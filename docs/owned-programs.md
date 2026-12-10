@@ -1,9 +1,9 @@
 # 状态所属 Programs
 
-`HasSubStateMachine` 关联的 Program 是父状态图的真实子机，使用注册类型的 `InstanceDefaults` 和专属程序引擎。它与[普通组件中的独立程序](machine-members.md#普通组件中的-programs)采用不同的活动和删除边界。可执行例子为 [SampleOwnedPrograms.cs](../samples/TGateway.OpcUa.QuickStart/SampleOwnedPrograms.cs)。
+`HasSubStateMachine` 关联的 Program 是父状态图的真实子机，使用注册类型的 `InstanceDefaults` 和专属程序引擎。它与[普通组件中的独立程序](machine-members.md#普通组件中的-programs)采用不同的活动和删除边界。可执行例子为 [SampleOwnedPrograms.cs](../samples/TOpcUa.QuickStart/SampleOwnedPrograms.cs)。
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- owned-programs-roundtrip opc.tcp://127.0.0.1:48545/owned
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- owned-programs-roundtrip opc.tcp://127.0.0.1:48545/owned
 ```
 
 例子由父 Program 的 Running 状态拥有 Processing 程序。客户端分别控制父子，读取最终结果及真实会话诊断，验证父级暂停/恢复保留结果和重复次数、子级真实重新 Start 清除结果并累计一次重复，客户端单删被拒绝。最后由宿主移除子程序，核对原组完整退场。目标框架为 `net10.0`。

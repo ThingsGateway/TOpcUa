@@ -7,12 +7,14 @@
     <PackageVersion>$(Version)</PackageVersion>
     <!-- 产品库随构建生成 NuGet 包，可通过全局属性显式关闭。 -->
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
-    <!-- 验证构建沿用任务输出根，普通构建写入工作区共用的 NuGet 目录。 -->
+    <!-- 独立构建使用 SDK 的包输出目录；联调构建可复用相邻的本地包源。 -->
     <PackageOutputPath Condition="'$(PackageOutputPath)' == '' AND '$(OpcUaArtifacts)' != ''">$(OpcUaArtifacts)\packages</PackageOutputPath>
-    <PackageOutputPath Condition="'$(PackageOutputPath)' == ''">$(MSBuildThisFileDirectory)..\nupkgs</PackageOutputPath>
-    <!-- 包内资源名称与 TGateway 保持一致，资源随本项目一同交付。 -->
-    <PackageTags>TGateway;OPC;OPCUA;IOT;设备采集;边缘网关;物联网</PackageTags>
-    <PackageProjectUrl>https://gitee.com/ThingsGateway/ThingsGateway</PackageProjectUrl>
+    <PackageOutputPath Condition="'$(PackageOutputPath)' == '' AND Exists('$(MSBuildThisFileDirectory)..\nupkgs') AND '$(UseLocalWorkspaceReferences)' == 'true'">$(MSBuildThisFileDirectory)..\nupkgs</PackageOutputPath>
+    <!-- 四个产品包共用源码仓库、主页和许可证。 -->
+    <PackageTags>OPC-UA;OPC;IIoT;Client;Server</PackageTags>
+    <PackageProjectUrl>https://gitee.com/ThingsGateway/TOpcUa</PackageProjectUrl>
+    <RepositoryUrl>https://gitee.com/ThingsGateway/TOpcUa.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
     <PackageIcon>favicon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>

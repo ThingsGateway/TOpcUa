@@ -10,7 +10,7 @@ using Opc.Ua;
 using Opc.Ua.Bindings;
 using Opc.Ua.Configuration;
 
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>官方客户端直接发送原生服务对象，完整响应由官方解码器消费并独立校验。</summary>
 internal sealed class ReferenceClient : ITransportBenchmarkClient
@@ -211,8 +211,8 @@ internal sealed class ReferenceClient : ITransportBenchmarkClient
             for (var position = 0; position < _managedNodes.Length; position++)
                 _managedNodes[position] = new NodeId(_names[position] + ".Dynamic", ns);
         }
-        if (_workload is "MonitoredItemLifecycle" or "DataChange" or "DataChangeRepublish")
-            _subscription = await CreateSubscriptionAsync(_workload != "MonitoredItemLifecycle", cancellationToken);
+        if (_workload is "MonitoredItemLifecycle" or "DataChange" or "DataChangeRepublish" or "TransferRetainedOwnership")
+            _subscription = await CreateSubscriptionAsync(_workload is "DataChange" or "DataChangeRepublish", cancellationToken);
         if (_workload is "DataChange" or "DataChangeRepublish")
         {
             await CreateMonitoredItemsAsync(MonitoringMode.Reporting, cancellationToken);
@@ -267,14 +267,24 @@ internal sealed class ReferenceClient : ITransportBenchmarkClient
             await TranslateAsync(cancellationToken);
         else if (_workload == "RegisterRead")
             await RegisterReadAsync(cancellationToken);
-        else if (TransportContract.IsQueryWorkload(_workload))
-            await VerifyQueryRefusalAsync(cancellationToken);
+        else if (TransportContract.IsQueryWorkload(_workload) || TransportContract.IsDiscoveryRefusal(_workload))
+            await VerifyServiceRefusalAsync(cancellationToken);
         else if (_workload == "Call")
             await CallAsync(iteration, cancellationToken);
         else if (_workload is "FindServers" or "GetEndpoints")
             await DiscoverAsync(cancellationToken);
         else if (_workload == "SessionLifecycle")
             await SessionLifecycleAsync(cancellationToken);
+        else if (_workload == "CancelUnmatched")
+        {
+            var response = (CancelResponse)await _discovery!.TransportChannel.SendRequestAsync(new CancelRequest
+                { RequestHeader = Header(), RequestHandle = uint.MaxValue }, cancellationToken);
+            Good(response.ResponseHeader.ServiceResult);
+            if (response.CancelCount != 0) throw new InvalidOperationException("Cancel matched an unexpected request.");
+            await ReadValuesAsync(0, 0, cancellationToken);
+        }
+        else if (_workload == "TransferRetainedOwnership")
+            await VerifyTransferOwnershipAsync(iteration, cancellationToken);
         else if (_workload == "ReadMixed")
             await ReadMixedAsync(cancellationToken);
         else if (_workload is "ReadNamespaceSlice" or "ReadAttributeEncoding" or "ReadDiagnosticsFlag")
@@ -904,6 +914,24 @@ internal sealed class ReferenceClient : ITransportBenchmarkClient
         if (count != total) throw new InvalidOperationException("Event history did not return every expected matching event.");
     }
 
+    /// <summary>用官方客户端核对同一会话和缺失订阅的逐项拒绝，并验证原会话仍能改变发布模式。</summary>
+    private async ValueTask VerifyTransferOwnershipAsync(int iteration, CancellationToken cancellationToken)
+    {
+        var channel = _discovery!.TransportChannel;
+        var response = (TransferSubscriptionsResponse)await channel.SendRequestAsync(new TransferSubscriptionsRequest
+            { RequestHeader = Header(), SubscriptionIds = new[] { _subscription, uint.MaxValue }, SendInitialValues = true }, cancellationToken);
+        Good(response.ResponseHeader.ServiceResult);
+        var results = response.Results;
+        if (results.Count != 2 || results[0].StatusCode != StatusCodes.BadNothingToDo
+            || results[1].StatusCode != StatusCodes.BadSubscriptionIdInvalid
+            || results[0].AvailableSequenceNumbers.Count != 0 || results[1].AvailableSequenceNumbers.Count != 0)
+            throw new InvalidOperationException("Transfer returned an incorrect status, order or retransmission sequence.");
+        var mode = (SetPublishingModeResponse)await channel.SendRequestAsync(new SetPublishingModeRequest
+            { RequestHeader = Header(), SubscriptionIds = new[] { _subscription }, PublishingEnabled = (iteration & 1) == 0 }, cancellationToken);
+        Good(mode.ResponseHeader.ServiceResult);
+        RequireStatuses(mode.Results, 1);
+    }
+
     /// <summary>读取完整官方发现响应，核对应用、端点和匿名策略的实际业务字段。</summary>
     private async ValueTask DiscoverAsync(CancellationToken cancellationToken)
     {
@@ -1470,11 +1498,12 @@ internal sealed class ReferenceClient : ITransportBenchmarkClient
         }
     }
 
-    /// <summary>通过既有官方通道提交等价查询，核对标准拒绝及同一会话的后继业务值。</summary>
-    private async ValueTask VerifyQueryRefusalAsync(CancellationToken cancellationToken)
+    /// <summary>通过官方通道提交查询或发现服务请求，核对标准拒绝及同一会话的后续读取结果。</summary>
+    private async ValueTask VerifyServiceRefusalAsync(CancellationToken cancellationToken)
     {
-        IServiceRequest request = _workload == "QueryFirst"
-            ? new QueryFirstRequest
+        IServiceRequest request;
+        if (_workload == "QueryFirst")
+            request = new QueryFirstRequest
             {
                 RequestHeader = Header(), MaxDataSetsToReturn = 1, MaxReferencesToReturn = 1,
                 NodeTypes = new[] { new NodeTypeDescription
@@ -1482,12 +1511,28 @@ internal sealed class ReferenceClient : ITransportBenchmarkClient
                     TypeDefinitionNode = ObjectTypeIds.BaseObjectType, IncludeSubTypes = true,
                     DataToReturn = new[] { new QueryDataDescription { AttributeId = Attributes.NodeId, RelativePath = new RelativePath() } }
                 } }
-            }
-            : new QueryNextRequest
+            };
+        else if (TransportContract.IsQueryWorkload(_workload))
+            request = new QueryNextRequest
             {
                 RequestHeader = Header(), ReleaseContinuationPoint = _workload == "QueryNextRelease",
                 ContinuationPoint = ByteString.Create("unknown-query-cursor"u8)
             };
+        else if (_workload == "FindServersOnNetworkRefused")
+            request = new FindServersOnNetworkRequest
+                { RequestHeader = Header(), StartingRecordId = 0, MaxRecordsToReturn = 1, ServerCapabilityFilter = new[] { "DA" } };
+        else
+        {
+            var server = new RegisteredServer
+            {
+                ServerUri = TransportContract.ServerUri, ProductUri = TransportContract.ModelUri,
+                ServerNames = new[] { new LocalizedText("Benchmark server") }, ServerType = ApplicationType.Server,
+                DiscoveryUrls = new[] { "opc.tcp://localhost:4840/registered" }, IsOnline = true
+            };
+            request = _workload == "RegisterServerRefused"
+                ? new RegisterServerRequest { RequestHeader = Header(), Server = server }
+                : new RegisterServer2Request { RequestHeader = Header(), Server = server, DiscoveryConfiguration = Array.Empty<ExtensionObject>() };
+        }
         StatusCode status;
         try
         {

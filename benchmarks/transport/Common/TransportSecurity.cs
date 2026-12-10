@@ -1,7 +1,7 @@
 using System;
 using System.Text.Json.Serialization;
 
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>固定一轮进程采用的策略和模式，证书目录只用于启动，不写入计量结果。</summary>
 internal sealed record TransportSecurity(string Policy, string Mode, [property: JsonIgnore] string? PkiDirectory)

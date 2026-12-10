@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using Opc.Ua;
 using Opc.Ua.Bindings;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>官方客户端使用独立标准模型验证新服务器的订阅服务与完整通知生命周期。</summary>
 internal sealed class OfficialSubscriptionVerification

@@ -3,9 +3,9 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
 
-using TGateway.OpcUa.Protocol;
+using TOpcUa.Protocol;
 
-namespace TGateway.OpcUa.Verification;
+namespace TOpcUa.Verification;
 
 /// <summary>
 /// 真实安全 TCP 验收的独立 CA、双应用身份及离线 CRL，不读写系统证书存储。
@@ -15,12 +15,12 @@ internal sealed class SecurityHandshakeFixture : IDisposable
     /// <summary>
     /// 客户端身份不能被服务器 URI 或证书 Subject 替代。
     /// </summary>
-    internal const string ClientUri = "urn:tgateway:handshake:client";
+    internal const string ClientUri = "urn:topcua:handshake:client";
 
     /// <summary>
     /// 服务端在证书、OPN 和会话端点中使用同一个应用身份。
     /// </summary>
-    internal const string ServerUri = "urn:tgateway:handshake:server";
+    internal const string ServerUri = "urn:topcua:handshake:server";
 
     /// <summary>
     /// 本夹具拥有的 CA 身份及撤销签名来源。

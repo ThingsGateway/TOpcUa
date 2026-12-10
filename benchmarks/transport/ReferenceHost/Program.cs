@@ -7,7 +7,7 @@ using Opc.Ua;
 using Opc.Ua.Configuration;
 using Opc.Ua.Server;
 
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>冻结官方实现的独立进程入口，和新宿主共享阶段协议而不共享产品实现。</summary>
 internal static class Program

@@ -2,7 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>持有一次候选服务器运行的地址空间、历史存储及应用证书，供自动和交互宿主共用。</summary>
 internal sealed class CandidateServer : IAsyncDisposable

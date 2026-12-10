@@ -8,7 +8,7 @@ using BenchmarkDotNet.Attributes;
 using OfficialCertificate = Opc.Ua.Security.Certificates.Certificate;
 using OfficialUserToken = Opc.Ua.UserNameIdentityToken;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>
 /// 对相同官方密文和接收证书验证精确密码；短密码为传统 RSA 格式，长密码为 RSAEncryptedSecret。

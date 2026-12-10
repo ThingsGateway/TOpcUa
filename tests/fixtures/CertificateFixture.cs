@@ -6,7 +6,7 @@ using System.Numerics;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
-namespace TGateway.OpcUa.Verification;
+namespace TOpcUa.Verification;
 
 /// <summary>
 /// 使用 BCL 独立签发真实 CA、应用证书及完整 CRL，不从产品结果生成预期身份。
@@ -21,7 +21,7 @@ internal sealed class CertificateFixture : IDisposable
     /// <summary>
     /// 验收应用唯一 URI，与 Subject/CN 和 DNS 明确分开。
     /// </summary>
-    internal const string ApplicationUri = "urn:tgateway:certificate:application";
+    internal const string ApplicationUri = "urn:topcua:certificate:application";
 
     /// <summary>
     /// 服务器备用 DNS 名称，产品不得通过 Subject/CN 兜底。

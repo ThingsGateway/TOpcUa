@@ -12,10 +12,10 @@
 
 ## 使用示例
 
-完整入口为 [SampleModelChanges.cs](../samples/TGateway.OpcUa.QuickStart/SampleModelChanges.cs)，运行普通QuickStart即可：
+完整入口为 [SampleModelChanges.cs](../samples/TOpcUa.QuickStart/SampleModelChanges.cs)，运行普通QuickStart即可：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 -- roundtrip opc.tcp://127.0.0.1:48450/managed-model
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 -- roundtrip opc.tcp://127.0.0.1:48450/managed-model
 ```
 
 示例在同一个模型通知流内用AddNodes创建Int32变量，核对目录失效并经TCP读出17，再用DeleteNodes删除，验证通知送达且旧身份返回BadNodeIdUnknown。失败清理采用独立的五秒期限。输出包含：

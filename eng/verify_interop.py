@@ -15,8 +15,7 @@ import uuid
 
 sys.dont_write_bytecode = True
 from run_dotnet import task_root
-from run_benchmarks import fingerprint
-from verify import endpoint, execute
+from verify import endpoint, execute, fingerprint
 
 
 # NET10实测官方冷构建约七分钟，构建预算与每组协议请求期限分别管理。
@@ -39,10 +38,12 @@ def wait_ready(process, address, timeout):
 
 def interop_inputs(root):
     """枚举协议、生成器、两侧宿主及执行脚本，结束时同时检测输入修改、增删。"""
-    paths = {root / "docs" / "baseline" / "protocol-data.json", *root.glob("*.props"), *root.glob("*.targets")}
-    for directory in ["src", "schema", "eng", "tests/interop-reference", "tests/interop-independent", "samples/TGateway.OpcUa.QuickStart"]:
+    paths = {root / "docs" / "baseline" / "protocol-data.json", *root.glob("*.props"), *root.glob("*.targets"),
+             root / "eng" / "verify_interop.py", root / "eng" / "verify.py", root / "eng" / "run_dotnet.py",
+             root / "benchmarks" / "reference" / "Reference.props", root / "benchmarks" / "reference" / "Reference.targets"}
+    for directory in ["src", "schema", "tests/interop-reference", "tests/interop-independent", "samples/TOpcUa.QuickStart"]:
         for path in (root / directory).rglob("*"):
-            if path.suffix in {".cs", ".csproj", ".props", ".targets", ".xml", ".py", ".config", ".json"} and not {"obj", "bin", "__pycache__"}.intersection(path.parts):
+            if path.suffix in {".cs", ".csproj", ".props", ".targets", ".xml", ".bsd", ".py", ".config", ".json"} and not {"obj", "bin", "__pycache__"}.intersection(path.parts):
                 paths.add(path)
     return [fingerprint(path) for path in sorted(paths)]
 
@@ -344,7 +345,7 @@ def run_secure_directions(root, output, environment, command, manifest, official
             runtime_environment = environment.copy()
             if execution_mode == "jit":
                 independent = artifacts / "IndependentHost" / "Release" / framework / "IndependentHost.dll"
-                candidate = fingerprint(independent.parent / "TGateway.OpcUa.dll")
+                candidate = fingerprint(independent.parent / "TOpcUa.dll")
                 manifest.setdefault("candidateAssemblies", {})[framework] = candidate
                 runtime_environment["OPCUA_INTEROP_CANDIDATE_SHA256"] = candidate["sha256"]
             else:
@@ -354,7 +355,7 @@ def run_secure_directions(root, output, environment, command, manifest, official
                                                  output / f"independent-security-{framework}-publish.log", 300, environment))
                 independent = published / "IndependentHost.exe"
                 manifest.setdefault("nativePublishInputs", {})[framework] = {"executable": fingerprint(independent),
-                    "candidateAssembly": fingerprint(artifacts / "IndependentHost" / "Release" / framework / args.rid / "TGateway.OpcUa.dll")}
+                    "candidateAssembly": fingerprint(artifacts / "IndependentHost" / "Release" / framework / args.rid / "TOpcUa.dll")}
                 runtime_environment["OPCUA_INTEROP_EXECUTABLE_SHA256"] = fingerprint(independent)["sha256"]
             for policy, security in [(policy, security) for policy in policies for security in security_modes]:
                 if args.direction in {"all", "official-client"}:
@@ -489,9 +490,9 @@ def verify_interop():
         if args.security != "None":
             run_secure_directions(root, output, environment, command, manifest, official, artifacts, args)
         if args.security == "None" and args.direction in {"all", "official-client"}:
-            manifest["steps"].append(execute(root, command + ["build", "samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj", "-c", "Release", "-f", "net10.0"],
+            manifest["steps"].append(execute(root, command + ["build", "samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj", "-c", "Release", "-f", "net10.0"],
                                              output / "independent-server-build.log", 120, environment))
-            server = artifacts / "TGateway.OpcUa.QuickStart" / "Release" / "net10.0" / "TGateway.OpcUa.QuickStart.dll"
+            server = artifacts / "TOpcUa.QuickStart" / "Release" / "net10.0" / "TOpcUa.QuickStart.dll"
             url = endpoint()
             run_direction(root, output, environment, command, manifest, "official-client-to-independent-server", server,
                           ["server", url], official, [url], url, "net10.0", False)
@@ -506,7 +507,7 @@ def verify_interop():
                     runtime_environment = environment.copy()
                     if mode == "jit":
                         client = artifacts / "IndependentHost" / "Release" / framework / "IndependentHost.dll"
-                        candidate = fingerprint(client.parent / "TGateway.OpcUa.dll")
+                        candidate = fingerprint(client.parent / "TOpcUa.dll")
                         manifest.setdefault("candidateAssemblies", {})[framework] = candidate
                         runtime_environment["OPCUA_INTEROP_CANDIDATE_SHA256"] = candidate["sha256"]
                         name = f"independent-client-{framework}-to-official-server"
@@ -519,7 +520,7 @@ def verify_interop():
                         managed = artifacts / "IndependentHost" / "Release" / framework / args.rid
                         manifest.setdefault("nativePublishInputs", {})[framework] = {
                             "hostAssembly": fingerprint(managed / "IndependentHost.dll"),
-                            "candidateAssembly": fingerprint(managed / "TGateway.OpcUa.dll"),
+                            "candidateAssembly": fingerprint(managed / "TOpcUa.dll"),
                             "executable": fingerprint(client)}
                         runtime_environment["OPCUA_INTEROP_EXECUTABLE_SHA256"] = fingerprint(client)["sha256"]
                         name = f"independent-client-{framework}-aot-to-official-server"

@@ -1,0 +1,280 @@
+{
+  "referenceCommit": "d6fa31bd32b222888396264408e3563f395b2603",
+  "codeImported": false,
+  "inputs": [
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.xml",
+      "sha256": "2b15959259863f0368431d74482e21c88109f04a7766b6fd4815da3f644eb1da"
+    },
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.csv",
+      "sha256": "ca987ff2afdcaaf12a42c849bc31e396ee10de2d0b364b08f1531525cba2fee1"
+    },
+    {
+      "path": "src/Opc.Ua.Core.Types/State/ProgramStateMachineState.cs",
+      "sha256": "709cb646f6beb501acf4b78ab091162322c185e0aebaead442bcc93d47efd33b",
+      "use": "Read eight symbolic cause mappings only; no source imported or executed"
+    }
+  ],
+  "declarations": [
+    {
+      "path": "schema/ProgramMethods.xml",
+      "sha256": "3d68b54835a3a4579ba66ddf4c6d1f503eea5fc511f562d4d53fcd046e5f77d9"
+    },
+    {
+      "path": "schema/ConditionModel.xml",
+      "sha256": "7247611139ec0def4b301e59acd42f233dd8caa15c728e38572f8f4282106a36"
+    }
+  ],
+  "operations": [
+    {
+      "name": "Start",
+      "transitions": [
+        "ReadyToRunning"
+      ],
+      "modellingRule": "OptionalPlaceholder"
+    },
+    {
+      "name": "Suspend",
+      "transitions": [
+        "RunningToSuspended"
+      ],
+      "modellingRule": "OptionalPlaceholder"
+    },
+    {
+      "name": "Resume",
+      "transitions": [
+        "SuspendedToRunning"
+      ],
+      "modellingRule": "OptionalPlaceholder"
+    },
+    {
+      "name": "Halt",
+      "transitions": [
+        "RunningToHalted",
+        "SuspendedToHalted",
+        "ReadyToHalted"
+      ],
+      "modellingRule": "OptionalPlaceholder"
+    },
+    {
+      "name": "Reset",
+      "transitions": [
+        "HaltedToReady",
+        "SuspendedToReady"
+      ],
+      "modellingRule": "OptionalPlaceholder"
+    }
+  ],
+  "runtimeCauses": [
+    {
+      "method": "Reset",
+      "from": "Halted",
+      "transition": "HaltedToReady"
+    },
+    {
+      "method": "Start",
+      "from": "Ready",
+      "transition": "ReadyToRunning"
+    },
+    {
+      "method": "Suspend",
+      "from": "Running",
+      "transition": "RunningToSuspended"
+    },
+    {
+      "method": "Halt",
+      "from": "Running",
+      "transition": "RunningToHalted"
+    },
+    {
+      "method": "Resume",
+      "from": "Suspended",
+      "transition": "SuspendedToRunning"
+    },
+    {
+      "method": "Reset",
+      "from": "Suspended",
+      "transition": "SuspendedToReady"
+    },
+    {
+      "method": "Halt",
+      "from": "Suspended",
+      "transition": "SuspendedToHalted"
+    },
+    {
+      "method": "Halt",
+      "from": "Ready",
+      "transition": "ReadyToHalted"
+    }
+  ],
+  "states": [
+    {
+      "name": "ProgramStateMachineType_Halted",
+      "id": 2406,
+      "numberId": 2407,
+      "declaration": {
+        "Name": "Halted",
+        "Number": "11"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_Ready",
+      "id": 2400,
+      "numberId": 2401,
+      "declaration": {
+        "Name": "Ready",
+        "Number": "12"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_Running",
+      "id": 2402,
+      "numberId": 2403,
+      "declaration": {
+        "Name": "Running",
+        "Number": "13"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_Suspended",
+      "id": 2404,
+      "numberId": 2405,
+      "declaration": {
+        "Name": "Suspended",
+        "Number": "14"
+      }
+    }
+  ],
+  "transitions": [
+    {
+      "name": "ProgramStateMachineType_HaltedToReady",
+      "id": 2408,
+      "numberId": 2409,
+      "declaration": {
+        "Name": "HaltedToReady",
+        "Number": "1",
+        "From": "Halted",
+        "To": "Ready",
+        "Causes": "Reset",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ReadyToRunning",
+      "id": 2410,
+      "numberId": 2411,
+      "declaration": {
+        "Name": "ReadyToRunning",
+        "Number": "2",
+        "From": "Ready",
+        "To": "Running",
+        "Causes": "Start",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_RunningToHalted",
+      "id": 2412,
+      "numberId": 2413,
+      "declaration": {
+        "Name": "RunningToHalted",
+        "Number": "3",
+        "From": "Running",
+        "To": "Halted",
+        "Causes": "Halt",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_RunningToReady",
+      "id": 2414,
+      "numberId": 2415,
+      "declaration": {
+        "Name": "RunningToReady",
+        "Number": "4",
+        "From": "Running",
+        "To": "Ready",
+        "Causes": "",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_RunningToSuspended",
+      "id": 2416,
+      "numberId": 2417,
+      "declaration": {
+        "Name": "RunningToSuspended",
+        "Number": "5",
+        "From": "Running",
+        "To": "Suspended",
+        "Causes": "Suspend",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_SuspendedToRunning",
+      "id": 2418,
+      "numberId": 2419,
+      "declaration": {
+        "Name": "SuspendedToRunning",
+        "Number": "6",
+        "From": "Suspended",
+        "To": "Running",
+        "Causes": "Resume",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_SuspendedToHalted",
+      "id": 2420,
+      "numberId": 2421,
+      "declaration": {
+        "Name": "SuspendedToHalted",
+        "Number": "7",
+        "From": "Suspended",
+        "To": "Halted",
+        "Causes": "Halt Reset",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_SuspendedToReady",
+      "id": 2422,
+      "numberId": 2423,
+      "declaration": {
+        "Name": "SuspendedToReady",
+        "Number": "8",
+        "From": "Suspended",
+        "To": "Ready",
+        "Causes": "Reset",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    },
+    {
+      "name": "ProgramStateMachineType_ReadyToHalted",
+      "id": 2424,
+      "numberId": 2425,
+      "declaration": {
+        "Name": "ReadyToHalted",
+        "Number": "9",
+        "From": "Ready",
+        "To": "Halted",
+        "Causes": "Halt",
+        "Effects": "ProgramTransitionEventType AuditProgramTransitionEventType"
+      }
+    }
+  ],
+  "declaredCauseException": {
+    "method": "Reset",
+    "transition": "SuspendedToHalted",
+    "preservedInModel": true,
+    "runtimeChoice": "SuspendedToReady",
+    "reason": "Explicit frozen runtime mapping disambiguates conflicting standard XML HasCause references"
+  },
+  "capacitySentinel": {
+    "wireType": "UInt32",
+    "unlimited": 4294967295,
+    "recycleCountWireType": "Int32"
+  }
+}

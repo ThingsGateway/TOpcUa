@@ -11,14 +11,14 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 
-namespace TGateway.OpcUa.Generators;
+namespace TOpcUa.Generators;
 
 /// <summary>仅为显式提供聚合基准输入的宿主生成具名标准标识与预期，产品运行时不加载基准目录。</summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class UaBenchmarkAggregateGenerator : IIncrementalGenerator
 {
     /// <summary>错误预期、重复函数和未知类型均阻止宿主构建，避免漏项静默成为性能结论。</summary>
-    private static readonly DiagnosticDescriptor InvalidInput = new("TGUA901", "Invalid aggregate benchmark input", "{0}",
+    private static readonly DiagnosticDescriptor InvalidInput = new("TOPCUA901", "Invalid aggregate benchmark input", "{0}",
         "Benchmark", DiagnosticSeverity.Error, true);
 
     /// <summary>只有 AggregateBenchmarks.xml 和宿主类别改变时重新生成，计算不依赖运行时反射。</summary>
@@ -41,7 +41,7 @@ public sealed class UaBenchmarkAggregateGenerator : IIncrementalGenerator
             var root = XElement.Load(reader);
             if (root.Name != "AggregateBenchmarks" || root.HasAttributes)
                 throw new InvalidOperationException("Expected AggregateBenchmarks root without attributes.");
-            var prefix = official ? "global::Opc.Ua." : "global::TGateway.OpcUa.";
+            var prefix = official ? "global::Opc.Ua." : "global::TOpcUa.";
             var nodeType = prefix + (official ? "NodeId" : "UaNodeId");
             var valueType = prefix + (official ? "BuiltInType" : "UaBuiltInType");
             var statusType = official ? prefix + "StatusCode" : "uint";
@@ -88,7 +88,7 @@ public sealed class UaBenchmarkAggregateGenerator : IIncrementalGenerator
     }
 
     /// <summary>生成文件独立声明命名空间和可空上下文，不借用消费项目隐式 using。</summary>
-    private static StringBuilder Header() => new("#nullable enable\nnamespace TGateway.OpcUa.TransportBenchmarks;\n\n");
+    private static StringBuilder Header() => new("#nullable enable\nnamespace TOpcUa.TransportBenchmarks;\n\n");
 
     /// <summary>每项属性必须显式存在，默认值不能掩盖缺失的结果预期。</summary>
     private static string Required(XElement item, string name)

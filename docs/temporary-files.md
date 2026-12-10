@@ -50,9 +50,9 @@ await file.CommitAsync(cancellationToken);
 ## 可执行例子
 
 ```powershell
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- files-roundtrip opc.tcp://127.0.0.1:48496/files ./sample-output
+python eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- files-roundtrip opc.tcp://127.0.0.1:48496/files ./sample-output
 ```
 
-目标框架为 net10.0。产物父目录必须已经存在。[SampleTemporaryFileProvider.cs](../samples/TGateway.OpcUa.QuickStart/SampleTemporaryFileProvider.cs) 使用真实磁盘暂存及 DeleteOnClose，[SampleFileSystem.cs](../samples/TGateway.OpcUa.QuickStart/SampleFileSystem.cs) 经真实 TCP 核对分块上传、精确下载、普通 Close 放弃、仅一次提交以及所有句柄／磁盘条目退出。第三条成功输出为 `PASS: temporary disk staging committed the exact chunked payload, discarded the abandoned write and released every handle.`
+目标框架为 net10.0。产物父目录必须已经存在。[SampleTemporaryFileProvider.cs](../samples/TOpcUa.QuickStart/SampleTemporaryFileProvider.cs) 使用真实磁盘暂存及 DeleteOnClose，[SampleFileSystem.cs](../samples/TOpcUa.QuickStart/SampleFileSystem.cs) 经真实 TCP 核对分块上传、精确下载、普通 Close 放弃、仅一次提交以及所有句柄／磁盘条目退出。第三条成功输出为 `PASS: temporary disk staging committed the exact chunked payload, discarded the abandoned write and released every handle.`
 
 `eng/verify_file_model.py` 从冻结官方数据独立核验三个对象的13个方法和8项属性，另有缺方法、宽度、顺序、参数名和归属五组错误声明拒绝记录。

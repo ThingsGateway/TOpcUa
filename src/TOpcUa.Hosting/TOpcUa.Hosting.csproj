@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\PackNuget.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- 启用本项目的 AOT 兼容性分析和运行时功能配置。 -->
+    <EnableAot>true</EnableAot>
+    <Description>Integrate TOpcUa clients and servers with the .NET Generic Host, configuration and dependency injection.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TOpcUa\TOpcUa.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="$(NET11Version)" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="$(NET11Version)" />
+    <InternalsVisibleTo Include="TOpcUa.Tests" />
+  </ItemGroup>
+</Project>

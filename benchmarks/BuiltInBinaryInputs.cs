@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>
 /// 手工声明双方同义的内置值，不从任一被测解码器推导另一方的预期输入。
@@ -31,7 +31,7 @@ internal static class BuiltInBinaryInputs
     /// <summary>
     /// XML包装使用固定合法片段，包含命名空间和多字节文本。
     /// </summary>
-    private const string XmlValue = "<v xmlns=\"urn:TGateway.OpcUa:Benchmark\">中文</v>";
+    private const string XmlValue = "<v xmlns=\"urn:TOpcUa:Benchmark\">中文</v>";
 
     /// <summary>
     /// 每个类型的四值向量同时形成数组和二维矩阵；Null与Variant数组另保留合法独立身份。
@@ -86,8 +86,8 @@ internal static class BuiltInBinaryInputs
         var bytes = new[] { new byte[] { byte.MinValue, byte.MaxValue, 1, 127 }, Array.Empty<byte>(), null!, new byte[] { 3, 2, 1 } };
         Add(result, UaBuiltInType.ByteString, bytes, Array.ConvertAll(bytes, value => value == null ? default : new Opc.Ua.ByteString(value)),
             Opc.Ua.Variant.From, Opc.Ua.Variant.From, Opc.Ua.Variant.From);
-        var xml = new[] { XmlValue, null!, xmlCompatible ? "<empty xmlns=\"urn:TGateway.OpcUa:Benchmark\" />" : "<empty />",
-            xmlCompatible ? "<value xmlns=\"urn:TGateway.OpcUa:Benchmark\">🙂</value>" : "<value>🙂</value>" };
+        var xml = new[] { XmlValue, null!, xmlCompatible ? "<empty xmlns=\"urn:TOpcUa:Benchmark\" />" : "<empty />",
+            xmlCompatible ? "<value xmlns=\"urn:TOpcUa:Benchmark\">🙂</value>" : "<value>🙂</value>" };
         Add(result, UaBuiltInType.XmlElement, xml, Array.ConvertAll(xml, value => Opc.Ua.XmlElement.From(value)),
             Opc.Ua.Variant.From, Opc.Ua.Variant.From, Opc.Ua.Variant.From);
         var nodes = new[] { UaNodeIds.Server, new UaNodeId("Pump;中文", BusinessNamespaceIndex),

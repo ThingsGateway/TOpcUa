@@ -8,7 +8,7 @@ using Opc.Ua;
 
 using OfficialCertificate = Opc.Ua.Security.Certificates.Certificate;
 
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>官方宿主从相同夹具加载应用身份，并通过官方信任库和签名实现验证对端。</summary>
 internal sealed class ReferenceSecurity : IDisposable

@@ -39,10 +39,10 @@ await files.DownloadAsync(file.FileNodeId, destinationStream, cancellationToken)
 ## 可执行例子
 
 ```powershell
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- files-roundtrip opc.tcp://127.0.0.1:48496/files ./sample-output
+python eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- files-roundtrip opc.tcp://127.0.0.1:48496/files ./sample-output
 ```
 
-最后一个参数是已经存在的显式产物父目录。[SampleFileSystem.cs](../samples/TGateway.OpcUa.QuickStart/SampleFileSystem.cs) 只在其中创建唯一子目录，通过真实 TCP 创建、跨多块及尾块上传下载、核对正文、定位、断线恢复原 Token/句柄/游标、复制、移动及删除。成功后只删除已经为空的自有子目录；失败时保留未清空目录便于检查。目标框架为 net10.0，当前例子不接入 Gateway。
+最后一个参数是已经存在的显式产物父目录。[SampleFileSystem.cs](../samples/TOpcUa.QuickStart/SampleFileSystem.cs) 只在其中创建唯一子目录，通过真实 TCP 创建、跨多块及尾块上传下载、核对正文、定位、断线恢复原 Token/句柄/游标、复制、移动及删除。成功后只删除已经为空的自有子目录；失败时保留未清空目录便于检查。目标框架为 net10.0，当前例子不接入 Gateway。
 
 预期输出：`PASS: file TCP roundtrip preserved chunked bytes, the original session, handle and cursor; move, copy and delete left no entries.`
 

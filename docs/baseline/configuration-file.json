@@ -1,0 +1,730 @@
+{
+  "referenceCommit": "d6fa31bd32b222888396264408e3563f395b2603",
+  "codeImported": false,
+  "inputs": [
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.xml",
+      "sha256": "2b15959259863f0368431d74482e21c88109f04a7766b6fd4815da3f644eb1da"
+    },
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.csv",
+      "sha256": "ca987ff2afdcaaf12a42c849bc31e396ee10de2d0b364b08f1531525cba2fee1"
+    }
+  ],
+  "declaration": {
+    "path": "schema/ConfigurationFile.xml",
+    "sha256": "275e5155e82d5f5d00cef49cba0f782e48c2f4f4f102d5bc6a6a3aaaca81a8c8"
+  },
+  "identifiers": [
+    {
+      "name": "ConfigurationFileType",
+      "value": 15437
+    },
+    {
+      "name": "ConfigurationFileType_LastUpdateTime",
+      "value": 15438
+    },
+    {
+      "name": "ConfigurationFileType_CurrentVersion",
+      "value": 15439
+    },
+    {
+      "name": "ConfigurationFileType_ActivityTimeout",
+      "value": 15503
+    },
+    {
+      "name": "ConfigurationFileType_SupportedDataType",
+      "value": 15504
+    },
+    {
+      "name": "ConfigurationFileType_CloseAndUpdate",
+      "value": 15505
+    },
+    {
+      "name": "ConfigurationFileType_CloseAndUpdate_InputArguments",
+      "value": 15506
+    },
+    {
+      "name": "ConfigurationFileType_CloseAndUpdate_OutputArguments",
+      "value": 15507
+    },
+    {
+      "name": "ConfigurationFileType_ConfirmUpdate",
+      "value": 15508
+    },
+    {
+      "name": "ConfigurationFileType_ConfirmUpdate_InputArguments",
+      "value": 15511
+    },
+    {
+      "name": "ApplicationConfigurationFileType",
+      "value": 15550
+    },
+    {
+      "name": "ApplicationConfigurationFileType_AvailableNetworks",
+      "value": 15551
+    },
+    {
+      "name": "ApplicationConfigurationFileType_AvailablePorts",
+      "value": 15552
+    },
+    {
+      "name": "ApplicationConfigurationFileType_MaxEndpoints",
+      "value": 19414
+    },
+    {
+      "name": "ApplicationConfigurationFileType_MaxCertificateGroups",
+      "value": 19415
+    },
+    {
+      "name": "ApplicationConfigurationFileType_SecurityPolicyUris",
+      "value": 15553
+    },
+    {
+      "name": "ApplicationConfigurationFileType_UserTokenTypes",
+      "value": 15554
+    },
+    {
+      "name": "ApplicationConfigurationFileType_CertificateTypes",
+      "value": 15555
+    },
+    {
+      "name": "ApplicationConfigurationFileType_CertificateGroupPurposes",
+      "value": 19416
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile",
+      "value": 15564
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_Size",
+      "value": 15565
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_Writable",
+      "value": 15566
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_UserWritable",
+      "value": 15567
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_OpenCount",
+      "value": 15568
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_MimeType",
+      "value": 15569
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_MaxByteStringLength",
+      "value": 15570
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_LastModifiedTime",
+      "value": 15571
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_LastUpdateTime",
+      "value": 15812
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_CurrentVersion",
+      "value": 15813
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_ActivityTimeout",
+      "value": 15814
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_SupportedDataType",
+      "value": 15848
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_AvailableNetworks",
+      "value": 16646
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_AvailablePorts",
+      "value": 16647
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_MaxEndpoints",
+      "value": 19420
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_MaxCertificateGroups",
+      "value": 19421
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_SecurityPolicyUris",
+      "value": 16648
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_UserTokenTypes",
+      "value": 16649
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_CertificateTypes",
+      "value": 16650
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_CertificateGroupPurposes",
+      "value": 19422
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_Open",
+      "value": 15572
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_Open_InputArguments",
+      "value": 15573
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_Open_OutputArguments",
+      "value": 15574
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_Close",
+      "value": 15575
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_Close_InputArguments",
+      "value": 15790
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_Read",
+      "value": 15791
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_Read_InputArguments",
+      "value": 15792
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_Read_OutputArguments",
+      "value": 15804
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_Write",
+      "value": 15805
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_Write_InputArguments",
+      "value": 15806
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_GetPosition",
+      "value": 15807
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_GetPosition_InputArguments",
+      "value": 15808
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_GetPosition_OutputArguments",
+      "value": 15809
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_SetPosition",
+      "value": 15810
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_SetPosition_InputArguments",
+      "value": 15811
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_CloseAndUpdate",
+      "value": 15849
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_CloseAndUpdate_InputArguments",
+      "value": 15850
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_CloseAndUpdate_OutputArguments",
+      "value": 15851
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_ConfirmUpdate",
+      "value": 15863
+    },
+    {
+      "name": "ServerConfigurationType_ConfigurationFile_ConfirmUpdate_InputArguments",
+      "value": 15864
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile",
+      "value": 15892
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_Size",
+      "value": 15893
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_Writable",
+      "value": 15894
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_UserWritable",
+      "value": 15937
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_OpenCount",
+      "value": 15938
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_MimeType",
+      "value": 15939
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_MaxByteStringLength",
+      "value": 15989
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_LastModifiedTime",
+      "value": 15994
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_LastUpdateTime",
+      "value": 16283
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_CurrentVersion",
+      "value": 16306
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_ActivityTimeout",
+      "value": 16315
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_SupportedDataType",
+      "value": 16316
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_AvailableNetworks",
+      "value": 16652
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_AvailablePorts",
+      "value": 16653
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_MaxEndpoints",
+      "value": 19442
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_MaxCertificateGroups",
+      "value": 19443
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_SecurityPolicyUris",
+      "value": 16654
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_UserTokenTypes",
+      "value": 16655
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_CertificateTypes",
+      "value": 16656
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_CertificateGroupPurposes",
+      "value": 19444
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_Open",
+      "value": 16013
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_Open_InputArguments",
+      "value": 16020
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_Open_OutputArguments",
+      "value": 16059
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_Close",
+      "value": 16060
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_Close_InputArguments",
+      "value": 16061
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_Read",
+      "value": 16074
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_Read_InputArguments",
+      "value": 16075
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_Read_OutputArguments",
+      "value": 16076
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_Write",
+      "value": 16101
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_Write_InputArguments",
+      "value": 16102
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_GetPosition",
+      "value": 16103
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_GetPosition_InputArguments",
+      "value": 16122
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_GetPosition_OutputArguments",
+      "value": 16123
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_SetPosition",
+      "value": 16124
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_SetPosition_InputArguments",
+      "value": 16160
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_CloseAndUpdate",
+      "value": 16317
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_CloseAndUpdate_InputArguments",
+      "value": 16318
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_CloseAndUpdate_OutputArguments",
+      "value": 16319
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_ConfirmUpdate",
+      "value": 16320
+    },
+    {
+      "name": "ServerConfiguration_ConfigurationFile_ConfirmUpdate_InputArguments",
+      "value": 16321
+    },
+    {
+      "name": "ConfigurationFileCloseAndUpdateMethodType",
+      "value": 15513
+    },
+    {
+      "name": "ConfigurationFileCloseAndUpdateMethodType_InputArguments",
+      "value": 15514
+    },
+    {
+      "name": "ConfigurationFileCloseAndUpdateMethodType_OutputArguments",
+      "value": 15515
+    },
+    {
+      "name": "ConfigurationFileConfirmUpdateMethodType",
+      "value": 15516
+    },
+    {
+      "name": "ConfigurationFileConfirmUpdateMethodType_InputArguments",
+      "value": 15536
+    }
+  ],
+  "properties": [
+    {
+      "layout": "Type",
+      "name": "LastUpdateTime",
+      "type": "UtcTime"
+    },
+    {
+      "layout": "Type",
+      "name": "CurrentVersion",
+      "type": "VersionTime"
+    },
+    {
+      "layout": "Type",
+      "name": "ActivityTimeout",
+      "type": "Duration"
+    },
+    {
+      "layout": "Type",
+      "name": "SupportedDataType",
+      "type": "NodeId"
+    },
+    {
+      "layout": "ApplicationType",
+      "name": "AvailableNetworks",
+      "type": "String[]"
+    },
+    {
+      "layout": "ApplicationType",
+      "name": "AvailablePorts",
+      "type": "NumericRange"
+    },
+    {
+      "layout": "ApplicationType",
+      "name": "MaxEndpoints",
+      "type": "UInt16"
+    },
+    {
+      "layout": "ApplicationType",
+      "name": "MaxCertificateGroups",
+      "type": "UInt16"
+    },
+    {
+      "layout": "ApplicationType",
+      "name": "SecurityPolicyUris",
+      "type": "UriString[]"
+    },
+    {
+      "layout": "ApplicationType",
+      "name": "UserTokenTypes",
+      "type": "UserTokenPolicy[]"
+    },
+    {
+      "layout": "ApplicationType",
+      "name": "CertificateTypes",
+      "type": "NodeId[]"
+    },
+    {
+      "layout": "ApplicationType",
+      "name": "CertificateGroupPurposes",
+      "type": "NodeId[]"
+    },
+    {
+      "layout": "Declaration",
+      "name": "Size",
+      "type": "UInt64"
+    },
+    {
+      "layout": "Declaration",
+      "name": "Writable",
+      "type": "Boolean"
+    },
+    {
+      "layout": "Declaration",
+      "name": "UserWritable",
+      "type": "Boolean"
+    },
+    {
+      "layout": "Declaration",
+      "name": "OpenCount",
+      "type": "UInt16"
+    },
+    {
+      "layout": "Declaration",
+      "name": "MimeType",
+      "type": "String"
+    },
+    {
+      "layout": "Declaration",
+      "name": "MaxByteStringLength",
+      "type": "UInt32"
+    },
+    {
+      "layout": "Declaration",
+      "name": "LastModifiedTime",
+      "type": "DateTime"
+    },
+    {
+      "layout": "Declaration",
+      "name": "LastUpdateTime",
+      "type": "UtcTime"
+    },
+    {
+      "layout": "Declaration",
+      "name": "CurrentVersion",
+      "type": "VersionTime"
+    },
+    {
+      "layout": "Declaration",
+      "name": "ActivityTimeout",
+      "type": "Duration"
+    },
+    {
+      "layout": "Declaration",
+      "name": "SupportedDataType",
+      "type": "NodeId"
+    },
+    {
+      "layout": "Declaration",
+      "name": "AvailableNetworks",
+      "type": "String[]"
+    },
+    {
+      "layout": "Declaration",
+      "name": "AvailablePorts",
+      "type": "NumericRange"
+    },
+    {
+      "layout": "Declaration",
+      "name": "MaxEndpoints",
+      "type": "UInt16"
+    },
+    {
+      "layout": "Declaration",
+      "name": "MaxCertificateGroups",
+      "type": "UInt16"
+    },
+    {
+      "layout": "Declaration",
+      "name": "SecurityPolicyUris",
+      "type": "UriString[]"
+    },
+    {
+      "layout": "Declaration",
+      "name": "UserTokenTypes",
+      "type": "UserTokenPolicy[]"
+    },
+    {
+      "layout": "Declaration",
+      "name": "CertificateTypes",
+      "type": "NodeId[]"
+    },
+    {
+      "layout": "Declaration",
+      "name": "CertificateGroupPurposes",
+      "type": "NodeId[]"
+    },
+    {
+      "layout": "Instance",
+      "name": "Size",
+      "type": "UInt64"
+    },
+    {
+      "layout": "Instance",
+      "name": "Writable",
+      "type": "Boolean"
+    },
+    {
+      "layout": "Instance",
+      "name": "UserWritable",
+      "type": "Boolean"
+    },
+    {
+      "layout": "Instance",
+      "name": "OpenCount",
+      "type": "UInt16"
+    },
+    {
+      "layout": "Instance",
+      "name": "MimeType",
+      "type": "String"
+    },
+    {
+      "layout": "Instance",
+      "name": "MaxByteStringLength",
+      "type": "UInt32"
+    },
+    {
+      "layout": "Instance",
+      "name": "LastModifiedTime",
+      "type": "DateTime"
+    },
+    {
+      "layout": "Instance",
+      "name": "LastUpdateTime",
+      "type": "UtcTime"
+    },
+    {
+      "layout": "Instance",
+      "name": "CurrentVersion",
+      "type": "VersionTime"
+    },
+    {
+      "layout": "Instance",
+      "name": "ActivityTimeout",
+      "type": "Duration"
+    },
+    {
+      "layout": "Instance",
+      "name": "SupportedDataType",
+      "type": "NodeId"
+    },
+    {
+      "layout": "Instance",
+      "name": "AvailableNetworks",
+      "type": "String[]"
+    },
+    {
+      "layout": "Instance",
+      "name": "AvailablePorts",
+      "type": "NumericRange"
+    },
+    {
+      "layout": "Instance",
+      "name": "MaxEndpoints",
+      "type": "UInt16"
+    },
+    {
+      "layout": "Instance",
+      "name": "MaxCertificateGroups",
+      "type": "UInt16"
+    },
+    {
+      "layout": "Instance",
+      "name": "SecurityPolicyUris",
+      "type": "UriString[]"
+    },
+    {
+      "layout": "Instance",
+      "name": "UserTokenTypes",
+      "type": "UserTokenPolicy[]"
+    },
+    {
+      "layout": "Instance",
+      "name": "CertificateTypes",
+      "type": "NodeId[]"
+    },
+    {
+      "layout": "Instance",
+      "name": "CertificateGroupPurposes",
+      "type": "NodeId[]"
+    }
+  ],
+  "methods": [
+    {
+      "Name": "Open",
+      "Inputs": "Mode.Byte",
+      "Outputs": "FileHandle.UInt32"
+    },
+    {
+      "Name": "Close",
+      "Inputs": "FileHandle.UInt32",
+      "Outputs": ""
+    },
+    {
+      "Name": "Read",
+      "Inputs": "FileHandle.UInt32,Length.Int32",
+      "Outputs": "Data.ByteString"
+    },
+    {
+      "Name": "Write",
+      "Inputs": "FileHandle.UInt32,Data.ByteString",
+      "Outputs": ""
+    },
+    {
+      "Name": "GetPosition",
+      "Inputs": "FileHandle.UInt32",
+      "Outputs": "Position.UInt64"
+    },
+    {
+      "Name": "SetPosition",
+      "Inputs": "FileHandle.UInt32,Position.UInt64",
+      "Outputs": ""
+    },
+    {
+      "Name": "CloseAndUpdate",
+      "Inputs": "FileHandle.UInt32,VersionToUpdate.VersionTime,Targets.ConfigurationUpdateTargetType[],RevertAfterTime.Duration,RestartDelayTime.Duration",
+      "Outputs": "UpdateResults.StatusCode[],NewVersion.VersionTime,UpdateId.Guid"
+    },
+    {
+      "Name": "ConfirmUpdate",
+      "Inputs": "UpdateId.Guid",
+      "Outputs": ""
+    }
+  ]
+}

@@ -4,7 +4,7 @@ using Opc.Ua;
 using Opc.Ua.Server.Historian;
 using Opc.Ua.Server.Historian.InMemory;
 
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>官方历史负载拥有自己的有界内存归档，原始值经标准 HistoryUpdate 写入。</summary>
 internal sealed class ReferenceHistoryModel : IDisposable

@@ -99,7 +99,7 @@ var selected = await UaEndpointSelector.DiscoverAsync(
 以下示例明确选择回环 None，执行 GetEndpoints 后继续完整 Session、批量读写、方法和运行时类型闭环：
 
 ```powershell
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 -- discover-client-roundtrip opc.tcp://127.0.0.1:48493/discovery
+python eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 -- discover-client-roundtrip opc.tcp://127.0.0.1:48493/discovery
 ```
 
 目标框架为 net10.0。已有示例服务器可运行 `discover-client <发现地址> [后继地址 ...]`，地址按给定顺序尝试；最终业务不符合示例模型时失败返回非零，不能只凭选出 URL 打印通过。

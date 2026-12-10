@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\PackNuget.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- 启用本项目的 AOT 兼容性分析和运行时功能配置。 -->
+    <EnableAot>true</EnableAot>
+    <Description>TouchSocket HTTPS Binary and Compact JSON host for the standalone OPC UA server.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- WebSocket 传输复用 Foundation 的 TCP 通道和设备接口。 -->
+    <Using Include="TGateway" />
+    <ProjectReference Include="..\TOpcUa\TOpcUa.csproj" />
+    <PackageReference Include="TouchSocket.Http" Version="$(TouchSocketVersion)" />
+    <InternalsVisibleTo Include="TOpcUa.Tests" />
+  </ItemGroup>
+</Project>

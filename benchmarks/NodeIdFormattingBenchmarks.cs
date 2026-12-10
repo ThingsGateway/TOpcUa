@@ -2,7 +2,7 @@ using System;
 
 using BenchmarkDotNet.Attributes;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>
 /// 比较两侧公开节点文本入口，节点构造与全文等价检查位于计量之外。

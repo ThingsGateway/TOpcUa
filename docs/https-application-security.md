@@ -22,7 +22,7 @@ using System.Net.Http;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
-using TGateway.OpcUa;
+using TOpcUa;
 
 /// <summary>宿主已配置可信TLS及同一客户端叶，UA客户端额外固定服务器应用与自己的签名私钥。</summary>
 static async Task OpenAsync(Uri endpoint, HttpClient http, X509Certificate2 application,
@@ -61,7 +61,7 @@ static async Task OpenAsync(Uri endpoint, HttpClient http, X509Certificate2 appl
 
 ```csharp
 var binding = new UaHttpsTlsBinding(endpoint, tlsServer, tlsClient);
-using var handler = new TGateway.OpcUa.Https.UaTouchSocketHttpHandler(endpoint, new()
+using var handler = new TOpcUa.Https.UaTouchSocketHttpHandler(endpoint, new()
 {
     ClientCertificate = tlsClient,
     ServerCertificateValidation = binding.ValidateServerCertificate
@@ -97,11 +97,11 @@ await client.OpenSessionAsync(token);
 
 ## 可运行例子
 
-证书 SAN 中服务器 URI 为 `urn:TGateway.OpcUa:HttpsSample`，客户端 URI 为 `urn:TGateway.OpcUa:HttpsSampleClient`；服务器叶同时具备服务器用途、签名和 RSA 封装用途，客户端叶具有客户端用途和相应应用私钥。以下示例使用显式本地根，示例不读取 CRL；完整撤销列表由生产宿主在验证器中配置。
+证书 SAN 中服务器 URI 为 `urn:TOpcUa:HttpsSample`，客户端 URI 为 `urn:TOpcUa:HttpsSampleClient`；服务器叶同时具备服务器用途、签名和 RSA 封装用途，客户端叶具有客户端用途和相应应用私钥。以下示例使用显式本地根，示例不读取 CRL；完整撤销列表由生产宿主在验证器中配置。
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.HttpsServer -c Release -f net10.0 -- mutual-tls https://localhost:48443/ua/binary E:/path/server.pfx E:/path/root.der
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- https-mutual-session https://localhost:48443/ua/binary E:/path/client.pfx E:/path/server.der E:/path/root.der
+python -B eng/run_dotnet.py run --project samples/TOpcUa.HttpsServer -c Release -f net10.0 -- mutual-tls https://localhost:48443/ua/binary E:/path/server.pfx E:/path/root.der
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- https-mutual-session https://localhost:48443/ua/binary E:/path/client.pfx E:/path/server.der E:/path/root.der
 ```
 
 PFX 密码可作为各命令最后参数。客户端自动创建、验证和激活应用，实际读取 `ns=1;s=HttpsSampleValue`，重新激活并核对原 Session/Token 和句柄，再加一写入并读回，最后关闭并确认旧句柄拒绝；服务器 Ctrl+C 正常排空。原 None/TLS 命令继续可运行。
@@ -109,8 +109,8 @@ PFX 密码可作为各命令最后参数。客户端自动创建、验证和激�
 增强策略例子共用这组显式证书文件，将服务模式替换为 `enhanced-tls`、客户端模式替换为 `https-enhanced-session`：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.HttpsServer -c Release -f net10.0 -- enhanced-tls https://localhost:48443/ua/binary E:/path/server.pfx E:/path/root.der
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- https-enhanced-session https://localhost:48443/ua/binary E:/path/client.pfx E:/path/server.der E:/path/root.der
+python -B eng/run_dotnet.py run --project samples/TOpcUa.HttpsServer -c Release -f net10.0 -- enhanced-tls https://localhost:48443/ua/binary E:/path/server.pfx E:/path/root.der
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- https-enhanced-session https://localhost:48443/ua/binary E:/path/client.pfx E:/path/server.der E:/path/root.der
 ```
 
 使用Sign模式时，经典服务/客户端命令分别为`sign-tls`和`https-sign-session`；增强命令分别为`enhanced-sign-tls`和`https-enhanced-sign-session`。其余参数、TLS和应用证书要求相同，客户端额外打印实际`Sign`模式并核对准确广告。

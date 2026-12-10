@@ -2,7 +2,7 @@ using System;
 using System.Buffers;
 using System.IO;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>为官方解码器提供同一分段输入，包装对象与读取成本均属于每次解码操作。</summary>
 internal sealed class BenchmarkSequenceStream : Stream

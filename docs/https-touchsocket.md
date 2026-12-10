@@ -1,6 +1,6 @@
 # TouchSocket HTTP 客户端与服务端
 
-网络实现位于可选 `TGateway.OpcUa.Https`，依赖 `TouchSocket.Http 4.3.11`。客户端 `UaTouchSocketHttpHandler` 作为宿主 `HttpClient` 的消息处理器执行实际 TCP/TLS/HTTP；服务端 `UaHttpsService`、`UaHttpsSessionClient` 和 `UaHttpsEndpoint` 使用原生 HTTP 插件。核心 `UaHttpsTransport`、`UaHttpsClient` 继续复用源生成 Binary/JSON、Session 和业务运行时。当前示例不使用 `SocketsHttpHandler` 或 ASP.NET。
+网络实现位于可选 `TOpcUa.Https`，依赖 `TouchSocket.Http 4.3.11`。客户端 `UaTouchSocketHttpHandler` 作为宿主 `HttpClient` 的消息处理器执行实际 TCP/TLS/HTTP；服务端 `UaHttpsService`、`UaHttpsSessionClient` 和 `UaHttpsEndpoint` 使用原生 HTTP 插件。核心 `UaHttpsTransport`、`UaHttpsClient` 继续复用源生成 Binary/JSON、Session 和业务运行时。当前示例不使用 `SocketsHttpHandler` 或 ASP.NET。
 
 客户端固定完整 HTTPS 端点，仅发送带明确长度的 POST。`MaximumConnections` 限制连接槽，等待包含在上层期限内。响应头返回后仍持有连接，完整正文消费并释放才复用；提前释放、取消、失败和停止均销毁连接。禁止自动重定向及错误重发，收到 307 原样返回。`HttpClient` 是消息生命周期入口，网络完全由 TouchSocket 执行。处理器不实现代理、HTTP/2 或不定长请求上传；UA 源生成正文始终具有明确长度。
 

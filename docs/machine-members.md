@@ -1,6 +1,6 @@
 # 状态机的普通类型成员与组件机器
 
-有限状态机与 Programs 的普通业务对象会展开真实 ObjectType、VariableType 的继承成员。普通组件中声明的有限状态机拥有独立状态，使用同一所有权组安装和卸载。可运行入口为 [SampleMachineMembers.cs](../samples/TGateway.OpcUa.QuickStart/SampleMachineMembers.cs)，基础合同见[状态机](state-machines.md)、[Programs](programs.md)。
+有限状态机与 Programs 的普通业务对象会展开真实 ObjectType、VariableType 的继承成员。普通组件中声明的有限状态机拥有独立状态，使用同一所有权组安装和卸载。可运行入口为 [SampleMachineMembers.cs](../samples/TOpcUa.QuickStart/SampleMachineMembers.cs)，基础合同见[状态机](state-machines.md)、[Programs](programs.md)。
 
 ## 普通类型成员
 
@@ -54,15 +54,15 @@ program.Remove();
 在项目根目录运行：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- machine-members-roundtrip opc.tcp://127.0.0.1:48541/members
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- machine-members-roundtrip opc.tcp://127.0.0.1:48541/members
 ```
 
 示例创建两个相同类型的组件，真实 TCP 写入 First.Target 并核对 Second.Target 保持默认值，调用继承方法且省略可选尾参数，再写入 First.Controller 的联锁并调用类型原因方法。最后核对另一控制器未启动，外层程序仍为 Running，最后程序控制诊断仍为 Start。
 
-独立组件程序例子为 [SampleComponentPrograms.cs](../samples/TGateway.OpcUa.QuickStart/SampleComponentPrograms.cs)：
+独立组件程序例子为 [SampleComponentPrograms.cs](../samples/TOpcUa.QuickStart/SampleComponentPrograms.cs)：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- component-programs-roundtrip opc.tcp://127.0.0.1:48544/components
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- component-programs-roundtrip opc.tcp://127.0.0.1:48544/components
 ```
 
 例子通过源生成 `UaProgramClient` 控制三个内嵌程序，TCP读取诊断和最终结果，客户端删除第一个后继续运行第二个，再验证第三个自动删除且容器仍存活。第二个 Reset 后保留结果，最后移除原容器并核对全部目录归零。

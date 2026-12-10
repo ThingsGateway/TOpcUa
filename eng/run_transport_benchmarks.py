@@ -481,7 +481,7 @@ def run():
                     expected = scratch / "reference/bin" / path.stem / "Release/net10.0" / path.name
                     if not expected.is_file() or fingerprint(path)["sha256"] != fingerprint(expected)["sha256"]:
                         raise ValueError("The official host resolved a different reference assembly: " + path.name)
-                if any(frozen.glob("TGateway.*.dll")):
+                if any(frozen.glob("TOpcUa*.dll")) or any(frozen.glob("TGateway.*.dll")):
                     raise ValueError("The official standalone host unexpectedly depends on the new runtime.")
             record["commands"][owner] = [str(frozen / (name + ".exe"))] if args.runtime == "Aot" else [dotnet, "exec", str(frozen / (name + ".dll"))]
         pki = None

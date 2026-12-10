@@ -1,6 +1,6 @@
 # TouchSocket HTTPS 服务端
 
-`UaServer.CreateHttpsTransportAsync` 初始化独立运行时并返回 `UaHttpsServerTransport`。项目 `TGateway.OpcUa.Https` 使用 `TouchSocket.Http 4.3.11`：`UaHttpsService` 拥有真实 HTTP/TLS 连接，`UaHttpsEndpoint` 作为原生 `IHttpPlugin` 处理 Binary 或 Compact JSON。库、示例和当前测试均不依赖 ASP.NET Core。
+`UaServer.CreateHttpsTransportAsync` 初始化独立运行时并返回 `UaHttpsServerTransport`。项目 `TOpcUa.Https` 使用 `TouchSocket.Http 4.3.11`：`UaHttpsService` 拥有真实 HTTP/TLS 连接，`UaHttpsEndpoint` 作为原生 `IHttpPlugin` 处理 Binary 或 Compact JSON。库、示例和当前测试均不依赖 ASP.NET Core。
 
 原始头部预算、重复字段、严格分块分帧及客户端连接池见[TouchSocket合同](https-touchsocket.md)；JSON及业务模型用法见[Compact JSON](https-json.md)。
 
@@ -15,8 +15,8 @@ HTTPS 与 TCP 使用同一源生成服务分派、AddressSpace、Session 目录�
 ```csharp
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
-using TGateway.OpcUa;
-using TGateway.OpcUa.Https;
+using TOpcUa;
+using TOpcUa.Https;
 using TouchSocket.Core;
 
 /// <summary>显式借用TLS证书并等待调用方停止，先排空UA业务，再停止所属TouchSocket监听。</summary>
@@ -39,7 +39,7 @@ static async System.Threading.Tasks.Task RunAsync(X509Certificate2 certificate, 
 }
 ```
 
-完整网络宿主及 `https-session` 显式 Session 读写/关闭例子见 [TouchSocket 例子](../samples/TGateway.OpcUa.HttpsServer/README.md)。记录早期宿主候选；不能将其改写为当前 TouchSocket 的验证结果。入口在正文读取前检查真实 TLS、POST、完整路径和查询、固定媒体类型与单一安全策略头；不匹配返回 HTTP 400/405/404/415，不重定向。路径和查询使用 TouchSocket 解析后的完整 URL 与发布地址的 URI 解码值作序数比较，不按查询字典、Host 或消息内 EndpointUrl 选择入口。`X-Forwarded-Proto` 不能把明文监听变成 TLS 身份。
+完整网络宿主及 `https-session` 显式 Session 读写/关闭例子见 [TouchSocket 例子](../samples/TOpcUa.HttpsServer/README.md)。记录早期宿主候选；不能将其改写为当前 TouchSocket 的验证结果。入口在正文读取前检查真实 TLS、POST、完整路径和查询、固定媒体类型与单一安全策略头；不匹配返回 HTTP 400/405/404/415，不重定向。路径和查询使用 TouchSocket 解析后的完整 URL 与发布地址的 URI 解码值作序数比较，不按查询字典、Host 或消息内 EndpointUrl 选择入口。`X-Forwarded-Proto` 不能把明文监听变成 TLS 身份。
 
 `ProcessAsync` 是共用的有界协议入口，当前网络宿主统一使用 TouchSocket。`UaHttpRequestStream` 直接调用请求的异步读取，不使用 `GetContentAsync` 整包缓存；响应在借用期间写入 TouchSocket 的发送管线。服务编解码仍来自源生成目录，不扫描程序集或运行时生成类型。
 

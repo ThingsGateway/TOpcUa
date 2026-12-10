@@ -6,7 +6,7 @@ using Opc.Ua;
 using Opc.Ua.Identity;
 using Opc.Ua.Server;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>
 /// 在完整官方用户证书认证器外核对本批精确叶身份，保留官方信任验证与凭据有效期语义。

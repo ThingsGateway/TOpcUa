@@ -7,7 +7,7 @@ using Opc.Ua;
 using Opc.Ua.Configuration;
 using Opc.Ua.Server;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>
 /// 使用冻结官方服务端及独立测试模型提供反向互操作端点，不引用新驱动的协议实现。
@@ -24,14 +24,14 @@ internal static class OfficialServer
         var telemetry = new ReferenceTelemetry();
         await using var application = new ApplicationInstance(telemetry)
         {
-            ApplicationName = "TGateway.OpcUa.ReferenceServer",
+            ApplicationName = "TOpcUa.ReferenceServer",
             ApplicationType = ApplicationType.Server
         };
         var certificates = mode == MessageSecurityMode.None ? ApplicationConfigurationBuilder.CreateDefaultApplicationCertificates(
-            "CN=TGateway.OpcUa.ReferenceServer, DC=localhost", CertificateStoreType.Directory, pkiRoot)
-            : Program.SecurityIdentifiers(pkiRoot, "TGateway.OpcUa.SecureServer");
-        var builder = application.Build(mode == MessageSecurityMode.None ? "urn:TGateway.OpcUa:ReferenceServer" : Program.SecureServerUri,
-            "urn:TGateway.OpcUa:Interop").AsServer(new[] { endpoint }).AddUnsecurePolicyNone();
+            "CN=TOpcUa.ReferenceServer, DC=localhost", CertificateStoreType.Directory, pkiRoot)
+            : Program.SecurityIdentifiers(pkiRoot, "TOpcUa.SecureServer");
+        var builder = application.Build(mode == MessageSecurityMode.None ? "urn:TOpcUa:ReferenceServer" : Program.SecureServerUri,
+            "urn:TOpcUa:Interop").AsServer(new[] { endpoint }).AddUnsecurePolicyNone();
         if (mode != MessageSecurityMode.None)
             builder.AddPolicy(mode, policyUri);
         if (OfficialUserNames.Enabled)

@@ -4,7 +4,7 @@ using System.Buffers;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Configs;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>
 /// 对照批量数据值的 Binary 编解码，包含 UInt64、品质、双时标与皮秒，避免只测裸数值数组。

@@ -1,4 +1,4 @@
-namespace TGateway.OpcUa.AllocationProbe;
+namespace TOpcUa.AllocationProbe;
 
 /// <summary>保存采集器实际观察到的分配和GC，权重总量不表示精确对象数量或业务分配量。</summary>
 internal sealed record AllocationTraceReport(int? ProcessId, string Source, int EventsLost, long EventCount,

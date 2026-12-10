@@ -4,7 +4,7 @@ using System.Globalization;
 
 using BenchmarkDotNet.Attributes;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>分别测量报文内重复、跨报文稳定值和持续变化文本，避免把固定输入的缓存命中视为全部解码成本。</summary>
 [MemoryDiagnoser]

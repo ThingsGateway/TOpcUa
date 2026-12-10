@@ -1,6 +1,6 @@
 # TouchSocket 原生 WebSocket
 
-WebSocket 位于可选项目 `TGateway.OpcUa.Https`，目标为 `net10.0`，依赖 `TouchSocket.Http 4.3.11`。TLS、HTTP 升级、帧编码与解析、方向掩码和实际收发均使用 TouchSocket 原生 API。驱动在同一读管线上检查分配前限额，负责 UA 消息边界、服务关联和生命周期。客户端不创建 `HttpClient` 或额外 TCP 连接。
+WebSocket 位于可选项目 `TOpcUa.Https`，目标为 `net10.0`，依赖 `TouchSocket.Http 4.3.11`。TLS、HTTP 升级、帧编码与解析、方向掩码和实际收发均使用 TouchSocket 原生 API。驱动在同一读管线上检查分配前限额，负责 UA 消息边界、服务关联和生命周期。客户端不创建 `HttpClient` 或额外 TCP 连接。
 
 | 子协议 | 正文与安全 | 客户端 | 服务端入口 |
 | --- | --- | --- | --- |
@@ -16,8 +16,8 @@ JSON 服务器使用下面的入口；`tlsCertificate` 和 `token` 由宿主提�
 
 ```csharp
 using System.Net;
-using TGateway.OpcUa;
-using TGateway.OpcUa.Https;
+using TOpcUa;
+using TOpcUa.Https;
 using TouchSocket.Core;
 
 const string endpoint = "wss://localhost:48495/ua";
@@ -88,8 +88,8 @@ UACP 沿用原取消语义。UAJSON 取消独占请求连接，服务端取消�
 准备含 `localhost` / 回环 SAN 的 `tls.pfx` 和对应 `root.der`，在项目目录两个终端执行：
 
 ```powershell
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.HttpsServer -c Release -- wss-uacp wss://localhost:48495/ua <tls.pfx>
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -- wss-uacp-client wss://localhost:48495/ua <root.der>
+python eng/run_dotnet.py run --project samples/TOpcUa.HttpsServer -c Release -- wss-uacp wss://localhost:48495/ua <tls.pfx>
+python eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -- wss-uacp-client wss://localhost:48495/ua <root.der>
 ```
 
 分别替换为 `wss-json` / `wss-json-client` 或 `wss-openapi` / `wss-openapi-client` 可运行其它映射。每次重启服务器恢复初值；客户端校验 42→43、再读取、关闭和旧捕获拒绝，JSON 还校验原会话再激活。成功返回零，服务器用 Ctrl+C 排空；重定向输入时写入一行或关闭输入也会正常停止。
@@ -97,7 +97,7 @@ python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Rele
 反向示例在有限期限内启动两个真实 TLS 入口，校验断线后恢复原 Session 和已写值：
 
 ```powershell
-python eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -- wss-reverse-roundtrip wss://localhost:48495/ua wss://localhost:48496/reverse <tls.pfx> <root.der>
+python eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -- wss-reverse-roundtrip wss://localhost:48495/ua wss://localhost:48496/reverse <tls.pfx> <root.der>
 ```
 
-源码见 [SampleWebSocket](../samples/TGateway.OpcUa.QuickStart/SampleWebSocket.cs)、[SampleWebSocketReverse](../samples/TGateway.OpcUa.QuickStart/SampleWebSocketReverse.cs) 和 [独立 TLS 服务器](../samples/TGateway.OpcUa.HttpsServer/Program.cs)。
+源码见 [SampleWebSocket](../samples/TOpcUa.QuickStart/SampleWebSocket.cs)、[SampleWebSocketReverse](../samples/TOpcUa.QuickStart/SampleWebSocketReverse.cs) 和 [独立 TLS 服务器](../samples/TOpcUa.HttpsServer/Program.cs)。

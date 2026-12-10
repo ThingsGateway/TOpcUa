@@ -7,7 +7,7 @@ using Opc.Ua;
 using Opc.Ua.Server;
 using Opc.Ua.Server.Historian;
 
-namespace TGateway.OpcUa.TransportBenchmarks;
+namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>使用官方异步节点管理器实现独立业务图和方法，保持真实标准服务器请求路径。</summary>
 internal sealed class ReferenceModel : AsyncCustomNodeManager

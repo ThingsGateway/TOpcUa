@@ -21,8 +21,8 @@
 在项目根运行完整例子，使用新的证书目录：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- security-pki ./sample-output/configuration-audit-example/pki
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- configuration-audit-roundtrip opc.tcp://127.0.0.1:48564/audit SignAndEncrypt ./sample-output/configuration-audit-example/pki
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- security-pki ./sample-output/configuration-audit-example/pki
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- configuration-audit-roundtrip opc.tcp://127.0.0.1:48564/audit SignAndEncrypt ./sample-output/configuration-audit-example/pki
 ```
 
-[示例源码](../samples/TGateway.OpcUa.QuickStart/SampleConfigurationAudit.cs)展示真实订阅、暂存无生效事件、取消、证书与目录组合提交、准确关联、专用字段及新证书连接。目标框架为 net10.0，支持可选策略参数。
+[示例源码](../samples/TOpcUa.QuickStart/SampleConfigurationAudit.cs)展示真实订阅、暂存无生效事件、取消、证书与目录组合提交、准确关联、专用字段及新证书连接。目标框架为 net10.0，支持可选策略参数。

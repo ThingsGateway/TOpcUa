@@ -48,7 +48,7 @@ node.UpdateValue(new Telemetry { Sequence = 42, Samples = Array.Empty<double>() 
 
 可选引用字段设置 `PresenceMember = nameof(HasLabel)`，对应公开可读的 Boolean，区分缺失与存在的 null。可空数值未指定存在成员时由 HasValue 决定存在性。Union 设置 UInt32 `UnionSelectorMember`，零为空，一基编号对应字段顺序。未选分支和缺失可选字段的 getter 不执行；这些控制成员不作为独立线字段。
 
-具体 class 的 getter 必须公开可读。私有、文件局部类型、任意 object、未启用的嵌套 class 或不能准确投影的占位字段产生 `TGUA002`，不输出部分模型。抽象父类只提供继承描述，根 class 值必须非 null。
+具体 class 的 getter 必须公开可读。私有、文件局部类型、任意 object、未启用的嵌套 class 或不能准确投影的占位字段产生 `TOPCUA002`，不输出部分模型。抽象父类只提供继承描述，根 class 值必须非 null。
 
 ## JsonNode / JsonObject
 
@@ -114,10 +114,10 @@ if (status != UaStatusCodes.Good)
 
 通过 `ValueReader` 或 `ContextValueReader` 从外部实时取值的节点，只允许更新展示和访问位；声明或当前值更新返回 `BadNotSupported`。这些节点的正文由供值者维护，不能通过修改内部缓存替代外部值。
 
-完整示例为 [SampleNodeMetadata.cs](../samples/TGateway.OpcUa.QuickStart/SampleNodeMetadata.cs)，依次发布 Double 标量和 Int32 数组，保留同一监控项：
+完整示例为 [SampleNodeMetadata.cs](../samples/TOpcUa.QuickStart/SampleNodeMetadata.cs)，依次发布 Double 标量和 Int32 数组，保留同一监控项：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- node-metadata-roundtrip opc.tcp://127.0.0.1:48551/metadata
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- node-metadata-roundtrip opc.tcp://127.0.0.1:48551/metadata
 ```
 
 转换完整成功后才发布。失败保留原值；提交时在节点锁内复核节点未退役、DataType 和 ValueRank。同 NodeId 的后继实例不会接收旧实例的迟到更新。已有 `UpdateValue(UaDataValue)` 仍保留其显式宿主入口合同。
@@ -130,8 +130,8 @@ JsonNode 绑定固定注册表描述器代次，清空或换代后旧绑定拒�
 
 ## 可运行例子
 
-完整入口为[Telemetry](../samples/TGateway.OpcUa.QuickStart/Telemetry.cs)及[SampleNodeValues](../samples/TGateway.OpcUa.QuickStart/SampleNodeValues.cs)。关闭 JSON 反射后，通过真实 TCP 独立发现、读取和订阅结构值，并验证错误保持与后继恢复：
+完整入口为[Telemetry](../samples/TOpcUa.QuickStart/Telemetry.cs)及[SampleNodeValues](../samples/TOpcUa.QuickStart/SampleNodeValues.cs)。关闭 JSON 反射后，通过真实 TCP 独立发现、读取和订阅结构值，并验证错误保持与后继恢复：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- node-values-roundtrip opc.tcp://127.0.0.1:48549/values
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- node-values-roundtrip opc.tcp://127.0.0.1:48549/values
 ```

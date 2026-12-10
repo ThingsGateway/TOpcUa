@@ -10,7 +10,7 @@ using Opc.Ua.Bindings;
 
 using OfficialCertificate = Opc.Ua.Security.Certificates.Certificate;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>
 /// 使用官方服务模型、通道与独立 BCL 签名检查新服务器的会话关闭、到期、旧认证拒绝及同通道重建。
@@ -130,7 +130,7 @@ internal static class OfficialSessionLifecycle
         var created = (CreateSessionResponse)await channel.SendRequestAsync(new CreateSessionRequest
         {
             RequestHeader = Header(default, 1),
-            ClientDescription = new ApplicationDescription { ApplicationUri = clientCertificate == null ? "urn:TGateway.OpcUa:OfficialInterop" : Program.SecureClientUri,
+            ClientDescription = new ApplicationDescription { ApplicationUri = clientCertificate == null ? "urn:TOpcUa:OfficialInterop" : Program.SecureClientUri,
                 ApplicationType = ApplicationType.Client },
             EndpointUrl = endpoint,
             SessionName = "OfficialSessionLifecycle",

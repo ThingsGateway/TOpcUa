@@ -1,7 +1,7 @@
 using System;
 using System.Threading;
 
-namespace TGateway.OpcUa.Verification;
+namespace TOpcUa.Verification;
 
 /// <summary>
 /// 安全期限验收独占的可推进单调时钟，同时提供固定证书有效期内的 UTC 时间。

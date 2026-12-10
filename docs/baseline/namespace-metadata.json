@@ -1,0 +1,144 @@
+{
+  "referenceCommit": "d6fa31bd32b222888396264408e3563f395b2603",
+  "codeImported": false,
+  "inputs": [
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.xml",
+      "sha256": "2b15959259863f0368431d74482e21c88109f04a7766b6fd4815da3f644eb1da"
+    },
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.csv",
+      "sha256": "ca987ff2afdcaaf12a42c849bc31e396ee10de2d0b364b08f1531525cba2fee1"
+    }
+  ],
+  "declaration": "schema/NamespaceMetadata.xml",
+  "declarationSha256": "9fca218127b916f14110a261f3102f0db958f2256d60c5c8f9595afd631eddb0",
+  "fields": [
+    {
+      "Name": "NamespaceUri",
+      "Type": "String",
+      "Rank": "Scalar",
+      "Optional": "false"
+    },
+    {
+      "Name": "NamespaceVersion",
+      "Type": "String",
+      "Rank": "Scalar",
+      "Optional": "false"
+    },
+    {
+      "Name": "NamespacePublicationDate",
+      "Type": "DateTime",
+      "Rank": "Scalar",
+      "Optional": "false"
+    },
+    {
+      "Name": "IsNamespaceSubset",
+      "Type": "Boolean",
+      "Rank": "Scalar",
+      "Optional": "false"
+    },
+    {
+      "Name": "StaticNodeIdTypes",
+      "Type": "IdType",
+      "Rank": "OneDimension",
+      "Optional": "false"
+    },
+    {
+      "Name": "StaticNumericNodeIdRange",
+      "Type": "NumericRange",
+      "Rank": "OneDimension",
+      "Optional": "false"
+    },
+    {
+      "Name": "StaticStringNodeIdPattern",
+      "Type": "String",
+      "Rank": "Scalar",
+      "Optional": "false"
+    },
+    {
+      "Name": "DefaultRolePermissions",
+      "Type": "RolePermissionType",
+      "Rank": "OneDimension",
+      "Optional": "true"
+    },
+    {
+      "Name": "DefaultUserRolePermissions",
+      "Type": "RolePermissionType",
+      "Rank": "OneDimension",
+      "Optional": "true"
+    },
+    {
+      "Name": "DefaultAccessRestrictions",
+      "Type": "AccessRestrictionType",
+      "Rank": "Scalar",
+      "Optional": "true"
+    },
+    {
+      "Name": "ConfigurationVersion",
+      "Type": "VersionTime",
+      "Rank": "Scalar",
+      "Optional": "true"
+    },
+    {
+      "Name": "ModelVersion",
+      "Type": "SemanticVersionString",
+      "Rank": "Scalar",
+      "Optional": "true"
+    }
+  ],
+  "namespaceFile": {
+    "type": "AddressSpaceFileType",
+    "optional": true
+  },
+  "exportMethod": {
+    "name": "ExportNamespace",
+    "inputs": [],
+    "outputs": []
+  },
+  "identities": {
+    "NamespaceMetadataType": 11616,
+    "NamespacesType": 11645,
+    "NamespacesType_NamespaceIdentifier_Placeholder": 11646,
+    "Server_Namespaces": 11715,
+    "OPCUANamespaceMetadata": 15957,
+    "AddressSpaceFileType": 11595,
+    "AddressSpaceFileType_ExportNamespace": 11615,
+    "NamespaceMetadataType_NamespaceUri": 11617,
+    "NamespacesType_NamespaceIdentifier_Placeholder_NamespaceUri": 11647,
+    "OPCUANamespaceMetadata_NamespaceUri": 15958,
+    "NamespaceMetadataType_NamespaceVersion": 11618,
+    "NamespacesType_NamespaceIdentifier_Placeholder_NamespaceVersion": 11648,
+    "OPCUANamespaceMetadata_NamespaceVersion": 15959,
+    "NamespaceMetadataType_NamespacePublicationDate": 11619,
+    "NamespacesType_NamespaceIdentifier_Placeholder_NamespacePublicationDate": 11649,
+    "OPCUANamespaceMetadata_NamespacePublicationDate": 15960,
+    "NamespaceMetadataType_IsNamespaceSubset": 11620,
+    "NamespacesType_NamespaceIdentifier_Placeholder_IsNamespaceSubset": 11650,
+    "OPCUANamespaceMetadata_IsNamespaceSubset": 15961,
+    "NamespaceMetadataType_StaticNodeIdTypes": 11621,
+    "NamespacesType_NamespaceIdentifier_Placeholder_StaticNodeIdTypes": 11651,
+    "OPCUANamespaceMetadata_StaticNodeIdTypes": 15962,
+    "NamespaceMetadataType_StaticNumericNodeIdRange": 11622,
+    "NamespacesType_NamespaceIdentifier_Placeholder_StaticNumericNodeIdRange": 11652,
+    "OPCUANamespaceMetadata_StaticNumericNodeIdRange": 15963,
+    "NamespaceMetadataType_StaticStringNodeIdPattern": 11623,
+    "NamespacesType_NamespaceIdentifier_Placeholder_StaticStringNodeIdPattern": 11653,
+    "OPCUANamespaceMetadata_StaticStringNodeIdPattern": 15964,
+    "NamespaceMetadataType_DefaultRolePermissions": 16137,
+    "NamespacesType_NamespaceIdentifier_Placeholder_DefaultRolePermissions": 16140,
+    "OPCUANamespaceMetadata_DefaultRolePermissions": 16134,
+    "NamespaceMetadataType_DefaultUserRolePermissions": 16138,
+    "NamespacesType_NamespaceIdentifier_Placeholder_DefaultUserRolePermissions": 16141,
+    "OPCUANamespaceMetadata_DefaultUserRolePermissions": 16135,
+    "NamespaceMetadataType_DefaultAccessRestrictions": 16139,
+    "NamespacesType_NamespaceIdentifier_Placeholder_DefaultAccessRestrictions": 16142,
+    "OPCUANamespaceMetadata_DefaultAccessRestrictions": 16136,
+    "NamespaceMetadataType_ConfigurationVersion": 25267,
+    "NamespacesType_NamespaceIdentifier_Placeholder_ConfigurationVersion": 25268,
+    "OPCUANamespaceMetadata_ConfigurationVersion": 25266,
+    "NamespaceMetadataType_ModelVersion": 32419,
+    "NamespacesType_NamespaceIdentifier_Placeholder_ModelVersion": 32420,
+    "OPCUANamespaceMetadata_ModelVersion": 32408
+  }
+}

@@ -8,7 +8,7 @@ using Opc.Ua;
 using Opc.Ua.Client.Subscriptions;
 using Opc.Ua.Client.Subscriptions.MonitoredItems;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>只由官方自动Publish泵回调写入观测，标量在回调内复制，不保留可回收通知容器。</summary>
 internal sealed class OfficialSubscriptionObserver : ISubscriptionNotificationHandler

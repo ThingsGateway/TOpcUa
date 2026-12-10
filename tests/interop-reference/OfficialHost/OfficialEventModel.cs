@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 
 using Opc.Ua;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>官方宿主独立发布可订阅事件源和触发方法，使用官方BaseEventState产生真实事件。</summary>
 internal static class OfficialEventModel

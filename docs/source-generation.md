@@ -1,12 +1,12 @@
 # 业务模型源生成
 
-Part 12 配置文件同样由静态声明生成：`schema/ConfigurationFile.xml` 提供104项具名身份、50个布局属性和八个完整方法合同，诊断 `TGUA071` 对缺失、冲突和非法输入整批拒绝。`UABinaryFileDataType` 及类型说明依赖由协议生成器提供 Binary/JSON/XML codec；示例持久日志也显式使用 System.Text.Json 源生成上下文，不开启 JSON 反射。用法见[配置文件](configuration-file.md)，标准合同由 `eng/verify_configuration_file.py` 独立核对冻结声明。
+Part 12 配置文件同样由静态声明生成：`schema/ConfigurationFile.xml` 提供104项具名身份、50个布局属性和八个完整方法合同，诊断 `TOPCUA071` 对缺失、冲突和非法输入整批拒绝。`UABinaryFileDataType` 及类型说明依赖由协议生成器提供 Binary/JSON/XML codec；示例持久日志也显式使用 System.Text.Json 源生成上下文，不开启 JSON 反射。用法见[配置文件](configuration-file.md)，标准合同由 `eng/verify_configuration_file.py` 独立核对冻结声明。
 
 标准 WebApi 同样在编译期生成：28 路由完整目录、八路由 Sessionless 子集，以及各自的最小和详细 OpenAPI 文档共用协议模型。详细文档包含标准结构、枚举、继承字段和 Compact 内置形状，根服务通过组件引用确定类型；运行时只选择只读 UTF8 数据，宿主显式公开文档时复制一次，不执行 schema 反射或 JSON 裁剪。配置见 [WebApi](webapi.md) 和 [Sessionless](sessionless.md)。
 
 业务 NodeSet2、BSD 和显式 C# 声明在编译时生成 URI 绑定类、不可变描述器、类型化字段、枚举和直接 Binary、JSON、XML codec。运行时不读取原始模型 XML，不扫描程序集，也不创建动态 CLR 类型。三个输入入口共享同一模型图校验和代码发射器，标准协议与业务模型也共用内置类型编码映射。
 
-现有独立可运行示例为 [Validation](../samples/TGateway.OpcUa.Validation/SampleGeneratedModel.cs)，模型输入为 [Generated.NodeSet2.xml](../samples/TGateway.OpcUa.Validation/Generated.NodeSet2.xml)。示例启动真实 Foundation TCP Server，Client 读取 NamespaceArray 后绑定模型，读改写 `MeasurementValue`，并使用在线类型发现器核对相同正文。示例检查 UInt64 极值、可选字段缺失与显式 null、数组空与 null。
+现有独立可运行示例为 [Validation](../samples/TOpcUa.Validation/SampleGeneratedModel.cs)，模型输入为 [Generated.NodeSet2.xml](../samples/TOpcUa.Validation/Generated.NodeSet2.xml)。示例启动真实 Foundation TCP Server，Client 读取 NamespaceArray 后绑定模型，读改写 `MeasurementValue`，并使用在线类型发现器核对相同正文。示例检查 UInt64 极值、可选字段缺失与显式 null、数组空与 null。
 
 ## 配置编译输入
 
@@ -14,8 +14,8 @@ Part 12 配置文件同样由静态声明生成：`schema/ConfigurationFile.xml`
 
 ```xml
 <ItemGroup>
-  <ProjectReference Include="../src/TGateway.OpcUa/TGateway.OpcUa.csproj" />
-  <ProjectReference Include="../src/TGateway.OpcUa.Generators/TGateway.OpcUa.Generators.csproj"
+  <ProjectReference Include="../src/TOpcUa/TOpcUa.csproj" />
+  <ProjectReference Include="../src/TOpcUa.Generators/TOpcUa.Generators.csproj"
                     OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="UaModelNamespace" />
   <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="UaModelName" />
@@ -24,7 +24,7 @@ Part 12 配置文件同样由静态声明生成：`schema/ConfigurationFile.xml`
 </ItemGroup>
 ```
 
-路径按消费者项目位置调整。默认命名空间为 `TGateway.OpcUa.Models`，默认类名为文件名去除 `.NodeSet2.xml`、替换非法文件名字符后加 `Model`。显式公开名称不会被静默改名；非法名称、成员冲突和错误模型统一产生构建错误 `TGUA002`，整批输入不输出部分模型。
+路径按消费者项目位置调整。默认命名空间为 `TOpcUa.Models`，默认类名为文件名去除 `.NodeSet2.xml`、替换非法文件名字符后加 `Model`。显式公开名称不会被静默改名；非法名称、成员冲突和错误模型统一产生构建错误 `TOPCUA002`，整批输入不输出部分模型。
 
 ## BSD 输入
 
@@ -36,16 +36,16 @@ BSD 提供线布局，NodeSet 提供 DataType、父类型和 Default Binary 的�
 <AdditionalFiles Include="Legacy.bsd" />
 ```
 
-实际输入和完整 TCP 用例见 [Legacy.NodeSet2.xml](../samples/TGateway.OpcUa.Validation/Legacy.NodeSet2.xml)、[Legacy.bsd](../samples/TGateway.OpcUa.Validation/Legacy.bsd) 和 [SampleBinaryModel](../samples/TGateway.OpcUa.Validation/SampleBinaryModel.cs)。文件支持跨 URI 导入、普通结构继承、相邻 Int32 长度的一维数组、32 位存在掩码、连续一基 Union，以及有符号 8/16/32/64 位枚举。生成枚举保留原始宽度与未知数值。所有依赖文件须在同一次编译中提供；Import.Location 不读取本地文件或网络。
+实际输入和完整 TCP 用例见 [Legacy.NodeSet2.xml](../samples/TOpcUa.Validation/Legacy.NodeSet2.xml)、[Legacy.bsd](../samples/TOpcUa.Validation/Legacy.bsd) 和 [SampleBinaryModel](../samples/TOpcUa.Validation/SampleBinaryModel.cs)。文件支持跨 URI 导入、普通结构继承、相邻 Int32 长度的一维数组、32 位存在掩码、连续一基 Union，以及有符号 8/16/32/64 位枚举。生成枚举保留原始宽度与未知数值。所有依赖文件须在同一次编译中提供；Import.Location 不读取本地文件或网络。
 
-NodeSet Definition 与 BSD 同时声明一个类型时，字段身份、顺序、秩、存在位、Union 和枚举数值必须一致。BSD 的固定长度数组、任意 bit 布局、非小端、非连续 Union、无身份类型和 `IsOptionSet=true` 不会静默转换；当前返回 TGUA002。整数/结构 OptionSet 使用现代 NodeSet Definition。DTD、外部实体、重复声明、超量字符/类型/字段和过深 XML 同样拒绝，不输出半批模型。旧版 BSD 数值声明和标准枚举的当前边界。
+NodeSet Definition 与 BSD 同时声明一个类型时，字段身份、顺序、秩、存在位、Union 和枚举数值必须一致。BSD 的固定长度数组、任意 bit 布局、非小端、非连续 Union、无身份类型和 `IsOptionSet=true` 不会静默转换；当前返回 TOPCUA002。整数/结构 OptionSet 使用现代 NodeSet Definition。DTD、外部实体、重复声明、超量字符/类型/字段和过深 XML 同样拒绝，不输出半批模型。旧版 BSD 数值声明和标准枚举的当前边界。
 
 ## C# 声明输入
 
 项目引用同一运行时库和 analyzer 后，C# 声明无需加入 AdditionalFiles：
 
 ```csharp
-using TGateway.OpcUa;
+using TOpcUa;
 
 namespace MyApp.Declarations;
 
@@ -79,9 +79,9 @@ public sealed class MeasurementSchema
 
 声明类用于描述协议，默认读写使用生成的 `MyApp.Models.PlantModel.MeasurementValue`。其字段、`HasLabel`、`EncodeMeasurement`、`DecodeMeasurement`、`DeepClone` 与 `ContentEquals` 入口与 NodeSet 输入相同。需要直接使用原始业务class时设置 `GenerateClassBinding = true`，生成 `CreateMeasurementClassBinding` 和 `ProjectMeasurementClass`，可直接交给 `UaNode.CreateVariable` / `UpdateValue`；完整class、JsonNode及不经过XML安装类型的用法见[直接节点绑定](node-values.md)。特性构造函数、属性访问器和用户初始化代码不会在生成器中执行。
 
-`UaDataType` 的 URI 与本地 `i=/s=/g=/b=` 身份显式提供，不能带会话 ns 前缀；零或空标识在非标准 URI 中仍然有效。`ModelName` 缺省为 `UaGeneratedModel`，`ModelNamespace` 缺省为声明所在 CLR 命名空间，顶层全局声明使用 `TGateway.OpcUa.Models`。同一绑定类的类型名必须唯一；不同绑定类可以共享 URI，但不能重复定义同一类型或节点身份。
+`UaDataType` 的 URI 与本地 `i=/s=/g=/b=` 身份显式提供，不能带会话 ns 前缀；零或空标识在非标准 URI 中仍然有效。`ModelName` 缺省为 `UaGeneratedModel`，`ModelNamespace` 缺省为声明所在 CLR 命名空间，顶层全局声明使用 `TOpcUa.Models`。同一绑定类的类型名必须唯一；不同绑定类可以共享 URI，但不能重复定义同一类型或节点身份。
 
-公共实例字段或属性逐项标注 `UaField`。Order 从当前声明的零开始连续编号，源码顺序和文件位置不影响线顺序；C# 父类型的字段先于当前层，partial 另一文件的字段变更和删除也会更新输出。静态、私有、索引器或编译器背后字段上的标注会拒绝；未标注的公共实例数据也产生 TGUA002。
+公共实例字段或属性逐项标注 `UaField`。Order 从当前声明的零开始连续编号，源码顺序和文件位置不影响线顺序；C# 父类型的字段先于当前层，partial 另一文件的字段变更和删除也会更新输出。静态、私有、索引器或编译器背后字段上的标注会拒绝；未标注的公共实例数据也产生 TOPCUA002。
 
 普通 CLR 数组推导实际秩，生成的多维值使用 `UaMatrix`；直接声明 `UaMatrix` 时同时指定 `DataType` 或 `BuiltInType` 与至少为2的 `ValueRank`。`byte[]` 缺省表示 ByteString，`BuiltInType = UaBuiltInType.Byte` 将其声明为 Byte 数组；`byte[][]` 表示 ByteString 数组。StatusCode 与 XmlElement 分别通过显式 BuiltInType 区分 UInt32 和 String。可空值类型须显式设置 IsOptional；可空引用注解不自动增加存在位。Union 通过 `Kind = UaTypeKind.Union` 声明，字段 Order 决定一基选择器；显式 OptionalStructure 需要至少一个可选字段，空存在掩码布局仍由 BSD 表达。
 
@@ -89,7 +89,7 @@ public sealed class MeasurementSchema
 
 跨 C# 类型的字段和父类从其特性解析 URI 身份。引用仅存在于 NodeSet/BSD 的类型时，字段使用 `DataTypeId` 和可选 NamespaceUri；父类型使用 `BaseDataTypeId` 和可选 BaseNamespaceUri，缺省 URI 为当前数据类型 URI。`UaStructureValue` 或 `UaExtensionObject` 可作为结构字段声明占位，生成值会引用实际所属模型的具体类型；允许子类型时设置 AllowSubtypes。所有依赖须位于同一次编译输入，缺失或冲突使整批不输出。
 
-可运行的 C# 输入见 [CSharpMeasurement](../samples/TGateway.OpcUa.Validation/CSharpMeasurement.cs)，真实 TCP 读改写与独立在线发现见 [SampleCSharpModel](../samples/TGateway.OpcUa.Validation/SampleCSharpModel.cs)。
+可运行的 C# 输入见 [CSharpMeasurement](../samples/TOpcUa.Validation/CSharpMeasurement.cs)，真实 TCP 读改写与独立在线发现见 [SampleCSharpModel](../samples/TOpcUa.Validation/SampleCSharpModel.cs)。
 
 ## 绑定与直接编解码
 
@@ -145,7 +145,7 @@ registry.RemoveModels(new[] { "urn:example:plant" });
 
 相同 URI 再次提交表示显式替换，不根据版本字符串判断升级或降级。重新创建受影响模型的绑定实例，在同一批次替换全部必需字段消费者；直接及传递依赖仍使用旧描述器时拒绝。URI、版本、类型与编码索引只发布一次，失败保留原目录，正在执行的编解码完成于旧快照。替换后的旧值在 Encode/DeepClone/ContentEquals 上按描述器身份拒绝；明确复用同一个不可变描述器的纯版本元数据更新不会改变其值合同。
 
-RemoveModels 不隐式级联删除其它模型；存在必需字段依赖、未知 URI 或重复输入时整批失败。Register 的匿名类型保持原所有权，不能被命名模型抢占；Clear 及装载器的整体 Invalidate 会清空全部类型和模型。会话 URI 索引变化时必须重新绑定并提交整个相关闭包。示例见[SampleModelLifecycle](../samples/TGateway.OpcUa.Validation/SampleModelLifecycle.cs)。这是类型注册表事务；地址空间节点事务、自动 ModelChange 和重连集成仍需独立实现。
+RemoveModels 不隐式级联删除其它模型；存在必需字段依赖、未知 URI 或重复输入时整批失败。Register 的匿名类型保持原所有权，不能被命名模型抢占；Clear 及装载器的整体 Invalidate 会清空全部类型和模型。会话 URI 索引变化时必须重新绑定并提交整个相关闭包。示例见[SampleModelLifecycle](../samples/TOpcUa.Validation/SampleModelLifecycle.cs)。这是类型注册表事务；地址空间节点事务、自动 ModelChange 和重连集成仍需独立实现。
 
 固定秩一维数组使用实际元素类型；多维结构字段使用 `UaMatrix`，元素数组仍必须与声明类型一致。ByteString 数组保留每个元素的 null/空状态。递归结构使用可空引用承载，但必填内联结构的 null 会在编码时拒绝；可选结构必须由存在位明确省略。
 

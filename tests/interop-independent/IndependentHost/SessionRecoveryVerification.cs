@@ -2,9 +2,9 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-using TGateway.OpcUa.Protocol;
+using TOpcUa.Protocol;
 
-namespace TGateway.OpcUa.InteropIndependent;
+namespace TOpcUa.InteropIndependent;
 
 /// <summary>只用新驱动公开入口在官方服务器检查在线迁移、断线恢复和旧挑战拒绝，订阅正文必须跨通道保留。</summary>
 internal static class SessionRecoveryVerification

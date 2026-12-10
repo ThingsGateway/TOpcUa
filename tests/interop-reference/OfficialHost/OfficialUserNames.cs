@@ -6,7 +6,7 @@ using Opc.Ua;
 
 using OfficialCertificate = Opc.Ua.Security.Certificates.Certificate;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>
 /// 官方宿主独立使用公开身份处理器和固定验收凭据，测试密码超过传统格式自动切换边界。

@@ -62,8 +62,8 @@ Convenience Read/Write 使用分块、累计预算和失败后的有界关闭；
 在项目根运行磁盘持久恢复例子，目录均为本例显式创建：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- security-pki ./sample-output/configuration-file-example/pki
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- configuration-file-roundtrip opc.tcp://127.0.0.1:48565/configuration SignAndEncrypt ./sample-output/configuration-file-example/pki ./sample-output/configuration-file-example/state.json
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- security-pki ./sample-output/configuration-file-example/pki
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- configuration-file-roundtrip opc.tcp://127.0.0.1:48565/configuration SignAndEncrypt ./sample-output/configuration-file-example/pki ./sample-output/configuration-file-example/state.json
 ```
 
-[完整示例](../samples/TGateway.OpcUa.QuickStart/SampleConfigurationFile.cs)先更新并保留待确认状态，完全停止服务器、释放旧提供者，再从磁盘重建提供者确认原 Guid；第二次故意不确认，核对自动回滚后的准确版本和应用名称。[提供者](../samples/TGateway.OpcUa.QuickStart/SampleConfigurationFileProvider.cs)使用源生成 JSON 日志、独占租约、同目录临时文件刷新和原子替换，只合并选中的 ApplicationIdentity，不修改证书身份 URI。`Auditing = true` 时报告标准 ConfigurationUpdatedAuditEventType 及真实 OldVersion/NewVersion，正文不进入审计。
+[完整示例](../samples/TOpcUa.QuickStart/SampleConfigurationFile.cs)先更新并保留待确认状态，完全停止服务器、释放旧提供者，再从磁盘重建提供者确认原 Guid；第二次故意不确认，核对自动回滚后的准确版本和应用名称。[提供者](../samples/TOpcUa.QuickStart/SampleConfigurationFileProvider.cs)使用源生成 JSON 日志、独占租约、同目录临时文件刷新和原子替换，只合并选中的 ApplicationIdentity，不修改证书身份 URI。`Auditing = true` 时报告标准 ConfigurationUpdatedAuditEventType 及真实 OldVersion/NewVersion，正文不进入审计。

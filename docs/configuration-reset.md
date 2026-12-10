@@ -46,8 +46,8 @@ await configuration.WaitForResetAsync(cancellationToken);
 在项目根执行，并为示例选用新的证书目录：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- security-pki ./sample-output/reset-example/pki
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart -c Release -f net10.0 -- configuration-reset-roundtrip opc.tcp://127.0.0.1:48563/reset SignAndEncrypt ./sample-output/reset-example/pki
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- security-pki ./sample-output/reset-example/pki
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart -c Release -f net10.0 -- configuration-reset-roundtrip opc.tcp://127.0.0.1:48563/reset SignAndEncrypt ./sample-output/reset-example/pki
 ```
 
-例子显式建立演示管理员，通过源生成客户端调用恢复，将所选目录中的 `reset-demo-mode.txt` 从 `configured` 原子替换为 `vendor-default`，再核对一次真实供应商调用、关机原因及完整服务器退场。它只修改自己的模式文件。目标框架为 net10.0，支持可选策略参数，入口见 [SampleConfigurationReset](../samples/TGateway.OpcUa.QuickStart/SampleConfigurationReset.cs) 与 [供应商提供者](../samples/TGateway.OpcUa.QuickStart/SampleConfigurationResetProvider.cs)。
+例子显式建立演示管理员，通过源生成客户端调用恢复，将所选目录中的 `reset-demo-mode.txt` 从 `configured` 原子替换为 `vendor-default`，再核对一次真实供应商调用、关机原因及完整服务器退场。它只修改自己的模式文件。目标框架为 net10.0，支持可选策略参数，入口见 [SampleConfigurationReset](../samples/TOpcUa.QuickStart/SampleConfigurationReset.cs) 与 [供应商提供者](../samples/TOpcUa.QuickStart/SampleConfigurationResetProvider.cs)。

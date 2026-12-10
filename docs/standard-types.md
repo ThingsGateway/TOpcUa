@@ -81,7 +81,7 @@ var verbose = UaJsonEncoding.EncodeMessage(log, options: UaJsonEncodingOptions.V
 
 Binary 使用 UInt32 存在掩码；XML 输出 `EncodingMask` 并核对实际字段；JSON 按 Compact／Verbose／RawData 的制品规则处理掩码。重复控制字段、重复字段、未知掩码位、字段与控制矛盾以及截断输入明确拒绝。标准空 Union 仍编码零 UInt32 选择器，非零选择器无对应分支。
 
-真实网络发现和读改写示例见 [StandardTypeTransportTests.cs](../tests/TGateway.OpcUa.Tests/StandardTypeTransportTests.cs)：通过 `UaComplexTypeLoader.LoadAsync` 取得 LogRecord／TrustList／配置定义，动态读改写，再由标准强类型 codec 消费。可运行的独立宿主及客户端生命周期见 [QuickStart](../samples/TGateway.OpcUa.QuickStart/README.md)。
+真实网络发现和读改写示例见 [StandardTypeTransportTests.cs](../tests/TOpcUa.Tests/StandardTypeTransportTests.cs)：通过 `UaComplexTypeLoader.LoadAsync` 取得 LogRecord／TrustList／配置定义，动态读改写，再由标准强类型 codec 消费。可运行的独立宿主及客户端生命周期见 [QuickStart](../samples/TOpcUa.QuickStart/README.md)。
 
 ## 直接读取已知的 Binary 扩展正文
 
@@ -89,8 +89,8 @@ Binary 使用 UInt32 存在掩码；XML 输出 `EncodingMask` 并核对实际字
 
 ```csharp
 using System;
-using TGateway.OpcUa;
-using TGateway.OpcUa.Protocol;
+using TOpcUa;
+using TOpcUa.Protocol;
 
 /// <summary>输入包含完整的 Binary ExtensionObject 编码，返回独立的 Argument 模型。</summary>
 static Argument ReadArgument(ReadOnlySpan<byte> bytes)

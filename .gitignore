@@ -359,89 +359,16 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
-/src/TGateway/DB
-/src/TGateway/OTHERDB
-/studio/TGateway.Studio.RoslynCompletion.Server/DB
-/studio/TGateway.Studio.RoslynCompletion.Server/OTHERDB
-/web/gateway-studio/dict
-/web/gateway-studio/dist
-/web/gateway-studio/dist-gateway
-/build
 
-# 发布脚本配置文件（包含敏感信息）
-publish-config.json
-/Docs/build
-/TGateway.Studio/web/TGatewayWatchdogWeb/dist
-/TGateway.Studio/web/TGatewayStudioWeb/dist
-/TGateway/web/dist
-/.codex-build
-/.buildverify
-/.codex-tmp
-/TGateway/.codex-build
-/Docs/.performance-timings
-
-/TGateway/docs
-/Docs/build-en-check
-/Docs/build-zh-check
-/TGateway.MultiSplit/web/dist/assets
-/TGateway.MultiSplit/web/dist
-/.artifacts
-/TGateway.Studio/src/TGateway.Watchdog.Core/wwwroot/performance-report.json
-/TGateway.Studio/src/TGateway.Studio.Application/wwwroot/performance-report.json
-/TGateway/web/.artifacts/ui-plan
-/tools/ThingsGatewayVideo
-/TGateway/tmp/DualPreventionTestResults
-/tmp/v2pdf
-# 本地界面联调会话包含临时认证信息，不进入源码交付。
-/TGateway/tmp/variable-properties-ui-session.json
-/Docs/.manual-facts/course-manual-update-20261017
-/Docs/.manual-facts
-/TGateway/web/.codex-tmp
-/Docs/.impeccable/review/videos
-/Docs/.impeccable/surfaces
-/TGateway.Studio/web/TGatewayStudioWeb/test-results
-/TGateway.Studio/web/TGatewayStudioWeb/test-results/
-/TGateway.Studio/web/TGatewayWatchdogWeb/test-results
-/TGateway/web/test-results
-
-# 后端编译时生成的前端发布文件，源码与锁文件保留在各 Web 项目中。
-/TGateway/src/TGateway.Application/wwwroot/
-/TGateway.Studio/src/TGateway.Studio.Application/wwwroot/
-/TGateway.Studio/src/TGateway.Watchdog.Core/wwwroot/
-# 完整性清单与生成资源同生命周期，由前端复制脚本生成。
-/TGateway/src/TGateway.Application/wwwroot.manifest.json
-/TGateway.Studio/src/TGateway.Studio.Application/wwwroot.manifest.json
-/TGateway.Studio/src/TGateway.Watchdog.Core/wwwroot.manifest.json
-/TGateway.Studio/src/TGateway.Watchdog.Core/wwwroot
-/TGateway.Studio/src/TGateway.Studio.Application/wwwroot
-/TGateway/web/.impeccable
-/TGateway/src/TGateway.License/wwwroot
-/TGateway/src/TGateway.Application/wwwroot
-*.json
-# 插件适配目录是文档与 Web 的共同编译输入，随源码交付。
-!/ProtocolCompatibility.json
-# Gateway路由合同是后端编译输入与前端源码，随当前实现交付。
-!/TGateway/src/TGateway.Application/Contracts/GatewayRoutes.json
-/Docs/test-results
-/TGateway/src/TGateway.License/wwwroot.manifest.json
-/TGateway/src/TGateway.License/web/DESIGN.md
-/TGateway/.codex-tmp
-Docs/文档内容优化建议.md
-/Docs/next-env.d.ts
-# Admin 源码包属于单仓库交付输入，包含快照清单和路由合同。
-!/vendor/tadmin-web/**
-/TGateway.Debugger/docs
-/TGateway.Debugger
-/TGateway.Debugger/
-
-# 内部审查、验收与过程记录只保留在本地，不纳入版本控制。
+# Local project outputs
+/build/
+/.artifacts/
+*.nupkg
+*.snupkg
+/profiles/
+/pki/
+/internal/
+/verification/
 **/.codex-temp/
 **/.manual-facts/
-**/.impeccable/review/
-/verification
-
-# 内部实施方案、验收计划及配套检查只保留在本地。
-/internal/
-
-# 本地实施方案、设计和验收资料不进入公共仓库。
 **/.impeccable/

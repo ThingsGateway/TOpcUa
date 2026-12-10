@@ -5,7 +5,7 @@ using System.Globalization;
 
 using BenchmarkDotNet.Attributes;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>
 /// 对照历史查询实际使用的六字段事件流，保留字符串节点和消息交替读取的真实成本。

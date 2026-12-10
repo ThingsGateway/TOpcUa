@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using Opc.Ua;
 using Opc.Ua.Bindings;
 
-namespace TGateway.OpcUa.InteropReference;
+namespace TOpcUa.InteropReference;
 
 /// <summary>官方Client核对新Server无查询引擎时的准确标准拒绝和拒绝后的会话可用性。</summary>
 internal static class OfficialQueryServiceVerification

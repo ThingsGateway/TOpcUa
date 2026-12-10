@@ -3,7 +3,7 @@ using System.Buffers;
 
 using BenchmarkDotNet.Attributes;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>以相同标量流对比分段解码，覆盖字段跨段时的临时分配和位模式保真。</summary>
 [MemoryDiagnoser]

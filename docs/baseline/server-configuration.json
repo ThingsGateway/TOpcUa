@@ -1,0 +1,550 @@
+{
+  "referenceCommit": "d6fa31bd32b222888396264408e3563f395b2603",
+  "codeImported": false,
+  "inputs": [
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.xml",
+      "sha256": "2b15959259863f0368431d74482e21c88109f04a7766b6fd4815da3f644eb1da"
+    },
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.csv",
+      "sha256": "ca987ff2afdcaaf12a42c849bc31e396ee10de2d0b364b08f1531525cba2fee1"
+    },
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/Status Codes.csv",
+      "sha256": "26726cef7f227a901aad37fe29cb5ee219e9ec3c364d51458086eed3dc372afb"
+    }
+  ],
+  "declarations": [
+    {
+      "path": "schema/ServerConfiguration.xml",
+      "sha256": "1d479bf931ebc0a50077c7b487a280d69e57f0971d7f0686cbbf99dd46fb9fc8"
+    },
+    {
+      "path": "schema/StandardIdentifiers.xml",
+      "sha256": "873487762a80764732d24e8d7724bb66d33bd44285f0771638e145597807ce14"
+    },
+    {
+      "path": "schema/ProtocolSchema.xml",
+      "sha256": "f5e95655bf39625ba8ac4e87f9edd59b23f4b10d8560cf1970eb1d8dd4dc1ac9"
+    }
+  ],
+  "fields": [
+    {
+      "Name": "ServerCapabilities",
+      "Type": "String",
+      "Array": "true",
+      "Optional": "false"
+    },
+    {
+      "Name": "SupportedPrivateKeyFormats",
+      "Type": "String",
+      "Array": "true",
+      "Optional": "true"
+    },
+    {
+      "Name": "MaxTrustListSize",
+      "Type": "UInt32",
+      "Array": "false",
+      "Optional": "true"
+    },
+    {
+      "Name": "MulticastDnsEnabled",
+      "Type": "Boolean",
+      "Array": "false",
+      "Optional": "false"
+    },
+    {
+      "Name": "ApplicationUri",
+      "Type": "UriString",
+      "Array": "false",
+      "Optional": "true"
+    },
+    {
+      "Name": "ProductUri",
+      "Type": "UriString",
+      "Array": "false",
+      "Optional": "true"
+    },
+    {
+      "Name": "ApplicationType",
+      "Type": "ApplicationType",
+      "Array": "false",
+      "Optional": "true"
+    },
+    {
+      "Name": "ApplicationNames",
+      "Type": "LocalizedText",
+      "Array": "true",
+      "Optional": "true"
+    },
+    {
+      "Name": "HasSecureElement",
+      "Type": "Boolean",
+      "Array": "false",
+      "Optional": "true"
+    },
+    {
+      "Name": "SupportsTransactions",
+      "Type": "Boolean",
+      "Array": "false",
+      "Optional": "true"
+    },
+    {
+      "Name": "InApplicationSetup",
+      "Type": "Boolean",
+      "Array": "false",
+      "Optional": "true"
+    }
+  ],
+  "methods": [
+    {
+      "name": "UpdateCertificate",
+      "optional": false,
+      "encrypted": true,
+      "arguments": [
+        {
+          "direction": "Input",
+          "Name": "CertificateGroupId",
+          "Type": "NodeId",
+          "Array": "false"
+        },
+        {
+          "direction": "Input",
+          "Name": "CertificateTypeId",
+          "Type": "NodeId",
+          "Array": "false"
+        },
+        {
+          "direction": "Input",
+          "Name": "Certificate",
+          "Type": "ByteString",
+          "Array": "false"
+        },
+        {
+          "direction": "Input",
+          "Name": "IssuerCertificates",
+          "Type": "ByteString",
+          "Array": "true"
+        },
+        {
+          "direction": "Input",
+          "Name": "PrivateKeyFormat",
+          "Type": "String",
+          "Array": "false"
+        },
+        {
+          "direction": "Input",
+          "Name": "PrivateKey",
+          "Type": "ByteString",
+          "Array": "false"
+        },
+        {
+          "direction": "Output",
+          "Name": "ApplyChangesRequired",
+          "Type": "Boolean",
+          "Array": "false"
+        }
+      ]
+    },
+    {
+      "name": "CreateSigningRequest",
+      "optional": false,
+      "encrypted": true,
+      "arguments": [
+        {
+          "direction": "Input",
+          "Name": "CertificateGroupId",
+          "Type": "NodeId",
+          "Array": "false"
+        },
+        {
+          "direction": "Input",
+          "Name": "CertificateTypeId",
+          "Type": "NodeId",
+          "Array": "false"
+        },
+        {
+          "direction": "Input",
+          "Name": "SubjectName",
+          "Type": "String",
+          "Array": "false"
+        },
+        {
+          "direction": "Input",
+          "Name": "RegeneratePrivateKey",
+          "Type": "Boolean",
+          "Array": "false"
+        },
+        {
+          "direction": "Input",
+          "Name": "Nonce",
+          "Type": "ByteString",
+          "Array": "false"
+        },
+        {
+          "direction": "Output",
+          "Name": "CertificateRequest",
+          "Type": "ByteString",
+          "Array": "false"
+        }
+      ]
+    },
+    {
+      "name": "ApplyChanges",
+      "optional": false,
+      "encrypted": false,
+      "arguments": []
+    },
+    {
+      "name": "GetRejectedList",
+      "optional": false,
+      "encrypted": false,
+      "arguments": [
+        {
+          "direction": "Output",
+          "Name": "Certificates",
+          "Type": "ByteString",
+          "Array": "true"
+        }
+      ]
+    },
+    {
+      "name": "GetCertificates",
+      "optional": true,
+      "encrypted": false,
+      "arguments": [
+        {
+          "direction": "Input",
+          "Name": "CertificateGroupId",
+          "Type": "NodeId",
+          "Array": "false"
+        },
+        {
+          "direction": "Output",
+          "Name": "CertificateTypeIds",
+          "Type": "NodeId",
+          "Array": "true"
+        },
+        {
+          "direction": "Output",
+          "Name": "Certificates",
+          "Type": "ByteString",
+          "Array": "true"
+        }
+      ]
+    },
+    {
+      "name": "CancelChanges",
+      "optional": true,
+      "encrypted": false,
+      "arguments": []
+    },
+    {
+      "name": "ResetToServerDefaults",
+      "optional": true,
+      "encrypted": false,
+      "arguments": []
+    },
+    {
+      "name": "CreateSelfSignedCertificate",
+      "optional": true,
+      "encrypted": false,
+      "arguments": [
+        {
+          "direction": "Input",
+          "Name": "CertificateGroupId",
+          "Type": "NodeId",
+          "Array": "false"
+        },
+        {
+          "direction": "Input",
+          "Name": "CertificateTypeId",
+          "Type": "NodeId",
+          "Array": "false"
+        },
+        {
+          "direction": "Input",
+          "Name": "SubjectName",
+          "Type": "String",
+          "Array": "false"
+        },
+        {
+          "direction": "Input",
+          "Name": "DnsNames",
+          "Type": "String",
+          "Array": "true"
+        },
+        {
+          "direction": "Input",
+          "Name": "IpAddresses",
+          "Type": "String",
+          "Array": "true"
+        },
+        {
+          "direction": "Input",
+          "Name": "LifetimeInDays",
+          "Type": "UInt16",
+          "Array": "false"
+        },
+        {
+          "direction": "Input",
+          "Name": "KeySizeInBits",
+          "Type": "UInt16",
+          "Array": "false"
+        },
+        {
+          "direction": "Output",
+          "Name": "Certificate",
+          "Type": "ByteString",
+          "Array": "false"
+        }
+      ]
+    },
+    {
+      "name": "DeleteCertificate",
+      "optional": true,
+      "encrypted": false,
+      "arguments": [
+        {
+          "direction": "Input",
+          "Name": "CertificateGroupId",
+          "Type": "NodeId",
+          "Array": "false"
+        },
+        {
+          "direction": "Input",
+          "Name": "CertificateTypeId",
+          "Type": "NodeId",
+          "Array": "false"
+        }
+      ]
+    }
+  ],
+  "diagnostics": [
+    {
+      "name": "StartTime",
+      "type": "UtcTime",
+      "array": false,
+      "optional": false
+    },
+    {
+      "name": "EndTime",
+      "type": "UtcTime",
+      "array": false,
+      "optional": false
+    },
+    {
+      "name": "Result",
+      "type": "StatusCode",
+      "array": false,
+      "optional": false
+    },
+    {
+      "name": "AffectedTrustLists",
+      "type": "NodeId",
+      "array": true,
+      "optional": false
+    },
+    {
+      "name": "AffectedCertificateGroups",
+      "type": "NodeId",
+      "array": true,
+      "optional": false
+    },
+    {
+      "name": "Errors",
+      "type": "TransactionErrorType",
+      "array": true,
+      "optional": false
+    }
+  ],
+  "errorFields": [
+    {
+      "Name": "TargetId",
+      "Type": "NodeId",
+      "Array": "false"
+    },
+    {
+      "Name": "Error",
+      "Type": "StatusCode",
+      "Array": "false"
+    },
+    {
+      "Name": "Message",
+      "Type": "LocalizedText",
+      "Array": "false"
+    }
+  ],
+  "identities": {
+    "ServerConfigurationType": 12581,
+    "ServerConfiguration": 12637,
+    "ServerConfigurationType_ServerCapabilities": 12708,
+    "ServerConfiguration_ServerCapabilities": 12710,
+    "ServerConfigurationType_SupportedPrivateKeyFormats": 12583,
+    "ServerConfiguration_SupportedPrivateKeyFormats": 12639,
+    "ServerConfigurationType_MaxTrustListSize": 12584,
+    "ServerConfiguration_MaxTrustListSize": 12640,
+    "ServerConfigurationType_MulticastDnsEnabled": 12585,
+    "ServerConfiguration_MulticastDnsEnabled": 12641,
+    "ServerConfigurationType_ApplicationUri": 25696,
+    "ServerConfiguration_ApplicationUri": 25706,
+    "ServerConfigurationType_ProductUri": 25724,
+    "ServerConfiguration_ProductUri": 25725,
+    "ServerConfigurationType_ApplicationType": 25697,
+    "ServerConfiguration_ApplicationType": 25707,
+    "ServerConfigurationType_ApplicationNames": 18660,
+    "ServerConfiguration_ApplicationNames": 18662,
+    "ServerConfigurationType_HasSecureElement": 23593,
+    "ServerConfiguration_HasSecureElement": 23597,
+    "ServerConfigurationType_SupportsTransactions": 18661,
+    "ServerConfiguration_SupportsTransactions": 18663,
+    "ServerConfigurationType_InApplicationSetup": 19308,
+    "ServerConfiguration_InApplicationSetup": 19309,
+    "UpdateCertificateMethodType": 12578,
+    "UpdateCertificateMethodType_InputArguments": 12579,
+    "UpdateCertificateMethodType_OutputArguments": 12580,
+    "ServerConfigurationType_UpdateCertificate": 12616,
+    "ServerConfigurationType_UpdateCertificate_InputArguments": 12617,
+    "ServerConfigurationType_UpdateCertificate_OutputArguments": 12618,
+    "ServerConfiguration_UpdateCertificate": 13737,
+    "ServerConfiguration_UpdateCertificate_InputArguments": 13738,
+    "ServerConfiguration_UpdateCertificate_OutputArguments": 13739,
+    "CreateSigningRequestMethodType": 12741,
+    "CreateSigningRequestMethodType_InputArguments": 12742,
+    "CreateSigningRequestMethodType_OutputArguments": 12743,
+    "ServerConfigurationType_CreateSigningRequest": 12731,
+    "ServerConfigurationType_CreateSigningRequest_InputArguments": 12732,
+    "ServerConfigurationType_CreateSigningRequest_OutputArguments": 12733,
+    "ServerConfiguration_CreateSigningRequest": 12737,
+    "ServerConfiguration_CreateSigningRequest_InputArguments": 12738,
+    "ServerConfiguration_CreateSigningRequest_OutputArguments": 12739,
+    "ServerConfigurationType_ApplyChanges": 12734,
+    "ServerConfiguration_ApplyChanges": 12740,
+    "GetRejectedListMethodType": 12773,
+    "GetRejectedListMethodType_OutputArguments": 12774,
+    "ServerConfigurationType_GetRejectedList": 12775,
+    "ServerConfigurationType_GetRejectedList_OutputArguments": 12776,
+    "ServerConfiguration_GetRejectedList": 12777,
+    "ServerConfiguration_GetRejectedList_OutputArguments": 12778,
+    "GetCertificatesMethodType": 32282,
+    "GetCertificatesMethodType_InputArguments": 32283,
+    "GetCertificatesMethodType_OutputArguments": 32284,
+    "ServerConfigurationType_GetCertificates": 32296,
+    "ServerConfigurationType_GetCertificates_InputArguments": 32297,
+    "ServerConfigurationType_GetCertificates_OutputArguments": 32298,
+    "ServerConfiguration_GetCertificates": 32333,
+    "ServerConfiguration_GetCertificates_InputArguments": 32334,
+    "ServerConfiguration_GetCertificates_OutputArguments": 32335,
+    "ServerConfigurationType_CancelChanges": 25698,
+    "ServerConfiguration_CancelChanges": 25708,
+    "ServerConfigurationType_ResetToServerDefaults": 25699,
+    "ServerConfiguration_ResetToServerDefaults": 25709,
+    "CreateSelfSignedCertificateMethodType": 19327,
+    "CreateSelfSignedCertificateMethodType_InputArguments": 19328,
+    "CreateSelfSignedCertificateMethodType_OutputArguments": 19329,
+    "ServerConfigurationType_CreateSelfSignedCertificate": 19337,
+    "ServerConfigurationType_CreateSelfSignedCertificate_InputArguments": 19338,
+    "ServerConfigurationType_CreateSelfSignedCertificate_OutputArguments": 19339,
+    "ServerConfiguration_CreateSelfSignedCertificate": 19342,
+    "ServerConfiguration_CreateSelfSignedCertificate_InputArguments": 19343,
+    "ServerConfiguration_CreateSelfSignedCertificate_OutputArguments": 19344,
+    "DeleteCertificateMethodType": 19330,
+    "DeleteCertificateMethodType_InputArguments": 19331,
+    "ServerConfigurationType_DeleteCertificate": 19340,
+    "ServerConfigurationType_DeleteCertificate_InputArguments": 19341,
+    "ServerConfiguration_DeleteCertificate": 19345,
+    "ServerConfiguration_DeleteCertificate_InputArguments": 19346,
+    "TransactionDiagnosticsType": 32286,
+    "TransactionDiagnosticsType_StartTime": 32287,
+    "TransactionDiagnosticsType_EndTime": 32288,
+    "TransactionDiagnosticsType_Result": 32289,
+    "TransactionDiagnosticsType_AffectedTrustLists": 32290,
+    "TransactionDiagnosticsType_AffectedCertificateGroups": 32291,
+    "TransactionDiagnosticsType_Errors": 32292,
+    "ServerConfigurationType_TransactionDiagnostics": 32299,
+    "ServerConfigurationType_TransactionDiagnostics_StartTime": 32300,
+    "ServerConfigurationType_TransactionDiagnostics_EndTime": 32301,
+    "ServerConfigurationType_TransactionDiagnostics_Result": 32302,
+    "ServerConfigurationType_TransactionDiagnostics_AffectedTrustLists": 32303,
+    "ServerConfigurationType_TransactionDiagnostics_AffectedCertificateGroups": 32304,
+    "ServerConfigurationType_TransactionDiagnostics_Errors": 32305,
+    "ServerConfiguration_TransactionDiagnostics": 32336,
+    "ServerConfiguration_TransactionDiagnostics_StartTime": 32337,
+    "ServerConfiguration_TransactionDiagnostics_EndTime": 32338,
+    "ServerConfiguration_TransactionDiagnostics_Result": 32339,
+    "ServerConfiguration_TransactionDiagnostics_AffectedTrustLists": 32340,
+    "ServerConfiguration_TransactionDiagnostics_AffectedCertificateGroups": 32341,
+    "ServerConfiguration_TransactionDiagnostics_Errors": 32342,
+    "CertificateGroupFolderType": 13813,
+    "CertificateGroupType": 12555,
+    "ServerConfigurationType_CertificateGroups": 13950,
+    "ServerConfiguration_CertificateGroups": 14053,
+    "ServerConfigurationType_CertificateGroups_DefaultApplicationGroup": 13951,
+    "ServerConfiguration_CertificateGroups_DefaultApplicationGroup": 14156,
+    "ServerConfigurationType_CertificateGroups_DefaultApplicationGroup_CertificateTypes": 13984,
+    "ServerConfiguration_CertificateGroups_DefaultApplicationGroup_CertificateTypes": 14161,
+    "CertificateGroupType_CertificateTypes": 13631,
+    "CertificateGroupFolderType_DefaultApplicationGroup": 13814,
+    "CertificateGroupFolderType_DefaultApplicationGroup_CertificateTypes": 13847,
+    "RsaSha256ApplicationCertificateType": 12560,
+    "RsaMinApplicationCertificateType": 12559,
+    "CertificateType": 12556,
+    "ApplicationCertificateType": 12557,
+    "EccApplicationCertificateType": 23537,
+    "EccNistP256ApplicationCertificateType": 23538,
+    "EccNistP384ApplicationCertificateType": 23539,
+    "EccBrainpoolP256r1ApplicationCertificateType": 23540,
+    "EccBrainpoolP384r1ApplicationCertificateType": 23541,
+    "CertificateGroupType_Purpose": 19398,
+    "CertificateGroupFolderType_DefaultApplicationGroup_Purpose": 19399,
+    "ServerConfigurationType_CertificateGroups_DefaultApplicationGroup_Purpose": 19417,
+    "ServerConfiguration_CertificateGroups_DefaultApplicationGroup_Purpose": 19428,
+    "CertificateGroupType_GetRejectedList": 23526,
+    "CertificateGroupType_GetRejectedList_OutputArguments": 23527,
+    "CertificateGroupFolderType_DefaultApplicationGroup_GetRejectedList": 23529,
+    "CertificateGroupFolderType_DefaultApplicationGroup_GetRejectedList_OutputArguments": 23530,
+    "ServerConfigurationType_CertificateGroups_DefaultApplicationGroup_GetRejectedList": 23544,
+    "ServerConfigurationType_CertificateGroups_DefaultApplicationGroup_GetRejectedList_OutputArguments": 23545,
+    "ServerConfiguration_CertificateGroups_DefaultApplicationGroup_GetRejectedList": 23550,
+    "ServerConfiguration_CertificateGroups_DefaultApplicationGroup_GetRejectedList_OutputArguments": 23551,
+    "TransactionErrorType": 32285,
+    "TransactionErrorType_Encoding_DefaultBinary": 32382,
+    "TransactionErrorType_Encoding_DefaultXml": 32386
+  },
+  "statuses": {
+    "BadTransactionPending": 2162688000,
+    "BadOutOfService": 2156724224,
+    "BadRequestCancelledByRequest": 2153381888,
+    "BadRequestCancelledByClient": 2150367232,
+    "BadNothingToDo": 2148466688,
+    "BadInvalidState": 2158952448,
+    "BadSessionIdInvalid": 2149908480
+  },
+  "groupRejected": [
+    {
+      "name": "Group",
+      "owner": "CertificateGroupType",
+      "method": 23526,
+      "output": 23527
+    },
+    {
+      "name": "Folder",
+      "owner": "DefaultApplicationGroupFolderDeclaration",
+      "method": 23529,
+      "output": 23530
+    },
+    {
+      "name": "Declaration",
+      "owner": "DefaultApplicationGroupDeclaration",
+      "method": 23544,
+      "output": 23545
+    },
+    {
+      "name": "Instance",
+      "owner": "DefaultApplicationGroup",
+      "method": 23550,
+      "output": 23551
+    }
+  ]
+}

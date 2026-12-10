@@ -64,14 +64,14 @@ var replay = await client.RepublishAsync(new RepublishRequest
 
 ## 可执行跨进程例子
 
-[SampleDurableSubscriptions.cs](../samples/TGateway.OpcUa.QuickStart/SampleDurableSubscriptions.cs) 的两个阶段各运行一台独立服务器和一个 `Basic256Sha256 / SignAndEncrypt` 客户端。第一进程写文件并正常退出；第二进程重新加载文件，以新 Session 接管，核对句柄、完整旧通知字节和原序号，确认旧消息，发布新值 99，删除订阅并保存空目录。客户端回执采用有界 Binary codec，不借用前一进程内存。
+[SampleDurableSubscriptions.cs](../samples/TOpcUa.QuickStart/SampleDurableSubscriptions.cs) 的两个阶段各运行一台独立服务器和一个 `Basic256Sha256 / SignAndEncrypt` 客户端。第一进程写文件并正常退出；第二进程重新加载文件，以新 Session 接管，核对句柄、完整旧通知字节和原序号，确认旧消息，发布新值 99，删除订阅并保存空目录。客户端回执采用有界 Binary codec，不借用前一进程内存。
 
 在项目根目录依次执行，身份目录和检查点选择新路径：
 
 ```powershell
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 -- security-pki ./sample-output/manual-durable/pki
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 -- durable-write opc.tcp://127.0.0.1:48496/durable ./sample-output/manual-durable/pki ./sample-output/manual-durable/subscriptions.bin
-python -B eng/run_dotnet.py run --project samples/TGateway.OpcUa.QuickStart/TGateway.OpcUa.QuickStart.csproj -c Release -f net10.0 -- durable-read opc.tcp://127.0.0.1:48496/durable ./sample-output/manual-durable/pki ./sample-output/manual-durable/subscriptions.bin
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 -- security-pki ./sample-output/manual-durable/pki
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 -- durable-write opc.tcp://127.0.0.1:48496/durable ./sample-output/manual-durable/pki ./sample-output/manual-durable/subscriptions.bin
+python -B eng/run_dotnet.py run --project samples/TOpcUa.QuickStart/TOpcUa.QuickStart.csproj -c Release -f net10.0 -- durable-read opc.tcp://127.0.0.1:48496/durable ./sample-output/manual-durable/pki ./sample-output/manual-durable/subscriptions.bin
 ```
 
 写入阶段拒绝覆盖已有检查点或回执。读阶段使用相同证书、应用 URI 和模型，30 秒总期限内未完成则非零退出。两阶段完成后保留检查点和 `.receipt` 便于核对，`.lock` 的独占句柄随存储释放。

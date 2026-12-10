@@ -1,0 +1,366 @@
+{
+  "referenceCommit": "d6fa31bd32b222888396264408e3563f395b2603",
+  "codeImported": false,
+  "inputs": [
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.xml",
+      "sha256": "2b15959259863f0368431d74482e21c88109f04a7766b6fd4815da3f644eb1da"
+    },
+    {
+      "path": "tools/Opc.Ua.SourceGeneration.Core/Design/StandardTypes.csv",
+      "sha256": "ca987ff2afdcaaf12a42c849bc31e396ee10de2d0b364b08f1531525cba2fee1"
+    }
+  ],
+  "declarations": "schema/FileMethods.xml",
+  "declarationsSha256": "a5e31a8a1b0983c75d21530b3087aeadd0b70709c9bd2a525ea0fe253e6f0648",
+  "methods": [
+    {
+      "owner": "FileType",
+      "method": "Open",
+      "symbolicName": "FileType_Open",
+      "id": 11580,
+      "methodType": "OpenMethodType",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "Mode",
+          "Type": "Byte"
+        },
+        {
+          "direction": "Output",
+          "Name": "FileHandle",
+          "Type": "UInt32"
+        }
+      ]
+    },
+    {
+      "owner": "FileType",
+      "method": "Close",
+      "symbolicName": "FileType_Close",
+      "id": 11583,
+      "methodType": "CloseMethodType",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "FileHandle",
+          "Type": "UInt32"
+        }
+      ]
+    },
+    {
+      "owner": "FileType",
+      "method": "Read",
+      "symbolicName": "FileType_Read",
+      "id": 11585,
+      "methodType": "ReadMethodType",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "FileHandle",
+          "Type": "UInt32"
+        },
+        {
+          "direction": "Input",
+          "Name": "Length",
+          "Type": "Int32"
+        },
+        {
+          "direction": "Output",
+          "Name": "Data",
+          "Type": "ByteString"
+        }
+      ]
+    },
+    {
+      "owner": "FileType",
+      "method": "Write",
+      "symbolicName": "FileType_Write",
+      "id": 11588,
+      "methodType": "WriteMethodType",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "FileHandle",
+          "Type": "UInt32"
+        },
+        {
+          "direction": "Input",
+          "Name": "Data",
+          "Type": "ByteString"
+        }
+      ]
+    },
+    {
+      "owner": "FileType",
+      "method": "GetPosition",
+      "symbolicName": "FileType_GetPosition",
+      "id": 11590,
+      "methodType": "GetPositionMethodType",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "FileHandle",
+          "Type": "UInt32"
+        },
+        {
+          "direction": "Output",
+          "Name": "Position",
+          "Type": "UInt64"
+        }
+      ]
+    },
+    {
+      "owner": "FileType",
+      "method": "SetPosition",
+      "symbolicName": "FileType_SetPosition",
+      "id": 11593,
+      "methodType": "SetPositionMethodType",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "FileHandle",
+          "Type": "UInt32"
+        },
+        {
+          "direction": "Input",
+          "Name": "Position",
+          "Type": "UInt64"
+        }
+      ]
+    },
+    {
+      "owner": "FileDirectoryType",
+      "method": "CreateDirectory",
+      "symbolicName": "FileDirectoryType_CreateDirectory",
+      "id": 13387,
+      "methodType": "CreateDirectoryMethodType",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "DirectoryName",
+          "Type": "String"
+        },
+        {
+          "direction": "Output",
+          "Name": "DirectoryNodeId",
+          "Type": "NodeId"
+        }
+      ]
+    },
+    {
+      "owner": "FileDirectoryType",
+      "method": "CreateFile",
+      "symbolicName": "FileDirectoryType_CreateFile",
+      "id": 13390,
+      "methodType": "CreateFileMethodType",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "FileName",
+          "Type": "String"
+        },
+        {
+          "direction": "Input",
+          "Name": "RequestFileOpen",
+          "Type": "Boolean"
+        },
+        {
+          "direction": "Output",
+          "Name": "FileNodeId",
+          "Type": "NodeId"
+        },
+        {
+          "direction": "Output",
+          "Name": "FileHandle",
+          "Type": "UInt32"
+        }
+      ]
+    },
+    {
+      "owner": "FileDirectoryType",
+      "method": "Delete",
+      "symbolicName": "FileDirectoryType_DeleteFileSystemObject",
+      "id": 13393,
+      "methodType": "DeleteFileMethodType",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "ObjectToDelete",
+          "Type": "NodeId"
+        }
+      ]
+    },
+    {
+      "owner": "FileDirectoryType",
+      "method": "MoveOrCopy",
+      "symbolicName": "FileDirectoryType_MoveOrCopy",
+      "id": 13395,
+      "methodType": "MoveOrCopyMethodType",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "ObjectToMoveOrCopy",
+          "Type": "NodeId"
+        },
+        {
+          "direction": "Input",
+          "Name": "TargetDirectory",
+          "Type": "NodeId"
+        },
+        {
+          "direction": "Input",
+          "Name": "CreateCopy",
+          "Type": "Boolean"
+        },
+        {
+          "direction": "Input",
+          "Name": "NewName",
+          "Type": "String"
+        },
+        {
+          "direction": "Output",
+          "Name": "NewNodeId",
+          "Type": "NodeId"
+        }
+      ]
+    },
+    {
+      "owner": "TemporaryFileTransferType",
+      "method": "GenerateFileForRead",
+      "symbolicName": "TemporaryFileTransferType_GenerateFileForRead",
+      "id": 15746,
+      "methodType": "GenerateFileForReadMethodType",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "GenerateOptions",
+          "Type": "BaseDataType"
+        },
+        {
+          "direction": "Output",
+          "Name": "FileNodeId",
+          "Type": "NodeId"
+        },
+        {
+          "direction": "Output",
+          "Name": "FileHandle",
+          "Type": "UInt32"
+        },
+        {
+          "direction": "Output",
+          "Name": "CompletionStateMachine",
+          "Type": "NodeId"
+        }
+      ]
+    },
+    {
+      "owner": "TemporaryFileTransferType",
+      "method": "GenerateFileForWrite",
+      "symbolicName": "TemporaryFileTransferType_GenerateFileForWrite",
+      "id": 15749,
+      "methodType": "GenerateFileForWriteMethodType",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "GenerateOptions",
+          "Type": "BaseDataType"
+        },
+        {
+          "direction": "Output",
+          "Name": "FileNodeId",
+          "Type": "NodeId"
+        },
+        {
+          "direction": "Output",
+          "Name": "FileHandle",
+          "Type": "UInt32"
+        }
+      ]
+    },
+    {
+      "owner": "TemporaryFileTransferType",
+      "method": "CloseAndCommit",
+      "symbolicName": "TemporaryFileTransferType_CloseAndCommit",
+      "id": 15751,
+      "methodType": "CloseAndCommitMethodType",
+      "parameters": [
+        {
+          "direction": "Input",
+          "Name": "FileHandle",
+          "Type": "UInt32"
+        },
+        {
+          "direction": "Output",
+          "Name": "CompletionStateMachine",
+          "Type": "NodeId"
+        }
+      ]
+    }
+  ],
+  "properties": [
+    {
+      "owner": "FileType",
+      "name": "Size",
+      "id": 11576,
+      "dataType": "UInt64",
+      "valueRank": "Scalar",
+      "modellingRule": "Mandatory"
+    },
+    {
+      "owner": "FileType",
+      "name": "Writable",
+      "id": 12686,
+      "dataType": "Boolean",
+      "valueRank": "Scalar",
+      "modellingRule": "Mandatory"
+    },
+    {
+      "owner": "FileType",
+      "name": "UserWritable",
+      "id": 12687,
+      "dataType": "Boolean",
+      "valueRank": "Scalar",
+      "modellingRule": "Mandatory"
+    },
+    {
+      "owner": "FileType",
+      "name": "OpenCount",
+      "id": 11579,
+      "dataType": "UInt16",
+      "valueRank": "Scalar",
+      "modellingRule": "Mandatory"
+    },
+    {
+      "owner": "FileType",
+      "name": "MimeType",
+      "id": 13341,
+      "dataType": "String",
+      "valueRank": "Scalar",
+      "modellingRule": "Optional"
+    },
+    {
+      "owner": "FileType",
+      "name": "MaxByteStringLength",
+      "id": 24244,
+      "dataType": "UInt32",
+      "valueRank": "Scalar",
+      "modellingRule": "Optional"
+    },
+    {
+      "owner": "FileType",
+      "name": "LastModifiedTime",
+      "id": 25200,
+      "dataType": "DateTime",
+      "valueRank": "Scalar",
+      "modellingRule": "Optional"
+    },
+    {
+      "owner": "TemporaryFileTransferType",
+      "name": "ClientProcessingTimeout",
+      "id": 15745,
+      "dataType": "Duration",
+      "valueRank": "Scalar",
+      "modellingRule": "Mandatory"
+    }
+  ]
+}

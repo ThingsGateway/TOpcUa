@@ -3,7 +3,7 @@ using System.Buffers;
 
 using BenchmarkDotNet.Attributes;
 
-namespace TGateway.OpcUa.Benchmarks;
+namespace TOpcUa.Benchmarks;
 
 /// <summary>对照完整不透明节点的独占解码，跨段负载分别覆盖长度前缀、正文及最后一字节。</summary>
 [MemoryDiagnoser]
