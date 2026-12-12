@@ -54,8 +54,11 @@ public sealed class UaAlarmSummary
         _nodes.Add(Node);
         foreach (var field in UaConditionDeclarations.Fields)
             if (field.Owner == UaNodeIds.AlarmStateVariableType)
+            {
+                var name = field.Name;
                 _nodes.Add(new UaNode(FieldId(field.Name), NodeClass.Variable, new UaQualifiedName(0, field.Name), new UaLocalizedText(field.Name),
-                    field.DataType, typeDefinition: field.TypeDefinition, options: metadata with { ValueReader = () => ReadField(field.Name) }));
+                    field.DataType, typeDefinition: field.TypeDefinition, options: metadata with { ValueReader = () => ReadField(name) }));
+            }
     }
 
     /// <summary>客户端浏览、读取或监控所使用的真实变量身份。</summary>

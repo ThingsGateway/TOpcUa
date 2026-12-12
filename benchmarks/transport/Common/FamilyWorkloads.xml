@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 一百六十七个待补家族的实际负载输入；只声明操作与维度，不声明执行或验收结论。 -->
+<TransportFamilies>
+  <Profile Name="Codec"><Case Workloads="$" /><Case Workloads="ModelOptionalStructure,ModelSubtypedFields,ModelUnion,ModelNested,ModelQuota" ModelTypes="100,1000" ModelCaches="cold,hot" /></Profile>
+  <Profile Name="Channels"><Case Workloads="$" Topologies="1:10000,10:10000" Policies="None,Basic256Sha256,Aes128_Sha256_RsaOaep,Aes256_Sha256_RsaPss" Identities="Anonymous,UserName,Certificate" /></Profile>
+  <Profile Name="Sessions"><Case Workloads="$" Topologies="1:10000,10:10000,100:100000,500:100000" Policies="Basic256Sha256,Aes128_Sha256_RsaOaep,Aes256_Sha256_RsaPss" Identities="Anonymous,UserName,Certificate" /><Case Workloads="SessionShared4,SessionShared16,SessionExpiration" /></Profile>
+  <Profile Name="Monitor"><Case Workloads="$" /><Case Workloads="MonitorQueueOldest,MonitorQueueNewest,MonitorSampling,MonitorSlowConsumer" Batches="1,100" /><Case Workloads="TransferRetainedOwnership,EventsFiltered" Topologies="10:10000" Batches="1,100" /></Profile>
+  <Profile Name="Secure"><Case Workloads="$" Batches="1,100,1000" Policies="Basic256Sha256,Aes128_Sha256_RsaOaep,Aes256_Sha256_RsaPss" Identities="Anonymous,UserName,Certificate" /><Case Workloads="SecurityPermissions,SecurityTrustReject" Policies="Basic256Sha256,Aes128_Sha256_RsaOaep,Aes256_Sha256_RsaPss" Identities="UserName,Certificate" /></Profile>
+  <Profile Name="Models"><Case Workloads="$" ModelTypes="100,1000" ModelCaches="cold,hot" /></Profile>
+  <Profile Name="ScaleModels"><Case Workloads="$" ModelTypes="100,1000" ModelCaches="cold,hot" Topologies="1:10000,10:10000,100:100000" /></Profile>
+  <Profile Name="ScaleSessions"><Case Workloads="$" Topologies="1:10000,10:10000,100:100000,500:100000" Policies="Basic256Sha256" Identities="Anonymous,UserName,Certificate" /><Case Workloads="SessionShared4,SessionShared16,SessionExpiration" /></Profile>
+  <Profile Name="Hosting"><Case Workloads="HostingMixed,HostingLifecycle" Schemes="https,wss" Batches="1,100,1000" Topologies="1:10000,10:10000" /></Profile>
+  <Profile Name="HistoryConditions"><Case Workloads="ConditionLifecycle,ConditionBranches,HistoryEvents,HistoryEventsReverse,HistoryEventsPaged,HistoryEventsPagedReverse,HistoryEventsFilteredPagedReverse" Batches="1,100,1000" /><Case Workloads="PersistenceRestart" Policies="Basic256Sha256" Modes="SignAndEncrypt" Identities="UserName" /></Profile>
+  <Profile Name="Fault"><Case Workloads="$" Fault="true" Batches="1,100" Policies="Basic256Sha256,Aes128_Sha256_RsaOaep,Aes256_Sha256_RsaPss" Identities="Anonymous,UserName,Certificate" /></Profile>
+  <Profile Name="FaultModels"><Case Workloads="$" Fault="true" ModelTypes="100,1000" ModelCaches="cold,hot" /></Profile>
+  <Profile Name="RecoveryHosting"><Case Workloads="HostingRecovery" Schemes="https,wss" Batches="1,100" /></Profile>
+  <Profile Name="Persistence"><Case Workloads="PersistenceRestart" Policies="Basic256Sha256" Modes="SignAndEncrypt" Identities="UserName" /></Profile>
+  <Profile Name="Mixed"><Case Workloads="$" Batches="1,100,1000" Topologies="1:10000,10:10000" Policies="Basic256Sha256" Identities="Anonymous,UserName,Certificate" /><Case Workloads="HostingMixed,HostingLifecycle" Schemes="https,wss" Batches="1,100" /><Case Workloads="FileDirectoryLifecycle,FileStream" Batches="1,100,1000" /></Profile>
+  <Profile Name="MixedModels"><Case Workloads="$" ModelTypes="100,1000" ModelCaches="cold,hot" Topologies="1:10000,10:10000" Policies="Basic256Sha256" Identities="Anonymous,UserName,Certificate" /><Case Workloads="HostingMixed" Schemes="https,wss" Batches="1,100" /></Profile>
+  <Family Id="B01.C02.FoundationTcp" Profile="Codec" Workloads="FoundationTcp" />
+  <Family Id="B01.C02.ReverseConnect" Profile="Codec" Workloads="ReverseConnect" />
+  <Family Id="B01.C02.TokenOverlap" Profile="Codec" Workloads="TokenOverlap" />
+  <Family Id="B01.X03.OptionalStructure" Profile="Codec" Workloads="ModelOptionalStructure" />
+  <Family Id="B01.X03.SubtypedFields" Profile="Codec" Workloads="ModelSubtypedFields" />
+  <Family Id="B01.X04.Enumeration" Profile="Codec" Workloads="ModelEnumeration" />
+  <Family Id="B01.X04.OptionSet" Profile="Codec" Workloads="ModelOptionSet" />
+  <Family Id="B01.X07.ExportModel" Profile="Codec" Workloads="ModelExportModel" />
+  <Family Id="B01.X07.RuntimeValues" Profile="Codec" Workloads="ModelRuntimeValues" />
+  <Family Id="B02.C02.CloseSecureChannel" Profile="Channels" Workloads="ChannelLifecycle" />
+  <Family Id="B02.C02.OpenSecureChannel" Profile="Channels" Workloads="ChannelLifecycle" />
+  <Family Id="B02.C02.ReverseConnect" Profile="Channels" Workloads="ReverseConnect" />
+  <Family Id="B02.C02.TokenOverlap" Profile="Channels" Workloads="TokenOverlap" />
+  <Family Id="B02.C03.AuthenticationGeneration" Profile="Sessions" Workloads="AuthenticationGeneration" />
+  <Family Id="B02.C03.Expiration" Profile="Sessions" Workloads="SessionExpiration" />
+  <Family Id="B02.C03.Reconnect" Profile="Sessions" Workloads="SessionRecovery" />
+  <Family Id="B02.C13.HostingTransports" Profile="Hosting" Workloads="HostingMixed" />
+  <Family Id="B03.C10.Aggregate.AnnotationCount" Profile="Monitor" Workloads="LiveAggregate.AnnotationCount" />
+  <Family Id="B03.C10.Aggregate.Average" Profile="Monitor" Workloads="LiveAggregate.Average" />
+  <Family Id="B03.C10.Aggregate.Count" Profile="Monitor" Workloads="LiveAggregate.Count" />
+  <Family Id="B03.C10.Aggregate.Delta" Profile="Monitor" Workloads="LiveAggregate.Delta" />
+  <Family Id="B03.C10.Aggregate.DeltaBounds" Profile="Monitor" Workloads="LiveAggregate.DeltaBounds" />
+  <Family Id="B03.C10.Aggregate.DurationBad" Profile="Monitor" Workloads="LiveAggregate.DurationBad" />
+  <Family Id="B03.C10.Aggregate.DurationGood" Profile="Monitor" Workloads="LiveAggregate.DurationGood" />
+  <Family Id="B03.C10.Aggregate.DurationInStateNonZero" Profile="Monitor" Workloads="LiveAggregate.DurationInStateNonZero" />
+  <Family Id="B03.C10.Aggregate.DurationInStateZero" Profile="Monitor" Workloads="LiveAggregate.DurationInStateZero" />
+  <Family Id="B03.C10.Aggregate.End" Profile="Monitor" Workloads="LiveAggregate.End" />
+  <Family Id="B03.C10.Aggregate.EndBound" Profile="Monitor" Workloads="LiveAggregate.EndBound" />
+  <Family Id="B03.C10.Aggregate.Interpolative" Profile="Monitor" Workloads="LiveAggregate.Interpolative" />
+  <Family Id="B03.C10.Aggregate.Maximum" Profile="Monitor" Workloads="LiveAggregate.Maximum" />
+  <Family Id="B03.C10.Aggregate.Maximum2" Profile="Monitor" Workloads="LiveAggregate.Maximum2" />
+  <Family Id="B03.C10.Aggregate.MaximumActualTime" Profile="Monitor" Workloads="LiveAggregate.MaximumActualTime" />
+  <Family Id="B03.C10.Aggregate.MaximumActualTime2" Profile="Monitor" Workloads="LiveAggregate.MaximumActualTime2" />
+  <Family Id="B03.C10.Aggregate.Minimum" Profile="Monitor" Workloads="LiveAggregate.Minimum" />
+  <Family Id="B03.C10.Aggregate.Minimum2" Profile="Monitor" Workloads="LiveAggregate.Minimum2" />
+  <Family Id="B03.C10.Aggregate.MinimumActualTime" Profile="Monitor" Workloads="LiveAggregate.MinimumActualTime" />
+  <Family Id="B03.C10.Aggregate.MinimumActualTime2" Profile="Monitor" Workloads="LiveAggregate.MinimumActualTime2" />
+  <Family Id="B03.C10.Aggregate.NumberOfTransitions" Profile="Monitor" Workloads="LiveAggregate.NumberOfTransitions" />
+  <Family Id="B03.C10.Aggregate.PercentBad" Profile="Monitor" Workloads="LiveAggregate.PercentBad" />
+  <Family Id="B03.C10.Aggregate.PercentGood" Profile="Monitor" Workloads="LiveAggregate.PercentGood" />
+  <Family Id="B03.C10.Aggregate.Range" Profile="Monitor" Workloads="LiveAggregate.Range" />
+  <Family Id="B03.C10.Aggregate.Range2" Profile="Monitor" Workloads="LiveAggregate.Range2" />
+  <Family Id="B03.C10.Aggregate.StandardDeviationPopulation" Profile="Monitor" Workloads="LiveAggregate.StandardDeviationPopulation" />
+  <Family Id="B03.C10.Aggregate.StandardDeviationSample" Profile="Monitor" Workloads="LiveAggregate.StandardDeviationSample" />
+  <Family Id="B03.C10.Aggregate.Start" Profile="Monitor" Workloads="LiveAggregate.Start" />
+  <Family Id="B03.C10.Aggregate.StartBound" Profile="Monitor" Workloads="LiveAggregate.StartBound" />
+  <Family Id="B03.C10.Aggregate.TimeAverage" Profile="Monitor" Workloads="LiveAggregate.TimeAverage" />
+  <Family Id="B03.C10.Aggregate.TimeAverage2" Profile="Monitor" Workloads="LiveAggregate.TimeAverage2" />
+  <Family Id="B03.C10.Aggregate.Total" Profile="Monitor" Workloads="LiveAggregate.Total" />
+  <Family Id="B03.C10.Aggregate.Total2" Profile="Monitor" Workloads="LiveAggregate.Total2" />
+  <Family Id="B03.C10.Aggregate.VariancePopulation" Profile="Monitor" Workloads="LiveAggregate.VariancePopulation" />
+  <Family Id="B03.C10.Aggregate.VarianceSample" Profile="Monitor" Workloads="LiveAggregate.VarianceSample" />
+  <Family Id="B03.C10.Aggregate.WorstQuality" Profile="Monitor" Workloads="LiveAggregate.WorstQuality" />
+  <Family Id="B03.C10.Aggregate.WorstQuality2" Profile="Monitor" Workloads="LiveAggregate.WorstQuality2" />
+  <Family Id="B03.S08.Aggregates" Profile="Monitor" Workloads="LiveAggregate.AnnotationCount,LiveAggregate.Average,LiveAggregate.Count,LiveAggregate.Delta,LiveAggregate.DeltaBounds,LiveAggregate.DurationBad,LiveAggregate.DurationGood,LiveAggregate.DurationInStateNonZero,LiveAggregate.DurationInStateZero,LiveAggregate.End,LiveAggregate.EndBound,LiveAggregate.Interpolative,LiveAggregate.Maximum,LiveAggregate.Maximum2,LiveAggregate.MaximumActualTime,LiveAggregate.MaximumActualTime2,LiveAggregate.Minimum,LiveAggregate.Minimum2,LiveAggregate.MinimumActualTime,LiveAggregate.MinimumActualTime2,LiveAggregate.NumberOfTransitions,LiveAggregate.PercentBad,LiveAggregate.PercentGood,LiveAggregate.Range,LiveAggregate.Range2,LiveAggregate.StandardDeviationPopulation,LiveAggregate.StandardDeviationSample,LiveAggregate.Start,LiveAggregate.StartBound,LiveAggregate.TimeAverage,LiveAggregate.TimeAverage2,LiveAggregate.Total,LiveAggregate.Total2,LiveAggregate.VariancePopulation,LiveAggregate.VarianceSample,LiveAggregate.WorstQuality,LiveAggregate.WorstQuality2" />
+  <Family Id="B03.S09.Conditions" Profile="Monitor" Workloads="ConditionLifecycle,ConditionBranches,ConditionRecovery" />
+  <Family Id="B04.C06.Call" Profile="Secure" Workloads="Call" />
+  <Family Id="B04.C07.CreateMonitoredItems" Profile="Secure" Workloads="MonitoredItemLifecycle" />
+  <Family Id="B04.C07.CreateSubscription" Profile="Secure" Workloads="SubscriptionLifecycle" />
+  <Family Id="B04.C07.DeleteMonitoredItems" Profile="Secure" Workloads="MonitoredItemLifecycle" />
+  <Family Id="B04.C07.DeleteSubscriptions" Profile="Secure" Workloads="SubscriptionLifecycle" />
+  <Family Id="B04.C07.EventFilter" Profile="Secure" Workloads="EventsFiltered" />
+  <Family Id="B04.C07.ModifyMonitoredItems" Profile="Secure" Workloads="MonitoredItemLifecycle" />
+  <Family Id="B04.C07.ModifySubscription" Profile="Secure" Workloads="SubscriptionLifecycle" />
+  <Family Id="B04.C07.SetMonitoringMode" Profile="Secure" Workloads="MonitoredItemLifecycle" />
+  <Family Id="B04.C07.SetPublishingMode" Profile="Secure" Workloads="SubscriptionLifecycle" />
+  <Family Id="B04.C07.SetTriggering" Profile="Secure" Workloads="MonitoredItemLifecycle" />
+  <Family Id="B04.C08.NotificationStream" Profile="Secure" Workloads="DataChange" />
+  <Family Id="B04.C08.Publish" Profile="Secure" Workloads="DataChange" />
+  <Family Id="B04.C08.Republish" Profile="Secure" Workloads="DataChangeRepublish" />
+  <Family Id="B04.C08.TransferSubscriptions" Profile="Secure" Workloads="TransferRetainedOwnership" />
+  <Family Id="B04.C12.StandardObjects" Profile="Secure" Workloads="StandardObjects" />
+  <Family Id="B04.S06.SubscriptionEngine" Profile="Secure" Workloads="SubscriptionLifecycle,MonitoredItemLifecycle,DataChangeRepublish" />
+  <Family Id="B04.S09.Conditions" Profile="Secure" Workloads="ConditionLifecycle,ConditionBranches" />
+  <Family Id="B04.S10.FileSystem" Profile="Secure" Workloads="FileStream,FileDirectoryLifecycle" />
+  <Family Id="B05.S04.NodeSet2" Profile="Models" Workloads="ModelNodeSet2" />
+  <Family Id="B05.X01.BinaryPrimitives" Profile="Models" Workloads="ModelBinaryPrimitives" />
+  <Family Id="B05.X01.NodeId" Profile="Models" Workloads="ModelNodeId" />
+  <Family Id="B05.X02.Matrix" Profile="Models" Workloads="ModelMatrix" />
+  <Family Id="B05.X03.OptionalStructure" Profile="Models" Workloads="ModelOptionalStructure" />
+  <Family Id="B05.X03.SubtypedFields" Profile="Models" Workloads="ModelSubtypedFields" />
+  <Family Id="B05.X04.Enumeration" Profile="Models" Workloads="ModelEnumeration" />
+  <Family Id="B05.X04.OptionSet" Profile="Models" Workloads="ModelOptionSet" />
+  <Family Id="B05.X05.DataTypeDefinition" Profile="Models" Workloads="ModelDataTypeDefinition" />
+  <Family Id="B05.X05.Dictionary103" Profile="Models" Workloads="ModelDictionary103" />
+  <Family Id="B05.X06.StaticModels" Profile="Models" Workloads="ModelStaticModels" />
+  <Family Id="B05.X07.ExportModel" Profile="Models" Workloads="ModelExportModel" />
+  <Family Id="B05.X08.UnknownExtension" Profile="Models" Workloads="ModelUnknownExtension" />
+  <Family Id="B05.X08.XmlJson" Profile="Models" Workloads="ModelXmlJson" />
+  <Family Id="B05.X09.CacheInvalidation" Profile="Models" Workloads="ModelCacheInvalidation" />
+  <Family Id="B06.C03.AuthenticationGeneration" Profile="ScaleSessions" Workloads="AuthenticationGeneration" />
+  <Family Id="B06.C03.CertificateIdentity" Profile="ScaleSessions" Workloads="SessionLifecycle" />
+  <Family Id="B06.C03.Expiration" Profile="ScaleSessions" Workloads="SessionExpiration" />
+  <Family Id="B06.C03.Reconnect" Profile="ScaleSessions" Workloads="SessionRecovery" />
+  <Family Id="B06.C03.UserNameIdentity" Profile="ScaleSessions" Workloads="SessionLifecycle" />
+  <Family Id="B06.C03.SharedRequests" Profile="ScaleSessions" Workloads="SessionShared4,SessionShared16" />
+  <Family Id="B06.C12.StandardObjects" Profile="ScaleSessions" Workloads="StandardObjects" />
+  <Family Id="B06.C13.HostingTransports" Profile="Hosting" Workloads="HostingLifecycle" />
+  <Family Id="B06.S04.NodeSet2" Profile="ScaleModels" Workloads="ModelNodeSet2" />
+  <Family Id="B06.X05.DataTypeDefinition" Profile="ScaleModels" Workloads="ModelDataTypeDefinition" />
+  <Family Id="B06.X05.Dictionary103" Profile="ScaleModels" Workloads="ModelDictionary103" />
+  <Family Id="B06.X06.StaticModels" Profile="ScaleModels" Workloads="ModelStaticModels" />
+  <Family Id="B06.X07.ExportModel" Profile="ScaleModels" Workloads="ModelExportModel" />
+  <Family Id="B06.X07.RuntimeValues" Profile="ScaleModels" Workloads="ModelRuntimeValues" />
+  <Family Id="B06.X09.CacheInvalidation" Profile="ScaleModels" Workloads="ModelCacheInvalidation" />
+  <Family Id="B07.S09.Conditions" Profile="HistoryConditions" Workloads="ConditionLifecycle" />
+  <Family Id="B08.C02.CloseSecureChannel" Profile="Fault" Workloads="ChannelLifecycle" />
+  <Family Id="B08.C02.OpenSecureChannel" Profile="Fault" Workloads="ChannelLifecycle" />
+  <Family Id="B08.C02.ReverseConnect" Profile="Fault" Workloads="ReverseConnect" />
+  <Family Id="B08.C02.TokenOverlap" Profile="Fault" Workloads="TokenOverlap" />
+  <Family Id="B08.C02.FoundationTcp" Profile="Fault" Workloads="FoundationTcpRecovery" />
+  <Family Id="B08.C02.SignAndEncrypt" Profile="Fault" Workloads="FoundationTcpRecovery" />
+  <Family Id="B08.C03.AuthenticationGeneration" Profile="Fault" Workloads="AuthenticationGeneration" />
+  <Family Id="B08.C03.CertificateIdentity" Profile="Fault" Workloads="SessionLifecycle" />
+  <Family Id="B08.C03.Expiration" Profile="Fault" Workloads="SessionExpiration" />
+  <Family Id="B08.C03.Reconnect" Profile="Fault" Workloads="SessionRecovery" />
+  <Family Id="B08.C03.UserNameIdentity" Profile="Fault" Workloads="SessionLifecycle" />
+  <Family Id="B08.C03.ActivateSession" Profile="Fault" Workloads="SessionReactivation" />
+  <Family Id="B08.C03.CloseSession" Profile="Fault" Workloads="SessionLifecycle" />
+  <Family Id="B08.C03.CreateSession" Profile="Fault" Workloads="SessionLifecycle" />
+  <Family Id="B08.C03.SharedRequests" Profile="Fault" Workloads="SessionShared4,SessionShared16" />
+  <Family Id="B08.C07.CreateMonitoredItems" Profile="Fault" Workloads="MonitoredItemLifecycle" />
+  <Family Id="B08.C07.CreateSubscription" Profile="Fault" Workloads="SubscriptionLifecycle" />
+  <Family Id="B08.C07.DeleteMonitoredItems" Profile="Fault" Workloads="MonitoredItemLifecycle" />
+  <Family Id="B08.C07.DeleteSubscriptions" Profile="Fault" Workloads="SubscriptionLifecycle" />
+  <Family Id="B08.C07.EventFilter" Profile="Fault" Workloads="EventsFiltered" />
+  <Family Id="B08.C07.ModifyMonitoredItems" Profile="Fault" Workloads="MonitoredItemLifecycle" />
+  <Family Id="B08.C07.ModifySubscription" Profile="Fault" Workloads="SubscriptionLifecycle" />
+  <Family Id="B08.C07.SetMonitoringMode" Profile="Fault" Workloads="MonitoredItemLifecycle" />
+  <Family Id="B08.C07.SetPublishingMode" Profile="Fault" Workloads="SubscriptionLifecycle" />
+  <Family Id="B08.C07.SetTriggering" Profile="Fault" Workloads="MonitoredItemLifecycle" />
+  <Family Id="B08.C08.NotificationStream" Profile="Fault" Workloads="DataChange" />
+  <Family Id="B08.C08.Publish" Profile="Fault" Workloads="DataChange" />
+  <Family Id="B08.C08.Republish" Profile="Fault" Workloads="DataChangeRepublish" />
+  <Family Id="B08.C10.HistoryRead" Profile="Fault" Workloads="HistoryPaged,HistoryPagedReverse,HistoryEventsPagedReverse" />
+  <Family Id="B08.C10.HistoryUpdate" Profile="Fault" Workloads="HistoryInsertConsumeLifecycle,HistoryReplaceConsumeLifecycle,HistoryUpsertConsumeLifecycle" />
+  <Family Id="B08.S06.SubscriptionEngine" Profile="Fault" Workloads="RecoveryNotifications,TransferRetainedOwnership" />
+  <Family Id="B08.S09.Conditions" Profile="Fault" Workloads="ConditionRecovery" />
+  <Family Id="B08.S12.Diagnostics" Profile="Fault" Workloads="ReadDiagnosticsFlag" />
+  <Family Id="B08.C13.HostingTransports" Profile="RecoveryHosting" Workloads="HostingRecovery" />
+  <Family Id="B08.S07.Persistence" Profile="Persistence" Workloads="PersistenceRestart" />
+  <Family Id="B08.X07.ExportModel" Profile="FaultModels" Workloads="ModelExportModel" />
+  <Family Id="B08.X07.RuntimeValues" Profile="FaultModels" Workloads="ModelRuntimeValues" />
+  <Family Id="B08.X09.CacheInvalidation" Profile="FaultModels" Workloads="ModelCacheInvalidation" />
+  <Family Id="B09.C02.CloseSecureChannel" Profile="Mixed" Workloads="ChannelLifecycle" />
+  <Family Id="B09.C02.OpenSecureChannel" Profile="Mixed" Workloads="ChannelLifecycle" />
+  <Family Id="B09.C02.ReverseConnect" Profile="Mixed" Workloads="ReverseConnect" />
+  <Family Id="B09.C02.TokenOverlap" Profile="Mixed" Workloads="TokenOverlap" />
+  <Family Id="B09.C03.AuthenticationGeneration" Profile="Mixed" Workloads="AuthenticationGeneration" />
+  <Family Id="B09.C03.CertificateIdentity" Profile="Mixed" Workloads="SessionLifecycle" />
+  <Family Id="B09.C03.Expiration" Profile="Mixed" Workloads="SessionExpiration" />
+  <Family Id="B09.C03.Reconnect" Profile="Mixed" Workloads="SessionRecovery" />
+  <Family Id="B09.C03.UserNameIdentity" Profile="Mixed" Workloads="SessionLifecycle" />
+  <Family Id="B09.C12.StandardObjects" Profile="Mixed" Workloads="StandardObjects" />
+  <Family Id="B09.S09.Conditions" Profile="Mixed" Workloads="ConditionLifecycle,ConditionBranches,ConditionRecovery" />
+  <Family Id="B09.S10.FileSystem" Profile="Mixed" Workloads="FileStream,FileDirectoryLifecycle" />
+  <Family Id="B09.C13.HostingTransports" Profile="Hosting" Workloads="HostingMixed,HostingLifecycle" />
+  <Family Id="B09.S07.Persistence" Profile="Persistence" Workloads="PersistenceRestart" />
+  <Family Id="B09.S04.NodeSet2" Profile="MixedModels" Workloads="ModelNodeSet2" />
+  <Family Id="B09.X05.DataTypeDefinition" Profile="MixedModels" Workloads="ModelDataTypeDefinition" />
+  <Family Id="B09.X05.Dictionary103" Profile="MixedModels" Workloads="ModelDictionary103" />
+  <Family Id="B09.X06.StaticModels" Profile="MixedModels" Workloads="ModelStaticModels" />
+  <Family Id="B09.X07.ExportModel" Profile="MixedModels" Workloads="ModelExportModel" />
+  <Family Id="B09.X07.RuntimeValues" Profile="MixedModels" Workloads="ModelRuntimeValues" />
+  <Family Id="B09.X08.UnknownExtension" Profile="MixedModels" Workloads="ModelUnknownExtension" />
+  <Family Id="B09.X08.XmlJson" Profile="MixedModels" Workloads="ModelXmlJson" />
+  <Family Id="B09.X09.CacheInvalidation" Profile="MixedModels" Workloads="ModelCacheInvalidation" />
+</TransportFamilies>
+

@@ -272,7 +272,7 @@ def main():
     if args.client_mode != "jit" and (platform.system() != "Windows" or platform.machine().upper() not in {"AMD64", "X86_64"}):
         parser.error("This entry executes NativeAOT only on a Windows x64 host.")
     reference = ROOT.parent / "opencode" / "UA-.NETStandard"
-    frozen = json.loads((ROOT / "docs/baseline/protocol-data.json").read_text(encoding="utf-8"))["referenceCommit"]
+    frozen = json.loads((ROOT / "eng/baseline/protocol-data.json").read_text(encoding="utf-8"))["referenceCommit"]
     state = reference_state(reference, frozen)
     scratch = task_root()
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]

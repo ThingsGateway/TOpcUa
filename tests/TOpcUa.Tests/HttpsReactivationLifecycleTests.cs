@@ -31,7 +31,7 @@ public sealed class HttpsReactivationLifecycleTests
         {
             if (hold && request is ActivateSessionRequest) { entered.TrySetResult(); await release.Task.WaitAsync(token); }
         } };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http, Options(pki, maximumPending: 2));
         await client.OpenSessionAsync(fixture.Budget.Token);
         var original = client.AuthenticationToken; var captured = client.CaptureSession();
@@ -75,7 +75,7 @@ public sealed class HttpsReactivationLifecycleTests
         {
             if (hold && request is ActivateSessionRequest) { entered.TrySetResult(); await release.Task.WaitAsync(token); }
         } };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(new(HttpsServerFixture.EndpointUrl), http, new() {
             UserIdentity = new() { UserName = "operator", PasswordUtf8 = "initial-password"u8.ToArray() } });
         await client.OpenSessionAsync(fixture.Budget.Token);
@@ -121,7 +121,7 @@ public sealed class HttpsReactivationLifecycleTests
             if (cancel) { cancellation.Cancel(); throw new OperationCanceledException(cancellation.Token); }
             throw new HttpRequestException(HttpRequestError.ConnectionError, "The committed activation response was lost.");
         } };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http, Options(pki));
         await client.OpenSessionAsync(fixture.Budget.Token);
         var original = client.AuthenticationToken; var captured = client.CaptureSession();
@@ -170,7 +170,7 @@ public sealed class HttpsReactivationLifecycleTests
             token.ThrowIfCancellationRequested();
         } };
         using var handler = new HttpsBinaryHandler(probe.SendAsync);
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         var client = new UaHttpsClient(Endpoint, http, Options(pki));
         Task? stop = null; Task? repeat = null;
         try
@@ -215,7 +215,7 @@ public sealed class HttpsReactivationLifecycleTests
         {
             if (hold && request is ActivateSessionRequest) { entered.TrySetResult(); await release.Task.WaitAsync(token); }
         } };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http, Options(pki));
         await client.OpenSessionAsync(fixture.Budget.Token);
         var captured = client.CaptureSession(); var original = client.AuthenticationToken;

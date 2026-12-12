@@ -90,10 +90,14 @@ internal sealed class UaWebSocketConnection : WebSocketClientBase
     /// <summary>发送和接收完整退出后才能解除原生 TLS 资源的生命周期屏障。</summary>
     internal void ReleaseReceiver() => _receiverReleased.TrySetResult();
 
-    /// <summary>所有失败和取消释放屏障，避免建连未完成时遗留框架连接任务。</summary>
+    /// <summary>释放接收屏障并关闭尚未完成握手的传输，避免框架关闭操作等待握手持有的连接锁。</summary>
     protected override void SafetyDispose(bool disposing)
     {
-        if (disposing) ReleaseReceiver();
+        if (disposing)
+        {
+            ReleaseReceiver();
+            if (!Online && Transport is { } transport) _ = transport.CloseAsync("The WSS connection was disposed during connection setup.");
+        }
         base.SafetyDispose(disposing);
     }
 

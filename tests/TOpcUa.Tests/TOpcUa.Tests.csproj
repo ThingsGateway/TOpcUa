@@ -6,8 +6,6 @@
     <RunSettingsFilePath Condition="'$(RunSettingsFilePath)' == ''">$(MSBuildThisFileDirectory)..\..\eng\NUnit.runsettings</RunSettingsFilePath>
   </PropertyGroup>
   <ItemGroup>
-    <!-- 传输测试通过 Foundation 通道检查连接与取消行为。 -->
-    <Using Include="TGateway" />
     <!-- 直接验证两方共用的计量和业务输入，不让预热与样本身份回归只停留在脚本检查。 -->
     <Compile Include="..\..\benchmarks\transport\Common\*.cs" Link="TransportBenchmarks\%(Filename)%(Extension)" />
     <ProjectReference Include="..\..\benchmarks\Generators\TOpcUa.BenchmarkGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
@@ -60,6 +58,8 @@
     <ProjectReference Include="..\..\src\TOpcUa.Generators\TOpcUa.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <!-- 宿主测试直接创建服务容器，由测试工程声明具体容器实现。 -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="$(NET11Version)" />
     <PackageReference Include="NUnit" Version="5.0.0" />
     <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" PrivateAssets="all" />
   </ItemGroup>

@@ -105,6 +105,17 @@ public sealed class UaComplexTypeLoader : IDisposable
     /// </summary>
     internal IUaServiceTransport Transport => _transport;
 
+    /// <summary>捕获已发现类型及同代命名空间的不可变闭包，可在源会话退出后导入其他服务器。</summary>
+    public UaComplexTypeSnapshot CaptureModel(UaNodeId dataTypeId)
+    {
+        lock (_stateGate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_namespaceUris == null) throw new InvalidOperationException("Discover the data type before capturing its model.");
+            return new(dataTypeId, _namespaceUris, Registry.GetDescriptors());
+        }
+    }
+
     /// <summary>
     /// 通知只使同代会话的模型失效；释放后的排队通知和旧会话迟到结果均不触碰新目录。
     /// </summary>

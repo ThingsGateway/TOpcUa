@@ -1,5 +1,4 @@
 using System;
-using System.Net.Http;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,8 +19,7 @@ internal static class SampleHttpsJson
         UaHttpServiceMapping mapping = UaHttpServiceMapping.Message)
     {
         using var root = trustRootPath == null ? null : X509CertificateLoader.LoadCertificateFromFile(trustRootPath);
-        using var handler = new UaTouchSocketHttpHandler(new(endpoint, UriKind.Absolute), new() { TrustedRoot = root, ServiceMapping = mapping });
-        using var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        using var http = new UaHttpsConnectionPool(new(endpoint, UriKind.Absolute), new() { TrustedRoot = root, ServiceMapping = mapping });
         var options = new UaHttpsTransportOptions { MessageEncoding = UaServiceMessageEncoding.Json, JsonContext = Context,
             Limits = new(1024 * 1024, 256 * 1024), ServiceMapping = mapping };
         if (managed)

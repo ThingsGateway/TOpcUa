@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Net.Http;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -57,8 +56,7 @@ internal static class SampleHttpsCertificateGroup
         await service.StartAsync(token);
         try
         {
-            using (var handler = new UaTouchSocketHttpHandler(endpoint, new() { TrustedRoot = initial, ClientCertificate = clientApplication }))
-            using (var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan })
+            using (var http = new UaHttpsConnectionPool(endpoint, new() { TrustedRoot = initial, ClientCertificate = clientApplication }))
             await using (var client = Client(endpoint, http, clientApplication, serverApplication, user))
             {
                 await client.OpenSessionAsync(token); var remote = new UaServerConfigurationClient(client);
@@ -67,8 +65,7 @@ internal static class SampleHttpsCertificateGroup
                 await Stage(remote, next, token); await remote.ApplyChangesAsync(token);
                 await client.CloseSessionAsync(token);
             }
-            using var successorHandler = new UaTouchSocketHttpHandler(endpoint, new() { TrustedRoot = next, ClientCertificate = clientApplication });
-            using var successorHttp = new HttpClient(successorHandler) { Timeout = Timeout.InfiniteTimeSpan };
+            using var successorHttp = new UaHttpsConnectionPool(endpoint, new() { TrustedRoot = next, ClientCertificate = clientApplication });
             await using var successor = Client(endpoint, successorHttp, clientApplication, serverApplication, user);
             await successor.OpenSessionAsync(token); var current = new UaServerConfigurationClient(successor);
             await RequireCertificate(current, next, token);
@@ -92,7 +89,7 @@ internal static class SampleHttpsCertificateGroup
     }
 
     /// <summary>HTTPS客户端固定UA应用身份；TLS叶由各自原生HTTP连接的显式根单独验证。</summary>
-    private static UaHttpsClient Client(Uri endpoint, HttpClient http, X509Certificate2 local, X509Certificate2 peer, UaUserNameIdentity user)
+    private static UaHttpsClient Client(Uri endpoint, UaHttpsConnectionPool http, X509Certificate2 local, X509Certificate2 peer, UaUserNameIdentity user)
         => new(endpoint, http, new()
         {
             ApplicationUri = SampleSecurity.ClientApplicationUri, UserIdentity = user,

@@ -49,9 +49,9 @@ internal sealed class UaTypedModelEmitter
         UaTypedModelIndex index, HashSet<string> names)
     {
         var emitter = new UaTypedModelEmitter(output, index);
-        foreach (var type in model.Types.Values.Where(type => !type.IsAbstract && type.Kind != "ScalarAlias"))
+        foreach (var type in model.Types.Values.Where(static type => !type.IsAbstract && type.Kind != "ScalarAlias"))
         {
-            var hasOptional = type.Fields.Any(field => field.IsOptional);
+            var hasOptional = type.Fields.Any(static field => field.IsOptional);
             foreach (var field in type.Fields)
             {
                 if (field.Name is "UaTypeId" or "UaEncoding" or "UaBody" || type.Kind == "Union" && field.Name == "SwitchField"
@@ -84,7 +84,7 @@ internal sealed class UaTypedModelEmitter
             if (emitter._subtypedTypes.Contains(type.DataTypeId.Key))
             {
                 members.Add("Validate" + type.Name + "Subtypes");
-                members.AddRange(type.Fields.Where(field => field.AllowSubtypes)
+                members.AddRange(type.Fields.Where(static field => field.AllowSubtypes)
                     .Select(field => SubtypeMethodName(type, field)).Distinct());
             }
             foreach (var member in members)
@@ -119,7 +119,7 @@ internal sealed class UaTypedModelEmitter
     /// </summary>
     private void EmitXmlModelCodec(UaLinkedModel model)
     {
-        var structures = model.Types.Values.Where(type => !type.IsAbstract && type.XmlEncodingId != null
+        var structures = model.Types.Values.Where(static type => !type.IsAbstract && type.XmlEncodingId != null
             && type.Kind is not ("Enumeration" or "ScalarAlias" or "IntegerOptionSet")).ToArray();
         Doc(1, "XML 与 JSON 共享完整的固定命名空间绑定，拒绝跨会话目录混用。");
         Line(1, "void IUaXmlModelCodec.ValidateContext(UaTextEncodingContext context) => ValidateJsonContext(context);");
@@ -177,7 +177,7 @@ internal sealed class UaTypedModelEmitter
         Line(1, "{");
         Line(2, "writer.WriteEnumeration(name, ((" + storage + ")value).ToString(global::System.Globalization.CultureInfo.InvariantCulture), value switch");
         Line(2, "{");
-        foreach (var member in type.Members.GroupBy(member => member.Value).Select(group => group.First()))
+        foreach (var member in type.Members.GroupBy(static member => member.Value).Select(static group => group.First()))
             Line(3, type.Name + "Value." + member.Name + " => \"" + member.Name + "\",");
         Line(3, "_ => null");
         Line(2, "}, namespaceUri);");
@@ -232,7 +232,7 @@ internal sealed class UaTypedModelEmitter
     {
         var xmlNamespace = SymbolDisplay.FormatLiteral(type.XmlNamespaceUri, true);
         var union = type.Kind == "Union";
-        var optional = type.Fields.Where(field => field.IsOptional).ToArray();
+        var optional = type.Fields.Where(static field => field.IsOptional).ToArray();
         var control = union || optional.Length != 0;
         Doc(1, (read ? "直接读取 " : "直接写入 ") + type.Name + " 的 XML 字段，嵌套正文共用真实深度、配额和 URI 目录。");
         Line(1, read ? "public static " + type.Name + "Value? Read" + type.Name + "XmlBody(UaXmlReader reader, string name, string namespaceUri = " + xmlNamespace + ")"
@@ -389,7 +389,7 @@ internal sealed class UaTypedModelEmitter
     /// </summary>
     private void EmitJsonModelCodec(UaLinkedModel model)
     {
-        var structures = model.Types.Values.Where(type => !type.IsAbstract
+        var structures = model.Types.Values.Where(static type => !type.IsAbstract
             && type.Kind is not ("Enumeration" or "ScalarAlias" or "IntegerOptionSet")).ToArray();
         Doc(1, "显式注册时验证完整会话 namespace 绑定，不扫描程序集或追加未知 URI。");
         Line(1, "void IUaJsonModelCodec.ValidateContext(UaTextEncodingContext context) => ValidateJsonContext(context);");
@@ -397,7 +397,6 @@ internal sealed class UaTypedModelEmitter
         Doc(1, "按注册描述器直接解码 Binary 并写入业务 JSON，错误身份及未消费正文均拒绝。");
         Line(1, "void IUaJsonModelCodec.WriteExtensionObject(UaJsonWriter writer, UaTypeDescriptor descriptor, UaExtensionObject value)");
         Line(1, "{");
-        Line(2, "ArgumentNullException.ThrowIfNull(writer);");
         Line(2, "ValidateJsonContext(writer.Context);");
         Line(2, "if (value.Encoding != UaExtensionObjectEncodings.Binary || value.Body == null)");
         Line(3, "throw new UaException(UaStatusCodes.BadTypeMismatch, \"A registered JSON model requires a Binary extension body.\");");
@@ -780,7 +779,7 @@ internal sealed class UaTypedModelEmitter
         Line(2, "context.EnterStructure();");
         Line(2, "try");
         Line(2, "{");
-        if (type.Kind == "Union" || type.Fields.Any(field => field.IsOptional)) Line(3, "context.Claim(1);");
+        if (type.Kind == "Union" || type.Fields.Any(static field => field.IsOptional)) Line(3, "context.Claim(1);");
         for (var index = 0; index < type.Fields.Count; index++)
         {
             var field = type.Fields[index];
@@ -827,7 +826,7 @@ internal sealed class UaTypedModelEmitter
         Line(2, "finally { context.ExitStructure(); }");
         Line(1, "}");
         Line(0, string.Empty);
-        foreach (var field in type.Fields.Where(field => field.AllowSubtypes).GroupBy(field => field.DataType.Key).Select(group => group.First()))
+        foreach (var field in type.Fields.Where(static field => field.AllowSubtypes).GroupBy(static field => field.DataType.Key).Select(static group => group.First()))
             EmitSubtypeIdentityValidator(type, field);
     }
 
@@ -843,16 +842,16 @@ internal sealed class UaTypedModelEmitter
         Line(1, "{");
         Line(2, "var id = value.EncodingId;");
         Line(2, "if (id.IsNull) return;");
-        var encodings = _types.Values.Where(type => !type.IsAbstract && type.Kind is not ("Enumeration" or "ScalarAlias" or "IntegerOptionSet"))
-            .SelectMany(type => new[] { type.EncodingId, type.XmlEncodingId }.Where(id => id != null).Select(id => (Type: type, Id: id!))).ToArray();
+        var encodings = _types.Values.Where(static type => !type.IsAbstract && type.Kind is not ("Enumeration" or "ScalarAlias" or "IntegerOptionSet"))
+            .SelectMany(static type => new[] { type.EncodingId, type.XmlEncodingId }.Where(static id => id != null).Select(id => (Type: type, Id: id!))).ToArray();
         Line(2, "if (id.NamespaceIndex < namespaceUris.Count)");
         Line(2, "{");
         Line(3, "switch (namespaceUris[id.NamespaceIndex])");
         Line(3, "{");
-        foreach (var uri in encodings.GroupBy(item => item.Id.NamespaceUri))
+        foreach (var uri in encodings.GroupBy(static item => item.Id.NamespaceUri))
         {
             Line(4, "case " + SymbolDisplay.FormatLiteral(uri.Key, true) + ":");
-            foreach (var kind in uri.GroupBy(item => item.Id.Kind))
+            foreach (var kind in uri.GroupBy(static item => item.Id.Kind))
             {
                 var discriminator = kind.Key switch { 'i' => 0, 's' => 1, 'g' => 2, _ => 3 };
                 Line(5, "if (id.Kind == " + discriminator.ToString(CultureInfo.InvariantCulture) + ")");
@@ -875,7 +874,7 @@ internal sealed class UaTypedModelEmitter
                     {
                         var match = kind.Key == 'g' ? "id.GuidIdentifier == new Guid(" + SymbolDisplay.FormatLiteral(item.Id.Value, true) + ")"
                             : "id.OpaqueIdentifier.Span.SequenceEqual((ReadOnlySpan<byte>)[" + string.Join(", ", Convert.FromBase64String(item.Id.Value)
-                                .Select(value => value.ToString(CultureInfo.InvariantCulture))) + "])";
+                                .Select(static value => value.ToString(CultureInfo.InvariantCulture))) + "])";
                         Line(6, "if (" + match + ")");
                         Line(7, IsSubtype(item.Type, field.DataType) ? "return;"
                             : "throw new UaException(UaStatusCodes.BadTypeMismatch, \"The known extension is not a subtype of the declared field.\");");
@@ -987,7 +986,7 @@ internal sealed class UaTypedModelEmitter
         Line(2, "writer.Write" + (unsigned ? "UnsignedEnumeration" : "Enumeration") + "((" + (unsigned ? "ulong" : "long")
             + ")value, writer.Options.EnumerationAsNumber ? null : value switch");
         Line(2, "{");
-        foreach (var member in type.Members.GroupBy(member => member.Value).Select(group => group.First()))
+        foreach (var member in type.Members.GroupBy(static member => member.Value).Select(static group => group.First()))
             Line(3, type.Name + "Value." + member.Name + " => " + SymbolDisplay.FormatLiteral(member.Name, true) + ",");
         Line(3, "_ => null");
         Line(2, "}, " + (type.Storage is "Int64" or "UInt64" ? "true" : "false") + ");");
@@ -1032,7 +1031,7 @@ internal sealed class UaTypedModelEmitter
     /// </summary>
     private void EmitJsonBody(UaModelType type, bool read)
     {
-        var optional = type.Fields.Where(field => field.IsOptional).ToArray();
+        var optional = type.Fields.Where(static field => field.IsOptional).ToArray();
         var union = type.Kind == "Union";
         Doc(1, read ? "直接读取 " + type.Name + " 的JSON字段，共用外层深度、分配及URI目录。"
             : "直接写入 " + type.Name + " 的JSON字段，可选null和选中分支不被默认省略吞掉。");
@@ -1301,11 +1300,11 @@ internal sealed class UaTypedModelEmitter
         {
             Line(3, "if (value == null)");
             Line(3, "{");
-            if (type.Kind == "Union" || type.Fields.Any(field => field.IsOptional))
+            if (type.Kind == "Union" || type.Fields.Any(static field => field.IsOptional))
                 Line(4, "writer.WriteUInt32(0);");
             if (type.Kind != "Union")
             {
-                foreach (var field in type.Fields.Where(field => !field.IsOptional))
+                foreach (var field in type.Fields.Where(static field => !field.IsOptional))
                 {
                     var mapping = Resolve(field);
                     var clr = field.Rank > 1 ? "UaMatrix?" : field.Rank == 1 ? mapping.ClrType + "[]?" : mapping.ClrType;
@@ -1349,7 +1348,7 @@ internal sealed class UaTypedModelEmitter
         }
         else
         {
-            var optional = type.Fields.Where(field => field.IsOptional).ToArray();
+            var optional = type.Fields.Where(static field => field.IsOptional).ToArray();
             if (optional.Length > 0)
             {
                 Line(3, read ? "var presence = reader.ReadUInt32();" : "uint presence = 0;");

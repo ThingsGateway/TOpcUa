@@ -2,29 +2,27 @@ using System;
 using System.Buffers;
 using System.IO;
 using System.Net;
-using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Security.Authentication;
 using System.Threading;
 using System.Threading.Tasks;
 
+using TOpcUa.Https;
 using TOpcUa.Protocol;
 
 namespace TOpcUa;
 
-/// <summary>Part6 HTTPS传输复用源生成Binary或Compact JSON服务；借用宿主HttpClient，不执行UASC握手或自动重放。</summary>
+/// <summary>Part6 HTTPS 传输复用源生成 Binary 或 Compact JSON 服务，借用宿主原生连接池且不自动重放。</summary>
 public sealed class UaHttpsTransport : IUaServiceTransport, IAsyncDisposable
 {
-    /// <summary>Part6可选安全策略内容头，JSON入口始终使用None而不广告UASC安全。</summary>
-    private const string SecurityPolicyHeader = "OPCUA-SecurityPolicy";
-
     /// <summary>未知长度响应从小缓冲开始，增长始终受完整消息上限约束。</summary>
     private const int InitialResponseCapacity = 16 * 1024;
 
-    /// <summary>端点按原始路径POST，不修改宿主提供的共享BaseAddress或默认头。</summary>
+    /// <summary>端点按原始路径 POST，认证与关联头由本传输独立编码。</summary>
     private readonly Uri _endpoint;
 
-    /// <summary>客户端及其TLS证书、连接池和重定向策略始终归宿主，不随本传输停止而释放。</summary>
-    private readonly HttpClient? _client;
+    /// <summary>连接池及其 TLS 证书始终归宿主，不随本传输停止而释放。</summary>
+    private readonly UaHttpsConnectionPool? _client;
 
     /// <summary>原生 WSS 消息承载复用同一生成编解码与关联校验，返回独占响应字节而不构造虚假 HTTP 交换。</summary>
     private readonly Func<ReadOnlyMemory<byte>, RequestHeader, bool, CancellationToken, ValueTask<byte[]>>? _exchange;
@@ -38,7 +36,7 @@ public sealed class UaHttpsTransport : IUaServiceTransport, IAsyncDisposable
     /// <summary>在途准入、一次停止及排空信号共用短锁，编码和网络操作均在锁外。</summary>
     private readonly object _gate = new();
 
-    /// <summary>只取消本实例的请求，不取消共享HttpClient上的其他业务。</summary>
+    /// <summary>只取消本实例的请求，不取消共享连接池上的其他业务。</summary>
     private readonly CancellationTokenSource _shutdown;
 
     /// <summary>每次准入占用一个名额，失败、取消和解码异常均在finally归还。</summary>
@@ -56,16 +54,16 @@ public sealed class UaHttpsTransport : IUaServiceTransport, IAsyncDisposable
     /// <summary>重复异步释放共享同一个完成结果，包括取消回调的真实失败。</summary>
     private TaskCompletionSource? _stopCompletion;
 
-    /// <summary>只接受HTTPS绝对端点；宿主负责可信TLS、客户端证书和禁用不需要的自动重定向。</summary>
-    public UaHttpsTransport(Uri endpoint, HttpClient client, UaHttpsTransportOptions? options = null)
+    /// <summary>只接受 HTTPS 绝对端点，连接池负责可信 TLS、客户端证书和固定端点发送。</summary>
+    public UaHttpsTransport(Uri endpoint, UaHttpsConnectionPool client, UaHttpsTransportOptions? options = null)
         : this(endpoint, options, webSocket: false)
     {
         ArgumentNullException.ThrowIfNull(client);
         _client = client;
     }
 
-    /// <summary>内部消息承载仅允许 WSS None/JSON 信封，网络生命周期继续由真实 TouchSocket 拥有。</summary>
-    internal UaHttpsTransport(Uri endpoint, Func<ReadOnlyMemory<byte>, RequestHeader, bool, CancellationToken, ValueTask<byte[]>> exchange,
+    /// <summary>消息承载使用 WSS None/JSON 信封，网络生命周期由提供交换回调的宿主拥有。</summary>
+    public UaHttpsTransport(Uri endpoint, Func<ReadOnlyMemory<byte>, RequestHeader, bool, CancellationToken, ValueTask<byte[]>> exchange,
         Func<uint> nextHandle, UaHttpsTransportOptions options)
         : this(endpoint, options, webSocket: true)
     {
@@ -179,20 +177,20 @@ public sealed class UaHttpsTransport : IUaServiceTransport, IAsyncDisposable
                     }
                     finally { bytes.AsSpan().Clear(); }
                 }
-                using var message = new HttpRequestMessage(HttpMethod.Post, target) { Content = new ByteArrayContent(body) };
                 var mediaType = _options.ServiceMapping == UaHttpServiceMapping.WebApi ? UaWebApiCatalog.ContentType
                     : _options.MessageEncoding == UaServiceMessageEncoding.Json ? UaHttpsServerTransport.JsonContentType : UaHttpsServerTransport.ContentType;
-                message.Content.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
-                message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(mediaType));
-                if (_options.SecurityPolicyUri != UaSecurityPolicies.None) message.Content.Headers.Add(SecurityPolicyHeader, _options.SecurityPolicyUri);
-                using var response = await _client!.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false);
+                var response = await _client!.SendAsync(target, body, mediaType,
+                    _options.SecurityPolicyUri == UaSecurityPolicies.None ? null : _options.SecurityPolicyUri, linked.Token).ConfigureAwait(false);
+                using var stream = response.Body;
                 linked.Token.ThrowIfCancellationRequested();
-                if (response.RequestMessage?.RequestUri is { } effective && effective != target)
-                    throw new UaException(UaStatusCodes.BadSecurityChecksFailed, "The HTTPS response belongs to a redirected endpoint.");
-                RequireHttpSuccess(response.StatusCode);
-                if (!string.Equals(response.Content.Headers.ContentType?.MediaType, mediaType, StringComparison.OrdinalIgnoreCase))
+                RequireHttpSuccess((HttpStatusCode)response.Response.StatusCode);
+                var types = response.Response.Headers.Get(TouchSocket.Http.HttpHeaders.ContentType);
+                if (types.Count != 1 || !MediaTypeHeaderValue.TryParse(types[0], out var contentType)
+                    || !string.Equals(contentType.MediaType, mediaType, StringComparison.OrdinalIgnoreCase))
                     throw new UaException(UaStatusCodes.BadDecodingError, "The HTTPS response has an unexpected media type.");
-                return await ReadResponseAsync(response.Content, request.BinaryEncodingId, handle, decoder, responseConverter, linked.Token).ConfigureAwait(false);
+                long? declared = response.Response.Headers.Get(TouchSocket.Http.HttpHeaders.ContentLength).IsEmpty
+                    ? null : response.Response.ContentLength;
+                return await ReadResponseAsync(stream, declared, request.BinaryEncodingId, handle, decoder, responseConverter, linked.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException error) when (cancellationToken.IsCancellationRequested)
             { throw new OperationCanceledException("The HTTPS service request was canceled by its caller.", error, cancellationToken); }
@@ -200,11 +198,8 @@ public sealed class UaHttpsTransport : IUaServiceTransport, IAsyncDisposable
             { throw new UaException(UaStatusCodes.BadConnectionClosed, "The HTTPS transport closed before the response completed.", error); }
             catch (OperationCanceledException error)
             { throw new UaException(UaStatusCodes.BadRequestTimeout, "The HTTPS request exceeded its deadline.", error); }
-            catch (HttpRequestException error)
-            {
-                var status = error.HttpRequestError == HttpRequestError.SecureConnectionError ? UaStatusCodes.BadSecurityChecksFailed : UaStatusCodes.BadCommunicationError;
-                throw new UaException(status, "The HTTPS service request failed.", error);
-            }
+            catch (AuthenticationException error)
+            { throw new UaException(UaStatusCodes.BadSecurityChecksFailed, "The HTTPS TLS handshake failed.", error); }
             catch (IOException error)
             { throw new UaException(UaStatusCodes.BadCommunicationError, "The HTTPS response stream failed.", error); }
             finally { body?.AsSpan().Clear(); }
@@ -220,12 +215,11 @@ public sealed class UaHttpsTransport : IUaServiceTransport, IAsyncDisposable
     }
 
     /// <summary>有长度响应先检查再租用缓冲；流式响应每次读取均有界，超限额外字节不进入增长缓冲。</summary>
-    private async ValueTask<T> ReadResponseAsync<T>(HttpContent content, uint requestEncoding, uint handle, UaResponseDecoder<T> decoder,
+    private async ValueTask<T> ReadResponseAsync<T>(Stream stream, long? declared, uint requestEncoding, uint handle, UaResponseDecoder<T> decoder,
         Func<IUaServiceResponse, T>? responseConverter, CancellationToken token)
         where T : IUaServiceResponse
     {
         var maximum = _options.Limits.MaxMessageLength;
-        var declared = content.Headers.ContentLength;
         if (declared > maximum) throw new UaException(UaStatusCodes.BadResponseTooLarge, "The HTTPS Content-Length exceeds the response budget.");
         var capacity = Math.Max(1, declared.HasValue ? (int)declared.Value : Math.Min(InitialResponseCapacity, maximum));
         var buffer = ArrayPool<byte>.Shared.Rent(capacity);
@@ -233,7 +227,6 @@ public sealed class UaHttpsTransport : IUaServiceTransport, IAsyncDisposable
         var clearLength = 0;
         try
         {
-            using var stream = await content.ReadAsStreamAsync(token).ConfigureAwait(false);
             while (true)
             {
                 if (used == maximum)
@@ -361,7 +354,7 @@ public sealed class UaHttpsTransport : IUaServiceTransport, IAsyncDisposable
         ArrayPool<byte>.Shared.Return(buffer);
     }
 
-    /// <summary>停止准入并取消本实例的在途请求，全部finally退出后完成；不释放共享HttpClient。</summary>
+    /// <summary>停止准入并取消本实例的在途请求，全部 finally 退出后完成；不释放共享连接池。</summary>
     public ValueTask DisposeAsync()
     {
         TaskCompletionSource completion;

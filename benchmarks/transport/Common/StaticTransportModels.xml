@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 两方编译期模型共用字段顺序和身份范围；运行时值由各自原生编码器处理。 -->
+<StaticTransportModels NamespaceUri="urn:topcua:transport:runtime-model" MaximumTypes="1000">
+  <Record>
+    <Field Name="Number" Type="Int32" />
+    <Field Name="Label" Type="String" />
+    <Field Name="Samples" Type="DoubleArray" />
+  </Record>
+  <Special Name="OptionalRecord" Id="1002" Kind="OptionalStructure" />
+  <Special Name="Container" Id="1003" Kind="SubtypedStructure" />
+  <Special Name="State" Id="1004" Kind="Enumeration" />
+  <Special Name="Flags" Id="1005" Kind="OptionSet" />
+</StaticTransportModels>

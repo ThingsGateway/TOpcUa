@@ -97,7 +97,7 @@ internal static class TransportContract
     internal const int PublishRequestCapacity = 64;
 
     /// <summary>两个服务器整体允许的订阅数量保持相同。</summary>
-    internal const int SubscriptionCapacity = 1024;
+    internal static int SubscriptionCapacity => Math.Max(1024, FanoutContract.ClientCount * FanoutContract.SessionsPerClient);
 
     /// <summary>单订阅监控项容量一致，千项批量仍在限额内。</summary>
     internal const int MonitoredItemCapacity = 4096;
@@ -105,14 +105,30 @@ internal static class TransportContract
     /// <summary>服务器全局监控项容量保持一致。</summary>
     internal const int TotalMonitoredItemCapacity = 65536;
 
-    /// <summary>预热执行完整业务和结果校验，初始编码、证书或连接成本不混入热服务采样。</summary>
-    internal const int WarmupOperations = 64;
+    /// <summary>预热执行完整业务和结果校验；快速检查一次，正式计量六十四次。</summary>
+    internal static int WarmupOperations => IsQuickCheck ? 1 : 64;
+
+    /// <summary>显式快速检查仅执行短业务样本，普通分配验收继续要求完整工作量。</summary>
+    internal static readonly bool IsQuickCheck = string.Equals(
+        Environment.GetEnvironmentVariable("OPCUA_TRANSPORT_QUICK"), "1", StringComparison.Ordinal);
+
+    /// <summary>快速检查允许一次完整操作，正式计量仍至少执行一千次。</summary>
+    private static int MinimumOperations => IsQuickCheck ? 1 : 1000;
 
     /// <summary>匿名会话也使用相同长度的随机挑战，避免两端生命周期输入不同。</summary>
     internal const int SessionNonceLength = 32;
 
-    /// <summary>会话生命周期使用一分钟请求超时，单位为毫秒。</summary>
-    internal const double SessionTimeout = 60000;
+    /// <summary>大规模客户端的会话覆盖整组准备及恢复阶段，显式过期合同仍使用自己的短期限。</summary>
+    internal static double SessionTimeout => FanoutContract.ClientCount >= 100 ? 300000 : 60000;
+
+    /// <summary>双方大规模请求及清理共享一分钟预算，避免调度拥塞被十秒清理取消掩盖。</summary>
+    internal static int OperationTimeout => FanoutContract.ClientCount >= 100 ? 60000 : 10000;
+
+    /// <summary>五百个客户端同时持有基础及临时会话，双方使用相同全局容量。</summary>
+    internal static int SessionCapacity => Math.Max(1024, FanoutContract.ClientCount * (FanoutContract.SessionsPerClient + (FaultContract.Enabled ? 1 : 0)));
+
+    /// <summary>逻辑会话上限之外保留普通重连、引导及恢复连接各一个槽位。</summary>
+    internal static int ChannelCapacity => SessionCapacity + 3;
 
     /// <summary>两端均安装并采集标准诊断节点，完整进程成本包含诊断维护。</summary>
     internal const bool DiagnosticsEnabled = true;
@@ -174,18 +190,55 @@ internal static class TransportContract
     /// <summary>拒绝未实现的负载、非法批量和过小样本，避免静默降级或伪造尾延迟。</summary>
     internal static void Validate(string workload, int batchSize, int operations)
     {
-        if (!HistoryContract.IsWorkload(workload) && !IsEventWorkload(workload) && !IsQueryWorkload(workload) && !IsDiscoveryRefusal(workload) && workload is not ("Read" or "ReadMixed" or "WriteMixed" or "ReadConcurrent4" or "ReadConcurrent16" or "WriteRead" or "Browse" or "BrowsePaged" or "Translate" or "RegisterRead" or "Call"
-            or "FindServers" or "GetEndpoints" or "ReadNamespaceSlice" or "ReadAttributeEncoding" or "ReadDiagnosticsFlag"
+        workload = FanoutContract.Configure(workload);
+        if (MonitorContract.IsWorkload(workload))
+        {
+            if (batchSize is not (1 or 100) || operations < MinimumOperations || operations > 100000
+                || (long)FanoutContract.ClientCount * batchSize > TotalMonitoredItemCapacity
+                || FanoutContract.NodeOffset(workload, FanoutContract.ClientCount - 1, batchSize) + batchSize > FanoutContract.ModelNodeCount)
+                throw new ArgumentOutOfRangeException(nameof(batchSize), "The monitor workload dimensions exceed the shared model or queue capacity.");
+            return;
+        }
+        if (PersistenceContract.IsWorkload(workload))
+        {
+            if (batchSize != 1 || FanoutContract.ClientCount != 1 || operations < MinimumOperations || operations > 100000)
+                throw new ArgumentOutOfRangeException(nameof(batchSize), "Persistence workloads require one client and single complete operations.");
+            return;
+        }
+        if (ModelContract.IsWorkload(workload) || SecurityContract.IsWorkload(workload) || workload == "HostingLifecycle")
+        {
+            if (batchSize != 1 || operations < MinimumOperations || operations > 100000)
+                throw new ArgumentOutOfRangeException(nameof(batchSize), "Model workloads require single complete operations.");
+            return;
+        }
+        if (ChannelContract.IsWorkload(workload))
+        {
+            if (batchSize != 1 || operations < MinimumOperations || operations > 100000)
+                throw new ArgumentOutOfRangeException(nameof(batchSize), "Channel workloads require single complete operations.");
+            return;
+        }
+        if (!HostingContract.IsWorkload(workload) && !ConditionContract.IsWorkload(workload) && !FileSystemContract.IsWorkload(workload) && !LiveAggregateContract.IsWorkload(workload) && !HistoryContract.IsWorkload(workload) && !IsEventWorkload(workload) && !IsQueryWorkload(workload) && !IsDiscoveryRefusal(workload) && workload is not ("Read" or "ReadMixed" or "WriteMixed" or "ReadConcurrent4" or "ReadConcurrent16" or "WriteRead" or "Browse" or "BrowsePaged" or "Translate" or "RegisterRead" or "Call"
+            or "FindServers" or "GetEndpoints" or "ReadNamespaceSlice" or "ReadAttributeEncoding" or "ReadDiagnosticsFlag" or "StandardObjects"
             or "SubscriptionLifecycle" or "MonitoredItemLifecycle" or "DataChange" or "DataChangeRepublish"
-            or "NodeLifecycle" or "SessionLifecycle" or "CancelUnmatched" or "TransferRetainedOwnership"))
+            or "NodeLifecycle" or "SessionReactivation" or "SessionExpiration" or "AuthenticationGeneration" or "SessionShared4" or "SessionShared16" or "SessionLifecycle" or "SessionRecovery" or "RecoveryNotifications" or "ChannelLifecycle" or "CancelUnmatched" or "TransferRetainedOwnership"))
             throw new ArgumentException("The transport workload is not supported.", nameof(workload));
         if (workload.StartsWith("Aggregate.", StringComparison.Ordinal))
             _ = AggregateInputs.Get(workload.Substring("Aggregate.".Length));
-        if (batchSize is not (1 or 100 or VariableCount) || operations < 1000 || operations > 100000)
-            throw new ArgumentOutOfRangeException(nameof(batchSize), "Use a declared batch size and between 1000 and 100000 operations.");
+        if (LiveAggregateContract.IsWorkload(workload))
+        {
+            _ = AggregateInputs.Get(workload.Substring("LiveAggregate.".Length));
+            if (batchSize != 1) throw new ArgumentException("Live aggregates require one complete interval per operation.", nameof(batchSize));
+        }
+        if (batchSize is not (1 or 100 or VariableCount) || operations < MinimumOperations || operations > 100000)
+            throw new ArgumentOutOfRangeException(nameof(batchSize), "Use a declared batch size and an operation count within the selected validation mode.");
+        if (FanoutContract.NodeOffset(workload, FanoutContract.ClientCount - 1, batchSize) + batchSize > FanoutContract.ModelNodeCount)
+            throw new ArgumentException("The model cannot provide a disjoint writable batch for every client.", nameof(batchSize));
+        if (workload is "DataChange" or "DataChangeRepublish" or "MonitoredItemLifecycle"
+            && (long)FanoutContract.ClientCount * batchSize > TotalMonitoredItemCapacity)
+            throw new ArgumentException("The complete client group exceeds the shared monitored item capacity.", nameof(batchSize));
         if ((IsQueryWorkload(workload) || IsDiscoveryRefusal(workload) || workload is "Browse" or "BrowsePaged" or "Call" or "FindServers" or "GetEndpoints"
-                or "ReadNamespaceSlice" or "ReadAttributeEncoding" or "ReadDiagnosticsFlag" or "SubscriptionLifecycle" or "SessionLifecycle"
-                or "CancelUnmatched" or "TransferRetainedOwnership") && batchSize != 1)
+                or "ReadNamespaceSlice" or "ReadAttributeEncoding" or "ReadDiagnosticsFlag" or "StandardObjects" or "SubscriptionLifecycle" or "SessionLifecycle" or "SessionRecovery" or "ChannelLifecycle"
+                or "CancelUnmatched" or "TransferRetainedOwnership" or "SessionReactivation" or "SessionExpiration" or "AuthenticationGeneration" or "SessionShared4" or "SessionShared16") && batchSize != 1)
             throw new ArgumentException($"{workload} requires a batch size of one.", nameof(batchSize));
     }
 }

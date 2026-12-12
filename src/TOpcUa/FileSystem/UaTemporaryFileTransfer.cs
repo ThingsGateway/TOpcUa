@@ -103,15 +103,15 @@ public sealed class UaTemporaryFileTransfer : IAsyncDisposable, IUaOpenFileOwner
             typeDefinition: UaNodeIds.PropertyType, options: metadataOptions));
         references.Add(new(RootId, UaNodeIds.HasProperty, timeoutId));
         foreach (var descriptor in UaFileMethods.All)
-        {
-            if (descriptor.TypeId != UaNodeIds.TemporaryFileTransferType) continue;
-            var methodId = descriptor.Id;
-            var method = new UaMethod(descriptor.Inputs, descriptor.Outputs,
-                (context, cancellation) => InvokeTransferAsync(methodId, context, cancellation));
-            UaFileModel.AppendMethod(nodes, references, RootId, new UaNodeId(_prefix + descriptor.Name, _namespaceIndex),
-                new UaNodeId(_prefix + descriptor.Name + "/Input", _namespaceIndex),
-                new UaNodeId(_prefix + descriptor.Name + "/Output", _namespaceIndex), descriptor.Name, method, metadataOptions);
-        }
+            if (descriptor.TypeId == UaNodeIds.TemporaryFileTransferType)
+            {
+                var methodId = descriptor.Id;
+                var method = new UaMethod(descriptor.Inputs, descriptor.Outputs,
+                    (context, cancellation) => InvokeTransferAsync(methodId, context, cancellation));
+                UaFileModel.AppendMethod(nodes, references, RootId, new UaNodeId(_prefix + descriptor.Name, _namespaceIndex),
+                    new UaNodeId(_prefix + descriptor.Name + "/Input", _namespaceIndex),
+                    new UaNodeId(_prefix + descriptor.Name + "/Output", _namespaceIndex), descriptor.Name, method, metadataOptions);
+            }
         _server.AddressSpace.ApplyUpdate(new UaAddressSpaceUpdate(nodes, addedReferences: references));
         foreach (var node in nodes) _ownedNodes.Add(node.NodeId);
     }
@@ -298,7 +298,7 @@ public sealed class UaTemporaryFileTransfer : IAsyncDisposable, IUaOpenFileOwner
         lock (_gate)
         {
             if (_stopping) return;
-            tasks = _files.Values.Where(Expired).Select(item => item.File.Retire()).ToArray();
+            tasks = _files.Values.Where(Expired).Select(static item => item.File.Retire()).ToArray();
         }
         if (tasks.Length != 0) await Task.WhenAll(tasks).ConfigureAwait(false);
     }
@@ -313,7 +313,7 @@ public sealed class UaTemporaryFileTransfer : IAsyncDisposable, IUaOpenFileOwner
             {
                 if (!_files.Remove(file.Handle, out var entry)) return;
                 if (!entry.Published) return;
-                try { RemoveNodes(file.File.Nodes.Select(node => node.NodeId)); }
+                try { RemoveNodes(file.File.Nodes.Select(static node => node.NodeId)); }
                 catch { Interlocked.Increment(ref _modelCleanupFailures); }
             }
         }
@@ -355,7 +355,7 @@ public sealed class UaTemporaryFileTransfer : IAsyncDisposable, IUaOpenFileOwner
     {
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         Task[] tasks;
-        lock (_gate) tasks = _files.Values.Select(entry => entry.File.Retire()).ToArray();
+        lock (_gate) tasks = _files.Values.Select(static entry => entry.File.Retire()).ToArray();
         await Task.WhenAll(tasks).ConfigureAwait(false);
         lock (_gate)
         {

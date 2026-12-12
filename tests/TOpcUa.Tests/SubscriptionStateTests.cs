@@ -89,6 +89,32 @@ public sealed class SubscriptionStateTests
         Assert.That(Subscribe(), Is.Not.EqualTo(created.SubscriptionId));
     }
 
+    /// <summary>批量关闭或保留订阅都必须清空原会话目录，回收后重建不占用旧配额，也不影响另一会话。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void BulkSessionRemovalPreservesOtherSessionsAndReleasesCapacity(bool deleteSubscriptions)
+    {
+        for (var index = 0; index < 96; index++) Subscribe();
+        var other = _manager.Create(new CreateSubscriptionRequest { RequestHeader = Header(OtherSession) }).SubscriptionId;
+
+        _manager.RemoveSession(Session, deleteSubscriptions);
+
+        Assert.That(_manager.CaptureSessionSummary(Session).Subscriptions, Is.Zero);
+        Assert.That(_manager.CaptureSessionSummary(OtherSession).Subscriptions, Is.EqualTo(1));
+        Assert.That(_manager.CaptureSummary().Current, Is.EqualTo(deleteSubscriptions ? 1 : 97));
+        if (!deleteSubscriptions)
+        {
+            Assert.That(_manager.CaptureSessionSummary(default).Subscriptions, Is.EqualTo(96));
+            _manager.RemoveSession(default, true);
+        }
+        for (var index = 0; index < 96; index++) Subscribe();
+        _manager.RemoveSession(Session, true);
+        Assert.That(_manager.CaptureSummary().Current, Is.EqualTo(1));
+        Assert.That(_manager.Delete(new DeleteSubscriptionsRequest { RequestHeader = Header(OtherSession),
+            SubscriptionIds = new[] { other } }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Assert.That(_manager.CaptureSummary().Current, Is.Zero);
+    }
+
     /// <summary>
     /// 保活不推进序号，确认只删除对应消息，修改返回正文不能污染缓存，后继数据继续使用正确序号。
     /// </summary>
@@ -206,6 +232,32 @@ public sealed class SubscriptionStateTests
         Advance(20);
         var enabled = await _manager.Publish(new PublishRequest { RequestHeader = Header() }, default);
         Assert.That(Changes(enabled).Single().Value.Value!.Value.GetInt32(), Is.EqualTo(300));
+    }
+
+    /// <summary>同批重复和缺失身份保留独立结果，清理退役触发目标后存活关联仍可删除。</summary>
+    [Test]
+    public void BatchItemDeletionCleansOnlyRetiredTriggerLinks()
+    {
+        var subscription = Subscribe();
+        var source = AddItem(subscription, _node);
+        var retired = AddItem(subscription, _node, handle: 2);
+        var retained = AddItem(subscription, _node, handle: 3);
+        var links = _manager.SetTriggering(new SetTriggeringRequest { RequestHeader = Header(),
+            SubscriptionId = subscription, TriggeringItemId = source, LinksToAdd = new[] { retired, retained } });
+        Assert.That(links.AddResults, Is.All.EqualTo(UaStatusCodes.Good));
+        var removed = _manager.DeleteItems(new DeleteMonitoredItemsRequest { RequestHeader = Header(),
+            SubscriptionId = subscription, MonitoredItemIds = new[] { retired, retired, uint.MaxValue } });
+        Assert.That(removed.Results, Is.EqualTo(new[] { UaStatusCodes.Good,
+            UaStatusCodes.BadMonitoredItemIdInvalid, UaStatusCodes.BadMonitoredItemIdInvalid }));
+        var remaining = _manager.SetTriggering(new SetTriggeringRequest { RequestHeader = Header(),
+            SubscriptionId = subscription, TriggeringItemId = source, LinksToRemove = new[] { retained } });
+        Assert.That(remaining.RemoveResults, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        var repeated = _manager.SetTriggering(new SetTriggeringRequest { RequestHeader = Header(),
+            SubscriptionId = subscription, TriggeringItemId = source, LinksToRemove = new[] { retained } });
+        Assert.That(repeated.RemoveResults, Is.EqualTo(new[] { UaStatusCodes.BadNoEntryExists }));
+        Assert.That(_manager.DeleteItems(new DeleteMonitoredItemsRequest { RequestHeader = Header(),
+            SubscriptionId = subscription, MonitoredItemIds = new[] { retained, source } }).Results,
+            Is.All.EqualTo(UaStatusCodes.Good));
     }
 
     /// <summary>

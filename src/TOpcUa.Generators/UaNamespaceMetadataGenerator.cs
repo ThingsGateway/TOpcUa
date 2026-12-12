@@ -34,8 +34,8 @@ public sealed class UaNamespaceMetadataGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var inputs = context.AdditionalTextsProvider
-            .Where(file => string.Equals(Path.GetFileName(file.Path), "NamespaceMetadata.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect();
+            .Where(static file => string.Equals(Path.GetFileName(file.Path), "NamespaceMetadata.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect();
         context.RegisterSourceOutput(inputs, static (output, texts) => Generate(output, texts));
     }
 
@@ -64,7 +64,7 @@ public sealed class UaNamespaceMetadataGenerator : IIncrementalGenerator
             {
                 var field = fields[index];
                 if (field.Name != "Field" || field.Attributes().Count() != 5 || field.HasElements || UaModelDeclaration.HasText(field)
-                    || field.Attributes().Any(attribute => attribute.Name.LocalName is not ("Name" or "Type" or "Rank" or "Optional" or "Description")))
+                    || field.Attributes().Any(static attribute => attribute.Name.LocalName is not ("Name" or "Type" or "Rank" or "Optional" or "Description")))
                     throw new InvalidOperationException("A namespace metadata field contains unknown content.");
                 var name = (string?)field.Attribute("Name"); var type = (string?)field.Attribute("Type");
                 var rank = (string?)field.Attribute("Rank"); var optional = (string?)field.Attribute("Optional");

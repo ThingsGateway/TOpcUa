@@ -55,7 +55,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     /// <summary>单连接接收顺序独占短身份缓存，解码后的请求只保留不可变字符串。</summary>
     private readonly UaDecodedTextCache? _nodeIdTextCache;
 
-    /// <summary>HTTPS请求绑定的逻辑通道，空值表示真实Foundation TCP连接。</summary>
+    /// <summary>HTTPS 请求绑定的逻辑通道，空值表示 TCP 或 WebSocket 连接。</summary>
     private readonly UaHttpsServerTransport? _https;
 
     /// <summary>只借用本次HTTPS请求存活期间的真实TLS客户端叶，不从UA正文或HTTP头推断。</summary>
@@ -1881,7 +1881,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
         Cancel();
         Task[] pending;
         lock (_gate)
-            pending = _requests.Values.Select(value => value.Completion).ToArray();
+            pending = _requests.Values.Select(static value => value.Completion).ToArray();
         await Task.WhenAll(pending).ConfigureAwait(false);
         try
         {

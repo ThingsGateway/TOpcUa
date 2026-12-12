@@ -71,7 +71,7 @@ internal sealed class ProtocolModel
                 model.ParentDataTypeIds.Add(identifier, uint.Parse(parent.Value, System.Globalization.CultureInfo.InvariantCulture));
             if ((string?)node.Attribute("InAddressSpace") == "true")
                 model.AddressSpaceTypes.Add(name, new ProtocolNode(identifier, (string?)node.Attribute("Abstract") == "true",
-                    node.Elements("NodeValue").Select(value => new ProtocolEnumValue(Required(value, "Name"), Required(value, "Number"))).ToArray()));
+                    node.Elements("NodeValue").Select(static value => new ProtocolEnumValue(Required(value, "Name"), Required(value, "Number"))).ToArray()));
             switch (node.Name.LocalName)
             {
                 case "Identity":
@@ -81,13 +81,13 @@ internal sealed class ProtocolModel
                     break;
                 case "Enum":
                     model.Enums.Add(name, new ProtocolEnum(name, Required(node, "Storage"), (string?)node.Attribute("Flags") == "true",
-                        node.Elements("Value").Select(value => new ProtocolEnumValue(Required(value, "Name"), Required(value, "Number"))).ToArray()));
+                        node.Elements("Value").Select(static value => new ProtocolEnumValue(Required(value, "Name"), Required(value, "Number"))).ToArray()));
                     break;
                 case "Type":
                     model.Types.Add(new ProtocolType(name, (string?)node.Attribute("Base"), Required(node, "Kind"),
                         uint.Parse(Required(node, "DataTypeId"), System.Globalization.CultureInfo.InvariantCulture),
                         uint.Parse(Required(node, "BinaryId"), System.Globalization.CultureInfo.InvariantCulture),
-                        node.Elements("Field").Select(field => new ProtocolField(Required(field, "Name"), Required(field, "Type"),
+                        node.Elements("Field").Select(static field => new ProtocolField(Required(field, "Name"), Required(field, "Type"),
                             (string?)field.Attribute("Array") == "true", (string?)field.Attribute("Optional") == "true",
                             (string?)field.Attribute("Storage"))).ToArray(),
                         uint.Parse((string?)node.Attribute("XmlId") ?? "0", System.Globalization.CultureInfo.InvariantCulture),

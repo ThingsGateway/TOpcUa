@@ -19,7 +19,7 @@ internal static class UaJsonProtocolEmitter
         foreach (var type in model.Types)
         {
             var fields = model.Fields(type);
-            var optional = fields.Where(field => field.IsOptional).ToArray();
+            var optional = fields.Where(static field => field.IsOptional).ToArray();
             builder.Append("    /// <summary>\n    /// 编码").Append(type.Name).Append("，普通默认字段使用写入器选项，抽象边界可强制保留身份。\n    /// </summary>\n")
                 .Append("    public static void Write").Append(type.Name).Append("(UaJsonWriter writer, ").Append(type.Name)
                 .Append(type.ValueRecord ? "? optional" : "? value").Append(", bool includeTypeId = false").Append(type.Kind == "Request" ? ", RequestHeader? requestHeader = null" : string.Empty)
@@ -124,7 +124,7 @@ internal static class UaJsonProtocolEmitter
             .Append("    /// <summary>\n    /// 使用独占认证和关联头输出服务请求，不能回写调用方共享模型。\n    /// </summary>\n")
             .Append("    public static void WriteRequest(UaJsonWriter writer, IUaServiceRequest request, RequestHeader requestHeader, bool includeTypeId = true)\n    {\n")
             .Append("        ArgumentNullException.ThrowIfNull(request);\n        ArgumentNullException.ThrowIfNull(requestHeader);\n        switch (request.BinaryEncodingId)\n        {\n");
-        foreach (var type in model.Types.Where(type => type.Kind == "Request"))
+        foreach (var type in model.Types.Where(static type => type.Kind == "Request"))
             builder.Append("            case ").Append(type.BinaryId).Append("u when request is ").Append(type.Name).Append(" typed").Append(type.Name)
                 .Append(": Write").Append(type.Name).Append("(writer, typed").Append(type.Name).Append(", includeTypeId, requestHeader); return;\n");
         builder.Append("            default: throw new UaException(UaStatusCodes.BadEncodingError, \"The JSON service request type is not registered.\");\n        }\n    }\n\n")
@@ -158,7 +158,7 @@ internal static class UaJsonProtocolEmitter
                 .Append("    private static void WriteEnum").Append(enumeration.Name).Append("(UaJsonWriter writer, ").Append(enumeration.Name)
                 .Append(" value)\n    {\n        writer.Write").Append(unsigned ? "UnsignedEnumeration((ulong)" : "Enumeration((long)")
                 .Append("value, writer.Options.EnumerationAsNumber ? null : value switch\n        {\n");
-            foreach (var member in enumeration.Values.GroupBy(value => value.Number).Select(group => group.First()))
+            foreach (var member in enumeration.Values.GroupBy(static value => value.Number).Select(static group => group.First()))
                 builder.Append("            ").Append(enumeration.Name).Append('.').Append(member.Name).Append(" => \"").Append(member.Name).Append("\",\n");
             builder.Append("            _ => null\n        }, ").Append(storage is "Int64" or "UInt64" ? "true" : "false").Append(");\n    }\n");
         }

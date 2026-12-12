@@ -4,6 +4,8 @@
     <UaReferenceFramework Condition="'$(UaReferenceFramework)' == ''">net10.0</UaReferenceFramework>
     <LibCoreTargetFrameworks>$(UaReferenceFramework)</LibCoreTargetFrameworks>
     <LibTargetFrameworks>$(UaReferenceFramework)</LibTargetFrameworks>
+    <!-- HTTPS 绑定采用同一冻结运行框架。 -->
+    <HttpsTargetFrameworks>$(UaReferenceFramework)</HttpsTargetFrameworks>
     <AssemblyPrefix>Opc.Ua</AssemblyPrefix>
     <PackagePrefix>OPCFoundation.NetStandard</PackagePrefix>
     <LangVersion>14.0</LangVersion>

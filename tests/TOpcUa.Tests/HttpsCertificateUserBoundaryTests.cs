@@ -34,7 +34,7 @@ public sealed class HttpsCertificateUserBoundaryTests
             if (response is ActivateSessionResponse activated) serverNonce = activated.ServerNonce!.ToArray();
             return response;
         } };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(HttpsCertificateUserFixture.Endpoint, http, fixture.Options());
         await client.OpenSessionAsync(fixture.Server.Budget.Token);
         var original = client.AuthenticationToken;
@@ -86,7 +86,7 @@ public sealed class HttpsCertificateUserBoundaryTests
                 ServerNonce = invalid switch { "short" => new byte[fixture.Policy.SessionNonceLength - 1], "empty" => Array.Empty<byte>(),
                     "zero" => new byte[fixture.Policy.SessionNonceLength], _ => created.ServerNonce } };
         } };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(HttpsCertificateUserFixture.Endpoint, http, fixture.Options());
         var error = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(fixture.Server.Budget.Token));
         Assert.That(error!.StatusCode, Is.EqualTo(expected)); Assert.That(client.AuthenticationToken.IsNull, Is.True);
@@ -116,7 +116,7 @@ public sealed class HttpsCertificateUserBoundaryTests
                 DiagnosticInfos = activated.DiagnosticInfos, ServerNonce = invalid switch { "repeat" => previous,
                     "short" => new byte[fixture.Policy.SessionNonceLength - 1], "empty" => Array.Empty<byte>(), _ => new byte[fixture.Policy.SessionNonceLength] } };
         } };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(HttpsCertificateUserFixture.Endpoint, http, fixture.Options());
         await client.OpenSessionAsync(fixture.Server.Budget.Token);
         var original = client.AuthenticationToken; var captured = client.CaptureSession();
@@ -140,7 +140,7 @@ public sealed class HttpsCertificateUserBoundaryTests
         await using var fixture = new HttpsCertificateUserFixture(UaSecurityPolicies.ECC_nistP384_AesGcm);
         await fixture.StartAsync();
         var probe = new HttpsSessionProbe(fixture.Server);
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         var serverChain = CertificateFixture.EncodeChain(fixture.Pki.ServerCertificate, fixture.Pki.Certificates.Issuer);
         var locales = new[] { "zh-CN" };
         var options = fixture.Options();
@@ -237,7 +237,7 @@ public sealed class HttpsCertificateUserBoundaryTests
         using var publicUser = X509CertificateLoader.LoadCertificate(fixture.User.RawDataMemory.Span);
         using var eccUser = fixture.Pki.Certificates.CreateEllipticApplication(ECCurve.NamedCurves.nistP384, uri: null);
         var probe = new HttpsSessionProbe(fixture.Server);
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         var options = fixture.Options();
         options = invalid switch
         {

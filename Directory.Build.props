@@ -16,8 +16,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <IsPackable>false</IsPackable>
     <NuGetAuditMode>all</NuGetAuditMode>
-    <!-- 完整工作区默认联调源码，可显式关闭以验证已发布的 Foundation 包。 -->
-    <UseLocalWorkspaceReferences Condition="'$(UseLocalWorkspaceReferences)' == '' AND Exists('$(MSBuildThisFileDirectory)..\TGateway\TGateway\src\TGateway.Foundation\TGateway.Foundation.csproj')">true</UseLocalWorkspaceReferences>
+    <!-- 完整工作区默认联调工具库源码，可显式关闭以验证工具包。 -->
+    <UseLocalWorkspaceReferences Condition="'$(UseLocalWorkspaceReferences)' == '' AND Exists('$(MSBuildThisFileDirectory)..\TUtility\src\TUtility\TUtility.csproj')">true</UseLocalWorkspaceReferences>
     <!-- 同级离线包目录仅在存在时追加，独立仓库仍使用正常 NuGet 源。 -->
     <RestoreAdditionalProjectSources Condition="Exists('$(MSBuildThisFileDirectory)..\nupkgs')">$(RestoreAdditionalProjectSources);$(MSBuildThisFileDirectory)..\nupkgs</RestoreAdditionalProjectSources>
     <BaseIntermediateOutputPath Condition="'$(OpcUaArtifacts)' != ''">$(OpcUaArtifacts)\obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>

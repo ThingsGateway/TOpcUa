@@ -9,13 +9,17 @@
     <!-- 与原入口共用运行与停止逻辑，目录仅由本项目白名单生成。 -->
     <Compile Include="..\TOpcUa.PerformanceLauncher\Program.cs;..\TOpcUa.PerformanceLauncher\ProfileCase.cs;..\TOpcUa.PerformanceLauncher\ProfileWorkload.cs;..\TOpcUa.PerformanceLauncher\SyncMicroWorkload.cs;..\TOpcUa.PerformanceLauncher\TransportWorkload.cs" Link="Host\%(Filename)%(Extension)" />
     <Compile Include="..\TOpcUa.PerformanceLauncher\EventFieldDecodingBenchmarks.cs;..\TOpcUa.PerformanceLauncher\LocalizedTextDecodingBenchmarks.cs;..\TOpcUa.PerformanceLauncher\NodeIdentityDecodingBenchmarks.cs;..\TOpcUa.PerformanceLauncher\DiagnosticInfoBenchmarks.cs;..\TOpcUa.PerformanceLauncher\UnicodeDecodingBenchmarks.cs;..\TOpcUa.PerformanceLauncher\StringLifetimeDecodingBenchmarks.cs" Link="Workloads\%(Filename)%(Extension)" />
-    <Compile Include="..\..\benchmarks\transport\CandidateHost\Candidate*.cs" Link="Transport\%(Filename)%(Extension)" />
-    <Compile Include="..\..\benchmarks\transport\Common\TransportContract.cs;..\..\benchmarks\transport\Common\HistoryContract.cs;..\..\benchmarks\transport\Common\ITransportBenchmarkClient.cs;..\..\benchmarks\transport\Common\TransportSecurity.cs;..\..\benchmarks\transport\Common\TransportCertificates.cs" Link="Transport\%(Filename)%(Extension)" />
+    <!-- 与候选宿主同步完整传输实现和公共合同，使用启动器自身的控制台入口。 -->
+    <Compile Include="..\..\benchmarks\transport\CandidateHost\*.cs" Exclude="..\..\benchmarks\transport\CandidateHost\Program.cs" Link="Transport\%(Filename)%(Extension)" />
+    <Compile Include="..\..\benchmarks\transport\Common\*.cs" Link="Transport\%(Filename)%(Extension)" />
     <ProjectReference Include="..\..\src\TOpcUa\TOpcUa.csproj" />
+    <!-- 复用的传输负载包含 HTTPS 和 WebSocket 客户端及服务端。 -->
+    <ProjectReference Include="..\..\src\TOpcUa.Https\TOpcUa.Https.csproj" />
     <ProjectReference Include="..\..\benchmarks\Generators\TOpcUa.BenchmarkGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <AdditionalFiles Include="..\..\benchmarks\EventFieldDecodingBenchmarks.cs;..\..\benchmarks\LocalizedTextDecodingBenchmarks.cs;..\..\benchmarks\NodeIdentityDecodingBenchmarks.cs;..\..\benchmarks\DiagnosticInfoBenchmarks.cs;..\..\benchmarks\UnicodeDecodingBenchmarks.cs;..\..\benchmarks\StringLifetimeDecodingBenchmarks.cs" />
     <AdditionalFiles Include="HighAllocationProfiles.xml" />
     <AdditionalFiles Include="..\..\benchmarks\transport\Common\TransportBenchmarks.xml" />
     <AdditionalFiles Include="..\..\benchmarks\transport\Common\AggregateBenchmarks.xml" />
+    <AdditionalFiles Include="..\..\benchmarks\transport\Common\StaticTransportModels.xml" />
   </ItemGroup>
 </Project>

@@ -27,8 +27,8 @@ public sealed class UaTrustListGenerator : IIncrementalGenerator
     /// <summary>收集后判断唯一来源，重复文件和删除均不能复用陈旧输出。</summary>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var files = context.AdditionalTextsProvider.Where(file => string.Equals(Path.GetFileName(file.Path), "TrustList.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect();
+        var files = context.AdditionalTextsProvider.Where(static file => string.Equals(Path.GetFileName(file.Path), "TrustList.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect();
         context.RegisterSourceOutput(files, static (output, files) =>
         {
             if (files.IsEmpty) return;
@@ -51,7 +51,7 @@ public sealed class UaTrustListGenerator : IIncrementalGenerator
         var methods = root.Elements("Method").ToArray(); var layouts = root.Elements("Layout").ToArray();
         if (methods.Length != Contracts.Length || layouts.Length != 11 || root.Elements("MethodTypes").Count() != 1 || root.Elements().Count() != methods.Length + layouts.Length + 1)
             throw new InvalidOperationException("The trust list declaration is incomplete.");
-        foreach (var pair in methods.Select((method, index) => (method, index)))
+        foreach (var pair in methods.Select(static (method, index) => (method, index)))
         {
             Check(pair.method, "Method", "Name", "Inputs", "Outputs");
             if (pair.method.HasElements || pair.method.Attribute("Name")!.Value + "|" + pair.method.Attribute("Inputs")!.Value + "|" + pair.method.Attribute("Outputs")!.Value != Contracts[pair.index])
@@ -66,9 +66,9 @@ public sealed class UaTrustListGenerator : IIncrementalGenerator
             var layout = layouts[index]; Check(layout, "Layout", "Name", "Id", "Properties", "Methods"); var name = names[index];
             if (layout.HasElements || layout.Attribute("Name")!.Value != name) throw new InvalidOperationException("The trust list layout order is invalid.");
             Constant(ids, name, layout.Attribute("Id")!.Value, occupied);
-            var properties = layout.Attribute("Properties")!.Value.Split(',').Select(value => value.Split(':')).ToArray();
+            var properties = layout.Attribute("Properties")!.Value.Split(',').Select(static value => value.Split(':')).ToArray();
             var expected = index == 0 ? new[] { "LastUpdateTime" } : new[] { "Size", "Writable", "UserWritable", "OpenCount", "LastUpdateTime" };
-            if (!properties.Select(value => value[0]).SequenceEqual(expected) || properties.Any(value => value.Length != 2))
+            if (!properties.Select(static value => value[0]).SequenceEqual(expected) || properties.Any(static value => value.Length != 2))
                 throw new InvalidOperationException("The trust list properties are incomplete.");
             table.Append("        new(\"").Append(name).Append("\", UaTrustListIds.").Append(name).Append(", new UaTrustListProperty[] { ");
             foreach (var property in properties)
@@ -78,9 +78,9 @@ public sealed class UaTrustListGenerator : IIncrementalGenerator
                 table.Append("new(\"").Append(property[0]).Append("\", UaTrustListIds.").Append(name).Append(property[0]).Append(", UaNodeIds.").Append(type).Append("), ");
             }
             table.Append("}, new UaTrustListMethod[] { ");
-            var entries = layout.Attribute("Methods")!.Value.Split(',').Select(value => value.Split(':')).ToArray();
+            var entries = layout.Attribute("Methods")!.Value.Split(',').Select(static value => value.Split(':')).ToArray();
             var selected = index == 0 ? methods.Skip(6).ToArray() : methods;
-            if (!entries.Select(value => value[0]).SequenceEqual(selected.Select(method => method.Attribute("Name")!.Value)) || entries.Any(value => value.Length != 4))
+            if (!entries.Select(static value => value[0]).SequenceEqual(selected.Select(static method => method.Attribute("Name")!.Value)) || entries.Any(static value => value.Length != 4))
                 throw new InvalidOperationException("The trust list methods are incomplete.");
             for (var methodIndex = 0; methodIndex < entries.Length; methodIndex++)
             {
@@ -98,8 +98,8 @@ public sealed class UaTrustListGenerator : IIncrementalGenerator
         table.Append("    };\n    /// <summary>四个独立标准方法类型保留完整静态参数。</summary>\n    internal static readonly UaTrustListMethod[] MethodTypes = new UaTrustListMethod[]\n    {\n");
         var methodTypes = root.Element("MethodTypes")!; Check(methodTypes, "MethodTypes", "Identities");
         if (methodTypes.HasElements) throw new InvalidOperationException("Trust list method types cannot contain child elements.");
-        var typeEntries = methodTypes.Attribute("Identities")!.Value.Split(',').Select(value => value.Split(':')).ToArray();
-        if (typeEntries.Any(entry => entry.Length != 4) || !typeEntries.Select(entry => entry[0]).SequenceEqual(methods.Skip(6).Select(method => method.Attribute("Name")!.Value)))
+        var typeEntries = methodTypes.Attribute("Identities")!.Value.Split(',').Select(static value => value.Split(':')).ToArray();
+        if (typeEntries.Any(static entry => entry.Length != 4) || !typeEntries.Select(static entry => entry[0]).SequenceEqual(methods.Skip(6).Select(static method => method.Attribute("Name")!.Value)))
             throw new InvalidOperationException("The trust list method types are incomplete.");
         for (var index = 0; index < typeEntries.Length; index++)
         {
@@ -125,13 +125,13 @@ public sealed class UaTrustListGenerator : IIncrementalGenerator
         output.Append("    /// <summary>标准").Append(name).Append("身份。</summary>\n    public static readonly UaNodeId ").Append(name).Append(" = new(").Append(value).Append("u);\n");
     }
     /// <summary>参数名称和类型已匹配封闭标准合同，所有参数均为标量。</summary>
-    private static string Arguments(string contract) => "new Argument[] { " + (contract.Length == 0 ? string.Empty : string.Join(", ", contract.Split(',').Select(value =>
+    private static string Arguments(string contract) => "new Argument[] { " + (contract.Length == 0 ? string.Empty : string.Join(", ", contract.Split(',').Select(static value =>
         { var pair = value.Split('.'); return "new Argument { Name = \"" + pair[0] + "\", DataType = UaNodeIds." + pair[1] + ", ValueRank = UaValueRanks.Scalar }"; }))) + " }";
     /// <summary>不接受未知属性、命名空间或非空文本，固定合同不能混入扩展片段。</summary>
     private static void Check(XElement value, string name, params string[] attributes)
     {
         if (value.Name != name || value.Attributes().Count() != attributes.Length || attributes.Any(attribute => value.Attribute(attribute) == null)
-            || value.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value)))
+            || value.Nodes().OfType<XText>().Any(static text => !string.IsNullOrWhiteSpace(text.Value)))
             throw new InvalidOperationException("The trust list declaration contains an unexpected element or attribute.");
     }
 }

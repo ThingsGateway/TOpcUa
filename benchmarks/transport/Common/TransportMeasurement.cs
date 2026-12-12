@@ -44,8 +44,23 @@ internal static class TransportMeasurement
     }
 
     /// <summary>服务器保留真实地址空间和连接，begin与end之间不写日志或主动触发回收。</summary>
-    internal static async Task ServeAsync(CancellationToken cancellationToken, TransportSecurity? security = null)
+    internal static async Task ServeAsync(CancellationToken cancellationToken, TransportSecurity? security = null,
+        Func<CancellationToken, Task>? restart = null)
     {
+        if (restart != null)
+        {
+            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var restarting = PersistenceContract.ServeRestartsAsync(restart, lifetime.Token);
+            var serving = ServeAsync(lifetime.Token, security);
+            try { await await Task.WhenAny(serving, restarting); }
+            finally
+            {
+                lifetime.Cancel();
+                try { await Task.WhenAll(serving, restarting); }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+            }
+            return;
+        }
         Write(new TransportMessage("server-ready", Capture(), Security: security ?? TransportSecurity.None));
         while (await Console.In.ReadLineAsync(cancellationToken) is { } command)
         {
@@ -92,7 +107,8 @@ internal static class TransportMeasurement
             }
             catch (Exception exception)
             {
-                failure = exception.ToString();
+                // 官方协议异常的 ToString 可能只输出状态码，显式保留调用栈才能定位失败阶段。
+                failure = exception + Environment.NewLine + exception.StackTrace;
             }
             latencies[iteration] = Stopwatch.GetTimestamp() - timestamp;
             if (failure != null) break;

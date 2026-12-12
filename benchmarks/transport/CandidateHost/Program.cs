@@ -19,11 +19,25 @@ internal static class Program
                 return 0;
             }
             var security = TransportSecurity.FromEnvironment();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+            var service = args.Length >= 3 ? FanoutContract.Configure(args[2]) : string.Empty;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(30));
             if (args.Length == 3 && args[0] == "server")
             {
-                await using (var server = await CandidateServer.StartAsync(args[1], args[2], security, timeout.Token))
-                    await TransportMeasurement.ServeAsync(timeout.Token, security);
+                CandidateServer? server = await CandidateServer.StartAsync(args[1], service, security, timeout.Token);
+                try
+                {
+                    /// <summary>释放整个旧运行时，再从相同磁盘目录创建全新实例。</summary>
+                    async Task RestartAsync(CancellationToken ct)
+                    {
+                        var previous = server;
+                        server = null;
+                        await previous!.DisposeAsync();
+                        server = await CandidateServer.StartAsync(args[1], service, security, ct);
+                    }
+                    await TransportMeasurement.ServeAsync(timeout.Token, security,
+                        PersistenceContract.IsWorkload(service) ? RestartAsync : null);
+                }
+                finally { if (server != null) await server.DisposeAsync(); }
                 TransportMeasurement.Write(new TransportMessage("server-closed", TransportMeasurement.Collect()));
             }
             else if (args.Length == 5 && args[0] == "client")
@@ -31,7 +45,10 @@ internal static class Program
                 var batch = int.Parse(args[3], CultureInfo.InvariantCulture);
                 var operations = int.Parse(args[4], CultureInfo.InvariantCulture);
                 TransportContract.Validate(args[2], batch, operations);
-                await using (var client = new CandidateClient(args[2], batch, security))
+                var clients = new ITransportBenchmarkClient[FanoutContract.ClientCount];
+                for (var index = 0; index < clients.Length; index++) clients[index] = HostingContract.Scheme == "https"
+                    ? new CandidateHttpsClient(service, batch, security, index) : new CandidateClient(service, batch, security, index);
+                await using (var client = new FanoutClient(clients))
                     await TransportMeasurement.RunAsync(client, args[1], args[2], batch, operations, timeout.Token, security);
                 TransportMeasurement.Write(new TransportMessage("client-closed", TransportMeasurement.Collect()));
             }

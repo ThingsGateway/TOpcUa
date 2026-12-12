@@ -13,7 +13,7 @@ namespace TOpcUa;
 /// <summary>
 /// 在独占UTF8输出中写入Part 6现代JSON值，调用方负责结构字段，所有嵌套共用字节与深度预算。
 /// </summary>
-public sealed class UaJsonWriter : IDisposable
+public readonly struct UaJsonWriter : IDisposable
 {
     /// <summary>
     /// 十进制六十四位整数最多占二十字节，包含有符号最小值的负号。
@@ -41,60 +41,84 @@ public sealed class UaJsonWriter : IDisposable
     private static readonly ArrayBufferWriter<byte> DetachedOutput = new();
 
     /// <summary>
-    /// 仅保留一个默认格式和默认深度的词法器，归还前解除对原正文缓冲的引用。
+    /// 仅保留一个默认格式和默认深度的写入状态，归还前解除对原正文缓冲的引用。
     /// </summary>
-    private static Utf8JsonWriter? _cachedWriter;
+    private static UaJsonWriterState? _cachedState;
 
     /// <summary>
-    /// 临时正文由本编码器独占租用，扩容和释放均清零归还，只有最终副本交付调用方。
+    /// 句柄副本共用同一租约状态，释放任一副本后其余副本均不可再访问正文。
     /// </summary>
-    private ByteBlock? _output;
+    private readonly UaJsonWriterState? _state;
 
     /// <summary>
-    /// 仅执行JSON词法写入，不调用反射序列化器。
+    /// 状态每次租出和释放均推进代次，过期句柄不能访问后来复用的词法器。
     /// </summary>
-    private Utf8JsonWriter? _writer;
+    private readonly long _lease;
 
     /// <summary>
     /// 已释放实例拒绝访问已转交的词法器，避免旧调用污染后续独立编码。
     /// </summary>
-    private Utf8JsonWriter Writer => _writer ?? throw new ObjectDisposedException(nameof(UaJsonWriter));
+    private Utf8JsonWriter Writer => _state != null && Volatile.Read(ref _state.Lease) == _lease
+        ? _state.Writer : throw new ObjectDisposedException(nameof(UaJsonWriter));
+
+    /// <summary>无参构造建立有效的默认租约，零初始化的句柄不持有资源。</summary>
+    public UaJsonWriter() : this(null, null, null) { }
 
     /// <summary>
     /// 绑定当前会话URI目录和不可变配额，不借用可变namespace表。
     /// </summary>
     public UaJsonWriter(UaTextEncodingContext? context = null, UaEncodingLimits? limits = null, UaJsonEncodingOptions? options = null)
     {
-        Context = context ?? StandardContext;
-        Limits = limits ?? UaEncodingLimits.Default;
-        Options = options ?? UaJsonEncodingOptions.Compact;
+        _context = context ?? StandardContext;
+        _limits = limits ?? UaEncodingLimits.Default;
+        _options = options ?? UaJsonEncodingOptions.Compact;
         var writerOptions = new JsonWriterOptions { MaxDepth = Limits.MaxDepth, Indented = Options.Indented };
-        _output = Context.RentJsonBuffer();
-        var reusable = !Options.Indented && Limits.MaxDepth == UaEncodingLimits.Default.MaxDepth
-            ? Interlocked.Exchange(ref _cachedWriter, null) : null;
-        if (reusable == null)
-            _writer = new Utf8JsonWriter(_output, writerOptions);
-        else
+        var output = Context.RentJsonBuffer();
+        var state = !Options.Indented && Limits.MaxDepth == UaEncodingLimits.Default.MaxDepth
+            ? Interlocked.Exchange(ref _cachedState, null) : null;
+        try
         {
-            reusable.Reset(_output);
-            _writer = reusable;
+            if (state == null)
+                state = new UaJsonWriterState(output, writerOptions);
+            else
+            {
+                state.Output = output;
+                state.Writer.Reset(output);
+            }
+            _state = state;
+            _lease = Interlocked.Increment(ref state.Lease);
+        }
+        catch
+        {
+            state?.Writer.Dispose();
+            Context.ReturnJsonBuffer(output);
+            throw;
         }
     }
 
     /// <summary>
     /// 所有身份使用同一目录，未知本地URI不会隐式注册。
     /// </summary>
-    public UaTextEncodingContext Context { get; }
+    public UaTextEncodingContext Context => _context ?? StandardContext;
+
+    /// <summary>上下文由句柄持有，空闲状态不延长会话目录的生命周期。</summary>
+    private readonly UaTextEncodingContext? _context;
 
     /// <summary>
     /// 结构、字符串、数组与整体消息共用的配额。
     /// </summary>
-    public UaEncodingLimits Limits { get; }
+    public UaEncodingLimits Limits => _limits ?? UaEncodingLimits.Default;
+
+    /// <summary>固定本次租约的配额，复用状态不能替换调用方配置。</summary>
+    private readonly UaEncodingLimits? _limits;
 
     /// <summary>
     /// 所有标准、业务及嵌套编码共享同一个不可变规则，不在递归时重置模式。
     /// </summary>
-    public UaJsonEncodingOptions Options { get; }
+    public UaJsonEncodingOptions Options => _options ?? UaJsonEncodingOptions.Compact;
+
+    /// <summary>格式选择属于句柄，默认值句柄也使用合法的只读配置。</summary>
+    private readonly UaJsonEncodingOptions? _options;
 
     /// <summary>
     /// 复制一份独立完成的消息；后续释放编码器不会使结果失效。
@@ -103,9 +127,9 @@ public sealed class UaJsonWriter : IDisposable
     {
         Writer.Flush();
         CheckWritten();
-        if (Writer.CurrentDepth != 0 || _output!.Length == 0)
+        if (Writer.CurrentDepth != 0 || _state!.Output!.Length == 0)
             throw new UaException(UaStatusCodes.BadEncodingError, "The JSON value is incomplete.");
-        return _output!.Span.ToArray();
+        return _state!.Output!.Span.ToArray();
     }
 
     /// <summary>
@@ -742,10 +766,12 @@ public sealed class UaJsonWriter : IDisposable
     /// </summary>
     public void Dispose()
     {
-        var writer = Interlocked.Exchange(ref _writer, null);
-        if (writer == null) return;
-        var output = _output;
-        _output = null;
+        var state = _state;
+        if (state == null || Interlocked.CompareExchange(ref state.Lease, unchecked(_lease + 1), _lease) != _lease)
+            return;
+        var writer = state.Writer;
+        var output = state.Output;
+        state.Output = null;
         var cached = false;
         try
         {
@@ -753,7 +779,7 @@ public sealed class UaJsonWriter : IDisposable
             if (!Options.Indented && Limits.MaxDepth == UaEncodingLimits.Default.MaxDepth)
             {
                 writer.Reset(DetachedOutput);
-                cached = Interlocked.CompareExchange(ref _cachedWriter, writer, null) == null;
+                cached = Interlocked.CompareExchange(ref _cachedState, state, null) == null;
             }
         }
         finally

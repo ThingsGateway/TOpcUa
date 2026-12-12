@@ -1,6 +1,6 @@
 # 与 UA-.NETStandard 互操作
 
-在 TOpcUa 仓库根目录运行以下命令。需要 Python 3、.NET 10 SDK，以及位于 `../opencode/UA-.NETStandard` 的官方源码。检出参考版本清单中 `referenceCommit` 指定的提交，并保持该检出的源码干净。[参考版本清单](../../docs/baseline/protocol-data.json) · [OPC Foundation 源码](https://github.com/OPCFoundation/UA-.NETStandard)
+在 TOpcUa 仓库根目录运行以下命令。需要 Python 3、.NET 10 SDK，以及位于 `../opencode/UA-.NETStandard` 的官方源码。检出参考版本清单中 `referenceCommit` 指定的提交，并保持该检出的源码干净。[参考版本清单](../../eng/baseline/protocol-data.json) · [OPC Foundation 源码](https://github.com/OPCFoundation/UA-.NETStandard)
 
 ```sh
 python eng/verify_interop.py

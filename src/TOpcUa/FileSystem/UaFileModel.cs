@@ -47,20 +47,20 @@ internal static class UaFileModel
         file.Publish(entry);
         var ownerType = entry.IsDirectory ? UaNodeIds.FileDirectoryType : UaNodeIds.FileType;
         foreach (var descriptor in UaFileMethods.All)
-        {
-            if (descriptor.TypeId != ownerType) continue;
-            var standardMethod = descriptor.Id;
-            var method = new UaMethod(descriptor.Inputs, descriptor.Outputs,
-                (context, cancellation) => invoke(file, standardMethod, context, cancellation))
+            if (descriptor.TypeId == ownerType)
             {
-                RemovesOwnNode = closeRemovesFile && standardMethod == UaNodeIds.FileTypeClose
-            };
-            AppendMethod(file.Nodes, file.References, file.Id,
-                new UaNodeId(prefix + "m/" + entry.Path + "/" + descriptor.Name, namespaceIndex),
-                new UaNodeId(prefix + "a/" + entry.Path + "/" + descriptor.Name + "/Input", namespaceIndex),
-                descriptor.OutputId.IsNull ? default : new UaNodeId(prefix + "a/" + entry.Path + "/" + descriptor.Name + "/Output", namespaceIndex),
-                descriptor.Name, method, metadataOptions);
-        }
+                var standardMethod = descriptor.Id;
+                var method = new UaMethod(descriptor.Inputs, descriptor.Outputs,
+                    (context, cancellation) => invoke(file, standardMethod, context, cancellation))
+                {
+                    RemovesOwnNode = closeRemovesFile && standardMethod == UaNodeIds.FileTypeClose
+                };
+                AppendMethod(file.Nodes, file.References, file.Id,
+                    new UaNodeId(prefix + "m/" + entry.Path + "/" + descriptor.Name, namespaceIndex),
+                    new UaNodeId(prefix + "a/" + entry.Path + "/" + descriptor.Name + "/Input", namespaceIndex),
+                    descriptor.OutputId.IsNull ? default : new UaNodeId(prefix + "a/" + entry.Path + "/" + descriptor.Name + "/Output", namespaceIndex),
+                    descriptor.Name, method, metadataOptions);
+            }
         return file;
     }
 

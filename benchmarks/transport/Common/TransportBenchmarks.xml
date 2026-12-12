@@ -1,6 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 自动入口与交互入口共用的业务身份；聚合由 AggregateBenchmarks.xml 补充。 -->
 <TransportBenchmarks>
+  <!-- 恢复与载体负载保留独立身份，运行器不允许把未登记入口降级为普通读取。 -->
+  <Workload Name="SessionRecovery" Group="Sessions" Batch="false" />
+  <Workload Name="RecoveryNotifications" Group="ChannelRecovery" Batch="true" />
+  <Workload Name="ChannelLifecycle" Group="Channels" Batch="false" />
+  <Workload Name="HostingMixed" Group="Hosting" Batch="true" />
+  <Workload Name="HostingLifecycle" Group="Hosting" Batch="false" />
+  <Workload Name="HostingRecovery" Group="Hosting" Batch="true" />
+  <Workload Name="PersistenceRestart" Group="Persistence" Batch="false" />
+  <!-- 队列与权限入口分别消费真实通知、属性写入和受保护握手。 -->
+  <Workload Name="MonitorQueueOldest" Group="Monitoring" Batch="true" />
+  <Workload Name="MonitorQueueNewest" Group="Monitoring" Batch="true" />
+  <Workload Name="MonitorSampling" Group="Monitoring" Batch="true" />
+  <Workload Name="MonitorSlowConsumer" Group="Monitoring" Batch="true" />
+  <Workload Name="SecurityPermissions" Group="Security" Batch="false" />
+  <Workload Name="SecurityTrustReject" Group="Security" Batch="false" />
+  <!-- 模型文档、发现、执行值和文本编码分别经过双方原生实现及真实服务读写。 -->
+  <Workload Name="ModelBinaryPrimitives" Group="Models" Batch="false" />
+  <Workload Name="ModelNodeId" Group="Models" Batch="false" />
+  <Workload Name="ModelMatrix" Group="Models" Batch="false" />
+  <Workload Name="ModelUnion" Group="Models" Batch="false" />
+  <Workload Name="ModelNested" Group="Models" Batch="false" />
+  <Workload Name="ModelQuota" Group="Models" Batch="false" />
+  <Workload Name="ModelOptionalStructure" Group="Models" Batch="false" />
+  <Workload Name="ModelSubtypedFields" Group="Models" Batch="false" />
+  <Workload Name="ModelEnumeration" Group="Models" Batch="false" />
+  <Workload Name="ModelOptionSet" Group="Models" Batch="false" />
+  <Workload Name="ModelNodeSet2" Group="Models" Batch="false" />
+  <Workload Name="ModelDataTypeDefinition" Group="Models" Batch="false" />
+  <Workload Name="ModelDictionary103" Group="Models" Batch="false" />
+  <Workload Name="ModelStaticModels" Group="Models" Batch="false" />
+  <Workload Name="ModelExportModel" Group="Models" Batch="false" />
+  <Workload Name="ModelRuntimeValues" Group="Models" Batch="false" />
+  <Workload Name="ModelUnknownExtension" Group="Models" Batch="false" />
+  <Workload Name="ModelXmlJson" Group="Models" Batch="false" />
+  <Workload Name="ModelCacheInvalidation" Group="Models" Batch="false" />
+  <Workload Name="FoundationTcp" Group="Channels" Batch="false" />
+  <Workload Name="FoundationTcpRecovery" Group="ChannelRecovery" Batch="false" />
+  <Workload Name="ReverseConnect" Group="Channels" Batch="false" />
+  <Workload Name="ReverseConnectRecovery" Group="ChannelRecovery" Batch="false" />
+  <Workload Name="TokenOverlap" Group="Channels" Batch="false" />
+  <Workload Name="ChannelFaultRecovery" Group="ChannelRecovery" Batch="false" />
+  <Workload Name="ConditionLifecycle" Group="Conditions" Batch="false" />
+  <Workload Name="ConditionBranches" Group="Conditions" Batch="false" />
+  <Workload Name="ConditionRecovery" Group="Conditions" Batch="false" />
   <Workload Name="Read" Group="Services" Batch="true" />
   <Workload Name="ReadNamespaceSlice" Group="Services" Batch="false" />
   <Workload Name="ReadAttributeEncoding" Group="Services" Batch="false" />
@@ -73,4 +117,52 @@
   <Workload Name="HistoryEventsFilteredPagedReverse" Group="HistoryEvents" Batch="true" />
   <Workload Name="HistoryEventsConsume" Group="HistoryEvents" Batch="true" />
   <Workload Name="HistoryEventsConsumePaged" Group="HistoryEvents" Batch="true" />
+  <Workload Name="StandardObjects" Group="Services" Batch="false" />
+  <Workload Name="SessionReactivation" Group="Sessions" Batch="false" />
+  <Workload Name="SessionExpiration" Group="Sessions" Batch="false" />
+  <Workload Name="AuthenticationGeneration" Group="Sessions" Batch="false" />
+  <Workload Name="SessionShared4" Group="Sessions" Batch="false" />
+  <Workload Name="SessionShared16" Group="Sessions" Batch="false" />
+  <Workload Name="LiveAggregate.Interpolative" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.Average" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.TimeAverage" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.TimeAverage2" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.Total" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.Total2" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.Minimum" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.Maximum" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.MinimumActualTime" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.MaximumActualTime" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.Range" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.Minimum2" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.Maximum2" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.MinimumActualTime2" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.MaximumActualTime2" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.Range2" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.AnnotationCount" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.Count" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.DurationInStateZero" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.DurationInStateNonZero" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.NumberOfTransitions" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.Start" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.End" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.Delta" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.StartBound" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.EndBound" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.DeltaBounds" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.DurationGood" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.DurationBad" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.PercentGood" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.PercentBad" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.WorstQuality" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.WorstQuality2" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.StandardDeviationPopulation" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.StandardDeviationSample" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.VariancePopulation" Group="LiveAggregates" Batch="false" />
+  <Workload Name="LiveAggregate.VarianceSample" Group="LiveAggregates" Batch="false" />
+  <!-- 文件操作包含真实物理I/O、完整读回与目录副作用。 -->
+  <Workload Name="FileStream" Group="FileSystem" Batch="true" />
+  <Workload Name="FileEmpty" Group="FileSystem" Batch="false" />
+  <Workload Name="FileDirectoryLifecycle" Group="FileSystem" Batch="false" />
 </TransportBenchmarks>
+ 

@@ -26,8 +26,8 @@ public sealed class UaConditionMethodGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var declarations = context.AdditionalTextsProvider
-            .Where(file => string.Equals(Path.GetFileName(file.Path), "ConditionMethods.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty).Collect();
+            .Where(static file => string.Equals(Path.GetFileName(file.Path), "ConditionMethods.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty).Collect();
         context.RegisterSourceOutput(declarations, static (output, texts) => Generate(output, texts));
     }
 

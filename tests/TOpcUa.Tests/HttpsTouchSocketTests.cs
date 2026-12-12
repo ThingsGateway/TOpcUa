@@ -45,8 +45,8 @@ public sealed class HttpsTouchSocketTests
         var uri = new Uri(host.Address, "/ua/concurrent");
         var transport = await server.CreateHttpsTransportAsync(uri.AbsoluteUri, new() { RequireClientCertificate = true }, budget.Token);
         endpoint = new(transport);
-        using var firstHttp = new HttpClient(Handler(certificate, firstCertificate));
-        using var secondHttp = new HttpClient(Handler(certificate, secondCertificate));
+        using var firstHttp = new HttpsTestClient(Handler(certificate, firstCertificate));
+        using var secondHttp = new HttpsTestClient(Handler(certificate, secondCertificate));
         await using var first = new UaHttpsClient(uri, firstHttp, Options(certificate, firstCertificate));
         await using var second = new UaHttpsClient(uri, secondHttp, Options(certificate, secondCertificate));
         await Task.WhenAll(first.OpenSessionAsync(budget.Token).AsTask(), second.OpenSessionAsync(budget.Token).AsTask());
@@ -105,7 +105,7 @@ public sealed class HttpsTouchSocketTests
             else Assert.That(response.Body, Is.Empty);
             Assert.That(await connection.Stream.ReadAsync(new byte[1], budget.Token), Is.Zero);
         }
-        using var http = new HttpClient(Handler(certificate));
+        using var http = new HttpsTestClient(Handler(certificate));
         await using var client = new UaHttpsTransport(uri, http);
         Assert.That((await client.GetEndpointsAsync(new(), budget.Token)).Endpoints, Has.Length.EqualTo(1));
     }
@@ -151,7 +151,7 @@ public sealed class HttpsTouchSocketTests
         }
         else
         {
-            using var http = new HttpClient(Handler(certificate));
+            using var http = new HttpsTestClient(Handler(certificate));
             await using var client = new UaHttpsTransport(uri, http);
             Assert.That((await client.GetEndpointsAsync(new(), budget.Token)).Endpoints, Has.Length.EqualTo(1));
         }
@@ -173,7 +173,7 @@ public sealed class HttpsTouchSocketTests
         try
         {
             var address = (IPEndPoint)host.Monitors.Single().Socket.LocalEndPoint!;
-            using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+            using var http = new HttpsTestClient(new SocketsHttpHandler { UseProxy = false });
             using var message = new HttpRequestMessage(HttpMethod.Post, "http://" + address + "/ua/plain")
                 { Content = new ByteArrayContent(UaMessageEncoding.EncodeMessage(new GetEndpointsRequest())) };
             message.Headers.Add("X-Forwarded-Proto", "https");

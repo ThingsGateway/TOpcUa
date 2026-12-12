@@ -32,7 +32,7 @@ cd TOpcUa
 dotnet run --project samples/TOpcUa.QuickStart -c Release -- server
 ```
 
-在另一个终端启动客户端。客户端连接到 `opc.tcp://127.0.0.1:48491/quickstart`，读取 `Setpoint`、写入新值并读回确认。示例默认允许匿名访问。配置证书、用户名和加密策略的步骤见 [QuickStart](https://gitee.com/ThingsGateway/TOpcUa/blob/master/samples/TOpcUa.QuickStart/README.md)。
+在另一个终端启动客户端。客户端连接到 `opc.tcp://127.0.0.1:48491/quickstart`，读取 `Setpoint`、写入新值并读回确认。示例默认允许匿名访问。配置证书、用户名和加密策略的步骤见 [QuickStart](samples/TOpcUa.QuickStart/README.md)。
 
 ```sh
 dotnet run --project samples/TOpcUa.QuickStart -c Release -- client
@@ -67,15 +67,17 @@ Console.WriteLine(result.Value!.Value.GetDouble());
 
 ## 文档
 
+开发手册由 CommonDocs 提供：[中文](https://common.thingsgateway.cn/docs/opcua/) · [English](https://common.thingsgateway.cn/en/docs/opcua/)。
+
 | 任务 | 指南 |
 | --- | --- |
-| 连接设备并管理会话 | [端点选择](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/endpoint-selection.md) · [会话恢复](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/session-recovery.md) · [传输配额](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/transport-limits.md) |
-| 发布服务器与自定义数据模型 | [服务器模型](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/server-model.md) · [节点值](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/node-values.md) · [复杂类型](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/complex-types.md) · [源生成](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/source-generation.md) |
-| 订阅事件、读取历史和计算聚合 | [订阅](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/subscription-methods.md) · [持久订阅](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/durable-subscriptions.md) · [历史访问](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/history.md) · [实时聚合](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/aggregate-monitoring.md) · [告警与条件](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/conditions.md) |
-| 配置宿主、用户与访问权限 | [Generic Host](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/hosting.md) · [授权](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/authorization.md) · [角色](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/roles.md) · [在线服务器配置](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/server-configuration.md) |
-| 使用 HTTPS、WebSocket 或 JSON | [HTTPS 客户端](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/https-client.md) · [HTTPS 应用安全](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/https-application-security.md) · [WebSocket](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/websocket.md) · [WebApi](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/webapi.md) · [JSON 编码](https://gitee.com/ThingsGateway/TOpcUa/blob/master/docs/json-encoding.md) |
-| 运行示例或测量性能 | [示例项目](https://gitee.com/ThingsGateway/TOpcUa/tree/master/samples) · [性能基准](https://gitee.com/ThingsGateway/TOpcUa/blob/master/benchmarks/README.md) · [交互性能采样](https://gitee.com/ThingsGateway/TOpcUa/blob/master/tools/TOpcUa.PerformanceLauncher/README.md) |
+| 连接设备并管理会话 | [客户端读写](https://common.thingsgateway.cn/docs/opcua/client/) · [会话恢复](https://common.thingsgateway.cn/docs/opcua/sessions/) · [发现与反向连接](https://common.thingsgateway.cn/docs/opcua/discovery/) |
+| 发布服务器与自定义数据模型 | [服务端](https://common.thingsgateway.cn/docs/opcua/server/) · [自定义类型](https://common.thingsgateway.cn/docs/opcua/custom-types-server/) · [模型源生成](https://common.thingsgateway.cn/docs/opcua/source-generation/) · [状态机与 Programs](https://common.thingsgateway.cn/docs/opcua/state-machines/) |
+| 订阅、历史与告警 | [订阅](https://common.thingsgateway.cn/docs/opcua/subscriptions/) · [持久订阅](https://common.thingsgateway.cn/docs/opcua/durable-subscriptions/) · [历史访问](https://common.thingsgateway.cn/docs/opcua/history/) · [实时聚合](https://common.thingsgateway.cn/docs/opcua/aggregates/) · [告警](https://common.thingsgateway.cn/docs/opcua/alarms/) |
+| 配置宿主、用户与访问权限 | [Generic Host](https://common.thingsgateway.cn/docs/opcua/hosting/) · [认证与授权](https://common.thingsgateway.cn/docs/opcua/authorization/) · [在线配置](https://common.thingsgateway.cn/docs/opcua/server-configuration/) |
+| 使用 HTTPS、WebSocket 或文本编码 | [传输](https://common.thingsgateway.cn/docs/opcua/transports/) · [Binary、JSON 与 XML](https://common.thingsgateway.cn/docs/opcua/encoding/) · [限额与排障](https://common.thingsgateway.cn/docs/opcua/limits/) |
+| 运行示例或测量性能 | [示例项目](samples) · [性能基准](benchmarks/README.md) · [交互性能采样](tools/TOpcUa.PerformanceLauncher/README.md) |
 
 ## 许可证
 
-TOpcUa 采用 [Apache License 2.0](https://gitee.com/ThingsGateway/TOpcUa/blob/master/LICENSE)。
+TOpcUa 采用 [Apache License 2.0](LICENSE)。

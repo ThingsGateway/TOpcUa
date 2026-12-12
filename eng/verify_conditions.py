@@ -17,7 +17,7 @@ def verify(root):
     """沿模型继承及TypeDefinition解析真实合同，不能只比较本地生成结果与自身声明。"""
     reference = root.parent / "opencode/UA-.NETStandard"
     design = reference / "tools/Opc.Ua.SourceGeneration.Core/Design"
-    baseline = json.loads((root / "docs/baseline/protocol-data.json").read_text(encoding="utf-8"))
+    baseline = json.loads((root / "eng/baseline/protocol-data.json").read_text(encoding="utf-8"))
     frozen = {item["path"].replace("\\", "/"): item["sha256"] for item in baseline["inputs"]}
     frozen["tools/Opc.Ua.SourceGeneration.Core/Design/Status Codes.csv"] = "26726cef7f227a901aad37fe29cb5ee219e9ec3c364d51458086eed3dc372afb"
     inputs = [design / "StandardTypes.xml", design / "StandardTypes.csv", design / "Status Codes.csv"]
@@ -209,7 +209,7 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     manifest = verify(root)
-    path = root / "docs/baseline/conditions.json"
+    path = root / "eng/baseline/conditions.json"
     if args.update:
         path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     elif not path.exists() or json.loads(path.read_text(encoding="utf-8")) != manifest:

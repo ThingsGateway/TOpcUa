@@ -1,5 +1,4 @@
 using System;
-using System.Net.Http;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,8 +19,7 @@ internal static class SampleHttpsBinary
         bool openSession = false, bool managedSession = false)
     {
         using var root = trustRootPath == null ? null : X509CertificateLoader.LoadCertificateFromFile(trustRootPath);
-        using var handler = new UaTouchSocketHttpHandler(new(endpoint, UriKind.Absolute), new() { TrustedRoot = root });
-        using var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        using var http = new UaHttpsConnectionPool(new(endpoint, UriKind.Absolute), new() { TrustedRoot = root });
         if (managedSession)
         {
             await RunManagedSessionAsync(endpoint, http, token);
@@ -102,7 +100,7 @@ internal static class SampleHttpsBinary
     }
 
     /// <summary>TLS与mTLS示例共用原会话再激活、读写及关闭流程，业务无需手动填Token，退休句柄明确拒绝。</summary>
-    internal static async Task RunManagedSessionAsync(string endpoint, HttpClient http, CancellationToken token, UaHttpsClientOptions? options = null)
+    internal static async Task RunManagedSessionAsync(string endpoint, UaHttpsConnectionPool http, CancellationToken token, UaHttpsClientOptions? options = null)
     {
         var format = options?.Transport.ServiceMapping == UaHttpServiceMapping.WebApi ? "WebApi"
             : options?.Transport.MessageEncoding == UaServiceMessageEncoding.Json ? "JSON" : "Binary";

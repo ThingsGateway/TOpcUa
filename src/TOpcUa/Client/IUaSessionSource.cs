@@ -3,7 +3,7 @@ using System;
 namespace TOpcUa;
 
 /// <summary>内建传输共同提供的逻辑会话来源，消费者无需依赖TCP或HTTPS的具体实现。</summary>
-internal interface IUaSessionSource
+public interface IUaSessionSource
 {
     /// <summary>当前已激活的逻辑认证标识，关闭或失效后为空。</summary>
     UaNodeId AuthenticationToken { get; }

@@ -115,7 +115,7 @@ internal sealed class UaNodeSetBinding
         foreach (var alias in document.Root.Element(UaNodeSet.Namespace + "Aliases")?.Elements(UaNodeSet.Namespace + "Alias") ?? Enumerable.Empty<XElement>())
             if (!_aliases.TryAdd(UaNodeSet.Required(alias, "Alias"), alias.Value))
                 throw new UaException(UaStatusCodes.BadDecodingError, "The NodeSet contains duplicate aliases.");
-        foreach (var node in document.Root.Elements().Where(item => item.Name.LocalName.StartsWith("UA", StringComparison.Ordinal)))
+        foreach (var node in document.Root.Elements().Where(static item => item.Name.LocalName.StartsWith("UA", StringComparison.Ordinal)))
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (node.Name.Namespace != UaNodeSet.Namespace)
@@ -202,15 +202,15 @@ internal sealed class UaNodeSetBinding
         };
         var name = BrowseName(UaNodeSet.Required(source, "BrowseName"));
         var outgoing = _outgoing.TryGetValue(id, out var references) ? references : Enumerable.Empty<UaModelReference>();
-        var type = outgoing.Where(item => item.ReferenceType == UaNodeIds.HasTypeDefinition)
-            .Select(item => item.Target).SingleOrDefault();
+        var type = outgoing.Where(static item => item.ReferenceType == UaNodeIds.HasTypeDefinition)
+            .Select(static item => item.Target).SingleOrDefault();
         var dataType = source.Attribute("DataType") is { } declared ? Id(declared.Value) : UaNodeIds.BaseDataType;
         var rank = source.Attribute("ValueRank") is { } rankText ? XmlConvert.ToInt32(rankText.Value) : UaValueRanks.Scalar;
         var dimensions = Dimensions((string?)source.Attribute("ArrayDimensions"));
         var value = ReadValue(source.Element(UaNodeSet.Namespace + "Value"));
         if (rank > 1 && value.IsArray && value.Dimensions == null && dimensions is { Length: > 0 }
-            && dimensions.All(item => item is > 0 and <= int.MaxValue))
-            value = value with { Dimensions = dimensions.Select(item => checked((int)item)).ToArray() };
+            && dimensions.All(static item => item is > 0 and <= int.MaxValue))
+            value = value with { Dimensions = dimensions.Select(static item => checked((int)item)).ToArray() };
         var options = new UaNodeOptions
         {
             Description = Text(source, "Description"), WriteMask = UInt32(source, "WriteMask"), UserWriteMask = UInt32(source, "UserWriteMask"),
@@ -289,22 +289,23 @@ internal sealed class UaNodeSetBinding
         var definition = node.Element(UaNodeSet.Namespace + "Definition");
         if (definition == null)
         {
-            if (_parents.ContainsKey(id) && (parent == UaNodeIds.Structure || parent == UaNodeIds.Union || inherited is StructureDefinition))
+            if (_parents.ContainsKey(id) && parent != UaNodeIds.Structure && parent != UaNodeIds.Union
+                && inherited is StructureDefinition)
                 definition = new XElement(UaNodeSet.Namespace + "Definition");
             else { active.Remove(id); _definitions[id] = null; return null; }
         }
         var fields = definition.Elements(UaNodeSet.Namespace + "Field").ToArray();
-        if (fields.Select(field => UaNodeSet.Required(field, "Name")).Distinct(StringComparer.Ordinal).Count() != fields.Length)
+        if (fields.Select(static field => UaNodeSet.Required(field, "Name")).Distinct(StringComparer.Ordinal).Count() != fields.Length)
             throw new UaException(UaStatusCodes.BadDecodingError, "A NodeSet definition contains duplicate field names.");
         IUaEncodable result;
         var enumeration = parent == UaNodeIds.Enumeration || inherited is EnumDefinition || Boolean(definition, "IsOptionSet")
             || parent != UaNodeIds.Structure && parent != UaNodeIds.Union && inherited is not StructureDefinition
-                && fields.Any(field => field.Attribute("Value") != null);
+                && fields.Any(static field => field.Attribute("Value") != null);
         if (enumeration)
         {
-            if (fields.Any(field => field.Attribute("Value") == null))
+            if (fields.Any(static field => field.Attribute("Value") == null))
                 throw new UaException(UaStatusCodes.BadDecodingError, "Every NodeSet enumeration field requires a value.");
-            result = new EnumDefinition { Fields = fields.Select(field => new EnumField
+            result = new EnumDefinition { Fields = fields.Select(static field => new EnumField
             {
                 Name = UaNodeSet.Required(field, "Name"), Value = XmlConvert.ToInt64(UaNodeSet.Required(field, "Value")),
                 DisplayName = Text(field, "DisplayName"), Description = Text(field, "Description")
@@ -316,9 +317,9 @@ internal sealed class UaNodeSetBinding
             var inheritedKind = inherited is StructureDefinition inheritedStructure ? inheritedStructure.StructureType : StructureType.Structure;
             var union = Boolean(definition, "IsUnion") || parent == UaNodeIds.Union
                 || inheritedKind is StructureType.Union or StructureType.UnionWithSubtypedValues;
-            var optional = inheritedKind == StructureType.StructureWithOptionalFields || fields.Any(field => Boolean(field, "IsOptional"));
+            var optional = inheritedKind == StructureType.StructureWithOptionalFields || fields.Any(static field => Boolean(field, "IsOptional"));
             var subtyped = inheritedKind is StructureType.StructureWithSubtypedValues or StructureType.UnionWithSubtypedValues
-                || fields.Any(field => Boolean(field, "AllowSubTypes"));
+                || fields.Any(static field => Boolean(field, "AllowSubTypes"));
             if (optional && (union || subtyped))
                 throw new UaException(UaStatusCodes.BadDecodingError, "Optional fields cannot be mixed with Union or subtyped field layouts.");
             var all = new List<StructureField>(inheritedFields);
@@ -331,12 +332,12 @@ internal sealed class UaNodeSetBinding
                     IsOptional = subtyped ? Boolean(field, "AllowSubTypes") : Boolean(field, "IsOptional"),
                     MaxStringLength = UInt32(field, "MaxStringLength"), Description = Text(field, "Description")
                 });
-            if (all.Select(field => field.Name).Distinct(StringComparer.Ordinal).Count() != all.Count)
+            if (all.Select(static field => field.Name).Distinct(StringComparer.Ordinal).Count() != all.Count)
                 throw new UaException(UaStatusCodes.BadDecodingError, "The NodeSet data type contains duplicate inherited fields.");
             var outgoing = _outgoing.TryGetValue(id, out var references) ? references : Enumerable.Empty<UaModelReference>();
             var encoding = outgoing.Where(item => item.ReferenceType == UaNodeIds.HasEncoding
                 && _nodes.TryGetValue(item.Target, out var target) && BrowseName(UaNodeSet.Required(target, "BrowseName")).Name == UaXmlNames.DefaultBinary)
-                .Select(item => item.Target).SingleOrDefault();
+                .Select(static item => item.Target).SingleOrDefault();
             result = new StructureDefinition { BaseDataType = parent, DefaultEncodingId = encoding, Fields = all.ToArray(),
                 StructureType = union ? subtyped ? StructureType.UnionWithSubtypedValues : StructureType.Union
                     : subtyped ? StructureType.StructureWithSubtypedValues : optional
@@ -430,5 +431,5 @@ internal sealed class UaNodeSetBinding
     /// 维度按逗号分隔的标准属性读取，空属性表示未指定而非零维矩阵。
     /// </summary>
     private static uint[]? Dimensions(string? text) => string.IsNullOrEmpty(text) ? null
-        : text.Split(',').Select(value => XmlConvert.ToUInt32(value.Trim())).ToArray();
+        : text.Split(',').Select(static value => XmlConvert.ToUInt32(value.Trim())).ToArray();
 }

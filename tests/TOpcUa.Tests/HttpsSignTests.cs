@@ -129,7 +129,7 @@ public sealed class HttpsSignTests
         await using var fixture = new HttpsEnhancedFixture(UaSecurityPolicies.RSA_DH_AesGcm, serverMode);
         await fixture.StartAsync(); fixture.ValidateTls();
         var probe = new HttpsSessionProbe(fixture.Server);
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         var options = fixture.Options(UserTokenType.UserName);
         await using var wrong = new UaHttpsClient(HttpsEnhancedFixture.Endpoint, http, fixture.Options(UserTokenType.UserName,
             serverMode == MessageSecurityMode.Sign ? MessageSecurityMode.SignAndEncrypt : MessageSecurityMode.Sign));

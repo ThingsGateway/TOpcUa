@@ -486,7 +486,7 @@ internal static class Program
     }
 
     /// <summary>
-    /// 控制台关闭只取消当前服务器宿主，退出时解除事件并异步释放 Foundation 通道。
+    /// 控制台关闭只取消当前服务器宿主，退出时解除事件并异步释放 TCP 通道。
     /// </summary>
     private static async Task RunServerAsync(string endpoint, SampleSecurity? security = null, bool userName = false,
         UaUserCertificateAuthentication? certificateAuthentication = null)

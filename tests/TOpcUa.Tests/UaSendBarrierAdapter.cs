@@ -11,7 +11,7 @@ namespace TOpcUa.Tests;
 /// <summary>
 /// 在选定的 UA 消息分块写入前暂停发送，供调用方安排取消或排队请求。
 /// </summary>
-internal sealed class UaSendBarrierAdapter : DeviceSingleStreamDataHandleAdapter<UaTcpMessage>
+internal sealed class UaSendBarrierAdapter : UaTcpStreamAdapter
 {
     /// <summary>
     /// 原始固定头提供帧长，接收正文前必须先完整取得。
@@ -67,8 +67,6 @@ internal sealed class UaSendBarrierAdapter : DeviceSingleStreamDataHandleAdapter
         _fail = fail;
         _operation = operation;
         _deadline = deadline;
-        IsSingleThread = false;
-        LogRawPayload = false;
         MaxPackageSize = UaTcpTestServer.ChunkLength;
     }
 

@@ -23,8 +23,9 @@ internal static class TransportCertificates
     {
         if (Directory.Exists(directory)) throw new IOException("The benchmark certificate directory already exists.");
         Directory.CreateDirectory(directory);
-        foreach (var server in new[] { false, true })
+        foreach (var role in new[] { "client", "server", "untrusted" })
         {
+            var server = role == "server";
             using var key = RSA.Create(RsaKeyBits);
             var request = new CertificateRequest(Subject(server), key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
@@ -40,9 +41,17 @@ internal static class TransportCertificates
             san.AddIpAddress(IPAddress.Loopback);
             request.CertificateExtensions.Add(san.Build());
             using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(7));
-            var role = server ? "server" : "client";
             File.WriteAllBytes(Path.Combine(directory, role + ".pfx"), certificate.Export(X509ContentType.Pkcs12));
             File.WriteAllBytes(Path.Combine(directory, role + ".der"), certificate.RawData);
         }
+        using var userKey = RSA.Create(RsaKeyBits);
+        var userRequest = new CertificateRequest("CN=TransportBenchmarkUser", userKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        userRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        userRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
+        userRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new(ClientAuthenticationOid) }, false));
+        userRequest.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(userRequest.PublicKey, false));
+        using var user = userRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(7));
+        File.WriteAllBytes(Path.Combine(directory, "user.pfx"), user.Export(X509ContentType.Pkcs12));
+        File.WriteAllBytes(Path.Combine(directory, "user.der"), user.RawData);
     }
 }

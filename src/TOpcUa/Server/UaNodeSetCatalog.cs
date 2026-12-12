@@ -108,7 +108,7 @@ internal sealed class UaNodeSetCatalog
             };
         var nodes = new List<UaNode>();
         var references = new HashSet<UaModelReference>();
-        var owned = incoming.Keys.ToDictionary(uri => uri, _ => new List<UaNodeId>(), StringComparer.Ordinal);
+        var owned = incoming.Keys.ToDictionary(static uri => uri, static _ => new List<UaNodeId>(), StringComparer.Ordinal);
         foreach (var binding in bindings)
         {
             var bound = binding.Bind(cancellationToken);

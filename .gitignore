@@ -369,6 +369,8 @@ FodyWeavers.xsd
 /pki/
 /internal/
 /verification/
+# 开发手册统一在 CommonDocs 维护，本地参考文档不纳入版本控制。
+/docs/
 **/.codex-temp/
 **/.manual-facts/
 **/.impeccable/

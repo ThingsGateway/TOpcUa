@@ -2,7 +2,7 @@
 
 这些基准比较 TOpcUa 和 UA-.NETStandard 的协议编解码、客户端请求、服务器响应与完整 TCP 业务流程。运行需要 Python 3 和 .NET 10 SDK。TCP 计量器使用 Windows 进程内存计数器。
 
-从 TOpcUa 仓库根目录执行命令。对照实现从相邻的 `../opencode/UA-.NETStandard` 构建。将 OPC Foundation 的源码检出到该目录，并切换至清单中 `referenceCommit` 指定的提交。[官方源码](https://github.com/OPCFoundation/UA-.NETStandard) · [参考版本清单](../docs/baseline/protocol-data.json)
+从 TOpcUa 仓库根目录执行命令。对照实现从相邻的 `../opencode/UA-.NETStandard` 构建。将 OPC Foundation 的源码检出到该目录，并切换至清单中 `referenceCommit` 指定的提交。[官方源码](https://github.com/OPCFoundation/UA-.NETStandard) · [参考版本清单](../eng/baseline/protocol-data.json)
 
 仅采样 TOpcUa 时，可直接使用[交互性能启动器](../tools/TOpcUa.PerformanceLauncher/README.md)。
 

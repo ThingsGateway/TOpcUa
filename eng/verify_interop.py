@@ -38,7 +38,7 @@ def wait_ready(process, address, timeout):
 
 def interop_inputs(root):
     """枚举协议、生成器、两侧宿主及执行脚本，结束时同时检测输入修改、增删。"""
-    paths = {root / "docs" / "baseline" / "protocol-data.json", *root.glob("*.props"), *root.glob("*.targets"),
+    paths = {root / "eng" / "baseline" / "protocol-data.json", *root.glob("*.props"), *root.glob("*.targets"),
              root / "eng" / "verify_interop.py", root / "eng" / "verify.py", root / "eng" / "run_dotnet.py",
              root / "benchmarks" / "reference" / "Reference.props", root / "benchmarks" / "reference" / "Reference.targets"}
     for directory in ["src", "schema", "tests/interop-reference", "tests/interop-independent", "samples/TOpcUa.QuickStart"]:
@@ -430,7 +430,7 @@ def verify_interop():
         parser.error("Native interoperation currently executes win-x64 on a Windows x64 host.")
     root = Path(__file__).resolve().parents[1]
     reference = root.parent / "opencode" / "UA-.NETStandard"
-    frozen = json.loads((root / "docs" / "baseline" / "protocol-data.json").read_text(encoding="utf-8"))["referenceCommit"]
+    frozen = json.loads((root / "eng" / "baseline" / "protocol-data.json").read_text(encoding="utf-8"))["referenceCommit"]
     commit = subprocess.check_output(["git", "-C", str(reference), "rev-parse", "HEAD"], text=True).strip()
     changes = subprocess.check_output(["git", "-C", str(reference), "status", "--porcelain"], text=True)
     if commit != frozen or changes.strip():

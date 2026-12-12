@@ -57,7 +57,7 @@ internal static class UaClassValueBindingEmitter
                     .Append(type.Fields.Count.ToString(CultureInfo.InvariantCulture)).Append(") throw new UaException(UaStatusCodes.BadTypeMismatch, \"The class Union selector is invalid.\");\n")
                     .Append("            result.Selection = (").Append(name).Append("Selection)selection;\n");
             }
-            var members = Members(source).ToDictionary(item => Text(Attribute(item, FieldAttribute), "Name") ?? item.Name, StringComparer.Ordinal);
+            var members = Members(source).ToDictionary(static item => Text(Attribute(item, FieldAttribute), "Name") ?? item.Name, StringComparer.Ordinal);
             for (var index = 0; index < type.Fields.Count; index++)
             {
                 var field = type.Fields[index];

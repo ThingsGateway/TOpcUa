@@ -46,7 +46,7 @@ public sealed class HttpsServerTlsTests
             var transport = await server.CreateHttpsTransportAsync(uri.AbsoluteUri, cancellationToken: budget.Token);
             Volatile.Write(ref endpoint, new UaHttpsEndpoint(transport));
             using var sockets = CreateHandler(certificate);
-            using var http = new HttpClient(sockets) { Timeout = Timeout.InfiniteTimeSpan };
+            using var http = new HttpsTestClient(sockets) { Timeout = Timeout.InfiniteTimeSpan };
             var discovery = new GetEndpointsRequest { RequestHeader = new() { RequestHandle = 31 } };
             var bytes = UaMessageEncoding.EncodeMessage(discovery);
             using var input = new HttpsBinaryStream(bytes, 17);
@@ -94,13 +94,13 @@ public sealed class HttpsServerTlsTests
             var transport = await server.CreateHttpsTransportAsync(uri.AbsoluteUri, cancellationToken: budget.Token);
             endpoint = new(transport);
             using var rejectedHandler = new SocketsHttpHandler { UseProxy = false, SslOptions = new() { RemoteCertificateValidationCallback = (_, _, _, _) => false } };
-            using var rejectedHttp = new HttpClient(rejectedHandler);
+            using var rejectedHttp = new HttpsTestClient(rejectedHandler);
             await using var rejectedClient = new UaHttpsTransport(uri, rejectedHttp);
             var rejected = await Assert.ThrowsAsync<UaException>(async () => await rejectedClient.GetEndpointsAsync(new GetEndpointsRequest(), budget.Token));
             Assert.That(rejected!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecurityChecksFailed));
             Assert.That(Volatile.Read(ref posts), Is.Zero);
             using var acceptedHandler = CreateHandler(certificate);
-            using var acceptedHttp = new HttpClient(acceptedHandler);
+            using var acceptedHttp = new HttpsTestClient(acceptedHandler);
             await using var acceptedClient = new UaHttpsTransport(uri, acceptedHttp);
             Assert.That((await acceptedClient.GetEndpointsAsync(new GetEndpointsRequest(), budget.Token)).Endpoints, Has.Length.EqualTo(1));
             Assert.That(Volatile.Read(ref posts), Is.EqualTo(1));

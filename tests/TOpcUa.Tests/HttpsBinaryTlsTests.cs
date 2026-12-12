@@ -48,7 +48,7 @@ public sealed class HttpsBinaryTlsTests
                 return supplied != null && (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) == SslPolicyErrors.None
                     && supplied.GetRawCertData().AsSpan().SequenceEqual(certificate.RawDataMemory.Span);
             } } };
-        using var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        using var http = new HttpsTestClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         await using var transport = new UaHttpsTransport(endpoint, http, new() { SecurityPolicyUri = policy });
         try
         {
@@ -79,7 +79,7 @@ public sealed class HttpsBinaryTlsTests
         var validations = 0;
         using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false,
             SslOptions = new() { RemoteCertificateValidationCallback = (_, _, _, _) => { Interlocked.Increment(ref validations); return false; } } };
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(endpoint, http);
         try
         {

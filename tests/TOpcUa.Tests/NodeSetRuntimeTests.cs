@@ -23,6 +23,32 @@ public sealed class NodeSetRuntimeTests
     /// </summary>
     private const string ModelUri = "urn:test:runtime:nodeset", DerivedUri = "urn:test:runtime:derived";
 
+    /// <summary>标准字典类型及系统根允许完整模型原子安装，字典描述关系可被真实浏览。</summary>
+    [Test]
+    public void TypeDictionaryModelInstallsWithStandardTypesAndContainers()
+    {
+        var space = new UaAddressSpace("urn:dictionary:host");
+        var document = UaNodeSet.Parse(TOpcUa.TransportBenchmarks.ModelContract.NodeSetFor("ModelOptionalStructure"));
+        var result = space.InstallNodeSets(new[] { document });
+        Assert.That(result.Version, Is.GreaterThan(0));
+        var model = space.GetNodeSetModels().Single();
+        var dictionary = model.Nodes.Single(id => id.NumericIdentifier == 5000);
+        Assert.That(space.TryGetNode(dictionary, out var node), Is.True);
+        Assert.That(node!.TypeDefinition, Is.EqualTo(UaNodeIds.DataTypeDictionaryType));
+        Assert.That(node.Read(UaAttributeIds.Value).Value!.Value.Value, Is.TypeOf<byte[]>().And.Not.Empty);
+        var dictionaries = space.Browse(new BrowseDescription { NodeId = UaNodeIds.OPCBinarySchemaTypeSystem,
+            ReferenceTypeId = UaNodeIds.HasComponent, BrowseDirection = BrowseDirection.Forward });
+        Assert.That(dictionaries.Select(item => item.NodeId.NodeId), Does.Contain(dictionary));
+        var descriptions = space.Browse(new BrowseDescription { NodeId = dictionary,
+            ReferenceTypeId = UaNodeIds.HasComponent, BrowseDirection = BrowseDirection.Forward });
+        Assert.That(descriptions, Is.Not.Empty);
+        foreach (var description in descriptions)
+        {
+            Assert.That(space.TryGetNode(description.NodeId.NodeId, out var child), Is.True);
+            Assert.That(child!.TypeDefinition, Is.EqualTo(UaNodeIds.DataTypeDescriptionType));
+        }
+    }
+
     /// <summary>
     /// 所有八类节点、正反重复引用及基础属性均从实际 XML 绑定，源缓冲修改不能改变已解析文档。
     /// </summary>
@@ -416,6 +442,20 @@ public sealed class NodeSetRuntimeTests
         Assert.That(definition.Fields!.Select(field => field.Name), Is.EqualTo(new[] { "Number" }));
         Assert.That(definition.Fields!.Single().IsOptional, Is.True);
         Assert.That(definition.BaseDataType, Is.EqualTo(new UaNodeId("Pair", 2)));
+    }
+
+    /// <summary>没有结构定义的根类型保留缺省属性，使客户端能够按编码描述发现旧式字典。</summary>
+    [Test]
+    public void MissingRootDefinitionRemainsAbsentForDictionaryDiscovery()
+    {
+        var document = XDocument.Parse(Document());
+        var type = document.Root!.Elements().Single(item => item.Name.LocalName == "UADataType"
+            && (string?)item.Attribute("NodeId") == "ns=1;s=Pair");
+        type.Elements().Single(item => item.Name.LocalName == "Definition").Remove();
+        var space = new UaAddressSpace("urn:dictionary:host");
+        space.InstallNodeSets(new[] { UaNodeSet.Parse(Encoding.UTF8.GetBytes(document.ToString())) });
+        Assert.That(space.TryGetNode(new UaNodeId("Pair", 2), out var node), Is.True);
+        Assert.That(node!.Read(UaAttributeIds.DataTypeDefinition).Value, Is.Null);
     }
 
     /// <summary>

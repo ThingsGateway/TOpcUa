@@ -59,7 +59,7 @@ public sealed class HttpsEnhancedTlsTests
             endpoint = new(await fixture.Server.Server.CreateHttpsTransportAsync(uri.AbsoluteUri,
                 new() { RequireClientCertificate = true, TlsServerCertificate = tlsServer.RawDataMemory }, budget.Token));
             var wrongBinding = new UaHttpsTlsBinding(uri, fixture.ServerApplication, tlsClient);
-            using (var wrongHttp = new HttpClient(Handler(uri, nativeClient, root, tlsClient, wrongBinding)))
+            using (var wrongHttp = new HttpsTestClient(Handler(uri, nativeClient, root, tlsClient, wrongBinding)))
             {
                 await using var wrong = new UaHttpsClient(uri, wrongHttp, fixture.Options(identity) with { TlsBinding = wrongBinding });
                 var rejected = await Assert.ThrowsAsync<UaException>(async () => await wrong.OpenSessionAsync(budget.Token));
@@ -67,7 +67,7 @@ public sealed class HttpsEnhancedTlsTests
                 Assert.That(requests, Is.Zero); Assert.That(wrong.AuthenticationToken.IsNull, Is.True);
             }
             var binding = new UaHttpsTlsBinding(uri, tlsServer, tlsClient);
-            using var http = new HttpClient(Handler(uri, nativeClient, root, tlsClient, binding)) { Timeout = Timeout.InfiniteTimeSpan };
+            using var http = new HttpsTestClient(Handler(uri, nativeClient, root, tlsClient, binding)) { Timeout = Timeout.InfiniteTimeSpan };
             await using var client = new UaHttpsClient(uri, http, fixture.Options(identity) with { TlsBinding = binding });
             await client.OpenSessionAsync(budget.Token);
             var original = client.AuthenticationToken; var captured = client.CaptureSession();
@@ -75,7 +75,7 @@ public sealed class HttpsEnhancedTlsTests
             Assert.That(client.AuthenticationToken, Is.EqualTo(original));
             Assert.That(HttpsClientTests.Value(await captured.ReadAsync(HttpsServerFixture.ReadValue(), budget.Token)), Is.EqualTo(10));
             var thiefBinding = new UaHttpsTlsBinding(uri, tlsServer, otherTlsClient);
-            using var thiefHttp = new HttpClient(Handler(uri, nativeClient, root, otherTlsClient, thiefBinding));
+            using var thiefHttp = new HttpsTestClient(Handler(uri, nativeClient, root, otherTlsClient, thiefBinding));
             await using var thief = new UaHttpsTransport(uri, thiefHttp, new() { AuthenticationToken = original, SecurityPolicyUri = policy });
             var theft = await Assert.ThrowsAsync<UaException>(async () => await thief.ReadAsync(HttpsServerFixture.ReadValue(), budget.Token));
             Assert.That(theft!.StatusCode, Is.EqualTo(UaStatusCodes.BadCertificateInvalid));
@@ -101,8 +101,8 @@ public sealed class HttpsEnhancedTlsTests
 
     /// <summary>原生池复用和独立BCL换连接均先验证根、用途及主机，再由真实回调发布固定TLS双叶。</summary>
     private static HttpMessageHandler Handler(Uri endpoint, bool nativeClient, X509Certificate2 root, X509Certificate2 client, UaHttpsTlsBinding binding)
-        => nativeClient ? new UaTouchSocketHttpHandler(endpoint, new()
-        { TrustedRoot = root, ClientCertificate = client, MaximumConnections = 1, ServerCertificateValidation = binding.ValidateServerCertificate }) : new SocketsHttpHandler
+        => nativeClient ? new HttpsPoolMessageHandler(new UaHttpsConnectionPool(endpoint, new()
+        { TrustedRoot = root, ClientCertificate = client, MaximumConnections = 1, ServerCertificateValidation = binding.ValidateServerCertificate })) : new SocketsHttpHandler
     {
         UseProxy = false, AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.Zero,
         SslOptions = new() { ClientCertificates = new X509CertificateCollection { client },

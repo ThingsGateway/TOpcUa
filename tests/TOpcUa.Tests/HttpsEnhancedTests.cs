@@ -98,7 +98,7 @@ public sealed class HttpsEnhancedTests
                 return response;
             }
         };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(HttpsEnhancedFixture.Endpoint, http, fixture.Options(UserTokenType.Certificate));
         await client.OpenSessionAsync(fixture.Server.Budget.Token);
         await client.ReactivateSessionAsync(fixture.Server.Budget.Token);
@@ -118,7 +118,7 @@ public sealed class HttpsEnhancedTests
         Assert.That(fixture.ValidateTls(fixture.ServerApplication), Is.False);
         if (errors != SslPolicyErrors.None) Assert.That(fixture.ValidateTls(errors: errors), Is.False);
         var probe = new HttpsSessionProbe(fixture.Server);
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(HttpsEnhancedFixture.Endpoint, http, fixture.Options(UserTokenType.UserName));
         var rejected = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(fixture.Server.Budget.Token));
         Assert.That(rejected!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecurityChecksFailed));
@@ -139,7 +139,7 @@ public sealed class HttpsEnhancedTests
         bytes.AsSpan().Fill(byte.MaxValue);
         fixture.ValidateTls();
         var probe = new HttpsSessionProbe(fixture.Server);
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(HttpsEnhancedFixture.Endpoint, http, fixture.Options());
         if (!owned)
         {
@@ -182,7 +182,7 @@ public sealed class HttpsEnhancedTests
         using var callback = new HttpRequestMessage(HttpMethod.Post, HttpsEnhancedFixture.Endpoint);
         Assert.That(wrong.ValidateServerCertificate(callback, fixture.TlsServer, null, SslPolicyErrors.None), Is.True);
         var probe = new HttpsSessionProbe(fixture.Server);
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using (var client = new UaHttpsClient(HttpsEnhancedFixture.Endpoint, http, fixture.Options(UserTokenType.UserName) with { TlsBinding = wrong }))
         {
             var error = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(fixture.Server.Budget.Token));
@@ -209,7 +209,7 @@ public sealed class HttpsEnhancedTests
             Before = (request, _) => { if (request is CreateSessionRequest create) clientNonce = create.ClientNonce!.ToArray(); return Task.CompletedTask; },
             Rewrite = (_, response) => { if (response is ActivateSessionResponse activate) serverNonce = activate.ServerNonce!.ToArray(); return response; }
         };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(HttpsEnhancedFixture.Endpoint, http, fixture.Options(UserTokenType.Certificate));
         await client.OpenSessionAsync(fixture.Server.Budget.Token);
         var original = client.AuthenticationToken;

@@ -276,7 +276,8 @@ internal sealed class UaMonitoredItemState
                 if (!aggregateAvailable && _aggregate == null)
                     throw new UaException(UaStatusCodes.BadTooManyMonitoredItems, "The aggregate monitored item limit has been reached.");
                 aggregate = new UaAggregateMonitoredItemState(aggregateFilter, samplingInterval, capacity, parameters.DiscardOldest,
-                    options, _clock.GetUtcNow().UtcDateTime, Enqueue, _historyConfiguration, _annotationAvailable);
+                    options, _clock.GetUtcNow().UtcDateTime, Enqueue, _historyConfiguration, _annotationAvailable,
+                    _node.DataType == new UaNodeId(UaDataTypeIds.Annotation));
             }
             else if (decoded is DataChangeFilter filter)
             {
@@ -371,7 +372,7 @@ internal sealed class UaMonitoredItemState
             if (_engineeringRange != null)
                 threshold = UaEngineeringRange.Read(_engineeringRange, _authorization) * (_deadband / 100);
             var current = _node.ReadAuthorized(_attributeId, _authorization, _range);
-            if (IsAnnotationCount && !CanReadInitialHistory)
+            if (RequiresAnnotationHistory && !CanReadInitialHistory)
                 current = new UaDataValue(null, UaStatusCodes.BadUserAccessDenied, SourceTimestamp: clock.GetUtcNow().UtcDateTime);
             value = (_aggregate == null ? UaValueOperations.CloneForComparison(current, _lastValue) : current) with { ServerTimestamp = clock.GetUtcNow().UtcDateTime };
             if (_deadbandType != (uint)DeadbandType.None && value.Value is { } number
@@ -434,6 +435,8 @@ internal sealed class UaMonitoredItemState
     /// 管理器使用真实函数身份维护注释来源索引，普通聚合不进入该目录。
     /// </summary>
     internal bool IsAnnotationCount => _aggregate?.IsAnnotationCount == true;
+    /// <summary>父变量注释归档依赖历史权限，直接监控注释属性的实时输入只依赖当前读权限。</summary>
+    private bool RequiresAnnotationHistory => IsAnnotationCount && _aggregate?.IsAnnotationStream != true;
 
     /// <summary>
     /// 未知归档提交结果只使注释过滤器失效，不能污染同父变量的普通数据聚合。
@@ -691,7 +694,7 @@ internal sealed class UaMonitoredItemState
         var status = new UaNotificationAccess(_node, RequiredPermission, IsEvent ? EventNotifierType.SubscribeToEvents : default).Check(authorization);
         if (status == UaStatusCodes.Good && _engineeringRange != null)
             status = new UaNotificationAccess(_engineeringRange, PermissionType.Read).Check(authorization);
-        if (status == UaStatusCodes.Good && (_usesHistory || IsAnnotationCount))
+        if (status == UaStatusCodes.Good && (_usesHistory || RequiresAnnotationHistory))
             status = new UaNotificationAccess(_node, PermissionType.ReadHistory).Check(authorization);
         return status;
     }
@@ -710,7 +713,7 @@ internal sealed class UaMonitoredItemState
         if (access == null) return;
         access.Add(new UaNotificationAccess(_node, RequiredPermission, IsEvent ? EventNotifierType.SubscribeToEvents : default));
         if (_engineeringRange != null) access.Add(new UaNotificationAccess(_engineeringRange, PermissionType.Read));
-        if (_usesHistory || IsAnnotationCount) access.Add(new UaNotificationAccess(_node, PermissionType.ReadHistory));
+        if (_usesHistory || RequiresAnnotationHistory) access.Add(new UaNotificationAccess(_node, PermissionType.ReadHistory));
     }
 
     /// <summary>

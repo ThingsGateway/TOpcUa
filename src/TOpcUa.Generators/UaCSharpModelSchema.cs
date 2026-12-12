@@ -75,7 +75,7 @@ internal sealed class UaCSharpModelSchema
     internal static void Append(List<UaModelInput> models, List<string> dictionaries,
         IEnumerable<INamedTypeSymbol> declarations, CancellationToken cancellationToken)
     {
-        var types = declarations.OrderBy(type => type.ToDisplayString(), StringComparer.Ordinal).Take(MaximumDeclarations + 1).ToArray();
+        var types = declarations.OrderBy(static type => type.ToDisplayString(), StringComparer.Ordinal).Take(MaximumDeclarations + 1).ToArray();
         if (types.Length > MaximumDeclarations)
         {
             throw new InvalidOperationException("C# UA model declaration budget exceeded.");
@@ -104,8 +104,8 @@ internal sealed class UaCSharpModelSchema
                 && !reserved.Add(Tuple.Create(ConstructorText(attribute, 0), NormalizeId(xmlEncoding))))
                 throw new InvalidOperationException("C# UA XML encoding identity overlaps another node.");
         }
-        foreach (var group in types.GroupBy(ModelIdentity).OrderBy(group => group.Key.Item1, StringComparer.Ordinal)
-            .ThenBy(group => group.Key.Item2, StringComparer.Ordinal))
+        foreach (var group in types.GroupBy(ModelIdentity).OrderBy(static group => group.Key.Item1, StringComparer.Ordinal)
+            .ThenBy(static group => group.Key.Item2, StringComparer.Ordinal))
         {
             var builder = new UaCSharpModelSchema(reserved, cancellationToken);
             foreach (var type in group)
@@ -115,7 +115,7 @@ internal sealed class UaCSharpModelSchema
             XNamespace ns = UaNodeSetModel.NodeSetNamespace;
             builder._root.AddFirst(new XElement(ns + "NamespaceUris", builder._uris.Skip(1).Select(uri => new XElement(ns + "Uri", uri))));
             models.Add(new UaModelInput(builder._root.ToString(SaveOptions.DisableFormatting), group.Key.Item1, group.Key.Item2));
-            dictionaries.AddRange(builder._dictionaries.Values.Select(document => document.ToString(SaveOptions.DisableFormatting)));
+            dictionaries.AddRange(builder._dictionaries.Values.Select(static document => document.ToString(SaveOptions.DisableFormatting)));
         }
     }
 
@@ -211,10 +211,10 @@ internal sealed class UaCSharpModelSchema
                 parent = explicitBase != null ? NodeId(baseUri ?? uri, explicitBase)
                     : type.BaseType is { SpecialType: not SpecialType.System_Object } baseType
                         ? DeclaredNodeId(baseType) : kind == "Union" ? "Union" : "Structure";
-                var fields = DataMembers(type).Select(member => (Member: member,
+                var fields = DataMembers(type).Select(static member => (Member: member,
                     Attribute: FindAttribute(member, FieldAttributeName) ?? throw new InvalidOperationException("A public C# UA data member requires UaField: " + member.Name)))
-                    .Select(pair => (pair.Member, pair.Attribute, Order: ConstructorOrder(pair.Attribute)))
-                    .OrderBy(pair => pair.Order).Take(MaximumDeclarations + 1).ToArray();
+                    .Select(static pair => (pair.Member, pair.Attribute, Order: ConstructorOrder(pair.Attribute)))
+                    .OrderBy(static pair => pair.Order).Take(MaximumDeclarations + 1).ToArray();
                 if (fields.Length > MaximumDeclarations)
                 {
                     throw new InvalidOperationException("C# UA field budget exceeded.");
@@ -231,7 +231,7 @@ internal sealed class UaCSharpModelSchema
                 {
                     definition.SetAttributeValue("IsUnion", true);
                 }
-                if (kind == "OptionalStructure" && !fields.Any(field => Boolean(field.Attribute, "IsOptional")))
+                if (kind == "OptionalStructure" && !fields.Any(static field => Boolean(field.Attribute, "IsOptional")))
                 {
                     throw new InvalidOperationException("An explicit C# OptionalStructure requires an optional field.");
                 }
@@ -284,7 +284,7 @@ internal sealed class UaCSharpModelSchema
     {
         XNamespace ns = UaNodeSetModel.NodeSetNamespace;
         XNamespace types = UaNodeSetModel.TypesNamespace;
-        var members = type.GetMembers().OfType<IFieldSymbol>().Where(field => field.HasConstantValue).Take(MaximumDeclarations + 1).ToArray();
+        var members = type.GetMembers().OfType<IFieldSymbol>().Where(static field => field.HasConstantValue).Take(MaximumDeclarations + 1).ToArray();
         if (members.Length > MaximumDeclarations)
         {
             throw new InvalidOperationException("C# UA enumeration member budget exceeded.");

@@ -17,14 +17,14 @@ internal readonly struct UaPendingResponse
     private readonly uint _encoding, _handle;
 
     /// <summary>异步完成核对完整租期，超时后的迟到响应不能完成复用后的等待源。</summary>
-    internal AsyncWaitData<DeviceMessage> Wait { get; }
+    internal TUtility.AsyncWaitLease<UaTcpMessage> Wait { get; }
 
     /// <summary>按登记时的会话选取文本和正文缓存，迟到响应不能写入后继会话。</summary>
     internal UaClientSession? Session { get; }
 
     /// <summary>固定请求身份、解码函数和等待租约；结构直接存入连接现有的请求索引。</summary>
     private UaPendingResponse(uint encoding, uint handle, Delegate decoder, ReadResponse read,
-        UaClientSession? session, AsyncWaitData<DeviceMessage> wait)
+        UaClientSession? session, TUtility.AsyncWaitLease<UaTcpMessage> wait)
     {
         _encoding = encoding;
         _handle = handle;
@@ -36,7 +36,7 @@ internal readonly struct UaPendingResponse
 
     /// <summary>泛型仅在登记时确定，接收线程无需反射或为每个请求创建闭包。</summary>
     internal static UaPendingResponse Create<T>(uint encoding, uint handle, UaResponseDecoder<T> decoder,
-        UaClientSession? session, AsyncWaitData<DeviceMessage> wait) where T : IUaServiceResponse
+        UaClientSession? session, TUtility.AsyncWaitLease<UaTcpMessage> wait) where T : IUaServiceResponse
         => new(encoding, handle, decoder, Decode<T>, session, wait);
 
     /// <summary>在输入仍有效时完成服务身份、正文和尾随字节验证。</summary>

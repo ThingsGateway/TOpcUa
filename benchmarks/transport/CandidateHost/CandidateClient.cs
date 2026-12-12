@@ -10,10 +10,10 @@ using TOpcUa.Protocol;
 namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>使用新驱动公开会话和服务，计量包含请求构造以及完整响应消费。</summary>
-internal sealed class CandidateClient : ITransportBenchmarkClient
+internal sealed partial class CandidateClient : ITransportBenchmarkClient
 {
     /// <summary>一个宿主独占一条连接及一个匿名会话，退出时释放全部在途请求。</summary>
-    private readonly UaClient _client;
+    private UaClient _client;
 
     /// <summary>安全负载拥有证书来源，其生命周期覆盖整个产品连接。</summary>
     private readonly CandidateSecurity? _security;
@@ -29,6 +29,9 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
 
     /// <summary>批量只影响一次服务的节点数量，服务端图始终保持完整规模。</summary>
     private readonly int _batchSize;
+
+    /// <summary>客户端身份隔离事件源和动态节点，变量批次位于同一完整模型的独占区间。</summary>
+    private readonly int _clientIndex, _nodeOffset;
 
     /// <summary>协议节点身份在命名空间发现后建立，热路径不重复解析文本身份。</summary>
     private UaNodeId[] _nodes = Array.Empty<UaNodeId>();
@@ -54,6 +57,12 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
     /// <summary>前一条通知在后继 Publish 时确认，保留真实重传队列成本。</summary>
     private uint _sequence;
 
+    /// <summary>独立写入会话在原物理连接断开期间继续产生真实通知，随宿主统一退场。</summary>
+    private CandidateClient? _recoveryWriter;
+
+    /// <summary>保留最后一个尚未确认的完整通知，恢复后核对原序号及正文。</summary>
+    private NotificationMessage? _recoveryMessage;
+
     /// <summary>动态节点身份在计量外固定，每轮删除后可复用；创建和删除成本仍保留在操作内。</summary>
     private UaNodeId[] _managedNodes = Array.Empty<UaNodeId>();
 
@@ -76,22 +85,27 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
     private UaNodeId _eventSource, _raiseEvents;
 
     /// <summary>固定业务负载，连接与预热由共享计量器在测量外安排。</summary>
-    internal CandidateClient(string workload, int batchSize, TransportSecurity? security = null)
+    internal CandidateClient(string workload, int batchSize, TransportSecurity? security = null, int clientIndex = 0)
     {
         _workload = workload;
         _batchSize = batchSize;
+        _clientIndex = clientIndex;
+        _nodeOffset = FanoutContract.NodeOffset(workload, clientIndex, batchSize);
         _settings = security ?? TransportSecurity.None;
         _mode = _settings.Mode == "Sign" ? MessageSecurityMode.Sign
             : _settings.Mode == "SignAndEncrypt" ? MessageSecurityMode.SignAndEncrypt : MessageSecurityMode.None;
         _security = _settings.IsProtected ? new CandidateSecurity(_settings, false) : null;
-        try { _client = _security?.CreateClient() ?? new UaClient { ApplicationUri = TransportContract.ClientUri }; }
+        try { _client = _security?.CreateClient() ?? new UaClient { ApplicationUri = TransportContract.ClientUri, RequestedSessionTimeout = TransportContract.SessionTimeout, OperationTimeout = TransportContract.OperationTimeout }; }
         catch { _security?.Dispose(); throw; }
     }
+
+    /// <summary>写入与结果核验使用同一个全局节点下标，保持多客户端分区的确定性初值。</summary>
+    private double VariableValue(int iteration, int index) => TransportContract.Value(iteration, _nodeOffset + index);
 
     /// <summary>通过真实NamespaceArray定位模型，拒绝缺失、重复URI及错误类型。</summary>
     public async ValueTask ConnectAsync(string endpoint, CancellationToken cancellationToken)
     {
-        await _client.ConnectAsync(endpoint, cancellationToken);
+        await OpenBenchmarkChannelAsync(_client, endpoint, cancellationToken);
         await _client.OpenSessionAsync(cancellationToken);
         var response = await _client.ReadAsync(new ReadRequest
         {
@@ -111,11 +125,23 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
         if (index <= 0 || index > ushort.MaxValue || Array.LastIndexOf(uris, TransportContract.ModelUri) != index)
             throw new InvalidOperationException("The model namespace is missing or ambiguous.");
         var ns = checked((ushort)index);
+        if (FanoutContract.ModelNodeCount > TransportContract.VariableCount)
+        {
+            var last = FanoutContract.ModelNodeCount - 1;
+            var extent = await _client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
+                NodesToRead = new[] { new ReadValueId { NodeId = new UaNodeId(TransportContract.VariableName(last), ns),
+                    AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+            Good(extent.ResponseHeader.ServiceResult);
+            if (extent.Results is not { Length: 1 } || extent.Results[0].StatusCode != UaStatusCodes.Good
+                || extent.Results[0].Value is not { Type: UaBuiltInType.Double, IsArray: false } actual
+                || actual.GetDouble() != TransportContract.Value(0, last))
+                throw new InvalidOperationException("The server did not install the complete fanout model.");
+        }
         _nodes = new UaNodeId[TransportContract.VariableCount];
         _names = new string[_nodes.Length];
         for (var position = 0; position < _nodes.Length; position++)
         {
-            _names[position] = TransportContract.VariableName(position);
+            _names[position] = TransportContract.VariableName(_nodeOffset + position);
             _nodes[position] = new UaNodeId(_names[position], ns);
         }
         _values = new UaNodeId(TransportContract.ValuesName, ns);
@@ -129,8 +155,8 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
         _add = new UaNodeId(TransportContract.AddName, ns);
         if (TransportContract.IsEventWorkload(_workload))
         {
-            _eventSource = new UaNodeId(TransportContract.EventSourceName, ns);
-            _raiseEvents = new UaNodeId(TransportContract.RaiseEventsName, ns);
+            _eventSource = new UaNodeId(FanoutContract.OwnedName(TransportContract.EventSourceName, _clientIndex), ns);
+            _raiseEvents = new UaNodeId(FanoutContract.OwnedName(TransportContract.RaiseEventsName, _clientIndex), ns);
             _eventMessages = new string[_workload == "EventsFiltered" ? _batchSize * 2 : _batchSize];
             for (var position = 0; position < _eventMessages.Length; position++)
                 _eventMessages[position] = TransportContract.EventMessage(position, _workload);
@@ -138,18 +164,26 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
             await CreateEventMonitorAsync(cancellationToken);
         }
         if (HistoryContract.IsWorkload(_workload)) await PrepareHistoryAsync(ns, cancellationToken);
+        if (FileSystemContract.RequiresMount(_workload)) await PrepareFileSystemAsync(cancellationToken);
+        if (ConditionContract.IsWorkload(_workload)) await PrepareConditionAsync(ns, cancellationToken);
+        if (ModelContract.IsWorkload(_workload)) await PrepareModelsAsync(uris, cancellationToken);
         if (_workload == "NodeLifecycle")
         {
             _managedNodes = new UaNodeId[_batchSize];
             for (var position = 0; position < _managedNodes.Length; position++)
-                _managedNodes[position] = new UaNodeId(_names[position] + ".Dynamic", ns);
+                _managedNodes[position] = new UaNodeId(FanoutContract.OwnedName(_names[position] + ".Dynamic", _clientIndex), ns);
         }
-        if (_workload is "MonitoredItemLifecycle" or "DataChange" or "DataChangeRepublish" or "TransferRetainedOwnership")
-            _subscription = await CreateSubscriptionAsync(_workload is "DataChange" or "DataChangeRepublish", cancellationToken);
-        if (_workload is "DataChange" or "DataChangeRepublish")
+        if (_workload is "MonitoredItemLifecycle" or "DataChange" or "DataChangeRepublish" or "RecoveryNotifications" or "TransferRetainedOwnership" or "SessionRecovery")
+            _subscription = await CreateSubscriptionAsync(_workload is "DataChange" or "DataChangeRepublish" or "RecoveryNotifications", cancellationToken);
+        if (_workload is "DataChange" or "DataChangeRepublish" or "RecoveryNotifications")
         {
             await CreateMonitoredItemsAsync(MonitoringMode.Reporting, cancellationToken);
             await ConsumeChangesAsync(0, cancellationToken);
+        }
+        if (_workload == "RecoveryNotifications")
+        {
+            _recoveryWriter = new CandidateClient("Read", _batchSize, _settings, _clientIndex);
+            await _recoveryWriter.ConnectAsync(endpoint, cancellationToken);
         }
     }
 
@@ -182,10 +216,68 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
             throw new InvalidOperationException("Read did not preserve the standard node value, status and timestamps.");
     }
 
+    /// <summary>同一请求消费标准服务器身份、命名空间、诊断开关及对象属性，逐项校验线类型与结果所有权。</summary>
+    private async ValueTask ReadStandardObjectsAsync(CancellationToken cancellationToken)
+    {
+        var response = await _client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = new[]
+        {
+            new ReadValueId { NodeId = UaNodeIds.ServerArray, AttributeId = UaAttributeIds.Value },
+            new ReadValueId { NodeId = UaNodeIds.NamespaceArray, AttributeId = UaAttributeIds.Value },
+            new ReadValueId { NodeId = UaNodeIds.ServerDiagnosticsEnabledFlag, AttributeId = UaAttributeIds.Value },
+            new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.NodeClass },
+            new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.BrowseName }
+        } }, cancellationToken);
+        Good(response.ResponseHeader.ServiceResult);
+        if (response.Results is not { Length: 5 } values)
+            throw new InvalidOperationException("The standard object response is incomplete.");
+        foreach (var value in values)
+        {
+            Good(value.StatusCode);
+            if (value.SourceTimestamp != null || value.ServerTimestamp != null)
+                throw new InvalidOperationException("The standard object response contains unrequested timestamps.");
+        }
+        if (values[0].Value is not { Type: UaBuiltInType.String, IsArray: true, Value: string[] servers }
+            || servers.Length == 0 || servers[0] != TransportContract.ServerUri
+            || values[1].Value is not { Type: UaBuiltInType.String, IsArray: true, Value: string[] namespaces }
+            || namespaces.Length < 2 || namespaces[0] != UaBinarySchema.UaNamespaceUri
+            || Array.IndexOf(namespaces, TransportContract.ModelUri) <= 0
+            || values[2].Value is not { Type: UaBuiltInType.Boolean, IsArray: false } flag
+            || flag.GetBoolean() != TransportContract.DiagnosticsEnabled
+            || values[3].Value is not { Type: UaBuiltInType.Int32, IsArray: false } nodeClass || nodeClass.GetInt32() != (int)NodeClass.Object
+            || values[4].Value is not { Type: UaBuiltInType.QualifiedName, IsArray: false, Value: UaQualifiedName name }
+            || name != new UaQualifiedName(0, "Server"))
+            throw new InvalidOperationException("The standard object response changed its identity, type or value.");
+    }
+
     /// <summary>执行完整业务样本；多服务生命周期及并发分支均完成全部响应校验后返回。</summary>
     public async ValueTask InvokeAsync(int iteration, CancellationToken cancellationToken)
     {
-        if (TransportContract.IsEventWorkload(_workload))
+        _faultPending = FaultContract.Enabled || _workload == "HostingRecovery";
+        if (_faultPending) await PrepareFaultControlAsync(cancellationToken);
+        if (_workload is not ("SubscriptionLifecycle" or "MonitoredItemLifecycle" or "SessionLifecycle" or "SessionReactivation"
+                or "SessionExpiration" or "AuthenticationGeneration" or "SessionShared4" or "SessionShared16" or "HostingLifecycle")
+            && !HistoryContract.IsWorkload(_workload) && !MonitorContract.IsWorkload(_workload)
+            && !ModelContract.IsWorkload(_workload) && !ConditionContract.IsWorkload(_workload) && !FileSystemContract.IsWorkload(_workload))
+            await InjectFaultAsync(cancellationToken);
+        if (PersistenceContract.IsWorkload(_workload))
+            await PersistenceRestartAsync(iteration, cancellationToken);
+        else if (MonitorContract.IsWorkload(_workload))
+            await MonitorWorkloadAsync(iteration, cancellationToken);
+        else if (SecurityContract.IsWorkload(_workload))
+            await SecurityWorkloadAsync(iteration, cancellationToken);
+        else if (ModelContract.IsWorkload(_workload))
+            await ModelWorkloadAsync(iteration, cancellationToken);
+        else if (ChannelContract.IsWorkload(_workload))
+            await ChannelWorkloadAsync(iteration, cancellationToken);
+        else if (ConditionContract.IsWorkload(_workload))
+            await ConditionLifecycleAsync(cancellationToken);
+        else if (_workload == "FileDirectoryLifecycle")
+            await FileDirectoryAsync(iteration, cancellationToken);
+        else if (FileSystemContract.IsWorkload(_workload))
+            await FileStreamAsync(iteration, cancellationToken);
+        else if (LiveAggregateContract.IsWorkload(_workload))
+            await LiveAggregateAsync(cancellationToken);
+        else if (TransportContract.IsEventWorkload(_workload))
         {
             await ReportEventsAsync(iteration, cancellationToken);
             await ConsumeEventsAsync(iteration, cancellationToken);
@@ -206,8 +298,30 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
             await CallAsync(iteration, cancellationToken);
         else if (_workload is "FindServers" or "GetEndpoints")
             await DiscoverAsync(cancellationToken);
-        else if (_workload == "SessionLifecycle")
+        else if (_workload is "SessionLifecycle" or "SessionReactivation" or "SessionExpiration" or "AuthenticationGeneration")
             await SessionLifecycleAsync(cancellationToken);
+        else if (_workload is "SessionShared4" or "SessionShared16" or "HostingLifecycle")
+        {
+            var operations = new Task[_workload == "SessionShared16" ? 16 : 4];
+            var start = 0;
+            if (_faultPending)
+            {
+                var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                operations[0] = SessionLifecycleAsync(cancellationToken, ready).AsTask();
+                await Task.WhenAny(ready.Task, operations[0]);
+                if (!ready.Task.IsCompletedSuccessfully) await operations[0];
+                start = 1;
+            }
+            for (var index = start; index < operations.Length; index++)
+                operations[index] = SessionLifecycleAsync(cancellationToken).AsTask();
+            await Task.WhenAll(operations);
+        }
+        else if (_workload == "SessionRecovery")
+            await RecoverDisconnectedSessionAsync(cancellationToken);
+        else if (_workload == "RecoveryNotifications")
+            await RecoverNotificationsAsync(iteration, cancellationToken);
+        else if (_workload == "ChannelLifecycle")
+            await ChannelLifecycleAsync(cancellationToken);
         else if (_workload == "CancelUnmatched")
         {
             var response = await _client.CancelAsync(new CancelRequest { RequestHandle = uint.MaxValue }, cancellationToken);
@@ -221,6 +335,8 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
             await ReadMixedAsync(cancellationToken);
         else if (_workload is "ReadNamespaceSlice" or "ReadAttributeEncoding" or "ReadDiagnosticsFlag")
             await ReadStandardNodeAsync(cancellationToken);
+        else if (_workload == "StandardObjects")
+            await ReadStandardObjectsAsync(cancellationToken);
         else if (_workload == "WriteMixed")
             await WriteMixedAsync(iteration, cancellationToken);
         else if (_workload is "ReadConcurrent4" or "ReadConcurrent16")
@@ -236,7 +352,7 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
             var writes = new WriteValue[_batchSize];
             for (var index = 0; index < writes.Length; index++)
                 writes[index] = new WriteValue { NodeId = _nodes[index], AttributeId = UaAttributeIds.Value,
-                    Value = new UaDataValue(UaVariant.FromDouble(TransportContract.Value(iteration + 1, index))) };
+                    Value = new UaDataValue(UaVariant.FromDouble(VariableValue(iteration + 1, index))) };
             var response = await _client.WriteAsync(new WriteRequest { NodesToWrite = writes }, cancellationToken);
             Good(response.ResponseHeader.ServiceResult);
             RequireStatuses(response.Results, _batchSize);
@@ -244,18 +360,25 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
         }
         else
         {
-            if (_workload == "WriteRead")
+            if (_workload is "WriteRead" or "HostingMixed" or "HostingRecovery")
             {
                 var writes = new WriteValue[_batchSize];
                 for (var index = 0; index < writes.Length; index++)
                     writes[index] = new WriteValue { NodeId = _nodes[index], AttributeId = UaAttributeIds.Value,
-                        Value = new UaDataValue(UaVariant.FromDouble(TransportContract.Value(iteration, index))) };
+                        Value = new UaDataValue(UaVariant.FromDouble(VariableValue(iteration, index))) };
                 var response = await _client.WriteAsync(new WriteRequest { NodesToWrite = writes }, cancellationToken);
                 Good(response.ResponseHeader.ServiceResult);
                 if (response.Results?.Length != _batchSize) throw new InvalidOperationException("Write returned an incomplete batch.");
                 foreach (var status in response.Results) Good(status);
             }
-            await ReadValuesAsync(_workload == "WriteRead" ? iteration : 0, 0, cancellationToken);
+            await ReadValuesAsync(_workload is "WriteRead" or "HostingMixed" or "HostingRecovery" ? iteration : 0, 0, cancellationToken);
+            if (_workload is "HostingMixed" or "HostingRecovery")
+            {
+                await CallAsync(iteration, cancellationToken);
+                var reads = new Task[4];
+                for (var index = 0; index < reads.Length; index++) reads[index] = ReadValuesAsync(iteration, 0, cancellationToken).AsTask();
+                await Task.WhenAll(reads);
+            }
         }
     }
 
@@ -279,7 +402,7 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
             var value = response.Results[start + TransportContract.MixedValueOffset];
             Good(value.StatusCode);
             if (value.Value is not { Type: UaBuiltInType.Double, IsArray: false } variant
-                || variant.GetDouble() != TransportContract.Value(0, index) || value.SourceTimestamp != null || value.ServerTimestamp != null)
+                || variant.GetDouble() != VariableValue(0, index) || value.SourceTimestamp != null || value.ServerTimestamp != null)
                 throw new InvalidOperationException("Mixed Read did not preserve its successful value.");
             RequireReadError(response.Results[start + TransportContract.MixedMissingOffset], UaStatusCodes.BadNodeIdUnknown);
             RequireReadError(response.Results[start + TransportContract.MixedInvalidOffset], UaStatusCodes.BadAttributeIdInvalid);
@@ -294,7 +417,7 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
         for (var index = 0; index < _batchSize; index++)
         {
             var start = index * TransportContract.MixedResultWidth;
-            var value = new UaDataValue(UaVariant.FromDouble(TransportContract.Value(iteration + 1, index)));
+            var value = new UaDataValue(UaVariant.FromDouble(VariableValue(iteration + 1, index)));
             writes[start + TransportContract.MixedValueOffset] = new WriteValue { NodeId = _nodes[index], AttributeId = UaAttributeIds.Value, Value = value };
             writes[start + TransportContract.MixedMissingOffset] = new WriteValue { NodeId = _missingNodes[index], AttributeId = UaAttributeIds.Value, Value = value };
             writes[start + TransportContract.MixedInvalidOffset] = new WriteValue { NodeId = _nodes[index], AttributeId = UaAttributeIds.Value,
@@ -351,7 +474,7 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
             var value = result.Results[index];
             Good(value.StatusCode);
             if (value.Value is not { Type: UaBuiltInType.Double, IsArray: false } variant
-                || variant.GetDouble() != TransportContract.Value(iteration, nodeIndex)
+                || variant.GetDouble() != VariableValue(iteration, nodeIndex)
                 || value.SourceTimestamp != null || value.ServerTimestamp != null)
                 throw new InvalidOperationException("Read did not preserve the complete expected scalar and timestamp contract.");
         }
@@ -416,7 +539,7 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
         var deleting = workload is "HistoryDeleteAtTimeLifecycle" or "HistoryDeleteRangeLifecycle";
         var values = new UaDataValue[_batchSize];
         for (var index = 0; index < values.Length; index++)
-            values[index] = new UaDataValue(UaVariant.FromDouble(TransportContract.Value(iteration, index)),
+            values[index] = new UaDataValue(UaVariant.FromDouble(VariableValue(iteration, index)),
                 SourceTimestamp: HistoryContract.Origin.AddSeconds(index), ServerTimestamp: HistoryContract.Origin);
         var existing = insert ? 0 : upsert ? _batchSize / 2 : _batchSize;
         if (existing > 0)
@@ -424,6 +547,7 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
             await UpdateHistoryDataAsync(existing == values.Length ? values : values.AsSpan(0, existing).ToArray(), PerformUpdateType.Insert, 0, cancellationToken);
             await DeleteHistoryRangeAsync(true, true, cancellationToken);
         }
+        await InjectFaultAsync(cancellationToken);
         if (deleting)
         {
             if (workload == "HistoryDeleteAtTimeLifecycle")
@@ -442,7 +566,7 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
         {
             if (!insert)
                 for (var index = 0; index < values.Length; index++)
-                    values[index] = values[index] with { Value = UaVariant.FromDouble(TransportContract.Value(iteration, index) + 0.5) };
+                    values[index] = values[index] with { Value = UaVariant.FromDouble(VariableValue(iteration, index) + 0.5) };
             await UpdateHistoryDataAsync(values, insert ? PerformUpdateType.Insert : upsert ? PerformUpdateType.Update : PerformUpdateType.Replace,
                 existing, cancellationToken);
             var clearModified = workload == "HistoryDeleteModifiedLifecycle";
@@ -526,12 +650,12 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
     }
 
     /// <summary>物化与逐项消费都验证相同的完整数值、双时间和修改标记，不因省去结果数组而降低验证强度。</summary>
-    private static void RequireUpdatedHistoryValue(UaDataValue value, int iteration, int index, bool changed, int archived)
+    private void RequireUpdatedHistoryValue(UaDataValue value, int iteration, int index, bool changed, int archived)
     {
         var expected = index < archived ? UaStatusCodeMasks.DataValueInfoType | UaStatusCodeMasks.HistorianExtraData : UaStatusCodes.Good;
         if (value.StatusCode != expected || value.SourceTimestamp != HistoryContract.Origin.AddSeconds(index)
             || value.ServerTimestamp != HistoryContract.Origin || value.Value is not { Type: UaBuiltInType.Double, IsArray: false } variant
-            || variant.GetDouble() != TransportContract.Value(iteration, index) + (changed ? 0.5 : 0))
+            || variant.GetDouble() != VariableValue(iteration, index) + (changed ? 0.5 : 0))
             throw new InvalidOperationException("History update verification changed value, time or modification flags.");
     }
 
@@ -570,11 +694,11 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
     }
 
     /// <summary>删除记录的旧值按位置验证，保留完整类型、品质和双时间。</summary>
-    private static void RequireDeletedHistoryValue(UaDataValue value, int iteration, int index)
+    private void RequireDeletedHistoryValue(UaDataValue value, int iteration, int index)
     {
         if (value.SourceTimestamp != HistoryContract.Origin.AddSeconds(index) || value.ServerTimestamp != HistoryContract.Origin
             || value.StatusCode != UaStatusCodes.Good || value.Value is not { Type: UaBuiltInType.Double, IsArray: false } variant
-            || variant.GetDouble() != TransportContract.Value(iteration, index))
+            || variant.GetDouble() != VariableValue(iteration, index))
             throw new InvalidOperationException("History deletion changed a prior value or its audit association.");
     }
 
@@ -735,6 +859,7 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
                 pageIndex++;
             }
             point = result.ContinuationPoint;
+            await InjectFaultAsync(cancellationToken);
             if (point is { Length: > 0 } && count >= total) throw new InvalidOperationException("Raw history retained an unexpected continuation point.");
         } while (point is { Length: > 0 });
         if (count != total) throw new InvalidOperationException("Raw history did not return the entire requested range.");
@@ -867,6 +992,7 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
                 }
             }
             point = result.ContinuationPoint;
+            await InjectFaultAsync(cancellationToken);
             if (++pages > HistoryContract.SampleCount + 1) throw new InvalidOperationException("Event history did not finish within the source page bound.");
         } while (point is { Length: > 0 });
         if (count != total) throw new InvalidOperationException("Event history did not return every expected matching event.");
@@ -950,8 +1076,138 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
         }
     }
 
+    /// <summary>先关闭原物理通道，再恢复同一会话和订阅，最后读取原模型证明业务可继续。</summary>
+    private async ValueTask RecoverDisconnectedSessionAsync(CancellationToken cancellationToken)
+    {
+        var token = _client.AuthenticationToken;
+        var endpoint = _client.Endpoint!.AbsoluteUri;
+        using var recovery = _client.CaptureSessionRecovery();
+        await _client.DisposeAsync();
+        _client = _security?.CreateClient() ?? new UaClient { ApplicationUri = TransportContract.ClientUri, RequestedSessionTimeout = TransportContract.SessionTimeout, OperationTimeout = TransportContract.OperationTimeout };
+        await _client.ConnectAsync(endpoint, cancellationToken);
+        await _client.RecoverSessionAsync(recovery, cancellationToken);
+        if (_client.AuthenticationToken != token)
+            throw new InvalidOperationException("Disconnected recovery replaced the original session.");
+        var mode = await _client.SetPublishingModeAsync(new SetPublishingModeRequest
+            { SubscriptionIds = [_subscription], PublishingEnabled = false }, cancellationToken);
+        Good(mode.ResponseHeader.ServiceResult);
+        RequireStatuses(mode.Results, 1);
+        await ReadValuesAsync(0, 0, cancellationToken);
+    }
+
+    /// <summary>真实断开原通道，离线产生两批变化，恢复原令牌后验证未确认通知及完整积压。</summary>
+    private async ValueTask RecoverNotificationsAsync(int iteration, CancellationToken cancellationToken)
+    {
+        var token = _client.AuthenticationToken;
+        var endpoint = _client.Endpoint!.AbsoluteUri;
+        var original = _recoveryMessage ?? throw new InvalidOperationException("The unacknowledged recovery notification is missing.");
+        using var recovery = _client.CaptureSessionRecovery();
+        await _client.DisposeAsync();
+        await WriteRecoveryBatchAsync(iteration * 2 + 1, cancellationToken);
+        await WriteRecoveryBatchAsync(iteration * 2 + 2, cancellationToken);
+        _client = _security?.CreateClient() ?? new UaClient { ApplicationUri = TransportContract.ClientUri, RequestedSessionTimeout = TransportContract.SessionTimeout, OperationTimeout = TransportContract.OperationTimeout };
+        await _client.ConnectAsync(endpoint, cancellationToken);
+        await _client.RecoverSessionAsync(recovery, cancellationToken);
+        if (_client.AuthenticationToken != token)
+            throw new InvalidOperationException("Recovery replaced the original session token.");
+        var replay = await _client.RepublishAsync(new RepublishRequest
+            { SubscriptionId = _subscription, RetransmitSequenceNumber = original.SequenceNumber }, cancellationToken);
+        Good(replay.ResponseHeader.ServiceResult);
+        VerifyReplay(original, replay.NotificationMessage);
+        await ConsumeRecoveryBacklogAsync(iteration * 2 + 1, original.SequenceNumber, cancellationToken);
+        await ReadValuesAsync(iteration * 2 + 2, 0, cancellationToken);
+    }
+
+    /// <summary>独立会话写入后通过业务方法等待原监控项真实读取本批值，再允许下一批变化。</summary>
+    private async ValueTask WriteRecoveryBatchAsync(int valueIteration, CancellationToken cancellationToken)
+    {
+        var writes = new WriteValue[_batchSize];
+        for (var index = 0; index < writes.Length; index++)
+            writes[index] = new WriteValue { NodeId = _nodes[index], AttributeId = UaAttributeIds.Value,
+                Value = new UaDataValue(UaVariant.FromDouble(VariableValue(valueIteration, index))) };
+        var response = await _recoveryWriter!._client.WriteAsync(new WriteRequest { NodesToWrite = writes }, cancellationToken);
+        Good(response.ResponseHeader.ServiceResult);
+        RequireStatuses(response.Results, writes.Length);
+        var barrier = await _recoveryWriter._client.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest
+        {
+            ObjectId = _calculator, MethodId = new UaNodeId(RecoverySampling.MethodName, _calculator.NamespaceIndex),
+            InputArguments = new[] { UaVariant.FromInt32(valueIteration), UaVariant.FromInt32(_batchSize) }
+        } } }, cancellationToken);
+        Good(barrier.ResponseHeader.ServiceResult);
+        if (barrier.Results is not { Length: 1 } || barrier.Results[0].StatusCode != UaStatusCodes.Good
+            || barrier.Results[0].OutputArguments is not { Length: 1 } outputs || outputs[0].GetInt32() != _batchSize)
+            throw new InvalidOperationException("The recovery sampling barrier did not confirm the complete batch.");
+        // 已接纳的值须跨越下一个采样边界，避免连续写入被标准队列按同周期合并。
+        await Task.Delay(MonitorContract.SampleDelay(TransportContract.PublishingInterval), cancellationToken);
+    }
+
+    /// <summary>逐句柄核对离线两次变化的顺序、值和类型，并验证原确认已移出重传目录。</summary>
+    private async ValueTask ConsumeRecoveryBacklogAsync(int firstValue, uint previous, CancellationToken cancellationToken)
+    {
+        var counts = new int[_batchSize];
+        var received = 0;
+        var acknowledged = _sequence;
+        for (var attempt = 0; received < _batchSize * 2 && attempt < TransportContract.MaximumPublishResponses; attempt++)
+        {
+            var response = await _client.PublishAsync(new PublishRequest { SubscriptionAcknowledgements = _sequence == 0 ? null : new[]
+                { new SubscriptionAcknowledgement { SubscriptionId = _subscription, SequenceNumber = _sequence } } }, cancellationToken);
+            Good(response.ResponseHeader.ServiceResult);
+            RequireStatuses(response.Results, _sequence == 0 ? 0 : 1);
+            if (response.SubscriptionId != _subscription || response.NotificationMessage.PublishTime == default)
+                throw new InvalidOperationException("Recovery Publish changed notification ownership or time.");
+            foreach (var available in response.AvailableSequenceNumbers ?? Array.Empty<uint>())
+                if (available == acknowledged) throw new InvalidOperationException("An acknowledged notification remains retransmittable.");
+            acknowledged = 0;
+            _sequence = 0;
+            var message = response.NotificationMessage;
+            if (message.NotificationData is not { Length: > 0 }) continue;
+            var expected = previous == uint.MaxValue ? 1 : previous + 1;
+            if (message.SequenceNumber != expected) throw new InvalidOperationException("Recovery lost or duplicated a notification sequence.");
+            foreach (var extension in message.NotificationData)
+            {
+                if (UaMessageEncoding.DecodeExtension(extension) is not DataChangeNotification { MonitoredItems: { } changes })
+                    throw new InvalidOperationException("Recovery returned an unexpected notification type.");
+                foreach (var item in changes)
+                {
+                    var index = checked((int)item.ClientHandle - 1);
+                    if ((uint)index >= (uint)counts.Length || counts[index] >= 2)
+                        throw new InvalidOperationException("Recovery returned an unknown or duplicate notification handle.");
+                    Good(item.Value.StatusCode);
+                    if (item.Value.Value is not { Type: UaBuiltInType.Double, IsArray: false } value
+                        || value.GetDouble() != VariableValue(firstValue + counts[index], index)
+                        || item.Value.SourceTimestamp != null || item.Value.ServerTimestamp != null)
+                        throw new InvalidOperationException($"Recovery changed an offline value, order or timestamps: item={index}, position={counts[index]}, expected={VariableValue(firstValue + counts[index], index)}, actual={item.Value.Value}, source={item.Value.SourceTimestamp:O}, server={item.Value.ServerTimestamp:O}.");
+                    counts[index]++;
+                    received++;
+                }
+            }
+            var replay = await _client.RepublishAsync(new RepublishRequest
+                { SubscriptionId = _subscription, RetransmitSequenceNumber = message.SequenceNumber }, cancellationToken);
+            Good(replay.ResponseHeader.ServiceResult);
+            VerifyReplay(message, replay.NotificationMessage);
+            previous = _sequence = message.SequenceNumber;
+            acknowledged = _sequence;
+            _recoveryMessage = message;
+        }
+        if (received != _batchSize * 2) throw new InvalidOperationException("Recovery did not deliver the complete offline backlog.");
+    }
+
+    /// <summary>独立新通道完成真实握手、端点服务和关闭，原业务会话继续保有其连接。</summary>
+    private async ValueTask ChannelLifecycleAsync(CancellationToken cancellationToken)
+    {
+        await using var channel = _security?.CreateClient() ?? new UaClient { ApplicationUri = TransportContract.ClientUri, RequestedSessionTimeout = TransportContract.SessionTimeout, OperationTimeout = TransportContract.OperationTimeout };
+        await channel.ConnectAsync(_client.Endpoint!.AbsoluteUri, cancellationToken);
+        var endpoints = await channel.GetEndpointsAsync(new GetEndpointsRequest(), cancellationToken);
+        Good(endpoints.ResponseHeader.ServiceResult);
+        var found = false;
+        foreach (var endpoint in endpoints.Endpoints ?? Array.Empty<EndpointDescription>())
+            if (endpoint.SecurityPolicyUri == _settings.PolicyUri && endpoint.SecurityMode == _mode
+                && endpoint.Server.ApplicationUri == TransportContract.ServerUri) found = true;
+        if (!found) throw new InvalidOperationException("The new channel did not reach the declared server endpoint.");
+    }
+
     /// <summary>在同一通道创建并关闭独立会话，实际读取分别证明新会话可用和原会话仍可用。</summary>
-    private async ValueTask SessionLifecycleAsync(CancellationToken cancellationToken)
+    private async ValueTask SessionLifecycleAsync(CancellationToken cancellationToken, TaskCompletionSource? faultReady = null)
     {
         var nonce = RandomNumberGenerator.GetBytes(TransportContract.SessionNonceLength);
         var created = await _client.CreateSessionTransport().CreateSessionAsync(new CreateSessionRequest
@@ -961,37 +1217,203 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
                 ApplicationType = ApplicationType.Client },
             EndpointUrl = _client.Endpoint!.AbsoluteUri, SessionName = TransportContract.ClientUri,
             ClientNonce = nonce, ClientCertificate = _security?.Certificate.ToArray(),
-            RequestedSessionTimeout = TransportContract.SessionTimeout, MaxResponseMessageSize = TransportContract.MaximumMessageBytes
+            // 故障合同包含三次真实通道操作，短会话须先覆盖恢复阶段再验证自然过期。
+            RequestedSessionTimeout = _workload == "SessionExpiration" ? (FaultContract.Enabled ? 5000 : 1000) : TransportContract.SessionTimeout, MaxResponseMessageSize = TransportContract.MaximumMessageBytes
         }, cancellationToken);
         Good(created.ResponseHeader.ServiceResult);
         if (created.SessionId.IsNull || created.AuthenticationToken.IsNull || created.AuthenticationToken == _client.AuthenticationToken
             || !double.IsFinite(created.RevisedSessionTimeout) || created.RevisedSessionTimeout <= 0)
             throw new InvalidOperationException("CreateSession returned invalid session metadata.");
         var session = _client.CreateSessionTransport(created.AuthenticationToken);
+        var expired = false;
+        Exception? failure = null;
         try
         {
-            string? policyId = null;
+            UserTokenPolicy? selectedPolicy = null;
             foreach (var endpoint in created.ServerEndpoints ?? Array.Empty<EndpointDescription>())
             {
                 if (endpoint.SecurityMode != _mode || endpoint.SecurityPolicyUri != _settings.PolicyUri) continue;
                 foreach (var policy in endpoint.UserIdentityTokens ?? Array.Empty<UserTokenPolicy>())
-                    if (policy.TokenType == UserTokenType.Anonymous) policyId = policy.PolicyId;
+                    if (policy.TokenType == Enum.Parse<UserTokenType>(_settings.Identity)) selectedPolicy = policy;
             }
-            if (string.IsNullOrEmpty(policyId)) throw new InvalidOperationException("CreateSession omitted its anonymous policy.");
+            if (selectedPolicy == null || string.IsNullOrEmpty(selectedPolicy.PolicyId))
+                throw new InvalidOperationException("CreateSession omitted the requested user policy.");
+            var firstSignature = _security?.CreateClientSignature(created, nonce) ?? new SignatureData();
+            var user = _security?.CreateUserToken(selectedPolicy, created.ServerNonce!)
+                ?? (UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = selectedPolicy.PolicyId }), new SignatureData());
             var activated = await session.ActivateSessionAsync(new ActivateSessionRequest
             {
                 ClientSignature = _security?.CreateClientSignature(created, nonce) ?? new SignatureData(),
-                UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = policyId })
+                UserIdentityToken = user.Item1, UserTokenSignature = user.Item2
             }, cancellationToken);
             Good(activated.ResponseHeader.ServiceResult);
+            if (_faultPending)
+            {
+                /// <summary>每次物理重连都用最新挑战恢复当前临时会话，保留其独立认证令牌。</summary>
+                async ValueTask RecoverOwnedSessionAsync(CancellationToken token)
+                {
+                    session = _client.CreateSessionTransport(created.AuthenticationToken);
+                    created.ServerNonce = activated.ServerNonce;
+                    var identity = _security?.CreateUserToken(selectedPolicy, created.ServerNonce!)
+                        ?? (UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = selectedPolicy.PolicyId }), new SignatureData());
+                    activated = await session.ActivateSessionAsync(new ActivateSessionRequest
+                    {
+                        ClientSignature = _security?.CreateClientSignature(created, nonce) ?? new SignatureData(),
+                        UserIdentityToken = identity.Item1, UserTokenSignature = identity.Item2
+                    }, token);
+                    Good(activated.ResponseHeader.ServiceResult);
+                }
+                await InjectFaultAsync(cancellationToken, RecoverOwnedSessionAsync);
+            }
+            faultReady?.TrySetResult();
             await RequireSessionValueAsync(session, cancellationToken);
+            if (_workload is "SessionShared4" or "SessionShared16" or "HostingLifecycle")
+                await VerifySessionIsolationAsync(session, _client, _values, _file, cancellationToken);
+            if (_workload == "SessionExpiration")
+            {
+                // 等待实际修订期限及一次维护周期，不能通过主动关闭冒充到期。
+                await Task.Delay(TimeSpan.FromMilliseconds(created.RevisedSessionTimeout + 1100), cancellationToken);
+                try
+                {
+                    await session.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId { NodeId = _nodes[0], AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+                    throw new InvalidOperationException("The expired session still accepted a service request.");
+                }
+                catch (UaException exception) when (exception.StatusCode == UaStatusCodes.BadSessionIdInvalid
+                    || exception.StatusCode == UaStatusCodes.BadSessionClosed) { expired = true; }
+            }
+            if (_workload is "SessionReactivation" or "AuthenticationGeneration")
+            {
+                var previous = created.ServerNonce;
+                created.ServerNonce = activated.ServerNonce;
+                if (_security != null && (created.ServerNonce is not { Length: >= TransportContract.SessionNonceLength }
+                    || created.ServerNonce.AsSpan().SequenceEqual(previous)))
+                    throw new InvalidOperationException("ActivateSession did not rotate its authentication challenge.");
+                var nextUser = _security?.CreateUserToken(selectedPolicy, created.ServerNonce!)
+                    ?? (UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = selectedPolicy.PolicyId }), new SignatureData());
+                var reactivated = await session.ActivateSessionAsync(new ActivateSessionRequest
+                {
+                    ClientSignature = _security?.CreateClientSignature(created, nonce) ?? new SignatureData(),
+                    UserIdentityToken = nextUser.Item1, UserTokenSignature = nextUser.Item2
+                }, cancellationToken);
+                Good(reactivated.ResponseHeader.ServiceResult);
+                if (_workload == "AuthenticationGeneration")
+                {
+                    if (_security == null) throw new InvalidOperationException("Authentication generation requires a protected identity.");
+                    var rejected = false;
+                    try { await session.ActivateSessionAsync(new ActivateSessionRequest { ClientSignature = firstSignature, UserIdentityToken = user.Item1, UserTokenSignature = user.Item2 }, cancellationToken); }
+                    catch (UaException exception) when (exception.StatusCode == UaStatusCodes.BadApplicationSignatureInvalid
+                        || exception.StatusCode == UaStatusCodes.BadIdentityTokenRejected
+                        || exception.StatusCode == UaStatusCodes.BadUserSignatureInvalid
+                        || exception.StatusCode == UaStatusCodes.BadNonceInvalid) { rejected = true; }
+                    if (!rejected) throw new InvalidOperationException("A stale authentication generation was accepted.");
+                }
+                await RequireSessionValueAsync(session, cancellationToken);
+            }
+        }
+        catch (Exception error) { failure = error; throw; }
+        finally
+        {
+            if (!expired)
+            {
+                using var cleanup = new CancellationTokenSource(TransportContract.OperationTimeout);
+                try
+                {
+                    var closed = await session.CloseSessionAsync(new CloseSessionRequest { DeleteSubscriptions = true }, cleanup.Token);
+                    Good(closed.ResponseHeader.ServiceResult);
+                }
+                // 清理失败不能覆盖真正的创建、恢复或过期验证错误。
+                catch when (failure != null) { }
+            }
+        }
+        await RequireSessionValueAsync(_client, cancellationToken);
+    }
+
+    /// <summary>同一连接的独立会话持有订阅、续点和文件句柄，其他会话必须拒绝使用且不能破坏原资源。</summary>
+    internal static async ValueTask VerifySessionIsolationAsync(IUaServiceTransport owner, IUaServiceTransport other,
+        UaNodeId values, UaNodeId file, CancellationToken cancellationToken)
+    {
+        var created = await owner.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = TransportContract.PublishingInterval,
+            RequestedLifetimeCount = TransportContract.SubscriptionLifetime, RequestedMaxKeepAliveCount = TransportContract.SubscriptionKeepAlive,
+            PublishingEnabled = false
+        }, cancellationToken);
+        Good(created.ResponseHeader.ServiceResult);
+        var id = created.SubscriptionId;
+        if (id == 0) throw new InvalidOperationException("The shared session subscription is missing.");
+        byte[]? point = null;
+        uint handle = 0;
+        try
+        {
+            var foreign = await other.SetPublishingModeAsync(new SetPublishingModeRequest { SubscriptionIds = new[] { id } }, cancellationToken);
+            Good(foreign.ResponseHeader.ServiceResult);
+            if (foreign.Results is not { Length: 1 } || foreign.Results[0] != UaStatusCodes.BadSubscriptionIdInvalid)
+                throw new InvalidOperationException("A shared session accessed another session's subscription.");
+            var browse = await owner.BrowseAsync(new BrowseRequest { RequestedMaxReferencesPerNode = 1,
+                NodesToBrowse = new[] { new BrowseDescription { NodeId = values, BrowseDirection = BrowseDirection.Forward,
+                    ReferenceTypeId = UaNodeIds.Organizes, ResultMask = (uint)BrowseResultMask.All } } }, cancellationToken);
+            Good(browse.ResponseHeader.ServiceResult);
+            if (browse.Results is not { Length: 1 }) throw new InvalidOperationException("The shared session browse response is incomplete.");
+            Good(browse.Results[0].StatusCode);
+            point = browse.Results[0].ContinuationPoint;
+            if (point is not { Length: > 0 }) throw new InvalidOperationException("The shared session continuation point is missing.");
+            var next = await other.BrowseNextAsync(new BrowseNextRequest { ContinuationPoints = new[] { point } }, cancellationToken);
+            Good(next.ResponseHeader.ServiceResult);
+            if (next.Results is not { Length: 1 } || next.Results[0].StatusCode != UaStatusCodes.BadContinuationPointInvalid)
+                throw new InvalidOperationException("A shared session accessed another session's continuation point.");
+            var opened = await owner.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest
+                { ObjectId = file, MethodId = UaNodeIds.FileTypeOpen, InputArguments = new[] { UaVariant.FromByte(1) } } } }, cancellationToken);
+            Good(opened.ResponseHeader.ServiceResult);
+            if (opened.Results is not { Length: 1 } || opened.Results[0].OutputArguments is not { Length: 1 } output)
+                throw new InvalidOperationException("The shared session file handle is missing.");
+            Good(opened.Results[0].StatusCode);
+            handle = output[0].GetUInt32();
+            var access = await other.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest
+                { ObjectId = file, MethodId = UaNodeIds.FileTypeGetPosition, InputArguments = new[] { UaVariant.FromUInt32(handle) } } } }, cancellationToken);
+            Good(access.ResponseHeader.ServiceResult);
+            if (access.Results is not { Length: 1 } || access.Results[0].StatusCode is not (UaStatusCodes.BadUserAccessDenied or UaStatusCodes.BadInvalidArgument or UaStatusCodes.BadInvalidState))
+                throw new InvalidOperationException("A shared session accessed another session's file handle.");
+            var own = await owner.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest
+                { ObjectId = file, MethodId = UaNodeIds.FileTypeGetPosition, InputArguments = new[] { UaVariant.FromUInt32(handle) } } } }, cancellationToken);
+            Good(own.ResponseHeader.ServiceResult);
+            if (own.Results is not { Length: 1 } || own.Results[0].OutputArguments is not { Length: 1 } position || position[0].GetUInt64() != 0)
+                throw new InvalidOperationException("Foreign access changed the owning session's file cursor.");
+            Good(own.Results[0].StatusCode);
         }
         finally
         {
-            var closed = await session.CloseSessionAsync(new CloseSessionRequest { DeleteSubscriptions = true }, cancellationToken);
-            Good(closed.ResponseHeader.ServiceResult);
+            using var cleanup = new CancellationTokenSource(TransportContract.OperationTimeout);
+            try
+            {
+                if (handle != 0)
+                {
+                    var closed = await owner.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest
+                        { ObjectId = file, MethodId = UaNodeIds.FileTypeClose, InputArguments = new[] { UaVariant.FromUInt32(handle) } } } }, cleanup.Token);
+                    Good(closed.ResponseHeader.ServiceResult);
+                    if (closed.Results is not { Length: 1 }) throw new InvalidOperationException("The shared session file close result is incomplete.");
+                    Good(closed.Results[0].StatusCode);
+                }
+            }
+            finally
+            {
+                try
+                {
+                    if (point != null)
+                    {
+                        var released = await owner.BrowseNextAsync(new BrowseNextRequest { ReleaseContinuationPoints = true, ContinuationPoints = new[] { point } }, cleanup.Token);
+                        Good(released.ResponseHeader.ServiceResult);
+                        if (released.Results is not { Length: 1 }) throw new InvalidOperationException("The shared session continuation release result is incomplete.");
+                        Good(released.Results[0].StatusCode);
+                    }
+                }
+                finally
+                {
+                    var deleted = await owner.DeleteSubscriptionsAsync(new DeleteSubscriptionsRequest { SubscriptionIds = new[] { id } }, cleanup.Token);
+                    Good(deleted.ResponseHeader.ServiceResult);
+                    RequireStatuses(deleted.Results, 1);
+                }
+            }
         }
-        await RequireSessionValueAsync(_client, cancellationToken);
     }
 
     /// <summary>从指定认证上下文读取同一变量，防止仅创建空会话而未验证真实服务调用。</summary>
@@ -1001,7 +1423,7 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
             NodesToRead = new[] { new ReadValueId { NodeId = _nodes[0], AttributeId = UaAttributeIds.Value } } }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } || response.Results[0].StatusCode != UaStatusCodes.Good
-            || response.Results[0].Value is not { Type: UaBuiltInType.Double, IsArray: false } value || value.GetDouble() != TransportContract.Value(0, 0)
+            || response.Results[0].Value is not { Type: UaBuiltInType.Double, IsArray: false } value || value.GetDouble() != VariableValue(0, 0)
             || response.Results[0].SourceTimestamp is not null || response.Results[0].ServerTimestamp is not null)
             throw new InvalidOperationException("Session lifecycle read returned an incorrect value or metadata.");
     }
@@ -1028,6 +1450,7 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
         var id = await CreateSubscriptionAsync(false, cancellationToken);
         try
         {
+            await InjectFaultAsync(cancellationToken);
             var modified = await _client.ModifySubscriptionAsync(new ModifySubscriptionRequest
             {
                 SubscriptionId = id, RequestedPublishingInterval = TransportContract.PublishingInterval * 2,
@@ -1061,7 +1484,9 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
         for (var index = 0; index < items.Length; index++)
             items[index] = new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId
                 { NodeId = _nodes[index], AttributeId = UaAttributeIds.Value }, MonitoringMode = mode,
-                RequestedParameters = new MonitoringParameters { ClientHandle = (uint)index + 1, SamplingInterval = 0, QueueSize = 1, DiscardOldest = true } };
+                RequestedParameters = new MonitoringParameters { ClientHandle = (uint)index + 1,
+                    SamplingInterval = _workload == "RecoveryNotifications" ? TransportContract.PublishingInterval : 0,
+                    QueueSize = _workload == "RecoveryNotifications" ? 4u : 1u, DiscardOldest = true } };
         var response = await _client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
             { SubscriptionId = _subscription, TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = items }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
@@ -1075,6 +1500,8 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
             if (result.MonitoredItemId == 0 || !double.IsFinite(result.RevisedSamplingInterval)
                 || result.RevisedSamplingInterval < 0 || result.RevisedQueueSize == 0)
                 throw new InvalidOperationException("CreateMonitoredItems returned invalid revised parameters.");
+            if (_workload == "RecoveryNotifications" && (result.RevisedSamplingInterval != TransportContract.PublishingInterval || result.RevisedQueueSize < 4))
+                throw new InvalidOperationException("Recovery requires the declared sampling interval and the complete offline queue.");
             ids[index] = result.MonitoredItemId;
             if (!unique.Add(ids[index])) throw new InvalidOperationException("CreateMonitoredItems reused an active identity.");
         }
@@ -1087,6 +1514,7 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
         var ids = await CreateMonitoredItemsAsync(MonitoringMode.Disabled, cancellationToken);
         try
         {
+            await InjectFaultAsync(cancellationToken);
             var items = new MonitoredItemModifyRequest[ids.Length];
             for (var index = 0; index < ids.Length; index++)
                 items[index] = new MonitoredItemModifyRequest { MonitoredItemId = ids[index], RequestedParameters = new MonitoringParameters
@@ -1156,9 +1584,9 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
                     if ((uint)index >= (uint)seen.Length || seen[index]) throw new InvalidOperationException("Publish returned an unknown or duplicate handle.");
                     Good(item.Value.StatusCode);
                     if (item.Value.Value is not { Type: UaBuiltInType.Double, IsArray: false } value
-                        || value.GetDouble() != TransportContract.Value(iteration, index)
+                        || value.GetDouble() != VariableValue(iteration, index)
                         || item.Value.SourceTimestamp != null || item.Value.ServerTimestamp != null)
-                        throw new InvalidOperationException("Publish did not preserve the complete changed value.");
+                        throw new InvalidOperationException($"Publish did not preserve the complete changed value: workload={_workload}, item={index}, expected={VariableValue(iteration, index)}, actual={item.Value.Value}, source={item.Value.SourceTimestamp:O}, server={item.Value.ServerTimestamp:O}.");
                     seen[index] = true;
                     count++;
                 }
@@ -1170,6 +1598,7 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
                 Good(replay.ResponseHeader.ServiceResult);
                 VerifyReplay(message, replay.NotificationMessage);
             }
+            if (_workload == "RecoveryNotifications" || PersistenceContract.IsWorkload(_workload)) _recoveryMessage = message;
             _sequence = message.SequenceNumber;
         }
         if (count != seen.Length) throw new InvalidOperationException("Publish did not deliver the complete changed batch.");
@@ -1302,7 +1731,7 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
                     SpecifiedAttributes = (uint)(NodeAttributesMask.DisplayName | NodeAttributesMask.Value | NodeAttributesMask.DataType
                         | NodeAttributesMask.ValueRank | NodeAttributesMask.AccessLevel | NodeAttributesMask.UserAccessLevel),
                     DisplayName = new UaLocalizedText(_names[index]), DataType = UaNodeIds.Double, ValueRank = UaValueRanks.Scalar,
-                    Value = UaVariant.FromDouble(TransportContract.Value(iteration, index)),
+                    Value = UaVariant.FromDouble(VariableValue(iteration, index)),
                     AccessLevel = (byte)(AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite),
                     UserAccessLevel = (byte)(AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite)
                 })
@@ -1335,7 +1764,7 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
         {
             Good(values.Results[index].StatusCode);
             if (values.Results[index].Value is not { Type: UaBuiltInType.Double, IsArray: false } value
-                || value.GetDouble() != TransportContract.Value(iteration, index))
+                || value.GetDouble() != VariableValue(iteration, index))
                 throw new InvalidOperationException("AddNodes did not preserve the declared Double value.");
         }
         var added = await _client.AddReferencesAsync(new AddReferencesRequest { ReferencesToAdd = additions }, cancellationToken);
@@ -1539,7 +1968,7 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
                 var value = response.Results[index];
                 Good(value.StatusCode);
                 if (value.Value is not { Type: UaBuiltInType.Double, IsArray: false } variant
-                    || variant.GetDouble() != TransportContract.Value(0, index) || value.SourceTimestamp != null || value.ServerTimestamp != null)
+                    || variant.GetDouble() != VariableValue(0, index) || value.SourceTimestamp != null || value.ServerTimestamp != null)
                     throw new InvalidOperationException("Registered read returned an incorrect value.");
             }
         }
@@ -1581,7 +2010,27 @@ internal sealed class CandidateClient : ITransportBenchmarkClient
     /// <summary>完整释放真实会话及通道；关闭后的快照由宿主在释放完成后读取。</summary>
     public async ValueTask DisposeAsync()
     {
-        try { await _client.DisposeAsync(); }
-        finally { _security?.Dispose(); }
+        try { if (_faultControl != null) await _faultControl.DisposeAsync(); }
+        finally
+        {
+            try
+            {
+                try { _modelLoader?.Dispose(); }
+                finally { await _client.DisposeAsync(); }
+            }
+            finally
+            {
+                try { if (_recoveryWriter != null) await _recoveryWriter.DisposeAsync(); }
+                finally
+                {
+                    try { if (_reverseListener != null) await _reverseListener.DisposeAsync(); }
+                    finally
+                    {
+                        try { _tlsTrusted?.Dispose(); }
+                        finally { _security?.Dispose(); }
+                    }
+                }
+            }
+        }
     }
 }

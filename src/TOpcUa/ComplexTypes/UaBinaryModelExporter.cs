@@ -26,11 +26,11 @@ public static class UaBinaryModelExporter
     {
         var (models, uris) = UaNodeSetExporter.Validate(descriptors, namespaceUris, true, cancellationToken);
         var remaining = (limits ?? UaEncodingLimits.Default).MaxMessageLength;
-        var identities = new HashSet<UaNodeId>(models.Select(type => type.DataTypeId));
-        identities.UnionWith(models.Where(type => !type.BinaryEncodingId.IsNull).Select(type => type.BinaryEncodingId));
-        identities.UnionWith(models.Where(type => !type.XmlEncodingId.IsNull).Select(type => type.XmlEncodingId));
+        var identities = new HashSet<UaNodeId>(models.Select(static type => type.DataTypeId));
+        identities.UnionWith(models.Where(static type => !type.BinaryEncodingId.IsNull).Select(static type => type.BinaryEncodingId));
+        identities.UnionWith(models.Where(static type => !type.XmlEncodingId.IsNull).Select(static type => type.XmlEncodingId));
         var binary = new Dictionary<UaNodeId, UaNodeId>();
-        var names = models.ToDictionary(type => type.DataTypeId, type => type.Name);
+        var names = models.ToDictionary(static type => type.DataTypeId, static type => type.Name);
         foreach (var type in models)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -61,7 +61,7 @@ public static class UaBinaryModelExporter
                     && type.BaseDataTypeId.NamespaceIndex != 0 && !binary.ContainsKey(type.BaseDataTypeId))
                     changed |= binary.Remove(type.DataTypeId);
         }
-        var groups = models.GroupBy(type => type.DataTypeId.NamespaceIndex).ToArray();
+        var groups = models.GroupBy(static type => type.DataTypeId.NamespaceIndex).ToArray();
         var nodeSets = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal);
         var dictionaries = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal);
         foreach (var group in groups)
@@ -90,8 +90,8 @@ public static class UaBinaryModelExporter
         return !type.IsAbstract && (type.Kind == UaTypeKind.Enumeration || type.Kind is UaTypeKind.Structure or UaTypeKind.OptionalStructure or UaTypeKind.Union
             && (type.Kind != UaTypeKind.Union || type.Fields.Count != 0)
             && (type.InheritedFieldCount == 0 || type.Kind != UaTypeKind.OptionalStructure)
-            && !type.Fields.Take(type.InheritedFieldCount).Any(field => field.IsOptional)
-            && type.Fields.All(field => !field.AllowSubtypes && (!field.IsArray || field.ArrayRank == UaValueRanks.OneDimension)
+            && !type.Fields.Take(type.InheritedFieldCount).Any(static field => field.IsOptional)
+            && type.Fields.All(static field => !field.AllowSubtypes && (!field.IsArray || field.ArrayRank == UaValueRanks.OneDimension)
                 && (field.DataTypeId.NamespaceIndex != 0 || field.DataTypeId.Kind == 0
                     && field.DataTypeId.NumericIdentifier <= (uint)UaBuiltInType.DiagnosticInfo)));
     }
@@ -117,8 +117,8 @@ public static class UaBinaryModelExporter
             {
                 writer.WriteAttributeString("xmlns", "m" + index.ToString(CultureInfo.InvariantCulture), null, uris[index]);
             }
-            foreach (var uri in types.Where(type => binary.ContainsKey(type.DataTypeId)).SelectMany(type => type.Fields)
-                .Where(field => field.DataTypeId.NamespaceIndex != 0)
+            foreach (var uri in types.Where(type => binary.ContainsKey(type.DataTypeId)).SelectMany(static type => type.Fields)
+                .Where(static field => field.DataTypeId.NamespaceIndex != 0)
                 .Select(field => uris[field.DataTypeId.NamespaceIndex])
                 .Concat(types.Where(type => binary.ContainsKey(type.DataTypeId) && type.BaseDataTypeId.NamespaceIndex != 0)
                     .Select(type => uris[type.BaseDataTypeId.NamespaceIndex])).Distinct(StringComparer.Ordinal))
@@ -167,8 +167,8 @@ public static class UaBinaryModelExporter
         {
             writer.WriteAttributeString("BaseType", type.BaseDataTypeId.NamespaceIndex == 0 ? "ua:ExtensionObject"
                 : "m" + type.BaseDataTypeId.NamespaceIndex.ToString(CultureInfo.InvariantCulture) + ":" + names[type.BaseDataTypeId]);
-            var fieldNames = new HashSet<string>(type.Fields.Select(field => field.Name), StringComparer.Ordinal);
-            var optionalCount = type.Fields.Count(field => field.IsOptional);
+            var fieldNames = new HashSet<string>(type.Fields.Select(static field => field.Name), StringComparer.Ordinal);
+            var optionalCount = type.Fields.Count(static field => field.IsOptional);
             var presence = new string[optionalCount];
             for (var index = 0; index < optionalCount; index++)
             {

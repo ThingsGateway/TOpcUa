@@ -12,8 +12,11 @@
     <!-- 两个宿主只共享输入合同与计量器，各自保留独立协议实现。 -->
     <Compile Include="..\Common\*.cs" Link="Measurement\%(Filename)%(Extension)" />
     <ProjectReference Include="..\..\..\src\TOpcUa\TOpcUa.csproj" />
+    <!-- TLS 宿主和客户端直接使用产品传输插件。 -->
+    <ProjectReference Include="..\..\..\src\TOpcUa.Https\TOpcUa.Https.csproj" />
     <!-- 全部聚合的具名身份和预期由同一输入分别生成为两方原生类型，不使用运行时反射。 -->
     <ProjectReference Include="..\..\Generators\TOpcUa.BenchmarkGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <AdditionalFiles Include="..\Common\AggregateBenchmarks.xml" />
+    <AdditionalFiles Include="..\Common\StaticTransportModels.xml" />
   </ItemGroup>
 </Project>

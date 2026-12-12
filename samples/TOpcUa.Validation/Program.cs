@@ -75,7 +75,7 @@ internal static class Program
                 throw new InvalidOperationException("Standalone UA value verification failed.");
             }
 
-            Console.WriteLine("PASS: Foundation TCP, UASC None, Session, source-generated Read and UInt64 precision.");
+            Console.WriteLine("PASS: TCP, UASC None, Session, source-generated Read and UInt64 precision.");
             await VerifyDiscoveredValueAsync(client, timeout.Token);
             Console.WriteLine("PASS: runtime DataTypeDefinition discovery, optional fields, Union and structure write/read.");
             await SampleGeneratedModel.VerifyAsync(client, timeout.Token);

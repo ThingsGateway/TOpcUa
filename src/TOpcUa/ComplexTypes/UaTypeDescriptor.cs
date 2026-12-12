@@ -116,7 +116,7 @@ public sealed class UaTypeDescriptor
         if (inheritedFieldCount > copy.Count)
             throw new ArgumentOutOfRangeException(nameof(inheritedFieldCount));
         if (kind == UaTypeKind.OptionSet && (copy.Count != 2 || copy[0].Name != "Value" || copy[1].Name != "ValidBits"
-            || copy.Exists(field => field.DataTypeId != UaNodeIds.ByteString || field.IsArray || field.IsOptional || field.AllowSubtypes)))
+            || copy.Exists(static field => field.DataTypeId != UaNodeIds.ByteString || field.IsArray || field.IsOptional || field.AllowSubtypes)))
             throw new ArgumentException("Structure OptionSet requires Value and ValidBits scalar ByteString fields.", nameof(fields));
 
         DataTypeId = dataTypeId;

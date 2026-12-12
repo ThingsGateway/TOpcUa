@@ -5,14 +5,14 @@ using System.Security.Cryptography.X509Certificates;
 namespace TOpcUa;
 
 /// <summary>TLS服务器身份持有本代完整上下文，复制共享不可变链，不借用应用URI或UASC封装用途。</summary>
-internal sealed class UaTlsCertificateIdentity : IDisposable
+public sealed class UaTlsCertificateIdentity : IDisposable
 {
     /// <summary>由本代配置和真实TLS连接共同持有的叶和匹配私钥，所有引用结束后归还。</summary>
-    internal X509Certificate2 Certificate => _context.Context.TargetCertificate;
+    public X509Certificate2 Certificate => _context.Context.TargetCertificate;
     /// <summary>第一叶已核对的完整公开DER，后继复制不重复解析。</summary>
     internal byte[] Encoded { get; }
     /// <summary>连接只保留本代身份，不因后继轮换强持其它退休身份。</summary>
-    internal object Epoch { get; } = new();
+    public object Epoch { get; } = new();
     /// <summary>同一代身份的不可变完整链与私钥共享明确引用计数，不持有其它代次。</summary>
     private readonly UaTlsCertificateContext _context;
     /// <summary>配置取消、停止及握手失败可能重合，原生所有权只归还一次。</summary>

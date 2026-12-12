@@ -8,7 +8,7 @@ using TouchSocket.Sockets;
 
 namespace TOpcUa;
 
-/// <summary>独占一个额外的 Foundation 物理监听，连接及服务状态仍归所属服务器。</summary>
+/// <summary>独占一个额外的 TCP 物理监听，连接及服务状态仍归所属服务器。</summary>
 internal sealed class UaServerTcpListener : UaTcpDevice
 {
     /// <summary>所有监听共用的协议和会话拥有者。</summary>
@@ -23,20 +23,17 @@ internal sealed class UaServerTcpListener : UaTcpDevice
     /// <summary>将额外监听绑定到既有服务器，不建立新的地址空间或会话目录。</summary>
     internal UaServerTcpListener(UaServer server) => _server = server;
 
-    /// <summary>完整复用 Foundation 服务通道插件、帧适配器和接收生命周期。</summary>
+    /// <summary>使用共用的 TCP 帧适配器和接收生命周期启动监听。</summary>
     internal async ValueTask StartAsync(string bindUrl, CancellationToken cancellationToken)
     {
         _options = new ChannelOptions { ChannelType = ChannelTypeEnum.TcpService, BindUrl = bindUrl,
-            MaxClientCount = UaServer.MaximumListenerClients };
-        _listener = (TcpServiceChannel<TcpSessionClientChannel>)await CreateChannelAsync(_options.Config, _options).ConfigureAwait(false);
-        InitChannel(new ChannelObject(_listener));
+            MaxClientCount = _server.MaximumListenerClients };
+        _listener = (TcpServiceChannel<TcpSessionClientChannel>)CreateChannel(_options);
+        InitChannel(_listener);
         await _listener.SetupAsync(_options.Config).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         await _listener.StartAsync(cancellationToken).ConfigureAwait(false);
     }
-
-    /// <summary>额外监听仅创建 TCP 服务通道。</summary>
-    public override ChannelTypeEnum[] SupportedChannelTypes() => new[] { ChannelTypeEnum.TcpService };
 
     /// <summary>全部物理监听进入服务器已有连接目录。</summary>
     protected override ValueTask OnFrameAsync(IClientChannel client, UaTcpMessage message)
@@ -49,7 +46,7 @@ internal sealed class UaServerTcpListener : UaTcpDevice
         return await base.ChannelStopped(channel, last).ConfigureAwait(false);
     }
 
-    /// <summary>先排空 Foundation 订阅和监听，再回收本实例拥有的通道及配置。</summary>
+    /// <summary>先排空接收和监听，再回收本实例拥有的通道及配置。</summary>
     protected override async Task SafetyDisposeAsync(bool disposing)
     {
         try { await base.SafetyDisposeAsync(disposing).ConfigureAwait(false); }

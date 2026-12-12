@@ -29,8 +29,8 @@ public sealed class UaServerMethodGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var declarations = context.AdditionalTextsProvider
-            .Where(file => string.Equals(Path.GetFileName(file.Path), "ServerMethods.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty)
+            .Where(static file => string.Equals(Path.GetFileName(file.Path), "ServerMethods.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty)
             .Collect();
         context.RegisterSourceOutput(declarations, static (output, texts) => Generate(output, texts));
     }
@@ -59,7 +59,7 @@ public sealed class UaServerMethodGenerator : IIncrementalGenerator
                 output.CancellationToken.ThrowIfCancellationRequested();
                 var name = Identifier(method, "Name");
                 if (method.Name != "Method" || UaModelDeclaration.HasText(method) || !names.Add(name)
-                    || method.Attributes().Any(item => item.Name != "Name" && item.Name != "TypeId" && item.Name != "Id"
+                    || method.Attributes().Any(static item => item.Name != "Name" && item.Name != "TypeId" && item.Name != "Id"
                         && item.Name != "TypeInputId" && item.Name != "InputId" && item.Name != "TypeOutputId" && item.Name != "OutputId"))
                     throw new InvalidOperationException("Invalid or duplicate server method declaration.");
                 var typeId = Identity(method, "TypeId", "ServerType" + name, identities);

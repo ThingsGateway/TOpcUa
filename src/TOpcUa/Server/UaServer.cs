@@ -18,7 +18,7 @@ using TouchSocket.Sockets;
 namespace TOpcUa;
 
 /// <summary>
-/// 独立UA服务器，Foundation TCP连接或外部HTTPS宿主共用同一地址空间和逻辑会话运行时。
+/// UA服务器，TCP连接或外部HTTPS宿主共用同一地址空间和逻辑会话运行时。
 /// </summary>
 public sealed class UaServer : UaTcpDevice
 {
@@ -28,7 +28,7 @@ public sealed class UaServer : UaTcpDevice
     internal const string ProductUri = "urn:TOpcUa";
 
     /// <summary>单个 TCP 监听端点允许同时接入的客户端数。</summary>
-    internal const int MaximumListenerClients = 256;
+    public int MaximumListenerClients { get; init; } = 256;
 
     /// <summary>持续状态变化或重入授权不能使同步刷新无限重捕获，达到此界限返回资源繁忙并保留原队列。</summary>
     private const int MaximumConditionRefreshAttempts = 8;
@@ -54,7 +54,7 @@ public sealed class UaServer : UaTcpDevice
     public long ModelChangeNotificationFailures => Volatile.Read(ref _modelChangeNotificationFailures);
 
     /// <summary>
-    /// 每个真实 Foundation 会话独占一个 UA 通道状态。
+    /// 每个真实 TCP 会话独占一个 UA 通道状态。
     /// </summary>
     private readonly ConcurrentDictionary<IClientChannel, UaServerConnection> _connections = new();
 
@@ -69,7 +69,7 @@ public sealed class UaServer : UaTcpDevice
         ?? (_webSocket != null ? UaWebSocketProfiles.UacpTransport : UaEndpointSelector.TcpBinaryTransportProfile);
 
     /// <summary>外部监听器的连接接收也服从服务器根生命周期，包括尚未收到 HEL 的升级连接。</summary>
-    internal CancellationToken ShutdownToken => _shutdown.Token;
+    public CancellationToken ShutdownToken => _shutdown.Token;
 
     /// <summary>可选TCP无会话调用，缺省仍要求原已激活Session；HTTPS继续由其监听选项独立配置。</summary>
     public UaTcpSessionlessOptions? Sessionless { get; init; }
@@ -396,11 +396,11 @@ public sealed class UaServer : UaTcpDevice
     private ChannelOptions? _options;
 
     /// <summary>
-    /// 当前尝试真实创建的监听器；失败后的 Foundation 设备登记不能充当下一次尝试的资源所有权。
+    /// 当前启动尝试创建的真实监听器，失败后由同次尝试统一回收。
     /// </summary>
     private TcpServiceChannel<TcpSessionClientChannel>? _listener;
 
-    /// <summary>首监听之外的 Foundation 设备，各自拥有物理通道生命周期。</summary>
+    /// <summary>首监听之外的 TCP 监听设备，各自拥有物理通道生命周期。</summary>
     private List<UaServerTcpListener>? _additionalListeners;
 
     /// <summary>当前启动复制的全部逻辑端点，同一绑定地址的多个路径共用物理监听。</summary>
@@ -993,14 +993,6 @@ public sealed class UaServer : UaTcpDevice
     };
 
     /// <summary>
-    /// 服务器只接入 Foundation TCP 服务通道。
-    /// </summary>
-    public override ChannelTypeEnum[] SupportedChannelTypes()
-    {
-        return new[] { ChannelTypeEnum.TcpService };
-    }
-
-    /// <summary>
     /// 在配置与适配器登记完成后启动监听；已准入的启动被停止时返回取消，停止后的排队请求返回已释放。
     /// </summary>
     public async ValueTask StartAsync(string endpointUrl, CancellationToken cancellationToken = default)
@@ -1033,11 +1025,11 @@ public sealed class UaServer : UaTcpDevice
     }
 
     /// <summary>初始化由外部 TouchSocket WSS 宿主承载的 UACP 核心，不创建第二个监听器。</summary>
-    internal ValueTask StartWebSocketAsync(string endpointUrl, IAsyncDisposable listener, CancellationToken cancellationToken)
+    public ValueTask StartWebSocketAsync(string endpointUrl, IAsyncDisposable listener, CancellationToken cancellationToken)
         => StartRuntimeAsync(UaWebSocketProfiles.ParseEndpoint(endpointUrl).AbsoluteUri, null, cancellationToken, listener);
 
     /// <summary>为 WSS JSON 宿主创建消息传输，服务发现、身份验证和会话由当前服务器处理。</summary>
-    internal async ValueTask<UaHttpsServerTransport> CreateWebSocketJsonTransportAsync(string endpointUrl, string profile,
+    public async ValueTask<UaHttpsServerTransport> CreateWebSocketJsonTransportAsync(string endpointUrl, string profile,
         UaHttpsServerTransportOptions options, IAsyncDisposable listener, CancellationToken cancellationToken)
     {
         var transport = new UaHttpsServerTransport(this, endpointUrl, options, profile);
@@ -1074,6 +1066,7 @@ public sealed class UaServer : UaTcpDevice
     {
         var endpoints = ParseEndpoints(endpointUrls, https != null, webSocket != null);
         ArgumentOutOfRangeException.ThrowIfLessThan(MaximumSessions, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(MaximumListenerClients, 1);
         if (MaximumServiceOperations is < 1 or > UaServerConnection.MaximumServiceOperations)
             throw new ArgumentOutOfRangeException(nameof(MaximumServiceOperations));
         ArgumentOutOfRangeException.ThrowIfLessThan(MaximumReverseConnections, 1);
@@ -1155,8 +1148,8 @@ public sealed class UaServer : UaTcpDevice
                         BindUrl = await ResolveListenAddressAsync(endpoint, startup.Token).ConfigureAwait(false),
                         MaxClientCount = MaximumListenerClients
                     };
-                    _listener = (TcpServiceChannel<TcpSessionClientChannel>)await CreateChannelAsync(_options.Config, _options).ConfigureAwait(false);
-                    InitChannel(new ChannelObject(_listener));
+                    _listener = (TcpServiceChannel<TcpSessionClientChannel>)CreateChannel(_options);
+                    InitChannel(_listener);
                     await _listener.SetupAsync(_options.Config).ConfigureAwait(false);
                     startup.Token.ThrowIfCancellationRequested();
                     await _listener.StartAsync(startup.Token).ConfigureAwait(false);
@@ -1223,7 +1216,7 @@ public sealed class UaServer : UaTcpDevice
     }
 
     /// <summary>
-    /// 将 Foundation 已分帧的稳定消息交给对应连接的 UASC 状态。
+    /// 将已分帧的稳定消息交给对应连接的 UASC 状态。
     /// </summary>
     protected override ValueTask OnFrameAsync(IClientChannel client, UaTcpMessage message)
         => ReceiveConnectionFrameAsync(client, message);
@@ -1231,7 +1224,7 @@ public sealed class UaServer : UaTcpDevice
     /// <summary>
     /// 普通监听和反向主动通道进入同一个连接目录，不复制服务实现或绕过生命周期门。
     /// </summary>
-    internal ValueTask ReceiveConnectionFrameAsync(IClientChannel client, UaTcpMessage message)
+    public ValueTask ReceiveConnectionFrameAsync(IClientChannel client, UaTcpMessage message)
     {
         if (message.Exception != null) throw message.Exception;
         UaServerConnection connection;
@@ -1239,7 +1232,7 @@ public sealed class UaServer : UaTcpDevice
         {
             if (_stopping || !_acceptingConnections)
                 return CloseTransportAsync(client, "The server is not accepting connections.");
-            connection = _connections.GetOrAdd(client, channel => new UaServerConnection(this, channel));
+            connection = _connections.GetOrAdd(client, static (channel, server) => new UaServerConnection(server, channel), this);
         }
         return connection.ProcessFrameAsync(message);
     }
@@ -1252,7 +1245,7 @@ public sealed class UaServer : UaTcpDevice
         => ConnectReverseAsync(listenerUrl, null, operationTimeout, cancellationToken);
 
     /// <summary>外部WSS与原TCP共用反向句柄容量、根取消、首次OPN和释放登记，核心不引用具体网络库。</summary>
-    internal async ValueTask<UaReverseServerConnection> ConnectReverseAsync(string listenerUrl,
+    public async ValueTask<UaReverseServerConnection> ConnectReverseAsync(string listenerUrl,
         Func<UaReverseServerConnection, IClientChannel>? createChannel, int operationTimeout, CancellationToken cancellationToken)
     {
         UaReverseServerConnection connection;
@@ -1294,7 +1287,7 @@ public sealed class UaServer : UaTcpDevice
         => AddReverseConnection(options, null);
 
     /// <summary>持续外部目标借用相同非重入调度和根登记，仅替换实际建连函数。</summary>
-    internal UaReverseConnectRegistration AddReverseConnection(UaReverseConnectOptions options,
+    public UaReverseConnectRegistration AddReverseConnection(UaReverseConnectOptions options,
         Func<string, int, CancellationToken, ValueTask<UaReverseServerConnection>>? connect)
     {
         var registration = new UaReverseConnectRegistration(this, options, connect);
@@ -1321,7 +1314,7 @@ public sealed class UaServer : UaTcpDevice
     }
 
     /// <summary>
-    /// 通道标识保持非零，线上的无符号值不依赖 Foundation 等待签名。
+    /// 通道标识保持非零，线上的无符号值独立于内部等待签名。
     /// </summary>
     internal uint NextChannelId()
     {
@@ -1334,7 +1327,7 @@ public sealed class UaServer : UaTcpDevice
     }
 
     /// <summary>
-    /// 连接处理器复用同一个 Foundation 发送入口。
+    /// 连接处理器共用完整 UA 分块发送入口。
     /// </summary>
     internal ValueTask SendOwnedFrameAsync(IClientChannel client, ReadOnlyMemory<byte> frame, CancellationToken cancellationToken)
     {
@@ -1466,14 +1459,14 @@ public sealed class UaServer : UaTcpDevice
     /// <summary>
     /// 主动及接受通道的幂等退场共用此入口，逻辑会话按自身期限保留。
     /// </summary>
-    internal async ValueTask ConnectionStoppedAsync(IClientChannel channel)
+    public async ValueTask ConnectionStoppedAsync(IClientChannel channel)
     {
         if (_connections.TryRemove(channel, out var connection))
             await connection.DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>
-    /// 先取消业务，再关闭 Foundation 监听；最后回收本实例独占资源。
+    /// 先取消业务，再关闭 TCP 监听；最后回收本实例独占资源。
     /// </summary>
     protected override async Task SafetyDisposeAsync(bool disposing)
     {

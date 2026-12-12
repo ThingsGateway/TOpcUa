@@ -73,7 +73,7 @@ public ref struct UaJsonReader
     /// <summary>
     /// 写入已有JSON正文时按其真实外层深度验证，不能把独立合法的深层对象直接嵌入。
     /// </summary>
-    internal UaJsonReader(ReadOnlySpan<byte> input, UaTextEncodingContext? context, UaEncodingLimits? limits, int outerDepth)
+    public UaJsonReader(ReadOnlySpan<byte> input, UaTextEncodingContext? context, UaEncodingLimits? limits, int outerDepth)
         : this(input, CreateState(input, context, limits, outerDepth), outerDepth)
     {
     }

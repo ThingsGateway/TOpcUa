@@ -197,7 +197,7 @@ public sealed class UaHttpsServerTransport : IAsyncDisposable
             cancellationToken, requestDataTypeId, jsonOptions, requestContext);
 
     /// <summary>借用WSS已收齐的独占正文直到服务和响应退出，清零仍由连接所有者负责。</summary>
-    internal ValueTask ProcessMessageAsync(byte[] requestBody,
+    public ValueTask ProcessMessageAsync(byte[] requestBody,
         Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask> writeResponse, ReadOnlyMemory<byte> tlsClientCertificate,
         CancellationToken cancellationToken, UaHttpsRequestContext requestContext)
         => ProcessCoreAsync(requestBody, null, null, writeResponse, tlsClientCertificate,
@@ -384,7 +384,7 @@ public sealed class UaHttpsServerTransport : IAsyncDisposable
     }
 
     /// <summary>仅错误路径扫描公共关联字段；重复头、重复句柄、无效JSON或尾随内容不能产生猜测身份。</summary>
-    internal uint ReadJsonRequestHandle(ReadOnlySpan<byte> body)
+    public uint ReadJsonRequestHandle(ReadOnlySpan<byte> body)
     {
         try
         {
@@ -417,7 +417,7 @@ public sealed class UaHttpsServerTransport : IAsyncDisposable
     }
 
     /// <summary>服务及ServiceFault共用固定入口编码，地址空间目录换代在本次写入前原子捕获。</summary>
-    internal byte[] EncodeResponse(IUaServiceResponse response, UaEncodingLimits limits, UaJsonEncodingOptions? jsonOptions = null)
+    public byte[] EncodeResponse(IUaServiceResponse response, UaEncodingLimits limits, UaJsonEncodingOptions? jsonOptions = null)
         => Options.MessageEncoding == UaServiceMessageEncoding.Json
             ? UaJsonEncoding.EncodeMessage(response, Options.JsonContext ?? _server.AddressSpace.TextEncodingContext, limits,
                 Options.ServiceMapping == UaHttpServiceMapping.WebApi ? jsonOptions ?? UaWebApiCatalog.JsonOptions : null,

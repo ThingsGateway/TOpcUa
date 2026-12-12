@@ -64,7 +64,7 @@ public sealed class HttpsServiceErrorTests
             reply.Content.Headers.ContentType = new(webApi ? "application/json" : json ? "application/opcua+uajson" : "application/octet-stream");
             return reply;
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(new Uri("https://ua.example.test/service"), http, new()
         {
             MessageEncoding = json ? UaServiceMessageEncoding.Json : UaServiceMessageEncoding.Binary,
@@ -98,7 +98,7 @@ public sealed class HttpsServiceErrorTests
             reply.Content.Headers.ContentType = new("application/opcua+uajson");
             return reply;
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(new Uri("https://ua.example.test/service"), http,
             new() { MessageEncoding = UaServiceMessageEncoding.Json, JsonContext = Context });
         var error = await Assert.ThrowsAsync<UaException>(async () =>
@@ -139,7 +139,7 @@ public sealed class HttpsServiceErrorTests
             response.Content.Headers.ContentType = new("application/octet-stream");
             return response;
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(new Uri("https://ua.example.test/service"), http, new());
         var returnedStatus = payload == "different-status" ? UaStatusCodes.BadUserAccessDenied : UaStatusCodes.BadNotSupported;
         var error = await Assert.ThrowsAsync<UaException>(async () => await transport.InvokeAsync(new GetEndpointsRequest(),

@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 namespace TOpcUa;
 
 /// <summary>外部字节承载的立即关闭边界，接收回调只结束真实传输，不等待包含自身的接收任务。</summary>
-internal interface IUaExternalChannel
+public interface IUaExternalChannel
 {
     /// <summary>直接借用本次完整 UACP 分块直到真实发送结束，避免为外部承载重复构包。</summary>
     ValueTask SendFrameAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken);

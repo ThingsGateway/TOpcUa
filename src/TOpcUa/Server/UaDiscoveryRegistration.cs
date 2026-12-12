@@ -97,7 +97,7 @@ internal sealed class UaDiscoveryRegistration
         ArgumentOutOfRangeException.ThrowIfLessThan(options.OperationTimeout, 1);
         information ??= new UaServerInformation();
         var names = options.ServerNames == null ? new[] { new UaLocalizedText(information.ProductName) } : (UaLocalizedText[])options.ServerNames.Clone();
-        if (names.Length == 0 || Array.Exists(names, name => string.IsNullOrWhiteSpace(name.Text)))
+        if (names.Length == 0 || Array.Exists(names, static name => string.IsNullOrWhiteSpace(name.Text)))
             throw new ArgumentException("At least one non-empty server name is required.", nameof(options));
         ArgumentNullException.ThrowIfNull(options.ServerCapabilities);
         var capabilities = (string[])options.ServerCapabilities.Clone();

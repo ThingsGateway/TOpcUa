@@ -260,7 +260,7 @@ public sealed class HttpsApplicationTests
                 return new ActivateSessionResponse { ResponseHeader = activated.ResponseHeader, ServerNonce = originalNonce };
             return response;
         } };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http, Options());
         var error = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(fixture.Budget.Token));
         Assert.That(error!.StatusCode, Is.EqualTo(status));
@@ -291,7 +291,7 @@ public sealed class HttpsApplicationTests
     };
 
     /// <summary>低层入口用于发送独立签名和明确异常请求，业务仍经过正式传输合同。</summary>
-    private UaHttpsTransport Raw(HttpClient http, UaNodeId token = default) => new(Endpoint, http,
+    private UaHttpsTransport Raw(HttpsTestClient http, UaNodeId token = default) => new(Endpoint, http,
         new() { SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256, AuthenticationToken = token, TimeProvider = _pki.Clock });
 
     /// <summary>独立创建模型提供完整客户端链及随机挑战，不借用产品客户端的签名逻辑。</summary>

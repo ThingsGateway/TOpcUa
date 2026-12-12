@@ -104,7 +104,7 @@ internal sealed class HttpsServerFixture : IAsyncDisposable
     }
 
     /// <summary>可控HTTP处理器保留正式头部校验和UA运行时，真实TLS由TouchSocket网络测试单独证明。</summary>
-    internal HttpClient CreateClient()
+    internal HttpsTestClient CreateClient()
         => new(new HttpsBinaryHandler(SendAsync)) { Timeout = Timeout.InfiniteTimeSpan };
 
     /// <summary>模拟网络只转换HTTP模型，不模拟UA服务；直接借用原输入流且复制最终响应供HttpClient消费。</summary>

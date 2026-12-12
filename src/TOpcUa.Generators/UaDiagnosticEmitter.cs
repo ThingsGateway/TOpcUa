@@ -36,12 +36,14 @@ internal static class UaDiagnosticEmitter
                         .Append(field.IsArray ? ", true" : string.Empty).Append("),\n");
             }
         }
-        text.Append("        _ => throw new UaException(UaStatusCodes.BadAttributeIdInvalid, \"Unknown diagnostic field.\")\n    };\n    /// <summary>订阅诊断仅包含标量，复制字段后不共享可变协议对象。</summary>\n    internal static SubscriptionDiagnosticsDataType Copy(SubscriptionDiagnosticsDataType value) => new()\n    {\n");
-        foreach (var field in model.Types.Single(type => type.Name == "SubscriptionDiagnosticsDataType").Fields)
+        text.Append("        _ => throw new UaException(UaStatusCodes.BadAttributeIdInvalid, \"Unknown diagnostic field.\")\n    };\n    /// <summary>订阅诊断字段数来自协议声明，实例建模可一次分配完整节点清单。</summary>\n    internal const int SubscriptionFieldCount = ")
+            .Append(model.Types.Single(static type => type.Name == "SubscriptionDiagnosticsDataType").Fields.Length)
+            .Append(";\n    /// <summary>订阅诊断仅包含标量，复制字段后不共享可变协议对象。</summary>\n    internal static SubscriptionDiagnosticsDataType Copy(SubscriptionDiagnosticsDataType value) => new()\n    {\n");
+        foreach (var field in model.Types.Single(static type => type.Name == "SubscriptionDiagnosticsDataType").Fields)
             text.Append("        ").Append(field.Name).Append(" = value.").Append(field.Name).Append(",\n");
         text.Append("    };\n}\n\n/// <summary>服务计数槽位和请求分派均在编译期确定，不进行运行时类型注册。</summary>\ninternal static class UaDiagnosticServices\n{\n");
-        var services = model.Types.Single(type => type.Name == "SessionDiagnosticsDataType").Fields
-            .Where(field => field.Type == "ServiceCounterDataType" && field.Name != "TotalRequestCount").ToArray();
+        var services = model.Types.Single(static type => type.Name == "SessionDiagnosticsDataType").Fields
+            .Where(static field => field.Type == "ServiceCounterDataType" && field.Name != "TotalRequestCount").ToArray();
         for (var index = 0; index < services.Length; index++)
         {
             var service = services[index].Name.Substring(0, services[index].Name.Length - "Count".Length);
@@ -77,8 +79,8 @@ internal static class UaDiagnosticEmitter
     /// <summary>服务器状态实例与协议结构共用字段输入，标量直接投影，避免读取State也构造完整状态和构建信息。</summary>
     private static void AppendServerStatus(StringBuilder text, ProtocolModel model)
     {
-        var status = model.Types.Single(type => type.Name == "ServerStatusDataType");
-        var build = model.Types.Single(type => type.Name == "BuildInfo");
+        var status = model.Types.Single(static type => type.Name == "ServerStatusDataType");
+        var build = model.Types.Single(static type => type.Name == "BuildInfo");
         text.Append("\n/// <summary>标准状态实例的具名身份和直接字段投影，运行时不扫描反射或解析模型。</summary>\ninternal static class UaServerStatusLayout\n{\n")
             .Append("    /// <summary>实例字段具有各自标准身份，父结构与构建信息子字段不共用声明NodeId。</summary>\n")
             .Append("    internal static readonly (UaNodeId Id, UaNodeId Parent, string Name, UaNodeId DataType, UaNodeId Type, string Path)[] Fields =\n    {\n");

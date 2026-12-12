@@ -1000,6 +1000,9 @@
     <Identifier Name="BaseVariableType" Value="62" Description="全部变量类型的标准基类。" />
     <Identifier Name="BaseDataVariableType" Value="63" Description="普通数据变量类型。" />
     <Identifier Name="PropertyType" Value="68" Description="标准属性变量类型。" />
+    <Identifier Name="DataTypeDescriptionType" Value="69" Description="数据类型字典中编码描述的标准字符串变量类型。" />
+    <Identifier Name="DataTypeDictionaryType" Value="72" Description="承载类型字典正文的标准字节串变量类型。" />
+    <Identifier Name="DataTypeSystemType" Value="75" Description="数据类型字典系统的标准对象类型。" />
     <Identifier Name="ModellingRuleType" Value="77" Description="实例声明的标准建模规则类型。" />
     <Identifier Name="ModellingRuleMandatory" Value="78" Description="实例必须实现的声明规则对象。" />
     <Identifier Name="ModellingRuleOptional" Value="80" Description="实例可选择实现的声明规则对象。" />
@@ -1009,6 +1012,7 @@
     <Identifier Name="TypesFolder" Value="86" Description="标准类型目录。" />
     <Identifier Name="ViewsFolder" Value="87" Description="标准视图目录。" />
     <Identifier Name="XmlSchemaTypeSystem" Value="92" Description="XML Schema 类型字典的标准容器。" />
+    <Identifier Name="DataTypesFolder" Value="90" Description="标准数据类型及字典系统的浏览目录。" />
     <Identifier Name="OPCBinarySchemaTypeSystem" Value="93" Description="旧版 OPC Binary 类型字典的标准容器。" />
     <Identifier Name="HasArgumentDescription" Value="129" Description="方法与参数描述变量的引用。" />
     <Identifier Name="HasOptionalInputArgumentDescription" Value="131" Description="方法与可选输入参数描述变量的引用。" />

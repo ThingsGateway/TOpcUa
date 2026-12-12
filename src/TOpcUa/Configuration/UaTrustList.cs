@@ -330,7 +330,7 @@ public sealed class UaTrustList : IUaOpenFileOwner
     /// <summary>关闭准入并发起所有流退役，服务器最终异步收尾等待同一组真实资源。</summary>
     internal Task StopAsync()
     {
-        UaOpenFile[] handles; lock (_gate) { _stopped = true; handles = _handles.Values.Select(item => item.File).ToArray(); }
-        return Task.WhenAll(handles.Select(file => file.Retire()));
+        UaOpenFile[] handles; lock (_gate) { _stopped = true; handles = _handles.Values.Select(static item => item.File).ToArray(); }
+        return Task.WhenAll(handles.Select(static file => file.Retire()));
     }
 }

@@ -27,7 +27,7 @@ public static class UaWebSocketProfiles
     public const string OpenApiTransport = "http://opcfoundation.org/UA-Profile/Transport/wss-uajson-openapi";
 
     /// <summary>验证安全 WebSocket 地址；别名缺省端口固定为 TLS 的 443，不接受 URL 凭据或片段。</summary>
-    internal static Uri ParseEndpoint(string endpointUrl)
+    public static Uri ParseEndpoint(string endpointUrl)
     {
         var endpoint = new Uri(endpointUrl, UriKind.Absolute);
         if (endpoint.Scheme is not ("wss" or "opc.wss") || endpoint.UserInfo.Length != 0 || endpoint.Fragment.Length != 0)

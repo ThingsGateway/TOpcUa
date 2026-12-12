@@ -19,6 +19,32 @@ public sealed class HttpsClientTests
     /// <summary>端点路径和查询与正式服务夹具一致，测试不重写发现地址。</summary>
     private static readonly Uri Endpoint = new(HttpsServerFixture.EndpointUrl);
 
+    /// <summary>None/TLS必须在真实宿主验证后发送固定客户端叶，恢复原会话仍使用同一证书绑定。</summary>
+    [Test]
+    public async Task TlsOnlySessionSendsVerifiedClientLeafAndRetainsRecoveryIdentity()
+    {
+        using var certificates = new SecurityHandshakeFixture();
+        await using var fixture = new HttpsServerFixture();
+        await fixture.StartAsync();
+        var probe = new HttpsSessionProbe(fixture);
+        using var handler = new HttpsBinaryHandler(probe.SendAsync);
+        using var http = new HttpsTestClient(handler);
+        var binding = new UaHttpsTlsBinding(Endpoint, certificates.ServerCertificate, certificates.ClientCertificate);
+        await using var client = new UaHttpsClient(Endpoint, http, new() { TlsBinding = binding });
+        var error = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(fixture.Budget.Token));
+        Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecurityChecksFailed));
+        Assert.That(probe.Requests.OfType<CreateSessionRequest>(), Is.Empty);
+        using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint);
+        Assert.That(binding.ValidateServerCertificate(request, certificates.ServerCertificate, null, System.Net.Security.SslPolicyErrors.None), Is.True);
+        await client.OpenSessionAsync(fixture.Budget.Token);
+        var created = probe.Requests.OfType<CreateSessionRequest>().Single();
+        Assert.That(created.ClientCertificate, Is.EqualTo(certificates.ClientCertificate.RawData));
+        var token = client.AuthenticationToken;
+        await client.ReactivateSessionAsync(fixture.Budget.Token);
+        Assert.That(client.AuthenticationToken, Is.EqualTo(token));
+        Assert.That(Value(await client.ReadAsync(HttpsServerFixture.ReadValue(), fixture.Budget.Token)), Is.EqualTo(10));
+    }
+
     /// <summary>尚未建Session也明确拒绝HTTPS不存在的UASC服务，拒绝后合法发现仍可用且没有握手请求发出。</summary>
     [TestCase(true, TestName = "HttpsManagedUasc_OpenRejectedBeforeHttp")]
     [TestCase(false, TestName = "HttpsManagedUasc_CloseRejectedBeforeHttp")]
@@ -28,7 +54,7 @@ public sealed class HttpsClientTests
         await fixture.StartAsync();
         var probe = new HttpsSessionProbe(fixture);
         using var handler = new HttpsBinaryHandler(probe.SendAsync);
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var client = new UaHttpsClient(Endpoint, http);
         var error = await Assert.ThrowsAsync<UaException>(async () =>
         {
@@ -51,7 +77,7 @@ public sealed class HttpsClientTests
         await fixture.StartAsync();
         var probe = new HttpsSessionProbe(fixture);
         using var handler = new HttpsBinaryHandler(probe.SendAsync);
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var client = new UaHttpsClient(Endpoint, http, new() { SessionName = "managed-https", RequestedSessionTimeout = 12000 });
         var external = new UaNodeId("external-token", 1);
         await client.GetEndpointsAsync(new GetEndpointsRequest { RequestHeader = new() { AuthenticationToken = external } }, fixture.Budget.Token);
@@ -103,7 +129,7 @@ public sealed class HttpsClientTests
         await fixture.StartAsync(new() { AllowAnonymous = false });
         var probe = new HttpsSessionProbe(fixture);
         using var handler = new HttpsBinaryHandler(probe.SendAsync);
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         var password = "correct"u8.ToArray();
         var locales = new[] { "zh-CN" };
         var client = new UaHttpsClient(Endpoint, http, new() { PreferredLocales = locales,
@@ -142,7 +168,7 @@ public sealed class HttpsClientTests
             UserNameValidator = (_, password) => allow && password.SequenceEqual("correct"u8) });
         await fixture.StartAsync(new() { AllowAnonymous = false });
         var probe = new HttpsSessionProbe(fixture);
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http, new() { UserIdentity = new() { UserName = "operator", PasswordUtf8 = "correct"u8.ToArray() } });
         var rejected = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(fixture.Budget.Token));
         Assert.That(rejected!.StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
@@ -176,7 +202,7 @@ public sealed class HttpsClientTests
                 AuthenticationToken = fault == "token" ? default : created.AuthenticationToken,
                 RevisedSessionTimeout = fault == "zero" ? 0 : fault == "nan" ? double.NaN : created.RevisedSessionTimeout };
         } };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http);
         var error = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(fixture.Budget.Token));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadSessionIdInvalid));
@@ -230,7 +256,7 @@ public sealed class HttpsClientTests
                     SessionId = ((CreateSessionResponse)response).SessionId, AuthenticationToken = ((CreateSessionResponse)response).AuthenticationToken,
                     RevisedSessionTimeout = ((CreateSessionResponse)response).RevisedSessionTimeout, ServerEndpoints = new[] { endpoint } };
         } };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http);
         var rejected = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(fixture.Budget.Token));
         Assert.That(rejected!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecurityPolicyRejected));
@@ -254,7 +280,7 @@ public sealed class HttpsClientTests
             if (request is WriteRequest && fail) throw new HttpRequestException(HttpRequestError.ConnectionError, "Injected connection loss.");
             return Task.CompletedTask;
         } };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http);
         await client.OpenSessionAsync(fixture.Budget.Token);
         var session = client.AuthenticationToken;
@@ -346,7 +372,7 @@ public sealed class HttpsClientTests
         await using var fixture = new HttpsServerFixture(new(timeProvider: clock));
         await fixture.StartAsync();
         var probe = new HttpsSessionProbe(fixture);
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http);
         await client.OpenSessionAsync(fixture.Budget.Token);
         var subscription = await client.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20,
@@ -409,7 +435,7 @@ public sealed class HttpsClientTests
         var transfer = fixture.Server.CreateTemporaryFileTransfer(provider);
         await fixture.StartAsync();
         var probe = new HttpsSessionProbe(fixture);
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http);
         await client.OpenSessionAsync(fixture.Budget.Token);
         var files = new UaTemporaryFileTransferClient(client, transfer.RootId, new() { BlockSize = 3 });

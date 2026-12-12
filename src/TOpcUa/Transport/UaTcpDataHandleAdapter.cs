@@ -7,9 +7,9 @@ using TouchSocket.Core;
 namespace TOpcUa;
 
 /// <summary>
-/// 复用 Foundation 缓存与发送构包，严格按长度分帧，不对无效头进行字节重同步。
+/// 严格按长度分帧，不对无效头进行字节重同步。
 /// </summary>
-internal sealed class UaTcpDataHandleAdapter : DeviceSingleStreamDataHandleAdapter<UaTcpMessage>
+internal sealed class UaTcpDataHandleAdapter : UaTcpStreamAdapter
 {
     /// <summary>
     /// 当前连接允许接收的最大分块长度。
@@ -25,14 +25,13 @@ internal sealed class UaTcpDataHandleAdapter : DeviceSingleStreamDataHandleAdapt
     private bool _failed;
 
     /// <summary>
-    /// 为每个物理连接建立独立适配器状态，关闭原始负载日志。
+    /// 为每个物理连接建立独立解析状态，并限定未完成帧的缓存时间。
     /// </summary>
     internal UaTcpDataHandleAdapter(int maximumLength)
     {
         _maximumLength = maximumLength;
         MaxPackageSize = maximumLength;
-        IsSingleThread = false;
-        LogRawPayload = false;
+        CacheTimeoutEnable = true;
         CacheTimeout = TimeSpan.FromSeconds(10);
     }
 

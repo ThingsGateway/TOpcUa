@@ -370,6 +370,35 @@ public sealed class AggregateMonitoringTests
     }
 
     /// <summary>
+    /// 注释属性按真实正文计数，同一创建身份重复采样不重复计数，右边界留给后继区间。
+    /// </summary>
+    [Test]
+    public void AnnotationPropertyCountsDistinctAnnotationsAndPreservesHalfOpenInterval()
+    {
+        var id = new UaNodeId("annotations", 1);
+        var node = new UaNode(id, NodeClass.Variable, new UaQualifiedName(0, "Annotations"), new UaLocalizedText("Annotations"),
+            new UaNodeId(UaDataTypeIds.Annotation), new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, Array.Empty<UaExtensionObject>(), true)),
+            valueRank: UaValueRanks.OneDimension, typeDefinition: UaNodeIds.PropertyType);
+        _space.AddNode(node);
+        var request = Request(Filter(UaNodeIdValues.AggregateFunctionAnnotationCount, 2000), 1000, 4);
+        request.ItemToMonitor.NodeId = id;
+        var item = new UaMonitoredItemState(1, node, _space, request, TimestampsToReturn.Both, 20, new UaSubscriptionOptions(), _clock);
+        var first = UaMessageEncoding.EncodeExtension(new Annotation { Message = "first", UserName = "test", AnnotationTime = _origin });
+        var second = UaMessageEncoding.EncodeExtension(new Annotation { Message = "second", UserName = "test", AnnotationTime = _origin.AddTicks(1) });
+        node.UpdateValue(new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, new[] { first, first, second }, true), SourceTimestamp: _origin));
+        item.Sample(_clock, _clock.GetTimestamp());
+        _clock.Advance(TimeSpan.FromSeconds(2));
+        node.UpdateValue(new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, new[] { first }, true), SourceTimestamp: _origin.AddSeconds(2)));
+        item.Sample(_clock, _clock.GetTimestamp());
+        var value = item.Take().Value;
+        Assert.That(value.Value!.Value.Type, Is.EqualTo(UaBuiltInType.Int32));
+        Assert.That(value.Value.Value.GetInt32(), Is.EqualTo(2));
+        Assert.That(value.StatusCode, Is.EqualTo(Calculated));
+        Assert.That(value.SourceTimestamp, Is.EqualTo(_origin));
+        Assert.That(value.ServerTimestamp, Is.EqualTo(_origin.AddSeconds(2)));
+    }
+
+    /// <summary>
     /// 业务值具有显式来源时间，服务器时标由正式采样入口设置。
     /// </summary>
     private UaDataValue Value(int milliseconds, int number = 0) => new(UaVariant.FromInt32(number), SourceTimestamp: _origin.AddMilliseconds(milliseconds));

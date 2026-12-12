@@ -8,11 +8,13 @@
     <Description>OPC UA client and server for .NET with subscriptions, historical access, complex types and Binary, JSON and XML codecs.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Foundation 的设备、通道和请求池类型位于 TGateway 命名空间。 -->
-    <Using Include="TGateway" />
-    <!-- 完整工作区直接联调 Foundation，独立检出时使用已发布的 SDK 包。 -->
-    <ProjectReference Include="../../../TGateway/TGateway/src/TGateway.Foundation/TGateway.Foundation.csproj" Condition="'$(UseLocalWorkspaceReferences)' == 'true'" />
-    <PackageReference Include="TGateway.Foundation" Version="$(GatewayVersion)" Condition="'$(UseLocalWorkspaceReferences)' != 'true'" />
+    <!-- 完整工作区联调通用工具源码，独立检出时使用同版本工具包。 -->
+    <ProjectReference Include="../../../TUtility/src/TUtility/TUtility.csproj" Condition="'$(UseLocalWorkspaceReferences)' == 'true'" />
+    <PackageReference Include="TUtility" Version="$(TUtilityVersion)" Condition="'$(UseLocalWorkspaceReferences)' != 'true'" />
+    <!-- TCP 传输及管道由协议库显式声明，宿主不再隐式提供这些依赖。 -->
+    <PackageReference Include="TouchSocket" Version="$(TouchSocketVersion)" />
+    <PackageReference Include="TouchSocket.Http" Version="$(TouchSocketVersion)" />
+    <PackageReference Include="System.IO.Pipelines" Version="$(NET11Version)" />
     <!-- 核心包只携带生成后的运行时代码，业务模型生成器由消费者按需引用。 -->
     <ProjectReference Include="..\TOpcUa.Generators\TOpcUa.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" GlobalPropertiesToRemove="PublishAot;PublishTrimmed;RuntimeIdentifier;SelfContained" />
     <AdditionalFiles Include="..\..\schema\ProtocolSchema.xml" />
@@ -33,9 +35,8 @@
     <AdditionalFiles Include="..\..\schema\ConditionModel.xml" />
     <AdditionalFiles Include="..\..\schema\ConditionEvents.xml" />
     <AdditionalFiles Include="..\..\schema\ProgramMethods.xml" />
-    <InternalsVisibleTo Include="TOpcUa.Tests" />
-    <InternalsVisibleTo Include="TOpcUa.Hosting" />
     <InternalsVisibleTo Include="TOpcUa.Https" />
+    <InternalsVisibleTo Include="TOpcUa.Tests" />
     <InternalsVisibleTo Include="TOpcUa.Validation" />
     <InternalsVisibleTo Include="TOpcUa.Benchmarks" />
     <InternalsVisibleTo Include="TOpcUa.PerformanceLauncher" />

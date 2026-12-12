@@ -19,7 +19,7 @@ using TouchSocket.Sockets;
 namespace TOpcUa;
 
 /// <summary>
-/// 独立 Foundation UA 客户端，服务请求通过静态编解码器及通道等待池关联。
+/// UA 客户端，服务请求通过静态编解码器及连接等待池关联。
 /// </summary>
 public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSource
 {
@@ -34,9 +34,9 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     private readonly SemaphoreSlim _connectionGate = new(1, 1);
 
     /// <summary>
-    /// 仅使用反向接纳时创建，客户端释放会中止尚未交接的等待，普通拨号不分配此资源。
+    /// 首次连接时创建，客户端释放会中止 TCP、反向接纳及 WSS 的在途初始化。
     /// </summary>
-    private CancellationTokenSource? _reverseConnectCancellation;
+    private CancellationTokenSource? _connectionCancellation;
 
     /// <summary>
     /// 串行提交分块，确保在线序号与发送顺序一致。
@@ -54,7 +54,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     private readonly SemaphoreSlim _renewGate = new(1, 1);
 
     /// <summary>
-    /// 完整 uint 线编号关联本次解码器和 Foundation 等待租约，槽位在请求结束后复用。
+    /// 完整 uint 线编号关联本次解码器和等待租约，槽位在请求结束后复用。
     /// </summary>
     private readonly Dictionary<uint, UaPendingResponse> _pending = new();
 
@@ -99,7 +99,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     private readonly UaDecodedTextCache _nodeIdTexts = new(concurrent: true);
 
     /// <summary>
-    /// 本实例创建的 Foundation 配置与通道，在异步释放中回收。
+    /// 本实例创建的 TCP 配置与通道，在异步释放中回收。
     /// </summary>
     private ChannelOptions? _options;
 
@@ -242,16 +242,9 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     public double RequestedSessionTimeout { get; init; } = 60000;
 
     /// <summary>
-    /// 客户端使用 Foundation TCP 主动连接通道。
-    /// </summary>
-    public override ChannelTypeEnum[] SupportedChannelTypes()
-    {
-        return new[] { ChannelTypeEnum.TcpClient };
-    }
-
-    /// <summary>
     /// 先验证身份再建立通道。接收缓冲按本地分块限额预留，最多预留一个常规分块，以便直接分发完整帧。
     /// </summary>
+    /// <remarks>已释放实例在分配通道前拒绝连接；重复连接只拒绝本次请求，失败清理仅处理本次获准建立的连接。</remarks>
     public async ValueTask ConnectAsync(string endpointUrl, CancellationToken cancellationToken = default)
     {
         var endpoint = new Uri(endpointUrl, UriKind.Absolute);
@@ -263,37 +256,43 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         await _connectionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var lifetime = GetConnectionLifetime();
             if (Channel != null)
                 throw new InvalidOperationException("This client already owns a transport; create a new client for another connection.");
-            ConfigureConnectionSecurity(endpoint);
-            _options = new ChannelOptions
+            try
             {
-                ChannelType = ChannelTypeEnum.TcpClient,
-                RemoteUrl = $"tcp://{endpoint.Host}:{endpoint.Port}",
-                ConnectTimeout = OperationTimeout
-            };
-            var channel = (TcpClientChannel)await CreateChannelAsync(_options.Config, _options).ConfigureAwait(false);
-            var transport = _options.Config.GetTransportOption();
-            transport.BufferOnDemand = false;
-            transport.MaxBufferSize = Math.Min(transport.MaxBufferSize, MaximumChunkLength);
-            transport.MinBufferSize = Math.Min(transport.MaxBufferSize, DefaultMaximumChunkLength);
-            transport.ReceivePipeOptions = WithInlinePipeReader(transport.ReceivePipeOptions);
-            transport.SendPipeOptions = WithInlinePipeReader(transport.SendPipeOptions);
-            InitChannel(new ChannelObject(channel));
-            await channel.SetupAsync(_options.Config).ConfigureAwait(false);
-            Endpoint = endpoint;
-            await channel.ConnectAsync(cancellationToken).ConfigureAwait(false);
-            await EstablishChannelAsync(channel, cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-            if (Channel != null)
-                await Channel.CloseAsync("UA connection establishment failed.", CancellationToken.None).ConfigureAwait(false);
-            _identity?.Dispose();
-            _identity = null;
-            _serverIdentity?.Dispose();
-            _serverIdentity = null;
-            throw;
+                using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime);
+                ConfigureConnectionSecurity(endpoint);
+                startup.Token.ThrowIfCancellationRequested();
+                _options = new ChannelOptions
+                {
+                    ChannelType = ChannelTypeEnum.TcpClient,
+                    RemoteUrl = $"tcp://{endpoint.Host}:{endpoint.Port}",
+                    ConnectTimeout = OperationTimeout
+                };
+                var channel = (TcpClientChannel)CreateChannel(_options);
+                var transport = _options.Config.GetTransportOption();
+                transport.BufferOnDemand = false;
+                transport.MaxBufferSize = Math.Min(transport.MaxBufferSize, MaximumChunkLength);
+                transport.MinBufferSize = Math.Min(transport.MaxBufferSize, DefaultMaximumChunkLength);
+                transport.ReceivePipeOptions = WithInlinePipeReader(transport.ReceivePipeOptions);
+                transport.SendPipeOptions = WithInlinePipeReader(transport.SendPipeOptions);
+                InitChannel(channel);
+                await channel.SetupAsync(_options.Config).ConfigureAwait(false);
+                Endpoint = endpoint;
+                await channel.ConnectAsync(startup.Token).ConfigureAwait(false);
+                await EstablishChannelAsync(channel, startup.Token).ConfigureAwait(false);
+            }
+            catch
+            {
+                if (Channel != null)
+                    await Channel.CloseAsync("UA connection establishment failed.", CancellationToken.None).ConfigureAwait(false);
+                _identity?.Dispose();
+                _identity = null;
+                _serverIdentity?.Dispose();
+                _serverIdentity = null;
+                throw;
+            }
         }
         finally
         {
@@ -301,7 +300,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         }
     }
 
-    /// <summary>让已有读任务随管道提交继续处理帧，保留 Foundation 的背压水位、池和写端调度。</summary>
+    /// <summary>让已有读任务随管道提交继续处理帧，保留背压水位、内存池和写端调度。</summary>
     private static PipeOptions WithInlinePipeReader(PipeOptions options) =>
         new(options.Pool, PipeScheduler.Inline, options.WriterScheduler, options.PauseWriterThreshold,
             options.ResumeWriterThreshold, options.MinimumSegmentSize, options.UseSynchronizationContext);
@@ -309,6 +308,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     /// <summary>
     /// 在已启动的反向监听器登记精确服务器身份，接纳后复用正常HEL/OPN；不会主动连接业务端点。
     /// </summary>
+    /// <remarks>重复连接只拒绝本次请求，保留已有通道及其会话身份。</remarks>
     public async ValueTask ConnectReverseAsync(UaReverseConnectListener listener, string endpointUrl, string serverApplicationUri,
         CancellationToken cancellationToken = default)
     {
@@ -325,38 +325,36 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         await _connectionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var lifetime = GetConnectionLifetime();
             if (Channel != null)
                 throw new InvalidOperationException("This client already owns a transport; create a new client for another connection.");
-            CancellationToken lifetime;
-            lock (_sessionGate)
-            {
-                ObjectDisposedException.ThrowIf(_sessionDisposed, this);
-                lifetime = (_reverseConnectCancellation ??= new CancellationTokenSource()).Token;
-            }
-            ConfigureConnectionSecurity(endpoint);
-            _receiveChunkLength = Math.Min(_receiveChunkLength, listener.MaximumChunkLength);
-            Endpoint = endpoint;
-            using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime);
-            budget.CancelAfter(OperationTimeout);
             try
             {
-                var channel = await listener.WaitAsync(this, serverApplicationUri, endpoint, budget.Token).ConfigureAwait(false);
-                await EstablishChannelAsync(channel, budget.Token).ConfigureAwait(false);
+                ConfigureConnectionSecurity(endpoint);
+                _receiveChunkLength = Math.Min(_receiveChunkLength, listener.MaximumChunkLength);
+                Endpoint = endpoint;
+                using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime);
+                budget.CancelAfter(OperationTimeout);
+                try
+                {
+                    var channel = await listener.WaitAsync(this, serverApplicationUri, endpoint, budget.Token).ConfigureAwait(false);
+                    await EstablishChannelAsync(channel, budget.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && !lifetime.IsCancellationRequested)
+                {
+                    throw new UaException(UaStatusCodes.BadTimeout, "The reverse connection establishment deadline expired.");
+                }
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && !lifetime.IsCancellationRequested)
+            catch
             {
-                throw new UaException(UaStatusCodes.BadTimeout, "The reverse connection establishment deadline expired.");
+                if (Channel != null)
+                    await Channel.CloseAsync("UA reverse connection establishment failed.", CancellationToken.None).ConfigureAwait(false);
+                _identity?.Dispose();
+                _identity = null;
+                _serverIdentity?.Dispose();
+                _serverIdentity = null;
+                throw;
             }
-        }
-        catch
-        {
-            if (Channel != null)
-                await Channel.CloseAsync("UA reverse connection establishment failed.", CancellationToken.None).ConfigureAwait(false);
-            _identity?.Dispose();
-            _identity = null;
-            _serverIdentity?.Dispose();
-            _serverIdentity = null;
-            throw;
         }
         finally { _connectionGate.Release(); }
     }
@@ -370,14 +368,14 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         {
             ObjectDisposedException.ThrowIf(_sessionDisposed, this);
             if (Channel != null) throw new InvalidOperationException("The reverse client already owns a transport.");
-            InitChannel(new ChannelObject(channel));
+            InitChannel(channel);
         }
     }
 
     /// <summary>
     /// 监听器先收到已交接帧时直接交付本状态机，故障仍先记录在客户端再由监听器关闭底层通道。
     /// </summary>
-    internal async ValueTask ReceiveReverseFrameAsync(IClientChannel channel, UaTcpMessage message)
+    public async ValueTask ReceiveReverseFrameAsync(IClientChannel channel, UaTcpMessage message)
     {
         try
         {
@@ -388,7 +386,8 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     }
 
     /// <summary>由真实 WebSocket 通道交接唯一所有权，复用原 HEL/OPN、服务等待与会话状态机。</summary>
-    internal async ValueTask ConnectWebSocketAsync(Uri endpoint, IClientChannel channel,
+    /// <remarks>准入拒绝保留已有应用身份，未交接的候选通道由调用方释放。</remarks>
+    public async ValueTask ConnectWebSocketAsync(Uri endpoint, IClientChannel channel,
         Func<UaClient, Uri, CancellationToken, ValueTask> reconnectTransport, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(OperationTimeout, 1);
@@ -397,29 +396,44 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         await _connectionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            ObjectDisposedException.ThrowIf(_sessionDisposed, this);
+            var lifetime = GetConnectionLifetime();
             if (Channel != null) throw new InvalidOperationException("This client already owns a transport.");
-            ConfigureConnectionSecurity(endpoint);
-            InitChannel(new ChannelObject(channel));
-            Endpoint = endpoint;
-            await channel.ConnectAsync(cancellationToken).ConfigureAwait(false);
-            await EstablishChannelAsync(channel, cancellationToken).ConfigureAwait(false);
-            _reconnectTransport = reconnectTransport;
-        }
-        catch
-        {
-            await channel.CloseAsync("UA WebSocket establishment failed.", CancellationToken.None).ConfigureAwait(false);
-            _identity?.Dispose();
-            _identity = null;
-            _serverIdentity?.Dispose();
-            _serverIdentity = null;
-            throw;
+            try
+            {
+                using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime);
+                ConfigureConnectionSecurity(endpoint);
+                startup.Token.ThrowIfCancellationRequested();
+                InitChannel(channel);
+                Endpoint = endpoint;
+                await channel.ConnectAsync(startup.Token).ConfigureAwait(false);
+                await EstablishChannelAsync(channel, startup.Token).ConfigureAwait(false);
+                _reconnectTransport = reconnectTransport;
+            }
+            catch
+            {
+                await channel.CloseAsync("UA WebSocket establishment failed.", CancellationToken.None).ConfigureAwait(false);
+                _identity?.Dispose();
+                _identity = null;
+                _serverIdentity?.Dispose();
+                _serverIdentity = null;
+                throw;
+            }
         }
         finally { _connectionGate.Release(); }
     }
 
+    /// <summary>连接门内原子核对释放状态并取得生命周期令牌，释放者随后取消并等待本次初始化退出。</summary>
+    private CancellationToken GetConnectionLifetime()
+    {
+        lock (_sessionGate)
+        {
+            ObjectDisposedException.ThrowIf(_sessionDisposed, this);
+            return (_connectionCancellation ??= new CancellationTokenSource()).Token;
+        }
+    }
+
     /// <summary>真实外部承载关闭后退役本客户端认证代次，不通过虚假的 TCP 事件模拟断线。</summary>
-    internal ValueTask<bool> ExternalChannelStoppedAsync(IClientChannel channel) => ChannelStopped(channel, true);
+    public ValueTask<bool> ExternalChannelStoppedAsync(IClientChannel channel) => ChannelStopped(channel, true);
 
     /// <summary>
     /// 普通拨号和反向接纳使用相同的显式证书信任、端点主机及生成密码计划。
@@ -489,7 +503,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     }
 
     /// <summary>
-    /// 交换传输配额，ACK 从 Foundation 等待池取回，不建立第二套等待对象。
+    /// 交换传输配额，ACK 与服务响应共用连接等待池。
     /// </summary>
     private async ValueTask ExchangeHelloAsync(IClientChannel channel, CancellationToken cancellationToken)
     {
@@ -1303,7 +1317,8 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
             reader.EnsureEnd();
             if (fault.ResponseHeader.RequestHandle != requestHandle || (fault.ResponseHeader.ServiceResult & UaStatusCodeMasks.BadSeverity) == 0)
                 throw new UaException(UaStatusCodes.BadDecodingError, "UA ServiceFault has an invalid request handle or status.");
-            serviceError = new UaException(fault.ResponseHeader.ServiceResult, "UA server returned a ServiceFault.") { IsServiceResponse = true };
+            serviceError = new UaException(fault.ResponseHeader.ServiceResult,
+                $"UA server returned a ServiceFault (0x{fault.ResponseHeader.ServiceResult:X8}).") { IsServiceResponse = true };
             return default;
         }
         if (typeId.NumericIdentifier != UaServiceCatalog.ResponseEncodingId(requestEncodingId))
@@ -1331,7 +1346,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
     [SuppressMessage("Roslynator", "RCS1075:Avoid empty catch clause that catches System.Exception", Justification = "发送失败已记录为通道故障，关闭失败不能替换原始发送异常。")]
     private async ValueTask SendServiceAsync(IClientChannel channel, UaTcpMessageType type, uint requestId, ByteBlock bodyBuffer,
-        TGateway.AsyncWaitData<DeviceMessage> wait, long expires, bool completeMessage, CancellationToken cancellationToken)
+        TUtility.AsyncWaitLease<UaTcpMessage> wait, long expires, bool completeMessage, CancellationToken cancellationToken)
     {
         await WaitForRequestGateAsync(_sendGate, wait, expires, cancellationToken, channel.ClosedToken).ConfigureAwait(false);
         try
@@ -1399,7 +1414,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
 
     /// <summary>发送与开通排队共用原请求期限；无争用直接取得许可，仅真实等待时使用信号量的有界等待。</summary>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
-    private static async ValueTask WaitForRequestGateAsync(SemaphoreSlim gate, TGateway.AsyncWaitData<DeviceMessage> wait,
+    private static async ValueTask WaitForRequestGateAsync(SemaphoreSlim gate, TUtility.AsyncWaitLease<UaTcpMessage> wait,
         long expires, CancellationToken cancellationToken, CancellationToken closed)
     {
         var acquired = gate.Wait(0, cancellationToken);
@@ -1428,7 +1443,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     }
 
     /// <summary>发送前检查调用方取消、通道取消和请求期限，分别报告取消或超时。</summary>
-    private static void CheckRequestDeadline(TGateway.AsyncWaitData<DeviceMessage> wait, long expires, CancellationToken cancellationToken)
+    private static void CheckRequestDeadline(TUtility.AsyncWaitLease<UaTcpMessage> wait, long expires, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var status = wait.Status;
@@ -1562,7 +1577,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     }
 
     /// <summary>
-    /// 先发布真实故障，再取消 Foundation 等待者。
+    /// 先发布真实故障，再取消连接上的等待者。
     /// </summary>
     protected override void OnTransportFault(Exception exception)
     {
@@ -1631,34 +1646,35 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     }
 
     /// <summary>
-    /// 先退役会话再由 Foundation 注销和关闭，避免事件先解除时遗留认证及模型；随后释放独占资源。
+    /// 先退役会话并取消初始化，再关闭物理流和排空连接操作，最后释放独占资源。
     /// </summary>
     protected override async Task SafetyDisposeAsync(bool disposing)
     {
-        _metadataTexts.Dispose();
-        _nodeIdTexts.Dispose();
+        CancellationTokenSource? connectionCancellation;
         lock (_sessionGate)
         {
             _sessionDisposed = true;
+            connectionCancellation = _connectionCancellation;
             PublishSessionCore(null);
             _recovery?.Dispose();
             _recovery = null;
         }
-        var reverseCancellation = _reverseConnectCancellation;
-        if (reverseCancellation != null)
+        connectionCancellation?.Cancel();
+        await base.SafetyDisposeAsync(disposing).ConfigureAwait(false);
+        if (connectionCancellation != null)
         {
-            reverseCancellation.Cancel();
             await _connectionGate.WaitAsync().ConfigureAwait(false);
             _connectionGate.Release();
         }
-        await base.SafetyDisposeAsync(disposing).ConfigureAwait(false);
+        _metadataTexts.Dispose();
+        _nodeIdTexts.Dispose();
         if (Channel is IDisposable disposable)
             disposable.Dispose();
         _options?.Dispose();
         _secure?.Clear();
         _identity?.Dispose();
         _serverIdentity?.Dispose();
-        reverseCancellation?.Dispose();
+        connectionCancellation?.Dispose();
     }
 }
 

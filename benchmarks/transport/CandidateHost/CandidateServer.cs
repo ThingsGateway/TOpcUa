@@ -1,6 +1,11 @@
 using System;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
+
+using TOpcUa.Https;
+using TouchSocket.Core;
+using TouchSocket.Sockets;
 
 namespace TOpcUa.TransportBenchmarks;
 
@@ -13,8 +18,22 @@ internal sealed class CandidateServer : IAsyncDisposable
     /// <summary>历史归档仅在对应负载中创建，由本次服务器运行独占。</summary>
     private readonly UaMemoryHistoryStore? _history;
 
+    /// <summary>持久订阅使用独占磁盘存储，重建服务器前释放文件租约。</summary>
+    private readonly UaFileDurableSubscriptionStore? _durable;
+
     /// <summary>真实 TCP 服务器使用与自动基准相同的配额及业务模型。</summary>
     private readonly UaServer _server;
+
+    /// <summary>TLS 宿主借用本次证书，停机顺序先关闭网络再释放证书。</summary>
+    private UaHttpsService? _https;
+
+    /// <summary>WebSocket 插件拥有升级连接，关闭时排空所有通道。</summary>
+    private UaWebSocketEndpoint? _webSocket;
+
+    /// <summary>操作系统 TLS 私钥覆盖监听器的整个生命周期。</summary>
+    private X509Certificate2? _tlsCertificate;
+    /// <summary>HTTPS 握手只接受本轮固定的客户端叶，发现请求允许不携带证书。</summary>
+    private X509Certificate2? _tlsPeer;
 
     /// <summary>构造计量外的固定模型；部分初始化失败时回收已取得的资源。</summary>
     private CandidateServer(string workload, TransportSecurity security)
@@ -22,6 +41,8 @@ internal sealed class CandidateServer : IAsyncDisposable
         _identity = security.IsProtected ? new CandidateSecurity(security, true) : null;
         try
         {
+            _durable = PersistenceContract.IsWorkload(workload)
+                ? new UaFileDurableSubscriptionStore(System.IO.Path.Combine(PersistenceContract.DataRoot, "subscriptions.bin")) : null;
             _history = HistoryContract.IsWorkload(workload) ? new UaMemoryHistoryStore(new UaHistoryOptions
             {
                 MaximumNodes = 2,
@@ -30,8 +51,18 @@ internal sealed class CandidateServer : IAsyncDisposable
             }) : null;
             _server = new UaServer(TransportContract.ServerUri)
             {
+                MaximumSessions = TransportContract.SessionCapacity,
+                MaximumListenerClients = TransportContract.ChannelCapacity,
                 Security = _identity?.CreateServerOptions(),
+                UserNameValidator = security.Identity == "UserName" ? static (name, password) =>
+                    name == TransportSecurity.UserName && password.SequenceEqual(TransportSecurity.Password) : null,
+                UserCertificateAuthentication = _identity?.CreateUserAuthentication(),
                 HistoryStore = _history,
+                DurableSubscriptions = _durable == null ? null : new UaDurableSubscriptionOptions
+                {
+                    Store = _durable, MaximumLifetimeInHours = 24, CheckpointInterval = 1000,
+                    MaximumSnapshotBytes = 64 * 1024 * 1024
+                },
                 SubscriptionOptions = new UaSubscriptionOptions
                 {
                     MinimumInterval = (int)TransportContract.PublishingInterval,
@@ -47,6 +78,7 @@ internal sealed class CandidateServer : IAsyncDisposable
         }
         catch
         {
+            if (_durable != null) _durable.DisposeAsync().GetAwaiter().GetResult();
             _history?.Dispose();
             _identity?.Dispose();
             throw;
@@ -61,8 +93,40 @@ internal sealed class CandidateServer : IAsyncDisposable
         {
             instance._server.Diagnostics.Enabled = TransportContract.DiagnosticsEnabled;
             CandidateModel.Install(instance._server, workload);
+            if (FileSystemContract.RequiresMount(workload))
+                await instance._server.MountFileSystemAsync(new UaPhysicalFileSystemProvider(FileSystemContract.PrepareDirectory(), writable: true),
+                    new UaFileSystemOptions { Name = FileSystemContract.MountName, NamespaceUri = FileSystemContract.NamespaceUri }, cancellationToken);
             if (instance._history != null) CandidateHistoryModel.Install(instance._server, workload);
-            await instance._server.StartAsync(endpoint, cancellationToken).ConfigureAwait(false);
+            if (HostingContract.UsesTls)
+            {
+                instance._tlsCertificate = HostingContract.LoadCertificate(true, true);
+                instance._tlsPeer = HostingContract.LoadCertificate(false, false);
+                instance._https = new UaHttpsService(instance._tlsCertificate, (_, certificate, _, _) =>
+                    certificate == null || certificate.GetRawCertData().AsSpan().SequenceEqual(instance._tlsPeer.RawData));
+                var address = new Uri(endpoint);
+                var config = instance._https.CreateConfiguration(new IPHost(address.Host + ":" + address.Port));
+                if (address.Scheme is "wss" or "opc.wss")
+                {
+                    instance._webSocket = await UaWebSocketEndpoint.CreateAsync(instance._server, endpoint,
+                        cancellationToken: cancellationToken);
+                    config.ConfigurePlugins(plugins => plugins.Add(instance._webSocket));
+                }
+                else
+                {
+                    var transport = await instance._server.CreateHttpsTransportAsync(endpoint, cancellationToken: cancellationToken);
+                    config.ConfigurePlugins(plugins => plugins.Add(new UaHttpsEndpoint(transport)));
+                }
+                await instance._https.SetupAsync(config);
+                await instance._https.StartAsync(cancellationToken);
+            }
+            else await instance._server.StartAsync(endpoint, cancellationToken).ConfigureAwait(false);
+            if (workload is "ReverseConnect" or "ReverseConnectRecovery")
+                for (var clientIndex = 0; clientIndex < FanoutContract.ClientCount; clientIndex++)
+                instance._server.AddReverseConnection(new UaReverseConnectOptions
+                {
+                    ListenerUrl = ChannelContract.ReverseEndpoint(clientIndex), ReconnectInterval = 100,
+                    InitialRetryDelay = 100, MaximumRetryDelay = 1000
+                });
             return instance;
         }
         catch
@@ -75,11 +139,33 @@ internal sealed class CandidateServer : IAsyncDisposable
     /// <summary>先关闭协议连接，再释放地址空间借用的历史和证书。</summary>
     public async ValueTask DisposeAsync()
     {
-        try { await _server.DisposeAsync().ConfigureAwait(false); }
+        try
+        {
+            try
+            {
+                if (_https != null)
+                {
+                    using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    var result = await _https.StopAsync(cleanup.Token);
+                    if (!result.IsSuccess) throw new InvalidOperationException("The TLS transport host failed to stop: " + result.Message);
+                }
+            }
+            finally
+            {
+                try { if (_webSocket != null) await _webSocket.DisposeAsync(); }
+                finally { _https?.Dispose(); await _server.DisposeAsync().ConfigureAwait(false); }
+            }
+        }
         finally
         {
-            _history?.Dispose();
-            _identity?.Dispose();
+            try { if (_durable != null) await _durable.DisposeAsync().ConfigureAwait(false); }
+            finally
+            {
+                _history?.Dispose();
+                _identity?.Dispose();
+                _tlsPeer?.Dispose();
+                _tlsCertificate?.Dispose();
+            }
         }
     }
 }

@@ -63,13 +63,13 @@ public sealed class HttpsApplicationTlsTests
         {
             var uri = new Uri(app.Address, "/ua/mutual");
             endpoint = new(await server.CreateHttpsTransportAsync(uri.AbsoluteUri, new() { RequireClientCertificate = true }, budget.Token));
-            using var missingHttp = new HttpClient(Handler(uri, nativeClient, serverCertificate));
+            using var missingHttp = new HttpsTestClient(Handler(uri, nativeClient, serverCertificate));
             await using var missing = new UaHttpsTransport(uri, missingHttp, new() { SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256 });
             var discovered = (await missing.GetEndpointsAsync(new(), budget.Token)).Endpoints!.Single();
             Assert.That(discovered.SecurityMode, Is.EqualTo(mode));
             var denied = await Assert.ThrowsAsync<UaException>(async () => await missing.CreateSessionAsync(new(), budget.Token));
             Assert.That(denied!.StatusCode, Is.EqualTo(UaStatusCodes.BadCertificateInvalid));
-            using var http = new HttpClient(Handler(uri, nativeClient, serverCertificate, clientCertificate)) { Timeout = Timeout.InfiniteTimeSpan };
+            using var http = new HttpsTestClient(Handler(uri, nativeClient, serverCertificate, clientCertificate)) { Timeout = Timeout.InfiniteTimeSpan };
             await using var client = new UaHttpsClient(uri, http, new()
             {
                 ApplicationUri = SecurityHandshakeFixture.ClientUri,
@@ -81,7 +81,7 @@ public sealed class HttpsApplicationTlsTests
             await client.OpenSessionAsync(budget.Token);
             var read = new ReadRequest { NodesToRead = new[] { new ReadValueId { NodeId = valueId, AttributeId = UaAttributeIds.Value } } };
             Assert.That(HttpsClientTests.Value(await client.ReadAsync(read, budget.Token)), Is.EqualTo(73));
-            using var otherHttp = new HttpClient(Handler(uri, nativeClient, serverCertificate, otherCertificate));
+            using var otherHttp = new HttpsTestClient(Handler(uri, nativeClient, serverCertificate, otherCertificate));
             await using var stolen = new UaHttpsTransport(uri, otherHttp, new() { SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256,
                 AuthenticationToken = client.AuthenticationToken });
             var theft = await Assert.ThrowsAsync<UaException>(async () => await stolen.ReadAsync(read, budget.Token));
@@ -111,7 +111,7 @@ public sealed class HttpsApplicationTlsTests
 
     /// <summary>两种真实网络实现分别验证池复用与新连接，均精确信任服务器叶且保留平台主机名检查。</summary>
     private static HttpMessageHandler Handler(Uri endpoint, bool nativeClient, X509Certificate2 server, X509Certificate2? client = null)
-        => nativeClient ? new UaTouchSocketHttpHandler(endpoint, new() { TrustedRoot = server, ClientCertificate = client, MaximumConnections = 1 }) : new SocketsHttpHandler
+        => nativeClient ? new HttpsPoolMessageHandler(new UaHttpsConnectionPool(endpoint, new() { TrustedRoot = server, ClientCertificate = client, MaximumConnections = 1 })) : new SocketsHttpHandler
     {
         UseProxy = false, AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.Zero,
         SslOptions = new() { ClientCertificates = client == null ? null : new X509CertificateCollection { client },

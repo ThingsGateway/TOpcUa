@@ -337,7 +337,7 @@ public sealed class UserTokenGroupTests
         await using var fixture = new HttpsCertificateUserFixture();
         var configuration = fixture.Server.Server.EnableServerConfiguration(new() { EnableUserTokenGroup = true });
         var original = configuration.UserTokenTrustList!.Read(); await fixture.StartAsync();
-        using var http = new HttpClient(new HttpsBinaryHandler(fixture.Server.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(fixture.Server.SendAsync));
         await using var client = new UaHttpsClient(HttpsCertificateUserFixture.Endpoint, http, fixture.Options());
         var token = fixture.Server.Budget.Token; await client.OpenSessionAsync(token); var session = client.AuthenticationToken;
         configuration.UserTokenTrustList.Update(new() { SpecifiedLists = (uint)TrustListMasks.All }); configuration.ApplyChanges();

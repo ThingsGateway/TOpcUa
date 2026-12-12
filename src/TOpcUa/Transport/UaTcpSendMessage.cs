@@ -5,9 +5,9 @@ using TouchSocket.Core;
 namespace TOpcUa;
 
 /// <summary>
-/// 将完整 UA 分块交给 Foundation 发送队列，调用方在发送完成前保持字节稳定。
+/// 将完整 UA 分块交给真实发送队列，调用方在发送完成前保持字节稳定。
 /// </summary>
-internal sealed class UaTcpSendMessage : SendMessage
+internal sealed class UaTcpSendMessage : IRequestInfo
 {
     /// <summary>
     /// 仅借用本次发送已经固定的字节，不承担外部池归还责任。
@@ -15,7 +15,7 @@ internal sealed class UaTcpSendMessage : SendMessage
     private ReadOnlyMemory<byte> _frame;
 
     /// <summary>
-    /// Foundation发送池通过无参构造创建空闲载体，负载在借出后单独绑定。
+    /// 发送池创建空闲载体，负载在借出后单独绑定。
     /// </summary>
     public UaTcpSendMessage()
     {
@@ -25,22 +25,22 @@ internal sealed class UaTcpSendMessage : SendMessage
     internal void SetFrame(ReadOnlyMemory<byte> frame) => _frame = frame;
 
     /// <summary>
-    /// Foundation 为构包预留的字节数。
+    /// 最终缓冲需要预留的分块字节数。
     /// </summary>
-    public override int MaxLength => _frame.Length;
+    public int MaxLength => _frame.Length;
 
     /// <summary>
     /// 清除负载引用，避免对象长期持有大消息。
     /// </summary>
-    public override void Reset()
+    public void Reset()
     {
         _frame = ReadOnlyMemory<byte>.Empty;
     }
 
     /// <summary>
-    /// 向 Foundation 提供的最终缓冲写入，不增加协议外层封装。
+    /// 向最终发送缓冲写入完整分块。
     /// </summary>
-    public override void Build<TWriter>(ref TWriter writer)
+    public void Build<TWriter>(ref TWriter writer) where TWriter : IBytesWriter
     {
         writer.Write(_frame.Span);
     }

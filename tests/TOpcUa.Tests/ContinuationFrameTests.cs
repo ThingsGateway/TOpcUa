@@ -619,7 +619,7 @@ public sealed class ContinuationFrameTests
     public void AbandonedWaitLeaseReleasesBodyAndPreservesObservedFrame()
     {
         const int frameLength = 128;
-        using var pool = new TGateway.WaitHandlePool<DeviceMessage>();
+        using var pool = new TUtility.AsyncWaitPool<UaTcpMessage>();
         using var adapter = new UaTcpDataHandleAdapter(frameLength);
         var wire = Frame((byte)'F', frameLength);
         var message = Parse(adapter, wire);
@@ -641,7 +641,7 @@ public sealed class ContinuationFrameTests
     public void WaitLeaseOwnsOnlyItsDecodedResponse(bool delivered)
     {
         const int frameLength = 128;
-        using var pool = new TGateway.WaitHandlePool<DeviceMessage>();
+        using var pool = new TUtility.AsyncWaitPool<UaTcpMessage>();
         var wire = Frame((byte)'F', frameLength);
         var lease = pool.GetWaitDataAsync(out var sign);
         using var message = new UaTcpMessage(UaTcpHeader.Read(wire, frameLength), wire) { Sign = sign };

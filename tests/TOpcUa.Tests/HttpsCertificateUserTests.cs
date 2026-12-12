@@ -62,7 +62,7 @@ public sealed class HttpsCertificateUserTests
                 return response;
             }
         };
-        using var http = new HttpClient(new HttpsBinaryHandler(async (message, token) =>
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(async (message, token) =>
         {
             Assert.That(message.Content!.Headers.Contains(UaHttpsServerTransport.SecurityPolicyHeader), Is.False);
             return await probe.SendAsync(message, token);
@@ -116,7 +116,7 @@ public sealed class HttpsCertificateUserTests
                 return response;
             }
         };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(HttpsCertificateUserFixture.Endpoint, http, fixture.Options());
         await client.OpenSessionAsync(fixture.Server.Budget.Token);
         var original = client.AuthenticationToken;
@@ -143,7 +143,7 @@ public sealed class HttpsCertificateUserTests
         await using var fixture = new HttpsCertificateUserFixture(UaSecurityPolicies.ECC_nistP384_AesGcm);
         await fixture.StartAsync();
         var probe = new HttpsSessionProbe(fixture.Server);
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(HttpsCertificateUserFixture.Endpoint, http, fixture.Options());
         await client.OpenSessionAsync(fixture.Server.Budget.Token);
         var original = client.AuthenticationToken;
@@ -177,7 +177,7 @@ public sealed class HttpsCertificateUserTests
             if (invalid == "mode") endpoint.SecurityMode = MessageSecurityMode.SignAndEncrypt;
             return new GetEndpointsResponse { ResponseHeader = discovery.ResponseHeader, Endpoints = discovery.Endpoints };
         } };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(HttpsCertificateUserFixture.Endpoint, http, fixture.Options());
         var rejected = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(fixture.Server.Budget.Token));
         Assert.That(rejected!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecurityPolicyRejected));

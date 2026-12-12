@@ -58,7 +58,7 @@ internal static class UaXmlProtocolEmitter
     internal static string EmitEncodingIds(ProtocolModel model)
     {
         var builder = new StringBuilder("#nullable enable\nnamespace TOpcUa.Protocol;\n\n/// <summary>\n/// 冻结标准声明中的默认 XML 编码身份，不从 Binary 编号推测。\n/// </summary>\npublic static class UaXmlEncodingIds\n{\n");
-        foreach (var type in model.Types.Where(type => type.XmlId != 0))
+        foreach (var type in model.Types.Where(static type => type.XmlId != 0))
             builder.Append("    /// <summary>\n    /// ").Append(type.Name).Append("的默认 XML 编码节点。\n    /// </summary>\n")
                 .Append("    public static readonly UaNodeId ").Append(type.Name).Append(" = new(").Append(type.XmlId).Append("u);\n\n");
         return builder.Append("}\n").ToString();
@@ -73,7 +73,7 @@ internal static class UaXmlProtocolEmitter
         foreach (var type in model.Types)
         {
             var fields = model.Fields(type);
-            var optional = fields.Where(field => field.IsOptional).ToArray();
+            var optional = fields.Where(static field => field.IsOptional).ToArray();
             var controlField = type.Kind == "Union" ? "SwitchField" : optional.Length != 0 ? "EncodingMask" : null;
             builder.Append("    /// <summary>\n    /// 编码").Append(type.Name).Append("，包装名称由声明字段决定，null 与空结构分别保留。\n    /// </summary>\n")
                 .Append("    public static void Write").Append(type.Name).Append("(UaXmlWriter writer, string name, ").Append(type.Name)
@@ -155,21 +155,21 @@ internal static class UaXmlProtocolEmitter
         builder.Append("            _ => throw new UaException(UaStatusCodes.BadDecodingError, \"The XML message type is not registered.\")\n        };\n    }\n\n")
             .Append("    /// <summary>\n    /// XML 编码节点来自冻结声明，不假设与 Binary 编号相邻。\n    /// </summary>\n")
             .Append("    internal static uint XmlEncodingForBinary(uint binaryId) => binaryId switch\n    {\n");
-        foreach (var type in model.Types.Where(type => type.XmlId != 0))
+        foreach (var type in model.Types.Where(static type => type.XmlId != 0))
             builder.Append("        ").Append(type.BinaryId).Append("u => ").Append(type.XmlId).Append("u,\n");
         if (model.DataTypeIds.ContainsKey("Decimal"))
             builder.Append("        UaDataTypeIds.Decimal => UaDataTypeIds.Decimal,\n");
         builder.Append("        _ => 0\n    };\n\n")
             .Append("    /// <summary>\n    /// XML 编码节点独立映射到数据类型，地址空间声明校验不能误用 Binary 编号表。\n    /// </summary>\n")
             .Append("    public static uint DataTypeForXmlEncoding(uint xmlId) => xmlId switch\n    {\n");
-        foreach (var type in model.Types.Where(type => type.XmlId != 0))
+        foreach (var type in model.Types.Where(static type => type.XmlId != 0))
             builder.Append("        ").Append(type.XmlId).Append("u => ").Append(type.DataTypeId).Append("u,\n");
         if (model.DataTypeIds.ContainsKey("Decimal"))
             builder.Append("        UaDataTypeIds.Decimal => UaDataTypeIds.Decimal,\n");
         builder.Append("        _ => 0\n    };\n\n")
             .Append("    /// <summary>\n    /// 已知 XML 扩展正文使用准确根名称解码，未知节点交给外层保留原文。\n    /// </summary>\n")
             .Append("    internal static IUaEncodable? ReadExtensionBody(UaXmlReader reader, uint xmlId) => xmlId switch\n    {\n");
-        foreach (var type in model.Types.Where(type => type.XmlId != 0))
+        foreach (var type in model.Types.Where(static type => type.XmlId != 0))
             builder.Append("        ").Append(type.XmlId).Append("u => Read").Append(type.Name).Append("(reader, \"").Append(type.Name).Append("\"),\n");
         if (model.DataTypeIds.ContainsKey("Decimal"))
             builder.Append("        UaDataTypeIds.Decimal => UaDecimalCodec.ReadXml(reader),\n");
@@ -180,7 +180,7 @@ internal static class UaXmlProtocolEmitter
             builder.Append("\n    /// <summary>\n    /// 枚举").Append(enumeration.Name).Append("使用声明符号和完整整数宽度，未知值只写数值。\n    /// </summary>\n")
                 .Append("    private static void WriteEnum").Append(enumeration.Name).Append("(UaXmlWriter writer, string name, ").Append(enumeration.Name).Append(" value)\n    {\n")
                 .Append("        writer.WriteEnumeration(name, ((").Append(clr).Append(")value).ToString(CultureInfo.InvariantCulture), value switch\n        {\n");
-            foreach (var member in enumeration.Values.GroupBy(value => value.Number).Select(group => group.First()))
+            foreach (var member in enumeration.Values.GroupBy(static value => value.Number).Select(static group => group.First()))
                 builder.Append("            ").Append(enumeration.Name).Append('.').Append(member.Name).Append(" => \"").Append(member.Name).Append("\",\n");
             builder.Append("            _ => null\n        });\n    }\n\n")
                 .Append("    /// <summary>\n    /// 枚举").Append(enumeration.Name).Append("先去掉符号提示，再按准确整数宽度拒绝溢出。\n    /// </summary>\n")
@@ -227,14 +227,14 @@ internal static class UaXmlProtocolEmitter
                 .Append(UaProtocolGenerator.IsInlineScalar(item.Key) ? "UaVariant.From" + item.Key + "(" : "new UaVariant(UaBuiltInType." + item.Key + ", ")
                 .Append("reader.Read").Append(item.Key).Append("(\"").Append(item.Key).Append("\")),\n");
         }
-        foreach (var item in UaProtocolGenerator.BuiltIns.Where(item => item.Key != "DiagnosticInfo"))
+        foreach (var item in UaProtocolGenerator.BuiltIns.Where(static item => item.Key != "DiagnosticInfo"))
             builder.Append("            \"ListOf").Append(item.Key).Append("\" => new UaVariant(UaBuiltInType.").Append(item.Key)
                 .Append(", reader.ReadArray(\"ListOf").Append(item.Key).Append("\", static reader => reader.Read").Append(item.Key).Append("(\"").Append(item.Key).Append("\")), true),\n");
         builder.Append("            _ => throw new UaException(UaStatusCodes.BadDecodingError, \"The XML Variant type is invalid.\")\n        };\n    }\n\n")
             .Append("    /// <summary>\n    /// Matrix.Elements 已进入包装，首元素确定静态数组读取器，后续每项仍校验同一完整名称。\n    /// </summary>\n")
             .Append("    internal static UaVariant ReadArrayContents(UaXmlReader reader, string elementName)\n    {\n        if (reader.NamespaceUri != UaXmlNames.TypesNamespace)\n")
             .Append("            throw new UaException(UaStatusCodes.BadDecodingError, \"The XML matrix element namespace is invalid.\");\n        return elementName switch\n        {\n");
-        foreach (var item in UaProtocolGenerator.BuiltIns.Where(item => item.Key != "DiagnosticInfo"))
+        foreach (var item in UaProtocolGenerator.BuiltIns.Where(static item => item.Key != "DiagnosticInfo"))
             builder.Append("            \"").Append(item.Key).Append("\" => new UaVariant(UaBuiltInType.").Append(item.Key)
                 .Append(", reader.ReadArrayContents(static reader => reader.Read").Append(item.Key).Append("(\"").Append(item.Key).Append("\")), true),\n");
         builder.Append("            _ => throw new UaException(UaStatusCodes.BadDecodingError, \"The XML matrix element type is invalid.\")\n        };\n    }\n");
@@ -249,32 +249,38 @@ internal static class UaXmlProtocolEmitter
     {
         builder.Append("\n    /// <summary>\n    /// 根据声明存储直接写入命名业务字段，枚举符号来自固定描述器。\n    /// </summary>\n")
             .Append("    internal static void WriteField(UaXmlWriter writer, string name, object? value, UaBuiltInType storage, bool isArray, int rank, string namespaceUri, UaTypeDescriptor? enumeration = null)\n    {\n")
-            .Append("        var elementName = enumeration?.Name ?? storage.ToString();\n        var elementNamespace = enumeration?.XmlNamespaceUri ?? UaXmlNames.TypesNamespace;\n")
-            .Append("        switch (storage)\n        {\n");
+            .Append("        if (rank > 1 || isArray)\n        {\n            var elementName = enumeration?.Name ?? storage.ToString();\n            var elementNamespace = enumeration?.XmlNamespaceUri ?? UaXmlNames.TypesNamespace;\n            var elementType = enumeration;\n")
+            .Append("            switch (storage)\n            {\n");
         foreach (var item in UaProtocolGenerator.BuiltIns)
         {
             var key = item.Key;
             var clr = item.Value.ClrType;
-            builder.Append("            case UaBuiltInType.").Append(key).Append(":\n")
-                .Append("                if (rank > 1) writer.WriteMatrix<").Append(clr).Append(">(name, (UaMatrix?)value, rank, (writer, item) => WriteField")
-                .Append(key).Append("(writer, elementName, item, elementNamespace, enumeration), namespaceUri);\n")
-                .Append("                else if (isArray) writer.WriteArray(name, (").Append(clr).Append("[]?)value, (writer, item) => WriteField")
-                .Append(key).Append("(writer, elementName, item, elementNamespace, enumeration), namespaceUri);\n")
-                .Append("                else WriteField").Append(key).Append("(writer, name, (").Append(clr).Append(")value!, namespaceUri, enumeration);\n                return;\n");
+            builder.Append("                case UaBuiltInType.").Append(key).Append(":\n")
+                .Append("                    if (rank > 1) writer.WriteMatrix<").Append(clr).Append(">(name, (UaMatrix?)value, rank, (writer, item) => WriteField")
+                .Append(key).Append("(writer, elementName, item, elementNamespace, elementType), namespaceUri);\n")
+                .Append("                    else writer.WriteArray(name, (").Append(clr).Append("[]?)value, (writer, item) => WriteField")
+                .Append(key).Append("(writer, elementName, item, elementNamespace, elementType), namespaceUri);\n                    return;\n");
         }
+        builder.Append("                default: throw new UaException(UaStatusCodes.BadTypeMismatch, \"The XML field storage is invalid.\");\n            }\n        }\n        switch (storage)\n        {\n");
+        foreach (var item in UaProtocolGenerator.BuiltIns)
+            builder.Append("            case UaBuiltInType.").Append(item.Key).Append(": WriteField").Append(item.Key)
+                .Append("(writer, name, (").Append(item.Value.ClrType).Append(")value!, namespaceUri, enumeration); return;\n");
         builder.Append("            default: throw new UaException(UaStatusCodes.BadTypeMismatch, \"The XML field storage is invalid.\");\n        }\n    }\n\n")
             .Append("    /// <summary>\n    /// 声明类型决定数组和矩阵元素，不从首元素文本推测 CLR 类型。\n    /// </summary>\n")
             .Append("    internal static object? ReadField(UaXmlReader reader, string name, UaBuiltInType storage, bool isArray, int rank, string namespaceUri, UaTypeDescriptor? enumeration = null)\n    {\n")
-            .Append("        var elementName = enumeration?.Name ?? storage.ToString();\n        var elementNamespace = enumeration?.XmlNamespaceUri ?? UaXmlNames.TypesNamespace;\n")
-            .Append("        return storage switch\n        {\n");
+            .Append("        if (rank > 1 || isArray)\n        {\n            var elementName = enumeration?.Name ?? storage.ToString();\n            var elementNamespace = enumeration?.XmlNamespaceUri ?? UaXmlNames.TypesNamespace;\n            var elementType = enumeration;\n")
+            .Append("            return storage switch\n            {\n");
         foreach (var item in UaProtocolGenerator.BuiltIns)
         {
-            builder.Append("            UaBuiltInType.").Append(item.Key).Append(" => rank > 1 ? reader.ReadMatrix<").Append(item.Value.ClrType)
-                .Append(">(name, rank, reader => ReadField").Append(item.Key).Append("(reader, elementName, elementNamespace, enumeration), namespaceUri)\n")
-                .Append("                : isArray ? reader.ReadArray(name, reader => ReadField").Append(item.Key)
-                .Append("(reader, elementName, elementNamespace, enumeration), namespaceUri)\n")
-                .Append("                : (object?)ReadField").Append(item.Key).Append("(reader, name, namespaceUri, enumeration),\n");
+            builder.Append("                UaBuiltInType.").Append(item.Key).Append(" => rank > 1 ? reader.ReadMatrix<").Append(item.Value.ClrType)
+                .Append(">(name, rank, reader => ReadField").Append(item.Key).Append("(reader, elementName, elementNamespace, elementType), namespaceUri)\n")
+                .Append("                    : reader.ReadArray(name, reader => ReadField").Append(item.Key)
+                .Append("(reader, elementName, elementNamespace, elementType), namespaceUri),\n");
         }
+        builder.Append("                _ => throw new UaException(UaStatusCodes.BadTypeMismatch, \"The XML field storage is invalid.\")\n            };\n        }\n        return storage switch\n        {\n");
+        foreach (var item in UaProtocolGenerator.BuiltIns)
+            builder.Append("            UaBuiltInType.").Append(item.Key).Append(" => (object?)ReadField").Append(item.Key)
+                .Append("(reader, name, namespaceUri, enumeration),\n");
         builder.Append("            _ => throw new UaException(UaStatusCodes.BadTypeMismatch, \"The XML field storage is invalid.\")\n        };\n    }\n\n")
             .Append("    /// <summary>\n    /// 全宽整数以 decimal 精确比较枚举元数据，不把 UInt64 最高位截断为有符号值。\n    /// </summary>\n")
             .Append("    private static string? EnumSymbol(UaTypeDescriptor descriptor, decimal value)\n    {\n")

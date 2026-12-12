@@ -50,14 +50,14 @@ public sealed class HttpsCertificateUserTlsTests
             var uri = new Uri(app.Address, "/ua/certificate-user");
             endpoint = new(await fixture.Server.Server.CreateHttpsTransportAsync(uri.AbsoluteUri,
                 new() { UserCertificateSecurityPolicyUri = policy }, budget.Token));
-            using (var wrongHttp = new HttpClient(Handler(unrelated)))
+            using (var wrongHttp = new HttpsTestClient(Handler(unrelated)))
             {
                 await using var wrong = new UaHttpsClient(uri, wrongHttp, fixture.Options());
                 var rejected = await Assert.ThrowsAsync<UaException>(async () => await wrong.OpenSessionAsync(budget.Token));
                 Assert.That(rejected!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecurityChecksFailed));
                 Assert.That(wrong.AuthenticationToken.IsNull, Is.True); Assert.That(requests, Is.Zero); Assert.That(fixture.UserCalls, Is.Zero);
             }
-            using var http = new HttpClient(Handler(root)) { Timeout = Timeout.InfiniteTimeSpan };
+            using var http = new HttpsTestClient(Handler(root)) { Timeout = Timeout.InfiniteTimeSpan };
             await using var client = new UaHttpsClient(uri, http, fixture.Options());
             await client.OpenSessionAsync(budget.Token);
             var original = client.AuthenticationToken; var session = client.SessionId; var captured = client.CaptureSession();

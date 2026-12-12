@@ -49,8 +49,8 @@ public sealed class UaServerConfigurationGenerator : IIncrementalGenerator
     /// <summary>对应AdditionalFile的重复、删除和替换均触发一次完整增量计算。</summary>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var inputs = context.AdditionalTextsProvider.Where(file => string.Equals(Path.GetFileName(file.Path), "ServerConfiguration.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect();
+        var inputs = context.AdditionalTextsProvider.Where(static file => string.Equals(Path.GetFileName(file.Path), "ServerConfiguration.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect();
         context.RegisterSourceOutput(inputs, static (output, inputs) => Generate(output, inputs));
     }
 
@@ -68,9 +68,9 @@ public sealed class UaServerConfigurationGenerator : IIncrementalGenerator
             var fields = root.Elements("Field").ToArray(); var methods = root.Elements("Method").ToArray(); var identifiers = root.Elements("Identifier").ToArray();
             var diagnostics = root.Elements("Diagnostics").ToArray(); var groupRejected = root.Elements("GroupRejected").ToArray();
             if (fields.Length != Fields.Length || methods.Length != Methods.Length
-                || !diagnostics.Select(item => item.Attribute("Name")?.Value).SequenceEqual(new[] { "Type", "Declaration", "Instance" })
-                || !identifiers.Select(item => item.Attribute("Name")?.Value).SequenceEqual(Identifiers)
-                || !groupRejected.Select(item => item.Attribute("Name")?.Value).SequenceEqual(new[] { "Group", "Folder", "Declaration", "Instance", "UserFolder", "UserDeclaration", "UserInstance", "HttpsFolder", "HttpsDeclaration", "HttpsInstance" })
+                || !diagnostics.Select(static item => item.Attribute("Name")?.Value).SequenceEqual(new[] { "Type", "Declaration", "Instance" })
+                || !identifiers.Select(static item => item.Attribute("Name")?.Value).SequenceEqual(Identifiers)
+                || !groupRejected.Select(static item => item.Attribute("Name")?.Value).SequenceEqual(new[] { "Group", "Folder", "Declaration", "Instance", "UserFolder", "UserDeclaration", "UserInstance", "HttpsFolder", "HttpsDeclaration", "HttpsInstance" })
                 || root.Elements().Count() != fields.Length + methods.Length + identifiers.Length + diagnostics.Length + groupRejected.Length)
                 throw new InvalidOperationException("The server configuration declaration is incomplete.");
             const string prefix = "#nullable enable\nusing System;\nusing System.Threading;\nusing System.Threading.Tasks;\nusing TOpcUa.Protocol;\nnamespace TOpcUa;\n\n";
@@ -194,10 +194,10 @@ public sealed class UaServerConfigurationGenerator : IIncrementalGenerator
         var returnType = results.Length == 0 ? string.Empty : results.Length == 2 ? "UaConfiguredCertificates" : Clr(results[0], false);
         output.Append("    /// <summary>执行标准").Append(name).Append("，仅发送一次并完整校验响应。</summary>\n    public async ValueTask")
             .Append(returnType.Length == 0 ? string.Empty : "<" + returnType + ">").Append(' ').Append(name).Append("Async(");
-        var parameters = inputs.Select(input => Clr(input, true) + " " + Parameter(input)).ToList(); parameters.Add("CancellationToken cancellationToken = default");
+        var parameters = inputs.Select(static input => Clr(input, true) + " " + Parameter(input)).ToList(); parameters.Add("CancellationToken cancellationToken = default");
         output.Append(string.Join(", ", parameters)).Append(")\n    {\n        ").Append(results.Length == 0 ? string.Empty : "var outputs = ")
             .Append("await CallAsync(UaServerConfigurationDeclarations.Methods[").Append(index.ToString(CultureInfo.InvariantCulture)).Append("], new UaVariant[] { ");
-        output.Append(string.Join(", ", inputs.Select(input => "new UaVariant(UaBuiltInType." + input.Attribute("Type")!.Value + ", " + Parameter(input)
+        output.Append(string.Join(", ", inputs.Select(static input => "new UaVariant(UaBuiltInType." + input.Attribute("Type")!.Value + ", " + Parameter(input)
             + (input.Attribute("Array")!.Value == "true" ? ", true" : string.Empty) + ")"))).Append(" }, cancellationToken).ConfigureAwait(false);\n");
         if (results.Length == 2) output.Append("        var types = (UaNodeId[]?)outputs[0].Value ?? Array.Empty<UaNodeId>();\n        var certificates = (byte[][]?)outputs[1].Value ?? Array.Empty<byte[]>();\n        if (types.Length != certificates.Length) throw InvalidResponse();\n        return new(types, certificates);\n");
         else if (results.Length == 1)
@@ -222,7 +222,7 @@ public sealed class UaServerConfigurationGenerator : IIncrementalGenerator
     private static void Validate(XElement element, string name, params string[] attributes)
     {
         if (element.Name != name || element.Attributes().Count() != attributes.Length || attributes.Any(attribute => element.Attribute(attribute) == null)
-            || element.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value)))
+            || element.Nodes().OfType<XText>().Any(static text => !string.IsNullOrWhiteSpace(text.Value)))
             throw new InvalidOperationException("The server configuration declaration contains an unexpected element or attribute.");
     }
 }

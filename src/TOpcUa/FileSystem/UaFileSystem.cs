@@ -657,14 +657,14 @@ public sealed class UaFileSystem : IAsyncDisposable, IUaOpenFileOwner
             catch { RecordCloseFailure(); }
             UaOpenFile[] handles;
             lock (_gate) handles = _handles.Values.ToArray();
-            await Task.WhenAll(handles.Select(item => item.Retire())).ConfigureAwait(false);
+            await Task.WhenAll(handles.Select(static item => item.Retire())).ConfigureAwait(false);
         }
         finally
         {
             await _operations.WaitAsync().ConfigureAwait(false);
             try
             {
-                var removed = _objects.Values.SelectMany(item => item.Nodes).ToArray();
+                var removed = _objects.Values.SelectMany(static item => item.Nodes).ToArray();
                 if (removed.Length != 0) _server.AddressSpace.RemoveOwnedNodes(removed);
                 lock (_gate)
                 {

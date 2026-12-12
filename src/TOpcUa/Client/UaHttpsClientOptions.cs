@@ -2,7 +2,7 @@ using System;
 
 namespace TOpcUa;
 
-/// <summary>HTTPS客户端会话的固定配置，TLS、代理、证书及连接池继续归宿主HttpClient所有。</summary>
+/// <summary>HTTPS 客户端会话的固定配置，TLS、证书及原生连接池继续归宿主所有。</summary>
 public sealed record UaHttpsClientOptions
 {
     /// <summary>创建Session时发送的应用URI，不把None/TLS端点上的自述当作客户端应用证明。</summary>
@@ -20,10 +20,10 @@ public sealed record UaHttpsClientOptions
     /// <summary>可选用户名身份；构造时复制密码，客户端释放时清零，不接管调用方缓冲。</summary>
     public UaUserNameIdentity? UserIdentity { get; init; }
 
-    /// <summary>显式mTLS应用身份与固定服务器信任；宿主HttpClient必须在实际TLS握手中提供同一客户端叶。</summary>
+    /// <summary>显式 mTLS 应用身份与固定服务器信任；宿主连接池必须在实际 TLS 握手中提供同一客户端叶。</summary>
     public UaClientSecurityOptions? Security { get; init; }
 
-    /// <summary>增强策略的真实TLS通道双叶，宿主必须把验证回调接入同一HttpClient；与UA应用证书独立。</summary>
+    /// <summary>真实 TLS 通道双叶，用于 None/TLS 客户端证书准入及增强策略证明；宿主必须将验证回调接入同一连接池。</summary>
     public UaHttpsTlsBinding? TlsBinding { get; init; }
 
     /// <summary>独立X.509用户身份，与用户名互斥；构造固定自有私钥句柄，释放不影响调用方证书。</summary>

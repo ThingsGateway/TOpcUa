@@ -363,7 +363,7 @@ internal sealed class UaNodeSetModel
                 throw new InvalidOperationException("Invalid or duplicate NodeSet XML schema namespace.");
             model._xmlNamespaces.Add(uri, xmlNamespace.Value);
         }
-        foreach (var node in root.Elements().Where(element => element.Attribute("NodeId") != null))
+        foreach (var node in root.Elements().Where(static element => element.Attribute("NodeId") != null))
         {
             cancellationToken.ThrowIfCancellationRequested();
             var id = model.NodeId(Required(node, "NodeId"));
@@ -546,7 +546,7 @@ internal sealed class UaNodeSetModel
                     rank, optional, subtypes));
             }
             var union = parentNumber == UnionIdentifier || definition?.Attribute("IsUnion")?.Value is "true" or "1";
-            var optionalCount = fields.Count(field => field.IsOptional);
+            var optionalCount = fields.Count(static field => field.IsOptional);
             if (optionalCount > OptionalMaskBits || union && (optionalCount != 0 || parent?.Fields.Count > 0))
             {
                 throw new InvalidOperationException("Invalid NodeSet optional mask or Union inheritance.");
@@ -573,8 +573,8 @@ internal sealed class UaNodeSetModel
         {
             ReadEnumValues(id, members, kind == "Enumeration" ? storage ?? "Int32" : "Int32", cancellationToken);
         }
-        if (fields.Select(field => field.Name).Distinct(StringComparer.Ordinal).Count() != fields.Count
-            || members.Select(member => member.Name).Distinct(StringComparer.Ordinal).Count() != members.Count)
+        if (fields.Select(static field => field.Name).Distinct(StringComparer.Ordinal).Count() != fields.Count
+            || members.Select(static member => member.Name).Distinct(StringComparer.Ordinal).Count() != members.Count)
         {
             throw new InvalidOperationException("Duplicate NodeSet structure field or enumeration name.");
         }

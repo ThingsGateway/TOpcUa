@@ -62,7 +62,7 @@ def build_manifest(root):
     """从独立标准XML与CSV对照全部本地配置项，保留未实现的可选能力。"""
     reference = root.parent / "opencode/UA-.NETStandard"
     design = reference / "tools/Opc.Ua.SourceGeneration.Core/Design"
-    baselines = [json.loads((root / "docs/baseline" / name).read_text(encoding="utf-8"))
+    baselines = [json.loads((root / "eng/baseline" / name).read_text(encoding="utf-8"))
                  for name in ("protocol-data.json", "standard-identifiers.json")]
     if baselines[0]["referenceCommit"] != baselines[1]["referenceCommit"]:
         raise ValueError("The standard baselines identify different commits.")
@@ -245,7 +245,7 @@ def verify_server_configuration():
     mode.add_argument("--update", action="store_true", help="Write the reviewed server configuration manifest.")
     mode.add_argument("--output", type=Path, help="Write verified evidence to an explicit task-owned file.")
     args = parser.parse_args(); root = Path(__file__).resolve().parents[1]; manifest = build_manifest(root)
-    destination = args.output.resolve() if args.output else root / "docs/baseline/server-configuration.json"
+    destination = args.output.resolve() if args.output else root / "eng/baseline/server-configuration.json"
     if args.update or args.output: destination.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     elif not destination.exists() or json.loads(destination.read_text(encoding="utf-8")) != manifest:
         raise ValueError("The server configuration manifest is absent or stale; review before using --update.")

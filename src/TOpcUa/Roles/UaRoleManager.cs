@@ -405,6 +405,7 @@ public sealed class UaRoleManager
     private UaRoleState Create(UaRoleOwner owner, UaQualifiedName browseName, UaRoleSnapshot snapshot, bool wellKnown)
     {
         var nodes = new List<UaNode>(1 + UaRoleDeclarations.Fields.Length + owner.Methods.Length + owner.Inputs.Length);
+        var declaration = owner.Declaration ? snapshot : null;
         var rootClass = owner.Id == UaRoleIds.RoleType ? NodeClass.ObjectType : NodeClass.Object;
         nodes.Add(new(owner.Id, rootClass, browseName, new(browseName.Name), typeDefinition: rootClass == NodeClass.Object ? UaRoleIds.RoleType : default,
             options: RootOptions()));
@@ -412,7 +413,7 @@ public sealed class UaRoleManager
         {
             var field = UaRoleDeclarations.Fields[index]; var id = owner.Fields[index];
             var options = AdminOptions(AccessRestrictionType.EncryptionRequired) with {
-                ValueReader = () => new(ReadField(owner.Id, field.Name, snapshot, owner.Declaration)),
+                ValueReader = () => new(ReadField(owner.Id, field.Name, declaration)),
                 ContextValueWriter = field.Writable && !owner.Declaration ? (value, context) => WriteFlag(owner.Id, id, field.Name, value, context) : null };
             nodes.Add(new(id, NodeClass.Variable, new(0, field.Name), new(field.Name), field.DataType,
                 new(snapshot.Read(field.Name)), writable: field.Writable && !owner.Declaration, valueRank: field.Rank, typeDefinition: UaNodeIds.PropertyType, options: options));
@@ -427,9 +428,9 @@ public sealed class UaRoleManager
         return new(owner, browseName, snapshot, nodes.ToArray(), wellKnown);
     }
 
-    /// <summary>属性只从当前目录读取，删除后旧闭包不能返回过期映射；类型声明保持静态初值。</summary>
-    private UaVariant ReadField(UaNodeId id, string name, UaRoleSnapshot declaration, bool isDeclaration)
-        => isDeclaration ? declaration.Read(name) : Volatile.Read(ref _catalog).Roles.TryGetValue(id, out var state) ? state.Snapshot.Read(name)
+    /// <summary>实例属性只从当前目录读取且不持有初始快照；类型声明保持静态初值，删除后旧回调拒绝读取。</summary>
+    private UaVariant ReadField(UaNodeId id, string name, UaRoleSnapshot? declaration)
+        => declaration != null ? declaration.Read(name) : Volatile.Read(ref _catalog).Roles.TryGetValue(id, out var state) ? state.Snapshot.Read(name)
             : throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The role has been removed.");
 
     /// <summary>将生成的字段、方法和参数身份连接成完整图，声明可选性只加在类型或占位成员上。</summary>

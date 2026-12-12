@@ -12,9 +12,9 @@ public sealed record UaHostingConfiguration
     /// <summary>一份部署配置的实例总量预算，不增加后台实例或隐式发现。</summary>
     public const int MaximumInstances = 256;
     /// <summary>服务器按声明顺序注册，客户端在其后注册。</summary>
-    public UaHostedServerOptions[] Servers { get; init; } = Array.Empty<UaHostedServerOptions>();
+    public UaHostedServerOptions[] Servers { get; set; } = Array.Empty<UaHostedServerOptions>();
     /// <summary>每个客户端都有独立通道与会话。</summary>
-    public UaHostedClientOptions[] Clients { get; init; } = Array.Empty<UaHostedClientOptions>();
+    public UaHostedClientOptions[] Clients { get; set; } = Array.Empty<UaHostedClientOptions>();
 
     /// <summary>拒绝null、未知字段、超预算和重复名称；解析后仍完整验证当前契约。</summary>
     public static UaHostingConfiguration Parse(ReadOnlySpan<byte> utf8Json)

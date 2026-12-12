@@ -24,8 +24,8 @@ public sealed class UaConditionModelGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var schemas = context.AdditionalTextsProvider
-            .Where(file => string.Equals(Path.GetFileName(file.Path), "ConditionModel.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty).Collect();
+            .Where(static file => string.Equals(Path.GetFileName(file.Path), "ConditionModel.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty).Collect();
         context.RegisterSourceOutput(schemas, static (output, texts) => Generate(output, texts));
     }
 
@@ -78,7 +78,7 @@ public sealed class UaConditionModelGenerator : IIncrementalGenerator
                     throw new InvalidOperationException("A condition type has an undeclared base.");
                 typeCode.Append("        new(UaNodeIds.").Append(name).Append(", \"").Append(name).Append("\", UaNodeIds.")
                     .Append(parent).Append(", NodeClass.").Append(kind).Append(", UaNodeIds.").Append(dataType).Append(", ").Append(abstractValue).Append("),\n");
-                foreach (var field in type.Elements().Where(field => field.Name != "State" && field.Name != "Transition"))
+                foreach (var field in type.Elements().Where(static field => field.Name != "State" && field.Name != "Transition"))
                     AppendField(fieldCode, field, name, name, string.Empty, identities, declarations, 0);
                 AppendGraph(stateCode, transitionCode, type, name, kind, ancestors, identities);
             }
@@ -100,7 +100,7 @@ public sealed class UaConditionModelGenerator : IIncrementalGenerator
     private static void AppendGraph(StringBuilder states, StringBuilder transitions, XElement type, string owner, string kind,
         HashSet<string> ancestors, HashSet<string> identities)
     {
-        var nodes = type.Elements().Where(node => node.Name == "State" || node.Name == "Transition").ToArray();
+        var nodes = type.Elements().Where(static node => node.Name == "State" || node.Name == "Transition").ToArray();
         if (nodes.Length == 0) return;
         if (kind != "ObjectType" || !ancestors.Contains("FiniteStateMachineType"))
             throw new InvalidOperationException("Condition states and transitions require a finite state machine owner.");
@@ -135,7 +135,7 @@ public sealed class UaConditionModelGenerator : IIncrementalGenerator
                 var to = Identifier(node, "To");
                 var causes = (string?)node.Attribute("Causes") ?? throw new InvalidOperationException("Transition causes must be explicit.");
                 if (from == to || !names.Contains(from) || !names.Contains(to)
-                    || node.Attributes().Any(attribute => attribute.Name != "Name" && attribute.Name != "Number" && attribute.Name != "From" && attribute.Name != "To" && attribute.Name != "Causes" && attribute.Name != "Effects"))
+                    || node.Attributes().Any(static attribute => attribute.Name != "Name" && attribute.Name != "Number" && attribute.Name != "From" && attribute.Name != "To" && attribute.Name != "Causes" && attribute.Name != "Effects"))
                     throw new InvalidOperationException("A condition transition endpoint or attribute is invalid.");
                 text.Append(", UaNodeIds.").Append(owner).Append(from).Append(", UaNodeIds.").Append(owner).Append(to).Append(", new UaNodeId[] { ");
                 var unique = new HashSet<string>(StringComparer.Ordinal);
@@ -168,7 +168,7 @@ public sealed class UaConditionModelGenerator : IIncrementalGenerator
         HashSet<string> identities, Dictionary<string, XElement> types, int depth)
     {
         if (depth > 8 || UaModelDeclaration.HasText(field) || field.Name != "Field" && field.Name != "Object"
-            || field.Attributes().Any(attribute => attribute.Name != "Name" && attribute.Name != "Type" && attribute.Name != "Rank" && attribute.Name != "TypeDefinition" && attribute.Name != "TypeOnly"))
+            || field.Attributes().Any(static attribute => attribute.Name != "Name" && attribute.Name != "Type" && attribute.Name != "Rank" && attribute.Name != "TypeDefinition" && attribute.Name != "TypeOnly"))
             throw new InvalidOperationException("Invalid condition field declaration or nesting depth.");
         var name = Identifier(field, "Name");
         var id = parent + name;

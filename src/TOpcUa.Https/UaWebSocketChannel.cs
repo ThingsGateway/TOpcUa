@@ -13,9 +13,15 @@ using TouchSocket.Sockets;
 
 namespace TOpcUa.Https;
 
-/// <summary>将真实 WSS 字节承载交给 Foundation 等待池和 UA 核心，继承仅用于 Foundation 设备关联合同。</summary>
-internal sealed class UaWebSocketChannel : TcpClientChannel, IClientChannel, IUaExternalChannel
+/// <summary>将真实 WSS 字节承载交给 UA 核心，并为每条连接保留独立响应等待池。</summary>
+internal sealed class UaWebSocketChannel : SafetyDestructionDisposableObject, IClientChannel, IUaExternalChannel
 {
+    /// <summary>每条 WebSocket 连接独占响应签名和请求等待租期。</summary>
+    public AsyncWaitPool<UaTcpMessage> WaitHandlePool { get; } = new(1, ushort.MaxValue - 1);
+
+    /// <summary>完整帧观察器与物理连接同寿命。</summary>
+    public UaChannelReceivedEvent ChannelReceived { get; } = new();
+
     /// <summary>正常关闭只等待有限的对端确认，防止拒绝连接长期占用接纳名额。</summary>
     private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(1);
 
@@ -37,7 +43,7 @@ internal sealed class UaWebSocketChannel : TcpClientChannel, IClientChannel, IUa
     /// <summary>主动端独占真实拨号器；接受端借用宿主连接。</summary>
     private readonly UaWebSocketConnection? _dialer;
 
-    /// <summary>原始 WSS 地址用于 TLS 拨号与实际路径，不创建 Foundation TCP socket。</summary>
+    /// <summary>原始 WSS 地址用于 TLS 拨号与实际路径。</summary>
     private readonly Uri _endpoint;
 
     /// <summary>完整建连与未完成消息的有界期限。</summary>
@@ -52,7 +58,7 @@ internal sealed class UaWebSocketChannel : TcpClientChannel, IClientChannel, IUa
     /// <summary>立即关闭边界直接结束原生传输，避免接收回调反向等待自身。</summary>
     private ITransport? _byteTransport;
 
-    /// <summary>接收任务仅启动一次，Foundation 的自动重连不能创建第二个 WSS。</summary>
+    /// <summary>接收任务仅启动一次，同一通道不会重新创建 WSS 连接。</summary>
     private int _started;
 
     /// <summary>外部根生命周期只取消本连接，注册随接收任务退出释放。</summary>
@@ -70,12 +76,10 @@ internal sealed class UaWebSocketChannel : TcpClientChannel, IClientChannel, IUa
     /// <summary>最终错误已进入 WS 关闭握手，原接收循环继续读取确认后再结束 TLS。</summary>
     private int _finishing;
 
-    /// <summary>构造有界通道合同，不在构造时联网；等待池仍由 Foundation 持有。</summary>
+    /// <summary>固定连接预算和帧接收回调，构造阶段不联网。</summary>
     internal UaWebSocketChannel(Uri endpoint, int operationTimeout, Func<IClientChannel, UaTcpMessage, ValueTask> receive,
         Func<IClientChannel, ValueTask> stopped, UaWebSocketConnection? dialer = null, CancellationToken lifetime = default,
         int maximumChunkLength = UaTcpDevice.DefaultMaximumChunkLength)
-        : base(new ChannelOptions { ChannelType = ChannelTypeEnum.TcpClient, MaxConcurrentCount = 128,
-            RemoteUrl = endpoint.AbsoluteUri, ConnectTimeout = operationTimeout })
     {
         _endpoint = endpoint; _operationTimeout = operationTimeout; _receive = receive; _stopped = stopped; _dialer = dialer;
         _maximumChunkLength = maximumChunkLength;
@@ -83,10 +87,10 @@ internal sealed class UaWebSocketChannel : TcpClientChannel, IClientChannel, IUa
     }
 
     /// <summary>在线状态必须同时来自真实 WS、TLS 与本连接生命周期。</summary>
-    public override bool Online => !_closedToken.IsCancellationRequested && _socket?.Online == true && _byteTransport?.ClosedToken.IsCancellationRequested == false;
+    public bool Online => !_closedToken.IsCancellationRequested && _socket?.Online == true && _byteTransport?.ClosedToken.IsCancellationRequested == false;
 
     /// <summary>与此 WebSocket 通道同寿命的关闭令牌，供等待中的 UA 请求观察连接退出。</summary>
-    public new CancellationToken ClosedToken => _closedToken;
+    public CancellationToken ClosedToken => _closedToken;
 
     /// <summary>完整退出供宿主在释放借用的 TLS 连接前等待。</summary>
     internal Task Completion => _completed.Task;
@@ -125,7 +129,7 @@ internal sealed class UaWebSocketChannel : TcpClientChannel, IClientChannel, IUa
     }
 
     /// <summary>只由 UA 核心在所有权交接后调用，原生握手与读循环属于同一个连接。</summary>
-    public override async Task ConnectAsync(CancellationToken token)
+    public async Task ConnectAsync(CancellationToken token)
     {
         if (_dialer == null || Interlocked.Exchange(ref _started, 1) != 0)
             throw new InvalidOperationException("The WebSocket channel can only be connected once by its owner.");
@@ -228,15 +232,15 @@ internal sealed class UaWebSocketChannel : TcpClientChannel, IClientChannel, IUa
     }
 
     /// <summary>原 UASC 发送门保持序号与分块顺序，原生 WS 发送锁负责实际帧写入。</summary>
-    public override Task SendAsync(ReadOnlyMemory<byte> memory, CancellationToken cancellationToken = default)
+    public Task SendAsync(ReadOnlyMemory<byte> memory, CancellationToken cancellationToken = default)
         => ((IUaExternalChannel)this).SendFrameAsync(memory, cancellationToken).AsTask();
 
     /// <summary>分段输入仅在确有多段时物化，不把多条 UACP 分块拼成一条 WS 消息。</summary>
-    public override Task SendAsync(ReadOnlySequence<byte> sequence, CancellationToken cancellationToken = default)
+    public Task SendAsync(ReadOnlySequence<byte> sequence, CancellationToken cancellationToken = default)
         => SendAsync(sequence.IsSingleSegment ? sequence.First : sequence.ToArray(), cancellationToken);
 
-    /// <summary>该通道只接收 UA 核心已构建的完整字节，拒绝旁路 Foundation 消息构包。</summary>
-    public override Task SendAsync(IRequestInfo requestInfo, CancellationToken cancellationToken = default)
+    /// <summary>WebSocket发送只接受UA核心已经构建的完整分块。</summary>
+    public Task SendAsync(IRequestInfo requestInfo, CancellationToken cancellationToken = default)
         => throw new NotSupportedException("The UA WebSocket channel accepts complete UACP byte chunks only.");
 
     /// <summary>仅借用完整分块到发送完成，保留取消和实际断线，不创建虚假的 TCP 发送结果。</summary>
@@ -273,7 +277,7 @@ internal sealed class UaWebSocketChannel : TcpClientChannel, IClientChannel, IUa
     }
 
     /// <summary>外部拥有者先结束接收并等待原生关闭帧排空；未开始接收的升级直接中断实际 TLS。</summary>
-    public override async Task<Result> CloseAsync(string msg, CancellationToken token)
+    public async Task<Result> CloseAsync(string msg, CancellationToken token)
     {
         await CancelReceiveAsync().ConfigureAwait(false);
         if (Volatile.Read(ref _started) != 0) await Completion.WaitAsync(token).ConfigureAwait(false);
@@ -282,15 +286,14 @@ internal sealed class UaWebSocketChannel : TcpClientChannel, IClientChannel, IUa
         return Result.Success;
     }
 
-    /// <summary>正常拥有者已等待 CloseAsync；异常释放仍立即取消本连接并回收独占拨号器及 Foundation 等待池。</summary>
+    /// <summary>正常拥有者已等待 CloseAsync；异常释放立即取消连接并回收拨号器及等待池。</summary>
     protected override void SafetyDispose(bool disposing)
     {
         if (disposing)
         {
             if (!_closedToken.IsCancellationRequested) _closed.Cancel();
             _dialer?.Dispose();
-            ((ChannelOptions)ChannelOptions).Dispose();
+            WaitHandlePool.Dispose();
         }
-        base.SafetyDispose(disposing);
     }
 }

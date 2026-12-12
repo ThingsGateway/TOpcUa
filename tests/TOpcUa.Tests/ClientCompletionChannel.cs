@@ -36,7 +36,7 @@ internal sealed class ClientCompletionChannel : TcpClientChannel, IUaExternalCha
     /// <summary>实际进入的帧数只用于当前连接，不与请求响应统计混用。</summary>
     private int _chunks;
 
-    /// <summary>复用 Foundation TCP 连接和原适配器，不实现另一份协议编解码。</summary>
+    /// <summary>复用 UA TCP 连接和分块解析器，屏障只控制真实发送的完成时机。</summary>
     internal ClientCompletionChannel(string endpoint) : base(new ChannelOptions
     {
         ChannelType = ChannelTypeEnum.TcpClient,
@@ -46,7 +46,7 @@ internal sealed class ClientCompletionChannel : TcpClientChannel, IUaExternalCha
     {
     }
 
-    /// <summary>与公开 TCP 客户端相同，先安装真实 Foundation 配置再建立连接。</summary>
+    /// <summary>使用所属设备已安装的解析器配置建立真实 TCP 连接。</summary>
     public override async Task ConnectAsync(CancellationToken token)
     {
         Config.SetRemoteIPHost(ChannelOptions.RemoteUrl);

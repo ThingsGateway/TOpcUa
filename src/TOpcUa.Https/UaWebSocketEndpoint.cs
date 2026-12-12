@@ -18,7 +18,7 @@ public sealed class UaWebSocketEndpoint : PluginBase, IHttpPlugin, IAsyncDisposa
     /// <summary>帧只交给原服务器或反向监听目录，所选UA角色在构造后固定。</summary>
     private readonly Func<IClientChannel, UaTcpMessage, ValueTask> _receive;
 
-    /// <summary>真正断线时通知原UA拥有者，原生通道不伪造Foundation TCP事件。</summary>
+    /// <summary>真实连接退出后通知 UA 拥有者退役协议状态。</summary>
     private readonly Func<IClientChannel, ValueTask> _connectionStopped;
 
     /// <summary>反向模式借用原监听器，只增加真实WSS通道登记，不创建另一套配对目录。</summary>

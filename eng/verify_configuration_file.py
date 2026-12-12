@@ -18,7 +18,7 @@ def verify(root):
     reference = root.parent / 'opencode/UA-.NETStandard'
     design = reference / 'tools/Opc.Ua.SourceGeneration.Core/Design'
     inputs = [design / 'StandardTypes.xml', design / 'StandardTypes.csv']
-    frozen = json.loads((root / 'docs/baseline/protocol-data.json').read_text(encoding='utf-8'))
+    frozen = json.loads((root / 'eng/baseline/protocol-data.json').read_text(encoding='utf-8'))
     hashes = {item['path'].replace('\\', '/'): item['sha256'] for item in frozen['inputs']}
     for path in inputs:
         if digest(path) != hashes[path.relative_to(reference).as_posix()]:
@@ -112,7 +112,7 @@ def main():
     arguments = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     manifest = verify(root)
-    destination = root / 'docs/baseline/configuration-file.json'
+    destination = root / 'eng/baseline/configuration-file.json'
     if arguments.update:
         destination.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     elif json.loads(destination.read_text(encoding='utf-8')) != manifest:

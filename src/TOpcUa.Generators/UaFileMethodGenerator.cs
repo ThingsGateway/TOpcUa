@@ -24,8 +24,8 @@ public sealed class UaFileMethodGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var input = context.AdditionalTextsProvider
-            .Where(file => file.Path.EndsWith("FileMethods.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty);
+            .Where(static file => file.Path.EndsWith("FileMethods.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty);
         context.RegisterSourceOutput(input, static (output, text) => Generate(output, text));
     }
 
@@ -51,7 +51,7 @@ public sealed class UaFileMethodGenerator : IIncrementalGenerator
                 var input = Identifier(method, "InputId");
                 var outputId = method.Attribute("OutputId") == null ? null : Identifier(method, "OutputId");
                 if (method.Name != "Method" || type is not ("FileType" or "FileDirectoryType" or "TemporaryFileTransferType")
-                    || method.Attributes().Any(item => item.Name.LocalName is not ("Type" or "Id" or "Name" or "InputId" or "OutputId"))
+                    || method.Attributes().Any(static item => item.Name.LocalName is not ("Type" or "Id" or "Name" or "InputId" or "OutputId"))
                     || !id.StartsWith(type, StringComparison.Ordinal) || !ids.Add(id) || !ids.Add(input)
                     || outputId != null && !ids.Add(outputId) || !names.Add(type + ":" + name))
                     throw new InvalidOperationException("Invalid or duplicate file method identity.");

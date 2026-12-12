@@ -114,7 +114,7 @@ def verify_identifiers():
         "codeImported": False,
         "entries": entries,
     }
-    destination = root / "docs" / "baseline" / "standard-identifiers.json"
+    destination = root / "eng" / "baseline" / "standard-identifiers.json"
     if args.update:
         destination.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     elif not destination.exists() or json.loads(destination.read_text(encoding="utf-8")) != manifest:

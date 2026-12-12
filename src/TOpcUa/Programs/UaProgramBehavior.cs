@@ -80,12 +80,22 @@ internal sealed class UaProgramBehavior : UaStateMachineBehavior
     }
 
     /// <summary>程序专属只读变量绑定固定路径或结果槽位，运行读取只取同代快照和已编码正文。</summary>
+    /// <remarks>仅在字段命中时捕获对应机器与槽位或路径，未绑定的声明不创建读回调状态。</remarks>
     internal override Func<UaDataValue>? CreateReader(UaStateMachine machine, UaNode declaration, string? path)
     {
         if (declaration.NodeClass != NodeClass.Variable) return null;
-        if (_type.ResultSlots.TryGetValue(declaration.NodeId, out var slot)) return () => ReadResult(machine, slot);
+        if (_type.ResultSlots.TryGetValue(declaration.NodeId, out var slot))
+        {
+            var resultMachine = machine;
+            var resultSlot = slot;
+            return () => ReadResult(resultMachine, resultSlot);
+        }
         if (path is "Deletable" or "AutoDelete" or "RecycleCount" or "ProgramDiagnostic" || path?.StartsWith("ProgramDiagnostic/", StringComparison.Ordinal) == true)
-            return () => ReadField(machine, path!);
+        {
+            var fieldMachine = machine;
+            var fieldPath = path;
+            return () => ReadField(fieldMachine, fieldPath!);
+        }
         return null;
     }
 

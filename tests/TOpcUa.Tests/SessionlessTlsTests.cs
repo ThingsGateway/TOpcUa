@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -82,9 +83,10 @@ public sealed class SessionlessTlsTests
             return ValueTask.FromResult(header.Count == 1 && header[0] == "Bearer " + AccessToken
                 ? new UaSessionlessIdentity(UserTokenType.IssuedToken, "http-operator", DateTimeOffset.UtcNow.AddMinutes(1)) : null);
         });
-        using var http = fixture.CreateClient(mapping: UaHttpServiceMapping.WebApi);
-        if (bearer) http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", AccessToken);
-        http.DefaultRequestHeaders.Add("X-User", "http-operator");
+        var headers = new Dictionary<string, string> { ["X-User"] = "http-operator" };
+        if (bearer) headers.Add("Authorization", new AuthenticationHeaderValue("Bearer", AccessToken).ToString());
+        using var http = fixture.CreateClient(mapping: UaHttpServiceMapping.WebApi, requestHeaders: headers);
+        headers["Authorization"] = "Bearer changed-after-pool-creation";
         await using var client = new UaHttpsTransport(fixture.Endpoint, http, new() { MessageEncoding = UaServiceMessageEncoding.Json,
             ServiceMapping = UaHttpServiceMapping.WebApi, JsonContext = fixture.Server.AddressSpace.TextEncodingContext });
         var request = new ReadRequest { NodesToRead = new[] { new ReadValueId { NodeId = securedValue,

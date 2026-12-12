@@ -29,8 +29,8 @@ public sealed class UaConfigurationFileGenerator : IIncrementalGenerator
     /// <summary>同名输入必须唯一，删除或重复输入不会沿用上次成功的生成结果。</summary>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var files = context.AdditionalTextsProvider.Where(file => string.Equals(Path.GetFileName(file.Path), "ConfigurationFile.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect();
+        var files = context.AdditionalTextsProvider.Where(static file => string.Equals(Path.GetFileName(file.Path), "ConfigurationFile.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect();
         context.RegisterSourceOutput(files, static (output, values) =>
         {
             if (values.IsEmpty) return;
@@ -68,9 +68,9 @@ public sealed class UaConfigurationFileGenerator : IIncrementalGenerator
             var layout = layouts[index]; Check(layout, "Layout", "Name", "Id", "Properties", "Methods"); var name = names[index];
             if (layout.HasElements || layout.Attribute("Name")!.Value != name) throw new InvalidOperationException("The configuration file layout order is invalid.");
             Constant(ids, name, layout.Attribute("Id")!.Value, occupied);
-            var properties = layout.Attribute("Properties")!.Value.Split(',').Select(value => value.Split(':')).ToArray();
+            var properties = layout.Attribute("Properties")!.Value.Split(',').Select(static value => value.Split(':')).ToArray();
             var expected = index < 2 ? PropertyContracts[index] : "Size.UInt64,Writable.Boolean,UserWritable.Boolean,OpenCount.UInt16,MimeType.String,MaxByteStringLength.UInt32,LastModifiedTime.DateTime," + PropertyContracts[0] + "," + PropertyContracts[1];
-            if (properties.Any(value => value.Length != 3) || string.Join(",", properties.Select(value => value[0] + "." + value[2])) != expected)
+            if (properties.Any(static value => value.Length != 3) || string.Join(",", properties.Select(static value => value[0] + "." + value[2])) != expected)
                 throw new InvalidOperationException("The configuration file properties violate their standard contract.");
             table.Append("        new(\"").Append(name).Append("\", UaConfigurationFileIds.").Append(name).Append(", new UaConfigurationFileProperty[] { ");
             foreach (var property in properties)
@@ -97,8 +97,8 @@ public sealed class UaConfigurationFileGenerator : IIncrementalGenerator
     /// <summary>布局中方法不得遗漏或重排，void方法不能伪造输出参数节点。</summary>
     private static void AppendMethods(StringBuilder table, StringBuilder ids, string prefix, string raw, XElement[] selected, HashSet<uint> occupied)
     {
-        var entries = raw.Length == 0 ? Array.Empty<string[]>() : raw.Split(',').Select(value => value.Split(':')).ToArray();
-        if (entries.Any(value => value.Length != 4) || !entries.Select(value => value[0]).SequenceEqual(selected.Select(value => value.Attribute("Name")!.Value)))
+        var entries = raw.Length == 0 ? Array.Empty<string[]>() : raw.Split(',').Select(static value => value.Split(':')).ToArray();
+        if (entries.Any(static value => value.Length != 4) || !entries.Select(static value => value[0]).SequenceEqual(selected.Select(static value => value.Attribute("Name")!.Value)))
             throw new InvalidOperationException("The configuration file methods are incomplete or out of order.");
         for (var index = 0; index < entries.Length; index++)
         {
@@ -116,7 +116,7 @@ public sealed class UaConfigurationFileGenerator : IIncrementalGenerator
     private static string DataType(string type) => type is "UtcTime" or "VersionTime" or "Duration" or "NumericRange" or "UriString" or "UserTokenPolicy" or "ConfigurationUpdateTargetType"
         ? "new UaNodeId(UaDataTypeIds." + type + ")" : "UaNodeIds." + type;
     /// <summary>封闭标准参数文本生成静态Argument，不运行时重建数组秩。</summary>
-    private static string Arguments(string raw) => "new Argument[] { " + (raw.Length == 0 ? string.Empty : string.Join(", ", raw.Split(',').Select(value =>
+    private static string Arguments(string raw) => "new Argument[] { " + (raw.Length == 0 ? string.Empty : string.Join(", ", raw.Split(',').Select(static value =>
     {
         var pair = value.Split('.'); var array = pair[1].EndsWith("[]", StringComparison.Ordinal); var type = array ? pair[1].Substring(0, pair[1].Length - 2) : pair[1];
         return "new Argument { Name = \"" + pair[0] + "\", DataType = " + DataType(type) + ", ValueRank = UaValueRanks." + (array ? "OneDimension" : "Scalar") + " }";
@@ -132,7 +132,7 @@ public sealed class UaConfigurationFileGenerator : IIncrementalGenerator
     private static void Check(XElement element, string name, params string[] attributes)
     {
         if (element.Name != name || element.Attributes().Count() != attributes.Length || attributes.Any(value => element.Attribute(value) == null)
-            || element.Nodes().OfType<XText>().Any(value => !string.IsNullOrWhiteSpace(value.Value)))
+            || element.Nodes().OfType<XText>().Any(static value => !string.IsNullOrWhiteSpace(value.Value)))
             throw new InvalidOperationException("The configuration file declaration contains an unexpected element or attribute.");
     }
 }

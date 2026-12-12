@@ -10,7 +10,7 @@ using TUtility;
 namespace TOpcUa;
 
 /// <summary>
-/// 反向监听器只将匹配的RHE交给显式等待者；Foundation TCP或外部原生WSS须存活至所接纳客户端全部结束。
+/// 反向监听器只将匹配的RHE交给显式等待者；TCP或外部原生WSS须存活至所接纳客户端全部结束。
 /// </summary>
 public sealed class UaReverseConnectListener : UaTcpDevice
 {
@@ -35,7 +35,7 @@ public sealed class UaReverseConnectListener : UaTcpDevice
     private readonly Dictionary<IClientChannel, long> _pending = new();
 
     /// <summary>
-    /// Foundation服务可能先于接受会话回调消费帧，交接后必须路由至实际客户端而不能再次解码RHE。
+    /// 监听服务先于接受会话回调消费帧，交接后路由至实际客户端。
     /// </summary>
     private readonly ConcurrentDictionary<IClientChannel, UaClient> _clients = new();
 
@@ -45,12 +45,12 @@ public sealed class UaReverseConnectListener : UaTcpDevice
     private readonly CancellationTokenSource _shutdown = new();
 
     /// <summary>
-    /// 显式监听配置和真实Foundation服务由本实例拥有。
+    /// 显式监听配置和真实TCP服务由本实例拥有。
     /// </summary>
     private ChannelOptions? _options;
 
     /// <summary>
-    /// 已交接的连接仍由该Foundation服务承载，监听器释放会关闭这些连接。
+    /// 已交接的连接仍由该TCP服务承载，监听器释放会关闭这些连接。
     /// </summary>
     private TcpServiceChannel<TcpSessionClientChannel>? _listener;
 
@@ -88,16 +88,12 @@ public sealed class UaReverseConnectListener : UaTcpDevice
     public Uri? Endpoint { get; private set; }
 
     /// <summary>外部原生入口借用根取消令牌，不能让握手越过本监听器的停机边界。</summary>
-    internal CancellationToken ShutdownToken => _shutdown.Token;
-
-    /// <summary>
-    /// 反向监听使用Foundation TCP服务，不引入独立Socket接收循环。
-    /// </summary>
-    public override ChannelTypeEnum[] SupportedChannelTypes() => new[] { ChannelTypeEnum.TcpService };
+    public CancellationToken ShutdownToken => _shutdown.Token;
 
     /// <summary>
     /// 先固定容量及地址，再启动有界监听；重复启动和已停止实例明确拒绝。
     /// </summary>
+    /// <remarks>重复启动保留已有监听；启动失败释放本次资源，允许在故障解除后重试。</remarks>
     public async ValueTask StartAsync(string listenerUrl, CancellationToken cancellationToken = default)
     {
         var endpoint = new Uri(listenerUrl, UriKind.Absolute);
@@ -114,32 +110,37 @@ public sealed class UaReverseConnectListener : UaTcpDevice
                 ObjectDisposedException.ThrowIf(_stopping, this);
                 if (_options != null || _external != null) throw new InvalidOperationException("The reverse listener already owns a transport.");
             }
-            using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdown.Token);
-            _options = new ChannelOptions { ChannelType = ChannelTypeEnum.TcpService,
-                BindUrl = $"tcp://{endpoint.Host}:{endpoint.Port}", MaxClientCount = MaximumConnections };
-            _listener = (TcpServiceChannel<TcpSessionClientChannel>)await CreateChannelAsync(_options.Config, _options).ConfigureAwait(false);
-            InitChannel(new ChannelObject(_listener));
-            await _listener.SetupAsync(_options.Config).ConfigureAwait(false);
-            await _listener.StartAsync(startup.Token).ConfigureAwait(false);
-            lock (_gate)
+            try
             {
-                startup.Token.ThrowIfCancellationRequested();
-                Endpoint = endpoint;
-                _timer = new TimerX(SweepAsync, null, Math.Min(HandshakeTimeout, 1000), Math.Min(HandshakeTimeout, 1000));
+                using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdown.Token);
+                _options = new ChannelOptions { ChannelType = ChannelTypeEnum.TcpService,
+                    BindUrl = $"tcp://{endpoint.Host}:{endpoint.Port}", MaxClientCount = MaximumConnections };
+                _listener = (TcpServiceChannel<TcpSessionClientChannel>)CreateChannel(_options);
+                InitChannel(_listener);
+                await _listener.SetupAsync(_options.Config).ConfigureAwait(false);
+                await _listener.StartAsync(startup.Token).ConfigureAwait(false);
+                lock (_gate)
+                {
+                    startup.Token.ThrowIfCancellationRequested();
+                    Endpoint = endpoint;
+                    _timer = new TimerX(SweepAsync, null, Math.Min(HandshakeTimeout, 1000), Math.Min(HandshakeTimeout, 1000));
+                }
             }
-        }
-        catch
-        {
-            _listener?.Dispose();
-            _options?.Dispose();
-            Endpoint = null;
-            throw;
+            catch
+            {
+                _listener?.Dispose();
+                _listener = null;
+                _options?.Dispose();
+                _options = null;
+                Endpoint = null;
+                throw;
+            }
         }
         finally { _listenerGate.Release(); }
     }
 
     /// <summary>安装实际WSS入口而不创建第二个TCP监听；原生连接自带首消息期限，等待者仍复用同一精确配对目录。</summary>
-    internal async ValueTask StartExternalAsync(Uri endpoint, IAsyncDisposable listener, CancellationToken cancellationToken)
+    public async ValueTask StartExternalAsync(Uri endpoint, IAsyncDisposable listener, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(MaximumConnections, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(HandshakeTimeout, 1);
@@ -159,7 +160,7 @@ public sealed class UaReverseConnectListener : UaTcpDevice
     }
 
     /// <summary>完整升级之前登记真实连接，首帧只能是RHE，不能直接以普通HEL占用客户端。</summary>
-    internal void AcceptExternalChannel(IClientChannel channel)
+    public void AcceptExternalChannel(IClientChannel channel)
     {
         lock (_gate)
         {
@@ -169,10 +170,10 @@ public sealed class UaReverseConnectListener : UaTcpDevice
     }
 
     /// <summary>原生WSS只改变字节承载，RHE配对和交接后的帧都复用原监听及客户端状态机。</summary>
-    internal ValueTask ReceiveExternalFrameAsync(IClientChannel channel, UaTcpMessage message) => OnFrameAsync(channel, message);
+    public ValueTask ReceiveExternalFrameAsync(IClientChannel channel, UaTcpMessage message) => OnFrameAsync(channel, message);
 
-    /// <summary>外部通道不会经过Foundation网络事件，须在撤销路由前明确通知实际客户端退役认证。</summary>
-    internal async ValueTask ExternalChannelStoppedAsync(IClientChannel channel)
+    /// <summary>外部通道接收退出时，在撤销路由前通知实际客户端退役认证。</summary>
+    public async ValueTask ExternalChannelStoppedAsync(IClientChannel channel)
     {
         if (_clients.TryGetValue(channel, out var client)) await client.ExternalChannelStoppedAsync(channel).ConfigureAwait(false);
         await ChannelStopped(channel, false).ConfigureAwait(false);

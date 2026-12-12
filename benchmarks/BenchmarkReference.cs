@@ -112,7 +112,7 @@ internal static class BenchmarkReference
         pending.Push(typeof(UaBinaryWriter).Assembly);
         pending.Push(typeof(TouchSocket.Core.ByteBlock).Assembly);
         pending.Push(typeof(TouchSocket.Sockets.TcpClient).Assembly);
-        pending.Push(Assembly.Load("TGateway.Foundation"));
+        pending.Push(typeof(TUtility.Runtime).Assembly);
 
         while (pending.TryPop(out var loaded))
         {

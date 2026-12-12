@@ -65,14 +65,14 @@ public sealed class UaServerConfiguration
     /// <summary>显式HTTPS组的TLS客户端信任，应用证明和用户令牌不使用该目录。</summary>
     public UaTrustList? HttpsTrustList { get; }
     /// <summary>原生宿主只在成功提交TLS变更后安排旧连接复核，普通请求没有事件分配。</summary>
-    internal event Action? HttpsChanged;
+    public event Action? HttpsChanged;
     /// <summary>TLS握手是否请求客户端证书，由启用时的宿主配置固定。</summary>
-    internal bool RequestsHttpsClientCertificate => _options.HttpsCertificate?.RequestClientCertificate == true;
+    public bool RequestsHttpsClientCertificate => _options.HttpsCertificate?.RequestClientCertificate == true;
     /// <summary>握手和轮换复核消费同一已提交目录，稳定连接只保存轻量代次。</summary>
-    internal UaCertificateValidator HttpsValidator => HttpsTrustList?.Validator
+    public UaCertificateValidator HttpsValidator => HttpsTrustList?.Validator
         ?? throw new InvalidOperationException("The HTTPS certificate group is not enabled.");
     /// <summary>连接代次比较不需要复制私钥或保留完整历史身份。</summary>
-    internal object? HttpsIdentityEpoch => Volatile.Read(ref _https)?.Epoch;
+    public object? HttpsIdentityEpoch => Volatile.Read(ref _https)?.Epoch;
     /// <summary>仅显式提供宿主配置实现时安装标准文件实例，普通证书配置不创建文件工作。</summary>
     public UaConfigurationFile? ConfigurationFile { get; }
     /// <summary>配置文件的完整写入、提交与待确认事务共用一个准确预留，阻止证书和信任事务交错。</summary>
@@ -212,7 +212,7 @@ public sealed class UaServerConfiguration
     }
 
     /// <summary>原生TLS宿主在握手时取得身份引用，轮换和停止不能在复制期间释放原上下文。</summary>
-    internal UaTlsCertificateIdentity CopyHttpsIdentity()
+    public UaTlsCertificateIdentity CopyHttpsIdentity()
     {
         lock (_gate)
         {
@@ -531,7 +531,7 @@ public sealed class UaServerConfiguration
     }
 
     /// <summary>验证失败后有界登记已解析的公开叶，坏证书编码不会进入拒绝目录。</summary>
-    internal void RecordRejected(ReadOnlySpan<byte> certificate, bool userToken = false, bool https = false)
+    public void RecordRejected(ReadOnlySpan<byte> certificate, bool userToken = false, bool https = false)
     {
         if (certificate.Length == 0 || certificate.Length > _options.MaximumCertificateBytes || _options.MaximumRejectedCertificates == 0) return;
         lock (_gate)

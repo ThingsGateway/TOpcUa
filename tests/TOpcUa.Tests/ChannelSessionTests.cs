@@ -408,7 +408,7 @@ public sealed class ChannelSessionTests
         {
             await firstEntered.Task.WaitAsync(timeout.Token);
             await RequireValue(client, timeout.Token);
-            ((ITcpServiceChannel)server.Channel!).Clients.Single().SetDataHandlingAdapter(adapter);
+            ((TcpServiceChannel<TcpSessionClientChannel>)server.Channel!).Clients.Single().SetDataHandlingAdapter(adapter);
             resumeFirst.TrySetResult();
             await adapter.Entered.Task.WaitAsync(timeout.Token);
             queued = other.CallAsync(Call(1), timeout.Token).AsTask(); await secondEntered.Task.WaitAsync(timeout.Token);

@@ -16,6 +16,54 @@ namespace TOpcUa.Tests;
 /// </summary>
 public sealed class AddressSpaceTests
 {
+    /// <summary>两种方向的单向残留边都随目标删除退场，保留目标引用后重建节点仍能清理原来的入边。</summary>
+    [TestCase(true, false)]
+    [TestCase(false, false)]
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    public void DeletingNodeCleansUnpairedIncomingReferences(bool forward, bool recreate)
+    {
+        var space = new UaAddressSpace("urn:unpaired-delete");
+        var parent = new UaNodeId(100, 1);
+        var child = new UaNodeId(101, 1);
+        AddObject(space, 100, "Parent");
+        AddObject(space, 101, "Child");
+        space.AddReference(parent, UaNodeIds.HasComponent, child);
+        var deleted = forward ? child : parent;
+        var survivor = forward ? parent : child;
+        Assert.That(space.DeleteReference(new() { SourceNodeId = deleted, ReferenceTypeId = UaNodeIds.HasComponent,
+            IsForward = !forward, TargetNodeId = new UaExpandedNodeId(survivor), DeleteBidirectional = false }), Is.EqualTo(UaStatusCodes.Good));
+        var browse = new BrowseDescription { NodeId = survivor, ReferenceTypeId = UaNodeIds.HasComponent,
+            BrowseDirection = BrowseDirection.Both, ResultMask = UaBrowseResultMasks.All };
+        if (recreate)
+        {
+            Assert.That(space.DeleteNode(new() { NodeId = deleted, DeleteTargetReferences = false }), Is.EqualTo(UaStatusCodes.Good));
+            AddObject(space, forward ? 101u : 100u, "Recreated");
+            Assert.That(space.Browse(browse).Select(static item => item.NodeId.NodeId), Is.EqualTo(new[] { deleted }));
+        }
+        Assert.That(space.DeleteNode(new() { NodeId = deleted, DeleteTargetReferences = true }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.Browse(browse), Is.Empty);
+    }
+
+    /// <summary>失败事务不得消费原图的单向入边索引，后续正式删除仍须清理关联节点。</summary>
+    [Test]
+    public void FailedDeletionTransactionPreservesUnpairedIncomingReferences()
+    {
+        var space = new UaAddressSpace("urn:unpaired-rollback");
+        var parent = new UaNodeId(100, 1);
+        var child = new UaNodeId(101, 1);
+        AddObject(space, 100, "Parent");
+        AddObject(space, 101, "Child");
+        space.AddReference(parent, UaNodeIds.HasComponent, child);
+        Assert.That(space.DeleteReference(new() { SourceNodeId = child, ReferenceTypeId = UaNodeIds.HasComponent,
+            IsForward = false, TargetNodeId = new UaExpandedNodeId(parent) }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.Throws<UaException>(() => space.ApplyUpdate(new UaAddressSpaceUpdate(removedNodes: new[] { child },
+            addedReferences: new[] { new UaModelReference(parent, UaNodeIds.HasComponent, child) })));
+        Assert.That(space.Browse(new BrowseDescription { NodeId = parent, ReferenceTypeId = UaNodeIds.HasComponent }), Has.Length.EqualTo(1));
+        Assert.That(space.DeleteNode(new() { NodeId = child, DeleteTargetReferences = true }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.Browse(new BrowseDescription { NodeId = parent, ReferenceTypeId = UaNodeIds.HasComponent }), Is.Empty);
+    }
+
     /// <summary>大目录重复追加、单向删除、节点重建与双向修复保持有序且唯一的可观察引用。</summary>
     [Test]
     public void HighFanoutReferencesSurvivePartialDeletionAndNodeRecreation()

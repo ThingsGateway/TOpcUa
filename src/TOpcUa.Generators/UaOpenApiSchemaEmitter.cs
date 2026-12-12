@@ -17,7 +17,7 @@ internal static class UaOpenApiSchemaEmitter
         var schemas = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var name in BuiltInComponents) schemas.Add(name, BuiltIn(name));
         foreach (var enumeration in model.Enums.Values) schemas.Add(enumeration.Name, Enumeration(enumeration));
-        var messages = new HashSet<string>(services.SelectMany(service => new[] { service + "Request", service + "Response" }), StringComparer.Ordinal);
+        var messages = new HashSet<string>(services.SelectMany(static service => new[] { service + "Request", service + "Response" }), StringComparer.Ordinal);
         foreach (var type in model.Types)
             if (type.Kind is not ("Request" or "Response") || messages.Contains(type.Name))
                 schemas.Add(type.Name, Structure(model, type));
@@ -38,7 +38,7 @@ internal static class UaOpenApiSchemaEmitter
         var first = true;
         if (type.Kind is not ("Request" or "Response"))
             AddProperty(schema, ref first, "UaTypeId", Scalar("NodeId"));
-        if (fields.Any(field => field.IsOptional)) AddProperty(schema, ref first, "EncodingMask", Scalar("UInt32"));
+        if (fields.Any(static field => field.IsOptional)) AddProperty(schema, ref first, "EncodingMask", Scalar("UInt32"));
         if (type.Kind == "Union") AddProperty(schema, ref first, "SwitchField", Scalar("UInt32"));
         foreach (var field in fields)
         {

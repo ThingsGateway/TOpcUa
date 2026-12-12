@@ -17,8 +17,52 @@ namespace TOpcUa.Tests;
 /// <summary>真实原生升级、连接准入和服务器根停机的协议及资源边界。</summary>
 public sealed class WebSocketLifecycleTests
 {
+    /// <summary>WSS对端不完成TLS握手时，取消及释放都关闭物理连接，不留下等待升级的任务。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task StalledTlsHandshakeEndsOnCancellationOrDispose(bool dispose)
+    {
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var endpoint = new Uri("wss://" + listener.LocalEndpoint + "/ua");
+        using var connection = new UaWebSocketConnection(UaWebSocketProfiles.UacpSubProtocol, new());
+        var pending = connection.OpenAsync(endpoint, cancellation.Token);
+        using var socket = await listener.AcceptTcpClientAsync(budget.Token);
+        Assert.That(await socket.GetStream().ReadAsync(new byte[1], budget.Token), Is.EqualTo(1));
+        Assert.That(pending.IsCompleted, Is.False);
+        if (dispose) connection.Dispose();
+        else cancellation.Cancel();
+        if (dispose)
+            Assert.That((await Assert.ThrowsAsync<UaException>(async () => await pending.WaitAsync(TimeSpan.FromSeconds(5))))!.StatusCode,
+                Is.EqualTo(UaStatusCodes.BadCommunicationError));
+        else
+            await Assert.CatchAsync<OperationCanceledException>(async () => await pending.WaitAsync(TimeSpan.FromSeconds(5)));
+        var remaining = new byte[512];
+        while (await socket.GetStream().ReadAsync(remaining, budget.Token) != 0) { }
+    }
+
     /// <summary>只承载本例挂起业务，业务已经进入后才允许触发服务器停止。</summary>
     private static readonly UaNodeId HoldId = new("WebSocket.Hold", 1);
+
+    /// <summary>重复 WSS 拨号被拒绝时，已有应用身份仍可完成加密通道续期及业务读取。</summary>
+    [Test]
+    public async Task DuplicateWebSocketConnectPreservesTheApplicationIdentity()
+    {
+        await using var fixture = new WebSocketFixture(MessageSecurityMode.SignAndEncrypt);
+        await fixture.StartAsync();
+        var client = await fixture.ConnectAsync();
+        await client.OpenSessionAsync(fixture.Token);
+        var channel = client.Channel;
+        var authentication = client.AuthenticationToken;
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await client.ConnectWebSocketAsync(
+            fixture.Endpoint.AbsoluteUri, new() { TrustedRoot = fixture.Root }, fixture.Token));
+        Assert.That(client.Channel, Is.SameAs(channel));
+        Assert.That(client.AuthenticationToken, Is.EqualTo(authentication));
+        await client.RenewSecureChannelAsync(fixture.Token);
+        Assert.That(WebSocketFixture.Value(await client.ReadAsync(WebSocketFixture.Read(), fixture.Token)), Is.EqualTo(WebSocketFixture.InitialValue));
+    }
 
     /// <summary>错误升级在 UA 业务之前拒绝，固定入口不会接受错误路径、版本、密钥、扩展或子协议。</summary>
     [TestCase("path")]

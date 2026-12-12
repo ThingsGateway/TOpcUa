@@ -53,7 +53,7 @@ public sealed class HttpsReactivationTests
             if (response is ActivateSessionResponse activated) challenges.Add(activated.ServerNonce!.ToArray());
             return response;
         } };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http, Options(pki, type, policy, application, remote, user));
         await client.OpenSessionAsync(fixture.Budget.Token);
         var token = client.AuthenticationToken; var sessionId = client.SessionId; var captured = client.CaptureSession();
@@ -157,7 +157,7 @@ public sealed class HttpsReactivationTests
                 "empty" => Array.Empty<byte>(), _ => active.ServerNonce };
             return ActivationResponse(active, nonce, additional);
         } };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http, Options(pki, UserTokenType.UserName, policy, application, remote));
         await client.OpenSessionAsync(fixture.Budget.Token);
         var token = client.AuthenticationToken; var captured = client.CaptureSession();
@@ -182,7 +182,7 @@ public sealed class HttpsReactivationTests
         var corrupt = false; byte[]? previous = null;
         var probe = new HttpsSessionProbe(fixture) { Rewrite = (_, response) => response is ActivateSessionResponse active && corrupt
             ? ActivationResponse(active, previous, active.ResponseHeader.AdditionalHeader) : response };
-        using var http = new HttpClient(new HttpsBinaryHandler(probe.SendAsync));
+        using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http, Options(pki));
         await client.OpenSessionAsync(fixture.Budget.Token);
         var first = await client.ReactivateSessionAsync(fixture.Budget.Token);

@@ -16,7 +16,7 @@ public sealed class UaHttpsTlsBinding
     private readonly byte[] _serverCertificate;
 
     /// <summary>宿主选入TLS握手的客户端公共单叶，服务器用实际接收叶验证签名，不能以应用叶推测。</summary>
-    internal ReadOnlyMemory<byte> ClientCertificate { get; }
+    internal byte[] ClientCertificate { get; }
 
     /// <summary>只有固定主机、固定叶及BCL原验证全部成功的真实宿主回调才能发布可用绑定。</summary>
     private int _validated;

@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- 运行时、示例与隔离基准宿主共用依赖版本，外置生成工程可独立导入。 -->
-    <GatewayVersion>2.4.5</GatewayVersion>
+    <TUtilityVersion>2.1.6</TUtilityVersion>
     <TouchSocketVersion>4.3.11</TouchSocketVersion>
     <NET11Version>11.0.1</NET11Version>
     <NET10Version>10.0.16</NET10Version>

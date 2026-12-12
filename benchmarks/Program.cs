@@ -65,7 +65,8 @@ internal static class Program
             })
             .DontEnforcePowerPlan()
             .AsMutator();
-        var config = DefaultConfig.Instance.AddJob(job).AddFilter(new EncodingInputFilter());
+        var config = DefaultConfig.Instance.AddJob(job).AddFilter(new EncodingInputFilter())
+            .WithOrderer(new BenchmarkReportOrderer());
         var summaries = BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args, config).ToArray();
         return summaries.Length > 0 && summaries.All(summary => !summary.HasCriticalValidationErrors
             && summary.Reports.All(report => report.Success)) ? 0 : 1;

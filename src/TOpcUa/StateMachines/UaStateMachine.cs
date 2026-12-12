@@ -406,14 +406,16 @@ public sealed class UaStateMachine
         var metadata = UaFileModel.ReadOnlyOptions(_options.NodeOptions) ?? new UaNodeOptions();
         foreach (var field in UaConditionDeclarations.Fields)
         {
-            if (field.Owner != UaNodeIds.FiniteStateMachineType) continue;
-            var path = field.Path;
-            var node = new UaNode(FieldId("Fields/" + path), NodeClass.Variable, new UaQualifiedName(0, field.Name), new UaLocalizedText(field.Name),
-                field.DataType, valueRank: field.Rank, typeDefinition: field.TypeDefinition, options: metadata with { ValueReader = () => ReadField(path) });
-            _nodes.Add(node); _fields.Add(path, node);
-            _variableBindings.Add(field.Id, node);
-            var slash = path.LastIndexOf('/');
-            _references.Add(new(slash < 0 ? NodeId : _fields[path[..slash]].NodeId, field.Reference, node.NodeId));
+            if (field.Owner == UaNodeIds.FiniteStateMachineType)
+            {
+                var path = field.Path;
+                var node = new UaNode(FieldId("Fields/" + path), NodeClass.Variable, new UaQualifiedName(0, field.Name), new UaLocalizedText(field.Name),
+                    field.DataType, valueRank: field.Rank, typeDefinition: field.TypeDefinition, options: metadata with { ValueReader = () => ReadField(path) });
+                _nodes.Add(node); _fields.Add(path, node);
+                _variableBindings.Add(field.Id, node);
+                var slash = path.LastIndexOf('/');
+                _references.Add(new(slash < 0 ? NodeId : _fields[path[..slash]].NodeId, field.Reference, node.NodeId));
+            }
         }
         foreach (var field in UaConditionDeclarations.Fields)
             if (field.Owner == UaNodeIds.StateMachineType && _fields.TryGetValue(field.Path, out var instance)) _variableBindings[field.Id] = instance;
@@ -449,8 +451,11 @@ public sealed class UaStateMachine
     }
 
     /// <summary>原因方法创建自己的签名、参数和Executable，不更改祖先方法声明。</summary>
+    /// <remarks>完成通知只依赖所属状态机，同一实例的全部原因方法共用该回调。</remarks>
     private void CreateMethods()
     {
+        Action<UaMethodContext, CallMethodResult>? completed = null;
+        if (Behavior != null) completed = (context, result) => Behavior.ObserveResult(this, context, result);
         foreach (var declaration in _graph.Methods.Values)
         {
             if (Behavior?.Includes(declaration, null) == false) continue;
@@ -461,7 +466,7 @@ public sealed class UaStateMachine
             var method = signature.Bind((context, cancellation) => InvokeCause(name, context, cancellation));
             if (Behavior != null)
             {
-                method.Completed = (context, result) => Behavior.ObserveResult(this, context, result);
+                method.Completed = completed;
                 method.RemovesOwnNode = Behavior.RemovesOwnNode;
             }
             method.Executable = false;

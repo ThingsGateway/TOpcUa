@@ -1,12 +1,25 @@
 using System;
 
+using TouchSocket.Core;
+
+using TUtility;
+
 namespace TOpcUa;
 
 /// <summary>
-/// Foundation 接收帧；Content 仅在接收回调内有效，手工解析须在下次解析及输入失效前使用，留存原文须显式复制。
+/// UA 接收帧；Content 仅在接收回调内有效，留存原文须显式复制。
 /// </summary>
-public sealed class UaTcpMessage : DeviceMessage, IDisposable
+public sealed class UaTcpMessage : OperResultClass<ReadOnlyMemory<byte>>, IRequestInfo, IWaitHandle, IDisposable
 {
+    /// <summary>UA 固定传输头的字节数。</summary>
+    public long HeaderLength { get; set; }
+
+    /// <summary>固定传输头之后的负载字节数。</summary>
+    public long BodyLength { get; set; }
+
+    /// <summary>当前响应匹配的等待签名。</summary>
+    public int Sign { get; set; } = -1;
+
     /// <summary>
     /// 当前完整 TCP 消息头，与回调期间的原始帧保持一致。
     /// </summary>
@@ -21,7 +34,7 @@ public sealed class UaTcpMessage : DeviceMessage, IDisposable
     internal IUaServiceResponse? Response { get; set; }
 
     /// <summary>
-    /// Foundation 通用流适配器需要公共无参构造入口。
+    /// 流适配器使用公共无参构造入口创建接收载体。
     /// </summary>
     public UaTcpMessage()
     {
@@ -30,7 +43,7 @@ public sealed class UaTcpMessage : DeviceMessage, IDisposable
     /// <summary>
     /// 绑定当前有效帧内容，观察器需要跨回调留存时调用 CopyContent。
     /// </summary>
-    internal UaTcpMessage(UaTcpHeader header, ReadOnlyMemory<byte> bytes)
+    public UaTcpMessage(UaTcpHeader header, ReadOnlyMemory<byte> bytes)
     {
         Header = header;
         HeaderLength = 8;

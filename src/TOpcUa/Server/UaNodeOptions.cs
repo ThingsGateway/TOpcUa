@@ -7,8 +7,11 @@ namespace TOpcUa;
 /// <summary>
 /// 节点的可选标准元数据；节点在安装时复制可变维度，普通节点不额外创建此配置。
 /// </summary>
-public sealed record UaNodeOptions
+public sealed record UaNodeOptions : IUaNodeState
 {
+    /// <summary>初始配置直接充当节点状态，共享配置的节点无需额外分配状态包装。</summary>
+    UaNodeOptions IUaNodeState.Options => this;
+
     /// <summary>NodeSet模型默认权限保留来源，不展平成显式节点权限；当前命名空间声明可覆盖它。</summary>
     internal UaRolePermissions? ModelRolePermissions { get; init; }
     /// <summary>NodeSet模型默认限制与节点显式零值分别保存，运行时命名空间配置可实时替换默认。</summary>
@@ -16,8 +19,8 @@ public sealed record UaNodeOptions
 
     /// <summary>少量标准动态变量在通过访问检查后按需取值，回调在节点值锁外执行，返回的正文须在本次编码期间保持稳定。</summary>
     internal Func<UaDataValue>? ValueReader { get; init; }
-    /// <summary>诊断数组按已经验证的逻辑会话筛选正文；可信宿主读取传入空上下文。</summary>
-    internal Func<UaAuthorizationContext?, UaDataValue>? ContextValueReader { get; init; }
+    /// <summary>诊断正文按已经验证的逻辑会话和构造时固定的浏览名称读取；可信宿主传入空上下文，线上重命名不改变字段绑定。</summary>
+    internal Func<UaAuthorizationContext?, string?, UaDataValue>? ContextValueReader { get; init; }
     /// <summary>实例诊断在标准角色权限之外检查拥有会话，Browse、采样与重传共用当前合同。</summary>
     internal Func<UaAuthorizationContext, PermissionType, uint>? ContextAccess { get; init; }
     /// <summary>受控标准变量在常规类型、范围和写权限校验后提交业务值，返回状态决定本次写入是否成功。</summary>

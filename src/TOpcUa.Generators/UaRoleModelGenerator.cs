@@ -39,8 +39,8 @@ public sealed class UaRoleModelGenerator : IIncrementalGenerator
     /// <summary>仅消费角色模型，重复同名输入不能以最后一次覆盖代替完整诊断。</summary>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var inputs = context.AdditionalTextsProvider.Where(file => string.Equals(Path.GetFileName(file.Path), "RoleModel.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect();
+        var inputs = context.AdditionalTextsProvider.Where(static file => string.Equals(Path.GetFileName(file.Path), "RoleModel.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect();
         context.RegisterSourceOutput(inputs, static (output, texts) => Generate(output, texts));
     }
 
@@ -77,7 +77,7 @@ public sealed class UaRoleModelGenerator : IIncrementalGenerator
             {
                 var method = methods[index]; var name = method.Attribute("Name")?.Value; var owner = method.Attribute("Owner")?.Value;
                 var args = method.Elements().ToArray();
-                var shape = name + ":" + owner + ":" + string.Join(",", args.Select(argument => argument.Name.LocalName + "." + argument.Attribute("Name")?.Value + "." + argument.Attribute("Type")?.Value));
+                var shape = name + ":" + owner + ":" + string.Join(",", args.Select(static argument => argument.Name.LocalName + "." + argument.Attribute("Name")?.Value + "." + argument.Attribute("Type")?.Value));
                 if (shape != Methods[index]) throw new InvalidOperationException("A role method differs from its standard contract.");
                 var attributes = new List<string> { "Name", "Owner", "TypeId", "InputId" };
                 if (index == 0) attributes.Add("OutputId");
@@ -85,8 +85,8 @@ public sealed class UaRoleModelGenerator : IIncrementalGenerator
                 Validate(method, "Method", attributes.ToArray());
                 foreach (var attribute in new[] { "TypeId", "InputId", "OutputId" })
                     if (method.Attribute(attribute) is { } value) Constant(constants, name + attribute, Number(value.Value, ids));
-                var inputs = Arguments(args.Where(argument => argument.Name == "Input"));
-                var outputs = Arguments(args.Where(argument => argument.Name == "Output"));
+                var inputs = Arguments(args.Where(static argument => argument.Name == "Input"));
+                var outputs = Arguments(args.Where(static argument => argument.Name == "Output"));
                 var declaration = "Array.Empty<UaNodeId>()"; var instance = declaration; var serverDeclaration = declaration; var capabilitiesDeclaration = declaration;
                 if (owner == "RoleSet")
                 {
@@ -117,8 +117,8 @@ public sealed class UaRoleModelGenerator : IIncrementalGenerator
                 foreach (var method in methods.Skip(2)) { names.Add(ownerNames[index] + method.Attribute("Name")!.Value); names.Add(names[names.Count - 1] + "InputArguments"); }
                 for (var position = 0; position < values.Length; position++) Constant(constants, names[position], Number(values[position], ids));
                 catalog.Append("        new(\"").Append(ownerNames[index]).Append("\", UaRoleIds.").Append(ownerNames[index]).Append(", ")
-                    .Append(Array(names.Skip(1).Take(fields.Length))).Append(", ").Append(Array(names.Skip(7).Where((_, position) => position % 2 == 0)))
-                    .Append(", ").Append(Array(names.Skip(7).Where((_, position) => position % 2 != 0))).Append(", ")
+                    .Append(Array(names.Skip(1).Take(fields.Length))).Append(", ").Append(Array(names.Skip(7).Where(static (_, position) => position % 2 == 0)))
+                    .Append(", ").Append(Array(names.Skip(7).Where(static (_, position) => position % 2 != 0))).Append(", ")
                     .Append(owner.Attribute("Declaration")!.Value).Append(", ").Append(owner.Attribute("Reserved")!.Value).Append("),\n");
             }
             constants.Append("}\n"); catalog.Append("    };\n}\n\n/// <summary>一个角色属性的声明形状，不持有运行时正文。</summary>\ninternal readonly record struct UaRoleField(string Name, UaNodeId DataType, int Rank, bool Writable, bool Optional);\n\n/// <summary>方法类型、签名与RoleSet固定身份，角色实例另用Owner身份。</summary>\ninternal readonly record struct UaRoleMethod(string Name, bool RoleSet, UaNodeId TypeId, UaNodeId InputId, UaNodeId OutputId, Argument[] Inputs, Argument[] Outputs, UaNodeId[] DeclarationIds, UaNodeId[] InstanceIds, UaNodeId[] ServerDeclarationIds, UaNodeId[] CapabilitiesDeclarationIds);\n\n/// <summary>标准所有者的一组独立字段和方法身份。</summary>\ninternal readonly record struct UaRoleOwner(string Name, UaNodeId Id, UaNodeId[] Fields, UaNodeId[] Methods, UaNodeId[] Inputs, bool Declaration, bool Reserved);\n");
@@ -140,7 +140,7 @@ public sealed class UaRoleModelGenerator : IIncrementalGenerator
     {
         if (element.Name != name || element.Attributes().Count() != attributes.Length
             || attributes.Any(attribute => element.Attribute(attribute) == null)
-            || element.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value)))
+            || element.Nodes().OfType<XText>().Any(static text => !string.IsNullOrWhiteSpace(text.Value)))
             throw new InvalidOperationException("The role model contains unknown or missing content.");
     }
 
@@ -167,7 +167,7 @@ public sealed class UaRoleModelGenerator : IIncrementalGenerator
     }
 
     /// <summary>有序身份列表在编译期展开，不在运行时用偏移计算标准编号。</summary>
-    private static string Array(IEnumerable<string> names) => "new UaNodeId[] { " + string.Join(", ", names.Select(name => "UaRoleIds." + name)) + " }";
+    private static string Array(IEnumerable<string> names) => "new UaNodeId[] { " + string.Join(", ", names.Select(static name => "UaRoleIds." + name)) + " }";
 
     /// <summary>方法参数直接引用已源生成的协议数据类型，不保存XML或反射元数据。</summary>
     private static string Arguments(IEnumerable<XElement> arguments)

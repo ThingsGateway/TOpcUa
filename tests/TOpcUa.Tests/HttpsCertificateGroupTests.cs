@@ -279,11 +279,8 @@ public sealed class HttpsCertificateGroupTests
         {
             if (ReferenceEquals(certificate, tlsFixture.Next)) { Stage(configuration, certificate); configuration.ApplyChanges(); }
             var binding = new UaHttpsTlsBinding(uri, certificate, tlsFixture.FirstClient);
-            using var http = new System.Net.Http.HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false,
-                SslOptions = new() { ClientCertificates = new X509CertificateCollection { tlsFixture.FirstClient },
-                    RemoteCertificateValidationCallback = binding.ValidateServerCertificate,
-                    CertificateChainPolicy = new() { TrustMode = X509ChainTrustMode.CustomRootTrust, CustomTrustStore = { certificate },
-                        RevocationMode = X509RevocationMode.NoCheck, DisableCertificateDownloads = true } } });
+            using var http = new UaHttpsConnectionPool(uri, new() { ClientCertificate = tlsFixture.FirstClient,
+                TrustedRoot = certificate, ServerCertificateValidation = binding.ValidateServerCertificate });
             await using var client = new UaHttpsClient(uri, http, fixture.Options(UserTokenType.UserName) with { TlsBinding = binding });
             await client.OpenSessionAsync(budget.Token);
             Assert.That(HttpsClientTests.Value(await client.ReadAsync(HttpsServerFixture.ReadValue(), budget.Token)), Is.EqualTo(10));

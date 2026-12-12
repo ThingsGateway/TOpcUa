@@ -47,7 +47,7 @@ public sealed class HttpsJsonLifecycleTests
             if (decoded is CallRequest call) handles[call.RequestHeader.AuthenticationToken] = call.RequestHeader.RequestHandle;
             return await fixture.SendAsync(message, token);
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var first = new UaHttpsClient(new(HttpsServerFixture.EndpointUrl), http, HttpsJsonServerTests.Options(fixture));
         await using var second = new UaHttpsClient(new(HttpsServerFixture.EndpointUrl), http, HttpsJsonServerTests.Options(fixture));
         await first.OpenSessionAsync(fixture.Budget.Token); firstToken = first.AuthenticationToken;
@@ -124,7 +124,7 @@ public sealed class HttpsJsonLifecycleTests
         await using var fixture = new HttpsServerFixture();
         await fixture.StartAsync(new() { MessageEncoding = UaServiceMessageEncoding.Json });
         using var handler = new HttpsBinaryHandler(fixture.SendAsync);
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         Assert.That(Assert.Throws<UaException>(() => new UaHttpsClient(new(HttpsServerFixture.EndpointUrl), http,
             HttpsJsonServerTests.Options(fixture) with { Security = pki.ClientOptions(MessageSecurityMode.Sign) }))!.StatusCode,
             Is.EqualTo(UaStatusCodes.BadSecurityPolicyRejected));

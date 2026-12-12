@@ -107,7 +107,7 @@ public static class UaEndpointSelector
                 continue;
             var tokenIndex = -1;
             var tokens = endpoint.UserIdentityTokens ?? Array.Empty<UserTokenPolicy>();
-            if (Array.Exists(tokens, token => token == null))
+            if (Array.Exists(tokens, static token => token == null))
                 continue;
             for (var index = 0; index < tokens.Length; index++)
                 if (IsUsableToken(endpoint, tokens[index], options.UserTokenType, options.AllowUnsecuredUserName, options.AllowEncryptedUserName))
@@ -186,7 +186,7 @@ public static class UaEndpointSelector
         ArgumentOutOfRangeException.ThrowIfLessThan(options.OperationTimeout, 1);
         if (options.SecurityPolicies.Length == 0 || Array.Exists(options.SecurityPolicies, string.IsNullOrWhiteSpace)
             || options.SecurityModes.Length == 0 || Array.Exists(options.SecurityModes,
-                mode => mode is not (MessageSecurityMode.None or MessageSecurityMode.Sign or MessageSecurityMode.SignAndEncrypt)))
+                static mode => mode is not (MessageSecurityMode.None or MessageSecurityMode.Sign or MessageSecurityMode.SignAndEncrypt)))
             throw new ArgumentException("Endpoint selection requires non-empty policies and valid security modes.", nameof(options));
         if (options.UserTokenType is not (UserTokenType.Anonymous or UserTokenType.UserName or UserTokenType.Certificate))
             throw new ArgumentOutOfRangeException(nameof(options), "The requested user identity is not implemented.");

@@ -7,7 +7,7 @@ using TUtility;
 namespace TOpcUa;
 
 /// <summary>
-/// 服务器拥有的反向主动Foundation连接，RHE之后继续使用同一个生产UASC与服务分派状态。
+/// 服务器拥有的反向主动连接，RHE之后继续使用同一个UASC与服务分派状态。
 /// </summary>
 public sealed class UaReverseServerConnection : UaTcpDevice
 {
@@ -35,6 +35,12 @@ public sealed class UaReverseServerConnection : UaTcpDevice
     /// 关闭信号供周期注册观察，不使用轮询服务调用探测连接。
     /// </summary>
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>通道工厂和握手退出后才允许释放其配置及实际通道。</summary>
+    private readonly SemaphoreSlim _openingGate = new(1, 1);
+
+    /// <summary>句柄释放时中断自己的拨号及首次 OPN 等待。</summary>
+    private readonly CancellationTokenSource _lifetime = new();
 
     /// <summary>
     /// 主动TCP通道配置由本句柄释放，不属于服务器普通监听器。
@@ -75,48 +81,53 @@ public sealed class UaReverseServerConnection : UaTcpDevice
     }
 
     /// <summary>
-    /// 与普通服务器监听不同，该角色主动拨号但不改变UA Client/Server协议方向。
-    /// </summary>
-    public override ChannelTypeEnum[] SupportedChannelTypes() => new[] { ChannelTypeEnum.TcpClient };
-
-    /// <summary>
     /// RHE完整发送后等待客户端HEL和首次OPN，超时或取消均由拥有者回收本次连接。
     /// </summary>
     internal async ValueTask OpenAsync(CancellationToken cancellationToken)
     {
-        var hello = UaReverseHelloMessage.Encode(_server.ApplicationUri, _serverEndpoint.AbsoluteUri);
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        budget.CancelAfter(_operationTimeout);
-        IClientChannel channel;
-        if (_createChannel != null) channel = _createChannel(this);
-        else
-        {
-            _options = new ChannelOptions { ChannelType = ChannelTypeEnum.TcpClient,
-                RemoteUrl = $"tcp://{ListenerEndpoint.Host}:{ListenerEndpoint.Port}", ConnectTimeout = _operationTimeout };
-            channel = (TcpClientChannel)await CreateChannelAsync(_options.Config, _options).ConfigureAwait(false);
-        }
-        InitChannel(new ChannelObject(channel));
-        if (_options != null) await ((TcpClientChannel)channel).SetupAsync(_options.Config).ConfigureAwait(false);
+        await _openingGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await channel.ConnectAsync(budget.Token).ConfigureAwait(false);
-            await SendFrameAsync(channel, hello, budget.Token).ConfigureAwait(false);
-            await _established.Task.WaitAsync(budget.Token).ConfigureAwait(false);
+            ObjectDisposedException.ThrowIf(_lifetime.IsCancellationRequested, this);
+            var hello = UaReverseHelloMessage.Encode(_server.ApplicationUri, _serverEndpoint.AbsoluteUri);
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
+            budget.CancelAfter(_operationTimeout);
+            IClientChannel channel;
+            if (_createChannel != null) channel = _createChannel(this);
+            else
+            {
+                _options = new ChannelOptions { ChannelType = ChannelTypeEnum.TcpClient,
+                    RemoteUrl = $"tcp://{ListenerEndpoint.Host}:{ListenerEndpoint.Port}", ConnectTimeout = _operationTimeout };
+                channel = (TcpClientChannel)CreateChannel(_options);
+            }
+            InitChannel(channel);
+            budget.Token.ThrowIfCancellationRequested();
+            if (_options != null) await ((TcpClientChannel)channel).SetupAsync(_options.Config).ConfigureAwait(false);
+            try
+            {
+                await channel.ConnectAsync(budget.Token).ConfigureAwait(false);
+                await SendFrameAsync(channel, hello, budget.Token).ConfigureAwait(false);
+                await _established.Task.WaitAsync(budget.Token).ConfigureAwait(false);
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested && !_lifetime.IsCancellationRequested && _established.Task.IsFaulted)
+            {
+                await _established.Task.ConfigureAwait(false);
+                throw;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && !_lifetime.IsCancellationRequested)
+            {
+                throw new UaException(channel.ClosedToken.IsCancellationRequested ? UaStatusCodes.BadSecureChannelClosed : UaStatusCodes.BadTimeout,
+                    "The reverse TCP connection did not establish a secure channel within its lifetime.");
+            }
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested && _established.Task.IsFaulted)
+        finally
         {
-            await _established.Task.ConfigureAwait(false);
-            throw;
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new UaException(channel.ClosedToken.IsCancellationRequested ? UaStatusCodes.BadSecureChannelClosed : UaStatusCodes.BadTimeout,
-                "The reverse TCP connection did not establish a secure channel within its lifetime.");
+            _openingGate.Release();
         }
     }
 
     /// <summary>
-    /// 复用服务器的实际服务状态，首次OPN响应发送完成后才确认反向连接成功。
+    /// 复用服务器的实际服务状态，首次 OPN 处理完成且物理连接仍在线时才确认反向连接成功。
     /// </summary>
     protected override async ValueTask OnFrameAsync(IClientChannel channel, UaTcpMessage message)
     {
@@ -128,7 +139,9 @@ public sealed class UaReverseServerConnection : UaTcpDevice
             throw new UaException(error.StatusCode, error.Reason ?? "The reverse client rejected the connection.");
         }
         await _server.ReceiveConnectionFrameAsync(channel, message).ConfigureAwait(false);
-        if (message.Header.Type == UaTcpMessageType.Open && message.Header.Chunk == 'F') _established.TrySetResult();
+        if (message.Header.Type == UaTcpMessageType.Open && message.Header.Chunk == 'F'
+            && channel.Online && !channel.ClosedToken.IsCancellationRequested)
+            _established.TrySetResult();
     }
 
     /// <summary>
@@ -148,25 +161,35 @@ public sealed class UaReverseServerConnection : UaTcpDevice
     protected override void OnTransportFault(Exception exception) => _established.TrySetException(exception);
 
     /// <summary>原生外部接收故障须先结束本次建立等待，再由通道拥有者完成真实网络关闭。</summary>
-    internal async ValueTask ReceiveExternalFrameAsync(IClientChannel channel, UaTcpMessage message)
+    public async ValueTask ReceiveExternalFrameAsync(IClientChannel channel, UaTcpMessage message)
     {
         try { await OnFrameAsync(channel, message).ConfigureAwait(false); }
         catch (Exception error) { OnTransportFault(error); throw; }
     }
 
-    /// <summary>原生WSS不模拟Foundation TCP事件，直接沿原服务器路径退役通道和在途请求。</summary>
-    internal async ValueTask ExternalChannelStoppedAsync(IClientChannel channel) => await ChannelStopped(channel, true).ConfigureAwait(false);
+    /// <summary>原生WSS接收退出后沿服务器路径退役通道和在途请求。</summary>
+    public async ValueTask ExternalChannelStoppedAsync(IClientChannel channel) => await ChannelStopped(channel, true).ConfigureAwait(false);
 
     /// <summary>
-    /// 先停止物理通道并排空服务，再释放配置并从服务器目录撤销句柄。
+    /// 先取消并排空通道初始化，再停止物理通道及服务，最后释放配置并从服务器目录撤销句柄。
     /// </summary>
     protected override async Task SafetyDisposeAsync(bool disposing)
     {
-        await base.SafetyDisposeAsync(disposing).ConfigureAwait(false);
-        if (Channel is IClientChannel channel) await _server.ConnectionStoppedAsync(channel).ConfigureAwait(false);
-        if (Channel is IDisposable disposable) disposable.Dispose();
-        _options?.Dispose();
-        _closed.TrySetResult();
-        _server.ReleaseReverseConnection(this);
+        _lifetime.Cancel();
+        await _openingGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await base.SafetyDisposeAsync(disposing).ConfigureAwait(false);
+            if (Channel is IClientChannel channel) await _server.ConnectionStoppedAsync(channel).ConfigureAwait(false);
+            if (Channel is IDisposable disposable) disposable.Dispose();
+            _options?.Dispose();
+            _closed.TrySetResult();
+            _server.ReleaseReverseConnection(this);
+        }
+        finally
+        {
+            _lifetime.Dispose();
+            _openingGate.Release();
+        }
     }
 }

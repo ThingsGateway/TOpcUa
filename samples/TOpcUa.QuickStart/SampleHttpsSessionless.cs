@@ -1,5 +1,4 @@
 using System;
-using System.Net.Http;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
@@ -23,8 +22,7 @@ internal static class SampleHttpsSessionless
     {
         var endpoint = new Uri(endpointUrl, UriKind.Absolute);
         using var root = trustRootPath == null ? null : X509CertificateLoader.LoadCertificateFromFile(trustRootPath);
-        using var handler = new UaTouchSocketHttpHandler(endpoint, new() { TrustedRoot = root, ServiceMapping = UaHttpServiceMapping.WebApi });
-        using var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        using var http = new UaHttpsConnectionPool(endpoint, new() { TrustedRoot = root, ServiceMapping = UaHttpServiceMapping.WebApi });
         await using var client = new UaHttpsTransport(endpoint, http, new() { MessageEncoding = UaServiceMessageEncoding.Json,
             ServiceMapping = UaHttpServiceMapping.WebApi, JsonContext = Context });
         var request = new ReadRequest { NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } } };

@@ -56,8 +56,8 @@ internal sealed class UaBinaryModelSchema
     {
         var roots = new List<XElement>();
         long characters = 0;
-        var inputs = texts.Select(text => new KeyValuePair<string, bool>(text, false))
-            .Concat((generatedTexts ?? Enumerable.Empty<string>()).Select(text => new KeyValuePair<string, bool>(text, true)));
+        var inputs = texts.Select(static text => new KeyValuePair<string, bool>(text, false))
+            .Concat((generatedTexts ?? Enumerable.Empty<string>()).Select(static text => new KeyValuePair<string, bool>(text, true)));
         foreach (var inputText in inputs)
         {
             var text = inputText.Key;
@@ -263,7 +263,7 @@ internal sealed class UaBinaryModelSchema
         {
             throw new InvalidOperationException("BSD optional-field mask must contain exactly 32 bits.");
         }
-        var union = raw.Any(item => item.Attribute("SwitchValue") != null);
+        var union = raw.Any(static item => item.Attribute("SwitchValue") != null);
         string? selector = null;
         if (union)
         {

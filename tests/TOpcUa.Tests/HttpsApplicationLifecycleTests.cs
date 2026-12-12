@@ -150,7 +150,7 @@ public sealed class HttpsApplicationLifecycleTests
             return new GetEndpointsResponse { ResponseHeader = discovery.ResponseHeader, Endpoints = discovery.Endpoints };
         } };
         using var handler = new HttpsBinaryHandler(probe.SendAsync);
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var client = new UaHttpsClient(Endpoint, http, Options(pki));
         var denied = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(fixture.Budget.Token));
         Assert.That(denied!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecurityPolicyRejected));
@@ -225,7 +225,7 @@ public sealed class HttpsApplicationLifecycleTests
     {
         using var pki = new SecurityHandshakeFixture();
         using var handler = new HttpsBinaryHandler((_, _) => throw new InvalidOperationException("No HTTP request is expected."));
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         var security = pki.ClientOptions(invalid == "none" ? MessageSecurityMode.None : MessageSecurityMode.SignAndEncrypt,
             invalid == "enhanced" ? UaSecurityPolicies.RSA_DH_AesGcm : UaSecurityPolicies.Basic256Sha256);
         var rejected = Assert.Throws<UaException>(() => new UaHttpsClient(Endpoint, http, new()

@@ -63,7 +63,7 @@ public sealed class HttpsJsonTransportTests
             await release.Task.WaitAsync(token);
             return Reply(GoldenResponse(header.RequestHandle, checked((int)header.RequestHandle)));
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http, Options() with { TimeProvider = new CertificateClock(CertificateFixture.Now),
             AuthenticationToken = fixedToken ? new("fixed", 1) : default });
         var values = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => transport.ReadAsync(request, budget.Token).AsTask()));
@@ -84,7 +84,7 @@ public sealed class HttpsJsonTransportTests
             var request = (ReadRequest)UaJsonEncoding.DecodeMessage(await message.Content!.ReadAsByteArrayAsync(token), Context);
             return Reply(GoldenResponse(request.RequestHeader.RequestHandle, ExpectedValue));
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http, Options());
         UaResponseDecoder<ReadResponse> binary = (ref UaBinaryReader reader) =>
         {
@@ -146,7 +146,7 @@ public sealed class HttpsJsonTransportTests
             if (submitted == 1 && invalid == "media") reply.Content.Headers.ContentType = new("application/json");
             return reply;
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http, Options() with { MaximumPendingRequests = 1 });
         Assert.That((await Assert.ThrowsAsync<UaException>(async () => await transport.ReadAsync(HttpsServerFixture.ReadValue())))!.StatusCode, Is.EqualTo(status));
         Assert.That(handler.Calls, Is.EqualTo(1));
@@ -174,7 +174,7 @@ public sealed class HttpsJsonTransportTests
             if (declared) reply.Content.Headers.ContentLength = body.Length;
             return reply;
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http, Options() with { Limits = new(maximum, maximum) });
         if (excess)
             Assert.That((await Assert.ThrowsAsync<UaException>(async () => await transport.ReadAsync(HttpsServerFixture.ReadValue())))!.StatusCode,
@@ -207,7 +207,7 @@ public sealed class HttpsJsonTransportTests
             var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) };
             response.Content.Headers.ContentType = new("application/opcua+uajson"); return response;
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         var transport = new UaHttpsTransport(Endpoint, http, Options());
         var pending = transport.ReadAsync(HttpsServerFixture.ReadValue(), budget.Token).AsTask();
         await entered.Task.WaitAsync(budget.Token);
@@ -231,7 +231,7 @@ public sealed class HttpsJsonTransportTests
             var request = (ReadRequest)UaJsonEncoding.DecodeMessage(await message.Content!.ReadAsByteArrayAsync(token), Context);
             return Reply(GoldenResponse(request.RequestHeader.RequestHandle, ExpectedValue));
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         Assert.That(Assert.Throws<UaException>(() => new UaHttpsTransport(Endpoint, http, Options() with
             { JsonContext = policy ? Context : null, SecurityPolicyUri = policy ? UaSecurityPolicies.Basic256Sha256 : UaSecurityPolicies.None }))!.StatusCode,
             Is.EqualTo(UaStatusCodes.BadSecurityPolicyRejected));

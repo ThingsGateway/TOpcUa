@@ -22,8 +22,8 @@ public sealed class UaConditionEventGenerator : IIncrementalGenerator
     /// <summary>只有事件选择声明变化才重建布局，重复输入仍统一判为错误。</summary>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var schemas = context.AdditionalTextsProvider.Where(file => string.Equals(Path.GetFileName(file.Path), "ConditionEvents.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty).Collect();
+        var schemas = context.AdditionalTextsProvider.Where(static file => string.Equals(Path.GetFileName(file.Path), "ConditionEvents.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty).Collect();
         context.RegisterSourceOutput(schemas, static (output, texts) => Generate(output, texts));
     }
 

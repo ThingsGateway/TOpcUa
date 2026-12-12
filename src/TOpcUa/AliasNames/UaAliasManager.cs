@@ -827,5 +827,5 @@ public sealed class UaAliasManager
     /// 无额外后台任务需要等待，停止标记仍通过模型事务排序，已进入的变更会先完整提交。
     /// </summary>
     internal void Stop()
-        => _server.AddressSpace.ApplyManagedUpdate(_ => new(), () => Volatile.Write(ref _stopped, 1));
+        => _server.AddressSpace.ApplyManagedUpdate(static _ => new(), () => Volatile.Write(ref _stopped, 1));
 }

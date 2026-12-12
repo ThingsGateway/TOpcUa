@@ -122,9 +122,9 @@ public sealed class UaNodeSet
                 var uri = Required(model, "ModelUri");
                 if (!modelUris.Add(uri) || !seen.Contains(uri))
                     throw new UaException(UaStatusCodes.BadDecodingError, "A NodeSet model URI is duplicated or missing from NamespaceUris.");
-                var required = model.Elements(Namespace + "RequiredModel").Select(item => new UaModelRequirement(
+                var required = model.Elements(Namespace + "RequiredModel").Select(static item => new UaModelRequirement(
                     Required(item, "ModelUri"), (string?)item.Attribute("Version"), Date(item, "PublicationDate"))).ToArray();
-                if (required.Select(item => item.ModelUri).Distinct(StringComparer.Ordinal).Count() != required.Length)
+                if (required.Select(static item => item.ModelUri).Distinct(StringComparer.Ordinal).Count() != required.Length)
                     throw new UaException(UaStatusCodes.BadDecodingError, "A NodeSet model dependency is duplicated.");
                 models.Add(new(uri, (string?)model.Attribute("Version") ?? string.Empty, Date(model, "PublicationDate"), required, Array.Empty<UaNodeId>()));
             }

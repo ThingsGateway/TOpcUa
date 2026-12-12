@@ -2,7 +2,7 @@ using System;
 
 namespace TOpcUa;
 
-/// <summary>HTTPS单个传输实例的固定编码、配额和认证头，TLS及HttpClient资源由宿主拥有。</summary>
+/// <summary>HTTPS 单个传输实例的固定编码、配额和认证头，TLS 及连接池资源由宿主拥有。</summary>
 public sealed record UaHttpsTransportOptions
 {
     /// <summary>消息端点或Part6 G.3标准服务路由；WebApi要求JSON且地址作为固定服务基路径。</summary>
@@ -26,7 +26,7 @@ public sealed record UaHttpsTransportOptions
     /// <summary>显式固定逻辑会话令牌；空值保留每个请求自己提供的认证头，不隐式创建或切换Session。</summary>
     public UaNodeId AuthenticationToken { get; init; }
 
-    /// <summary>HTTPS内容头所声明的UA安全策略；None省略该头，TLS安全仍由宿主HttpClient实施。</summary>
+    /// <summary>HTTPS 内容头所声明的 UA 安全策略；None 省略该头，TLS 安全由宿主连接池实施。</summary>
     public string SecurityPolicyUri { get; init; } = UaSecurityPolicies.None;
 
     /// <summary>本实例的UTC时间和请求期限来源，不修改进程或机器时钟。</summary>

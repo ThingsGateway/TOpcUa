@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -532,6 +533,9 @@ public sealed class ExtensionBodyOwnershipTests
     [TestCase(UaBinaryEncodingIds.HistoryModifiedData, 4096)]
     [TestCase(UaBinaryEncodingIds.EventNotificationList, 4097)]
     [TestCase(UaBinaryEncodingIds.HistoryModifiedData, 131072)]
+    [TestCase(UaBinaryEncodingIds.HistoryEvent, 4096)]
+    [TestCase(UaBinaryEncodingIds.HistoryEvent, 4097)]
+    [TestCase(UaBinaryEncodingIds.HistoryEvent, 131072)]
     public void SparseAndDenseResponsesPreserveExactBytesAndDeferredErrors(uint encodingId, int length)
     {
         var id = new UaNodeId(encodingId);
@@ -563,14 +567,17 @@ public sealed class ExtensionBodyOwnershipTests
     }
 
     /// <summary>差异正文解码出的模型独占可变叶子；并行公开只发布一个数组，修改后再解码使用已发布字节。</summary>
-    [Test]
-    public async Task SparseEventsKeepModelAndPublicBodyOwnershipAcrossReads()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task SparseEventsKeepModelAndPublicBodyOwnershipAcrossReads(bool historical)
     {
         var cache = new UaResponseBodyCache();
         var payload = new byte[8197];
         new Random(72).NextBytes(payload);
-        var model = new EventNotificationList { Events = new[] { new EventFieldList { ClientHandle = 7,
-            EventFields = new[] { new UaVariant(UaBuiltInType.ByteString, payload) } } } };
+        var fields = new[] { new UaVariant(UaBuiltInType.ByteString, payload) };
+        IUaEncodable model = historical
+            ? new HistoryEvent { Events = new[] { new HistoryEventFieldList { EventFields = fields } } }
+            : new EventNotificationList { Events = new[] { new EventFieldList { ClientHandle = 7, EventFields = fields } } };
         var original = UaMessageEncoding.EncodeExtension(model);
         var first = Capture(cache, original.EncodingId, original.Body!);
         payload[0] ^= 255;
@@ -616,13 +623,14 @@ public sealed class ExtensionBodyOwnershipTests
     }
 
     /// <summary>位图扩展、回到基准和独占基准替换后，各响应都保留自己的边界与替换值。</summary>
-    [Test]
-    public async Task ConcurrentSparseLayoutsPreserveEachResponseAcrossReplacement()
+    [TestCase(UaBinaryEncodingIds.EventNotificationList)]
+    [TestCase(UaBinaryEncodingIds.HistoryEvent)]
+    public async Task ConcurrentSparseLayoutsPreserveEachResponseAcrossReplacement(uint encodingId)
     {
         const int length = 8193;
         var cache = new UaResponseBodyCache();
-        var id = new UaNodeId(UaBinaryEncodingIds.EventNotificationList);
-        cache.Capture(id, new byte[length], null);
+        var id = new UaNodeId(encodingId);
+        var first = cache.Capture(id, new byte[length], null);
         var expected = new byte[8][];
         var responses = new UaExtensionObject[expected.Length];
         for (var round = 0; round < expected.Length; round++)
@@ -647,6 +655,114 @@ public sealed class ExtensionBodyOwnershipTests
         }
         Assert.That(restored.Body, Is.EqualTo(new byte[length]));
         Assert.That(replaced.Body, Is.EqualTo(dense));
+        GC.KeepAlive(first);
+    }
+
+    /// <summary>重复历史事件接收只分配响应载体，其他消息不替换其基准；响应释放后活动或退役会话均不延长基准存活。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void RepeatedHistoryEventsAvoidRawBodyCopiesAndReleaseBasis(bool retire)
+    {
+        var payload = new byte[8197];
+        new Random(83).NextBytes(payload);
+        var model = new HistoryEvent { Events = new[] { new HistoryEventFieldList
+        {
+            EventFields = new[] { new UaVariant(UaBuiltInType.ByteString, payload) }
+        } } };
+        var original = UaMessageEncoding.EncodeExtension(model);
+        var cache = new UaResponseBodyCache();
+        var basis = ReadRepeatedHistoryEvents(cache, original, payload);
+        if (retire) cache.Retire();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.That(basis.IsAlive, Is.False, "The session retained a consumed history event basis.");
+        GC.KeepAlive(cache);
+    }
+
+    /// <summary>将接收响应限制在独立栈帧，量取完整读取成本并在返回后只留下会话基准的弱引用。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference ReadRepeatedHistoryEvents(UaResponseBodyCache cache, UaExtensionObject original, byte[] payload)
+    {
+        var wire = Encode(original);
+        var firstReader = new UaBinaryReader(wire, null, false, responseBodies: cache);
+        var first = firstReader.ReadExtensionObject();
+        firstReader.EnsureEnd();
+        Assert.That(MemoryMarshal.TryGetArray(first.EncodedBody!.Value, out var bytes), Is.True);
+        var basis = new WeakReference(bytes.Array!);
+        Capture(cache, new UaNodeId(UaBinaryEncodingIds.EventNotificationList), new byte[original.Body!.Length]);
+        Capture(cache, new UaNodeId(UaBinaryEncodingIds.HistoryModifiedData), new byte[original.Body.Length]);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var reader = new UaBinaryReader(wire, null, false, responseBodies: cache);
+        var received = reader.ReadExtensionObject();
+        reader.EnsureEnd();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(allocated, Is.LessThan(original.Body.Length / 8), "Repeated history events copied the raw body.");
+        Assert.That(ReadEventPayload(received), Is.EqualTo(payload));
+        GC.KeepAlive(first);
+        return basis;
+    }
+
+    /// <summary>最大正文的差异响应跨完整回收仍有效；公开数组发布后活动会话不再持有原基准和位图，后继接收重新取得独占快照。</summary>
+    [Test]
+    public void ActiveHistoryEventSessionReleasesBasisAndMasksAfterBodyPublication()
+    {
+        var cache = new UaResponseBodyCache();
+        var (response, basis, masks, expected) = CaptureRetainedHistoryEvent(cache);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.That(basis.IsAlive, Is.True, "The live response lost its immutable basis.");
+        Assert.That(masks.IsAlive, Is.True, "The live response lost its sparse positions.");
+        Assert.That(response.Body, Is.EqualTo(expected));
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.That(basis.IsAlive, Is.False, "Publishing the public body retained the old basis through the active session.");
+        Assert.That(masks.IsAlive, Is.False, "Publishing the public body retained the old sparse positions through the active session.");
+        var next = cache.Capture(new UaNodeId(UaBinaryEncodingIds.HistoryEvent), expected, null);
+        Array.Clear(expected);
+        Assert.That(next.Body, Is.EqualTo(response.Body));
+        Assert.That(next.Body, Is.Not.SameAs(response.Body));
+        GC.KeepAlive(cache);
+    }
+
+    /// <summary>独立栈帧只返回差异响应及用于验证释放的弱引用，避免测试局部变量额外持有旧基准或位图。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (UaExtensionObject Response, WeakReference Basis, WeakReference Masks, byte[] Expected)
+        CaptureRetainedHistoryEvent(UaResponseBodyCache cache)
+    {
+        var bytes = new byte[UaResponseBodyCache.MaximumLength];
+        new Random(91).NextBytes(bytes);
+        var id = new UaNodeId(UaBinaryEncodingIds.HistoryEvent);
+        var first = cache.Capture(id, bytes, null);
+        Assert.That(MemoryMarshal.TryGetArray(first.EncodedBody!.Value, out var memory), Is.True);
+        var basis = new WeakReference(memory.Array!);
+        bytes[0] ^= 255;
+        bytes[^1] ^= 255;
+        var response = cache.Capture(id, bytes, null);
+        var masks = new WeakReference(response.DeferredBody!.Sparse!.Masks);
+        GC.KeepAlive(first);
+        return (response, basis, masks, bytes);
+    }
+
+    /// <summary>事件历史正文短于下限或超过上限时每个响应独占数组，避免会话保留无界正文。</summary>
+    [TestCase(4095)]
+    [TestCase(131073)]
+    public void HistoryEventBodiesOutsideCacheBoundsRemainOwned(int length)
+    {
+        var cache = new UaResponseBodyCache();
+        var id = new UaNodeId(UaBinaryEncodingIds.HistoryEvent);
+        var expected = new byte[length];
+        new Random(39).NextBytes(expected);
+        var first = Capture(cache, id, expected);
+        var second = Capture(cache, id, expected);
+        cache.Retire();
+        Assert.That(first.Body, Is.EqualTo(expected));
+        Assert.That(second.Body, Is.EqualTo(expected));
+        Assert.That(second.Body, Is.Not.SameAs(first.Body));
+        first.Body![0] ^= 255;
+        Assert.That(second.Body, Is.EqualTo(expected));
     }
 
     /// <summary>普通混合历史可共享私有正文，公开数组和每个可写页独立；引用行回退后仍保持每行的字节身份。</summary>
@@ -707,9 +823,14 @@ public sealed class ExtensionBodyOwnershipTests
         return result;
     }
 
-    /// <summary>读取原公开解码器交付的事件字节串，以便验证跨返回边界的可变所有权。</summary>
+    /// <summary>读取通知或历史事件的公开解码字节串，以便验证跨返回边界的可变所有权。</summary>
     private static byte[] ReadEventPayload(UaExtensionObject value) =>
-        (byte[])((EventNotificationList)UaMessageEncoding.DecodeExtension(value)!).Events![0].EventFields![0].Value!;
+        (byte[])(UaMessageEncoding.DecodeExtension(value) switch
+        {
+            EventNotificationList notification => notification.Events![0].EventFields![0].Value!,
+            HistoryEvent history => history.Events![0].EventFields![0].Value!,
+            _ => throw new AssertionException("Expected an event extension.")
+        });
 
     /// <summary>通过已有内部接收语义进入候选路径，所有测试仍要求完整消费输入。</summary>
     private static UaExtensionObject ReadOwned(byte[] wire, UaEncodingLimits? limits = null)

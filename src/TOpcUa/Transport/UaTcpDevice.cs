@@ -1,4 +1,5 @@
 using System;
+using System.IO.Pipelines;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -6,20 +7,25 @@ using System.Threading.Tasks;
 using TouchSocket.Core;
 using TouchSocket.Sockets;
 
+using TUtility;
+
 namespace TOpcUa;
 
 /// <summary>
-/// Client 与 Server 共用的 Foundation 设备生命周期及完整帧交付边界。
+/// Client 与 Server 共用的 UA 物理连接生命周期及完整帧交付边界。
 /// </summary>
-public abstract class UaTcpDevice : ReceivedDeviceBase
+public abstract class UaTcpDevice : SafetyDestructionAsyncDisposableObject
 {
-    /// <summary>复用Foundation有界发送池，归还前清除帧引用，租期只覆盖一次已等待完成的发送。</summary>
-    private static readonly SendPool<UaTcpSendMessage> FrameMessages = new();
+    /// <summary>载体租期只覆盖一次已经等待完成的发送，归还前解除帧引用。</summary>
+    private static readonly UaTcpSendPool FrameMessages = new();
+
+    /// <summary>当前设备拥有的主动连接或监听器，反向客户端借用监听器接受的物理连接。</summary>
+    public IUaChannel? Channel { get; private set; }
 
     /// <summary>
     /// 当前独立 TCP 设备的本地分块能力，握手只能协商为该值或更小。
     /// </summary>
-    internal const int DefaultMaximumChunkLength = 64 * 1024;
+    public const int DefaultMaximumChunkLength = 64 * 1024;
 
     /// <summary>
     /// UA TCP 协议允许的最小收发缓冲尺寸，单位字节。
@@ -64,40 +70,61 @@ public abstract class UaTcpDevice : ReceivedDeviceBase
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maximumChunkLength, MinimumChunkLength);
         MaximumChunkLength = maximumChunkLength;
-        AutoConnect = false;
     }
 
     /// <summary>
-    /// 为每个 Foundation 连接创建独立的有界流适配器；手工解析须在下一次解析及输入失效前消费帧。
+    /// 为每个物理连接创建有界流适配器；手工解析须在下一次解析及输入失效前消费帧。
     /// </summary>
-    public override DataHandlingAdapter GetDataAdapter()
+    public DataHandlingAdapter GetDataAdapter()
     {
         return new UaTcpDataHandleAdapter(MaximumChunkLength);
     }
 
     /// <summary>
-    /// 使用标准 Foundation TCP 生命周期插件，不启用网关设备寻址。
+    /// 固定通道拥有者并在 TCP 建立前安装解析器，接受连接交接后保留原监听器的接收分派。
     /// </summary>
-    public override Action<IPluginManager> ConfigurePlugins(TouchSocketConfig config)
+    private protected void InitChannel(IUaChannel channel)
     {
-        return Channel is ITcpServiceChannel && Channel.ChannelOptions != null
-            ? PluginUtil.GetTcpServicePlugin(Channel.ChannelOptions)
-            : static _ => { };
+        Channel = channel;
+        TouchSocketConfig? config = null;
+        if (channel is TcpClientChannel active)
+        {
+            active.Device = this;
+            config = active.Config;
+        }
+        else if (channel is TcpServiceChannel<TcpSessionClientChannel> listener)
+        {
+            listener.Device = this;
+            config = listener.Config;
+        }
+        else if (channel is TcpSessionClientChannel accepted) accepted.Device = this;
+        config?.SetSingleStreamDataHandlingAdapter(() => (SingleStreamDataHandlingAdapter)GetDataAdapter());
     }
 
     /// <summary>
-    /// UA 请求允许并发，不能继承串行设备的默认单请求限制。
+    /// 根据实际角色配置 TCP 地址和有界管道，配置与通道保持相同所有权。
     /// </summary>
-    protected override void SetChannel()
+    private protected static IUaChannel CreateChannel(ChannelOptions options)
     {
-        if (Channel?.ChannelOptions != null)
-            Channel.ChannelOptions.MaxConcurrentCount = 128;
+        var config = options.Config;
+        config.SetTransportOption(static option =>
+        {
+            option.ReceivePipeOptions = new PipeOptions(pauseWriterThreshold: 1024 * 1024, resumeWriterThreshold: 512 * 1024, useSynchronizationContext: false);
+            option.SendPipeOptions = new PipeOptions(pauseWriterThreshold: 1024 * 1024, resumeWriterThreshold: 512 * 1024, useSynchronizationContext: false);
+        });
+        if (options.ChannelType == ChannelTypeEnum.TcpClient)
+        {
+            config.SetRemoteIPHost(options.RemoteUrl!);
+            return new TcpClientChannel(options);
+        }
+        config.SetListenIPHosts(options.BindUrl!).SetMaxCount(options.MaxClientCount);
+        return new TcpServiceChannel<TcpSessionClientChannel>(options);
     }
 
     /// <summary>
     /// 在借用输入仍有效时处理完整协议帧，将协议错误交给所属连接关闭流程。
     /// </summary>
-    protected override async ValueTask ChannelReceived(IClientChannel client, ReceivedDataEventArgs e, bool last)
+    internal async ValueTask ReceiveFrameAsync(IClientChannel client, ReceivedDataEventArgs e)
     {
         if (e.RequestInfo is not UaTcpMessage message)
             return;
@@ -116,6 +143,22 @@ public abstract class UaTcpDevice : ReceivedDeviceBase
         }
     }
 
+    /// <summary>真实连接建立后由设备登记自己的握手状态。</summary>
+    internal async ValueTask NotifyChannelStartedAsync(IClientChannel channel) => await ChannelStarted(channel, true).ConfigureAwait(false);
+
+    /// <summary>真实接收退出后由设备退役状态并取消该连接的等待者。</summary>
+    internal async ValueTask NotifyChannelStoppedAsync(IClientChannel channel) => await ChannelStopped(channel, true).ConfigureAwait(false);
+
+    /// <summary>普通连接无额外建立状态，反向监听器登记首次握手期限。</summary>
+    protected virtual ValueTask<bool> ChannelStarted(IClientChannel channel, bool last) => new(true);
+
+    /// <summary>关闭连接立即取消其全部在途响应等待。</summary>
+    protected virtual ValueTask<bool> ChannelStopped(IClientChannel channel, bool last)
+    {
+        channel.WaitHandlePool.CancelAll();
+        return new(true);
+    }
+
     /// <summary>
     /// 由具体 Client 或 Server 处理 UASC 与服务状态，不在适配器中执行业务。
     /// </summary>
@@ -129,7 +172,7 @@ public abstract class UaTcpDevice : ReceivedDeviceBase
     }
 
     /// <summary>
-    /// 将一帧交给 Foundation 的设备发送路径，并保留取消与错误结果。
+    /// 交付完整分块并保留取消与发送错误，真实发送完成前保持借用缓冲有效。
     /// </summary>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
     protected async ValueTask SendFrameAsync(IClientChannel client, ReadOnlyMemory<byte> frame, CancellationToken cancellationToken)
@@ -139,14 +182,20 @@ public abstract class UaTcpDevice : ReceivedDeviceBase
             await external.SendFrameAsync(frame, cancellationToken).ConfigureAwait(false);
             return;
         }
-        using var send = FrameMessages.Get();
+        var send = FrameMessages.Get();
         send.SetFrame(frame);
-        var result = await SendAsync(client, send, cancellationToken).ConfigureAwait(false);
-        if (!result.IsSuccess)
+        try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            throw new UaException(UaStatusCodes.BadSecureChannelClosed, result.ErrorMessage ?? "UA TCP send failed.");
+            await client.SendAsync(send, cancellationToken).ConfigureAwait(false);
         }
+        catch (Exception error)
+        {
+            if (error is OperationCanceledException) throw;
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new UaException(UaStatusCodes.BadSecureChannelClosed, error.Message, error);
+        }
+        finally { FrameMessages.Return(send); }
     }
 
     /// <summary>
@@ -162,5 +211,11 @@ public abstract class UaTcpDevice : ReceivedDeviceBase
             await accepted.CloseTransportAsync(reason, CancellationToken.None).ConfigureAwait(false);
         else
             await client.CloseAsync(reason, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>等待当前物理连接和接收回调退出，具体设备随后回收自己的协议资源。</summary>
+    protected override async Task SafetyDisposeAsync(bool disposing)
+    {
+        if (disposing && Channel != null) await Channel.CloseAsync("The UA device is stopping.", CancellationToken.None).ConfigureAwait(false);
     }
 }

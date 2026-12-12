@@ -302,8 +302,11 @@ internal sealed class UaSubscriptionManager : IDisposable
         {
             lock (_gate)
                 if (TryGet(session, subscriptionId, out var subscription))
+                {
                     foreach (var result in response.Results!)
                         if (result.StatusCode == UaStatusCodes.Good) RemoveItem(subscription!, result.MonitoredItemId);
+                    RemoveRetiredItemLinks(subscription!);
+                }
             throw;
         }
     }
@@ -678,6 +681,7 @@ internal sealed class UaSubscriptionManager : IDisposable
                 if (!RemoveItem(subscription, id))
                     results[index] = UaStatusCodes.BadMonitoredItemIdInvalid;
             }
+            RemoveRetiredItemLinks(subscription);
             return new DeleteMonitoredItemsResponse { Results = results };
         }
     }
@@ -1508,8 +1512,15 @@ internal sealed class UaSubscriptionManager : IDisposable
         if (removed.IsAggregate) _aggregateItems--;
         _queuedValues -= removed.ReservedQueueSlots;
         RemoveEventItem(removed);
-        foreach (var item in subscription.Items.Values) item.Links.Remove(id);
         return true;
+    }
+
+    /// <summary>同批删除完成后仅遍历一次存活触发链；已移除目标不再占用关联，重复输入仍由逐项结果报告。</summary>
+    private static void RemoveRetiredItemLinks(UaSubscriptionState subscription)
+    {
+        foreach (var item in subscription.Items.Values)
+            foreach (var target in item.Links)
+                if (!subscription.Items.ContainsKey(target)) item.Links.Remove(target);
     }
 
     /// <summary>
@@ -1564,12 +1575,14 @@ internal sealed class UaSubscriptionManager : IDisposable
     }
 
     /// <summary>
-    /// 最后一个引用离开时立即删除会话键，重连及重复创建不会累计空目录。
+    /// 倒序清理直接移除末项，其它删除保持相对顺序；最后一个引用离开时立即删除会话键。
     /// </summary>
     private void RemoveSessionSubscription(UaSubscriptionState subscription)
     {
         if (!_sessionSubscriptions.TryGetValue(subscription.Session, out var subscriptions)) return;
-        subscriptions.Remove(subscription);
+        var last = subscriptions.Count - 1;
+        if (last >= 0 && ReferenceEquals(subscriptions[last], subscription)) subscriptions.RemoveAt(last);
+        else subscriptions.Remove(subscription);
         if (subscriptions.Count == 0) _sessionSubscriptions.Remove(subscription.Session);
     }
 

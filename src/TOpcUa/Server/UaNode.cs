@@ -27,13 +27,17 @@ public sealed class UaNode
     private readonly AccessLevelType _defaultAccessLevel;
 
     /// <summary>
-    /// 构造时的限定名称保持稳定存储，在线改名在独占元数据中覆盖。
+    /// 初始限定名称的命名空间在首份运行时快照发布前使用。
     /// </summary>
-    private readonly UaQualifiedName _browseName;
+    private readonly ushort _browseNamespaceIndex;
+    /// <summary>初始浏览名通过原子引用读取，快照发布后仅上下文读取器保留其固定字段绑定。</summary>
+    private string? _initialBrowseName;
     /// <summary>
-    /// 未进行线上属性修改时直接使用宿主提供的显示名。
+    /// 初始显示文本在读取状态前捕获，快照发布后解除节点对旧文本的额外持有。
     /// </summary>
-    private readonly UaLocalizedText _displayName;
+    private string? _initialDisplayText;
+    /// <summary>初始显示语言与文本均在读取状态前捕获，确保发布及清空期间读取完整的旧值或新快照。</summary>
+    private string? _initialDisplayLocale;
     /// <summary>
     /// 初始事件能力供未创建运行时覆写的节点直接使用。
     /// </summary>
@@ -57,14 +61,30 @@ public sealed class UaNode
     private UaDataValue _value;
 
     /// <summary>
-    /// 构造时编码的类型定义，不保留调用方可继续修改的模型对象。
+    /// 类型节点按需保存编码定义，普通变量仅保留空引用。
     /// </summary>
-    private readonly UaExtensionObject _dataTypeDefinition;
+    private readonly UaNodeDefinition? _dataTypeDefinition;
 
     /// <summary>
-    /// 可选元数据原子发布显示和配置引用，数组独占复制；默认节点保持空引用。
+    /// 初始配置与运行时快照共用单一状态引用，首次修改后解除旧配置的节点持有关系。
     /// </summary>
-    private UaNodeMetadata? _metadata;
+    private IUaNodeState? _metadata;
+
+    /// <summary>从捕获的同一状态读取配置，在途写入继续持有其原始配置。</summary>
+    private static UaNodeOptions? GetOptions(IUaNodeState? state) => state?.Options;
+
+    /// <summary>初始说明来自构造配置，发生显示更新后只采用当前快照中的说明。</summary>
+    private static UaLocalizedText? GetDescription(IUaNodeState? state)
+        => state is UaNodeMetadata metadata ? metadata.Description : state?.Options?.Description;
+
+    /// <summary>在节点锁内先发布完整快照，再按相同原子顺序释放初始文本；读取方先取初值再取快照。</summary>
+    private void PublishMetadata(UaNodeMetadata metadata)
+    {
+        Volatile.Write(ref _metadata, metadata);
+        Volatile.Write(ref _initialDisplayText, null);
+        Volatile.Write(ref _initialDisplayLocale, null);
+        if (metadata.Options?.ContextValueReader == null) Volatile.Write(ref _initialBrowseName, null);
+    }
 
     /// <summary>
     /// 角色属性写入先编译再发布不可变表，普通授权读取不分配DTO或建立字典。
@@ -77,13 +97,13 @@ public sealed class UaNode
     internal UaRolePermissions? RolePermissions => Volatile.Read(ref _rolePermissions);
 
     /// <summary>导入模型的默认权限仅在节点及当前命名空间均未声明时应用，不增加普通节点的额外字段。</summary>
-    internal UaRolePermissions? ModelRolePermissions => Volatile.Read(ref _metadata)?.Options?.ModelRolePermissions;
+    internal UaRolePermissions? ModelRolePermissions => GetOptions(Volatile.Read(ref _metadata))?.ModelRolePermissions;
     /// <summary>导入模型的默认安全限制保持来源，不能压过当前命名空间或节点自身的显式零。</summary>
-    internal AccessRestrictionType? ModelAccessRestrictions => Volatile.Read(ref _metadata)?.Options?.ModelAccessRestrictions;
+    internal AccessRestrictionType? ModelAccessRestrictions => GetOptions(Volatile.Read(ref _metadata))?.ModelAccessRestrictions;
 
     /// <summary>标准诊断实例补充会话所有权限制；普通节点不安装回调，不改变原有权限策略。</summary>
     internal uint CheckContextAccess(UaAuthorizationContext context, PermissionType permission)
-        => Volatile.Read(ref _metadata)?.Options?.ContextAccess?.Invoke(context, permission) ?? UaStatusCodes.Good;
+        => GetOptions(Volatile.Read(ref _metadata))?.ContextAccess?.Invoke(context, permission) ?? UaStatusCodes.Good;
 
     /// <summary>
     /// 第二层用户角色许可在相同角色上求交，不能跨角色组合错误放行。
@@ -93,9 +113,9 @@ public sealed class UaNode
     /// <summary>
     /// 节点显式安全限制，未声明时由会话授权策略选择默认值。
     /// </summary>
-    internal AccessRestrictionType? AccessRestrictions => Volatile.Read(ref _metadata)?.Options?.AccessRestrictions;
+    internal AccessRestrictionType? AccessRestrictions => GetOptions(Volatile.Read(ref _metadata))?.AccessRestrictions;
     /// <summary>仅驱动创建的临时诊断实例排除在持久应用图之外，宿主普通节点保留严格模型绑定。</summary>
-    internal bool VolatileDiagnostics => Volatile.Read(ref _metadata)?.Options?.VolatileDiagnostics ?? false;
+    internal bool VolatileDiagnostics => GetOptions(Volatile.Read(ref _metadata))?.VolatileDiagnostics ?? false;
 
     /// <summary>
     /// 由地址空间的类型定义引用更新，读取和替换与节点值共用短锁。
@@ -144,8 +164,10 @@ public sealed class UaNode
 
         NodeId = nodeId;
         NodeClass = nodeClass;
-        _browseName = browseName;
-        _displayName = displayName;
+        _browseNamespaceIndex = browseName.NamespaceIndex;
+        _initialBrowseName = browseName.Name;
+        _initialDisplayText = displayName.Text;
+        _initialDisplayLocale = displayName.Locale;
         _dataType = dataType;
         _value = value;
         _defaultAccessLevel = AccessLevelType.CurrentRead | (writable ? AccessLevelType.CurrentWrite : default);
@@ -162,9 +184,9 @@ public sealed class UaNode
         var captured = options == null || options.ArrayDimensions == null && options.RolePermissions == null
             && options.UserRolePermissions == null
             ? options : options with { ArrayDimensions = options.ArrayDimensions?.AsSpan().ToArray(),
-                RolePermissions = null, UserRolePermissions = null, Description = null };
-        if (captured != null) _metadata = new(captured, browseName, displayName, options!.Description);
-        _dataTypeDefinition = dataTypeDefinition == null ? default : UaMessageEncoding.EncodeExtension(dataTypeDefinition);
+                RolePermissions = null, UserRolePermissions = null };
+        _metadata = captured;
+        _dataTypeDefinition = dataTypeDefinition == null ? null : new(UaMessageEncoding.EncodeExtension(dataTypeDefinition));
     }
 
     /// <summary>标准类型借用源生成器私有的固定编码正文；属性读回仍复制正文，运行时覆写只属于当前节点。</summary>
@@ -173,7 +195,7 @@ public sealed class UaNode
         : this(nodeId, NodeClass.DataType, browseName, displayName,
             options: isAbstract ? new UaNodeOptions { IsAbstract = true } : null)
     {
-        _dataTypeDefinition = standardDefinition;
+        _dataTypeDefinition = new(standardDefinition);
     }
 
     /// <summary>
@@ -186,25 +208,45 @@ public sealed class UaNode
     /// </summary>
     public NodeClass NodeClass { get; }
 
+    /// <summary>宿主提供给异步写入回调的关联对象，节点存活期间保持同一引用，不参与协议编码。</summary>
+    public object? ValueWriteState { get; init; }
+
     /// <summary>
     /// 浏览路径中使用的命名空间限定名称。
     /// </summary>
-    public UaQualifiedName BrowseName => Volatile.Read(ref _metadata)?.BrowseName ?? _browseName;
+    public UaQualifiedName BrowseName
+    {
+        get
+        {
+            var initialName = Volatile.Read(ref _initialBrowseName);
+            return Volatile.Read(ref _metadata) is UaNodeMetadata metadata
+                ? metadata.BrowseName : new(_browseNamespaceIndex, initialName);
+        }
+    }
 
     /// <summary>
     /// 面向客户端的本地化节点名称。
     /// </summary>
-    public UaLocalizedText DisplayName => Volatile.Read(ref _metadata)?.DisplayName ?? _displayName;
+    public UaLocalizedText DisplayName
+    {
+        get
+        {
+            var initialText = Volatile.Read(ref _initialDisplayText);
+            var initialLocale = Volatile.Read(ref _initialDisplayLocale);
+            return Volatile.Read(ref _metadata) is UaNodeMetadata metadata
+                ? metadata.DisplayName : new(initialText, initialLocale);
+        }
+    }
 
     /// <summary>
     /// 变量值的数据类型标识，与对象类型定义分开。
     /// </summary>
-    public UaNodeId DataType => Volatile.Read(ref _metadata)?.Options?.DataTypeOverride ?? _dataType;
+    public UaNodeId DataType => GetOptions(Volatile.Read(ref _metadata))?.DataTypeOverride ?? _dataType;
 
     /// <summary>
     /// 负一表示标量，其他值按 OPC UA 数组秩合同解释。
     /// </summary>
-    public int ValueRank => Volatile.Read(ref _metadata)?.Options?.ValueRankOverride ?? _valueRank;
+    public int ValueRank => GetOptions(Volatile.Read(ref _metadata))?.ValueRankOverride ?? _valueRank;
 
     /// <summary>
     /// 是否允许客户端写入当前变量值。
@@ -235,17 +277,17 @@ public sealed class UaNode
     /// <summary>
     /// 类型的抽象声明参与实例化和引用类型准入，缺省普通节点为非抽象。
     /// </summary>
-    internal bool IsAbstract => Volatile.Read(ref _metadata)?.Options?.IsAbstract ?? false;
+    internal bool IsAbstract => GetOptions(Volatile.Read(ref _metadata))?.IsAbstract ?? false;
 
     /// <summary>
     /// 当前变量最短采样能力供创建、修改及实际采样共同使用，读取不构造协议DataValue。
     /// </summary>
-    internal double MinimumSamplingInterval => Volatile.Read(ref _metadata)?.Options?.MinimumSamplingInterval ?? 0;
+    internal double MinimumSamplingInterval => GetOptions(Volatile.Read(ref _metadata))?.MinimumSamplingInterval ?? 0;
 
     /// <summary>
     /// 值校验借用节点安装时复制的维度，不在每次协议写入中构造属性响应。
     /// </summary>
-    internal uint[]? DimensionLimits => Volatile.Read(ref _metadata)?.Options?.ArrayDimensions;
+    internal uint[]? DimensionLimits => GetOptions(Volatile.Read(ref _metadata))?.ArrayDimensions;
 
     /// <summary>
     /// 地址空间移除节点后使仍持有该实例的监控项和业务调用获得明确的未知节点状态。
@@ -261,12 +303,12 @@ public sealed class UaNode
     /// </summary>
     internal bool IsDeleted => Volatile.Read(ref _deleted) != 0;
     /// <summary>只有目录安装的条件根节点能启用按客户端过滤保留，普通宿主瞬态事件不能自行冒充条件。</summary>
-    internal bool ConditionFilteredRetain => Volatile.Read(ref _metadata)?.Options?.ConditionFilteredRetain ?? false;
+    internal bool ConditionFilteredRetain => GetOptions(Volatile.Read(ref _metadata))?.ConditionFilteredRetain ?? false;
 
     /// <summary>
     /// 静态访问合同与值写权限保持一致，历史等附加位分别保留。
     /// </summary>
-    private AccessLevelType AccessLevel => Volatile.Read(ref _metadata)?.Options?.AccessLevel ?? _defaultAccessLevel;
+    private AccessLevelType AccessLevel => GetOptions(Volatile.Read(ref _metadata))?.AccessLevel ?? _defaultAccessLevel;
 
     /// <summary>
     /// 方法节点的固定签名与执行状态，必须通过地址空间 AddMethod 同时发布参数属性。
@@ -276,7 +318,7 @@ public sealed class UaNode
     /// <summary>
     /// 对象或视图可订阅和历史事件的标准能力位，创建监控项时检查实际能力。
     /// </summary>
-    public EventNotifierType EventNotifier => Volatile.Read(ref _metadata)?.Options?.EventNotifierOverride ?? _eventNotifier;
+    public EventNotifierType EventNotifier => GetOptions(Volatile.Read(ref _metadata))?.EventNotifierOverride ?? _eventNotifier;
 
     /// <summary>
     /// 读取适用于当前节点种类的属性，不适用的属性返回逐操作错误。
@@ -287,8 +329,6 @@ public sealed class UaNode
     /// <summary>动态正文在节点锁外取得；上下文只供标准诊断筛选，不改变普通变量的读取和范围合同。</summary>
     private UaDataValue ReadCore(uint attributeId, UaNumericRange? range, UaAuthorizationContext? authorization)
     {
-        var metadata = Volatile.Read(ref _metadata);
-        var options = metadata?.Options;
         if (Volatile.Read(ref _deleted) != 0)
             return new UaDataValue(null, UaStatusCodes.BadNodeIdUnknown);
         if (attributeId == UaAttributeIds.Value)
@@ -299,34 +339,45 @@ public sealed class UaNode
             }
 
             Func<UaDataValue>? reader;
-            Func<UaAuthorizationContext?, UaDataValue>? contextReader;
+            Func<UaAuthorizationContext?, string?, UaDataValue>? contextReader;
             lock (_valueGate)
             {
-                metadata = _metadata;
-                options = metadata?.Options;
-                var access = options?.AccessLevel ?? _defaultAccessLevel;
-                var user = access & (options?.UserAccessLevel ?? access);
+                var currentOptions = GetOptions(_metadata);
+                var access = currentOptions?.AccessLevel ?? _defaultAccessLevel;
+                var user = access & (currentOptions?.UserAccessLevel ?? access);
                 if (NodeClass == NodeClass.Variable && (access & AccessLevelType.CurrentRead) == 0)
                     return new UaDataValue(null, UaStatusCodes.BadNotReadable);
                 if (NodeClass == NodeClass.Variable && (user & AccessLevelType.CurrentRead) == 0)
                     return new UaDataValue(null, UaStatusCodes.BadUserAccessDenied);
-                reader = options?.ValueReader;
-                contextReader = options?.ContextValueReader;
+                reader = currentOptions?.ValueReader;
+                contextReader = currentOptions?.ContextValueReader;
                 if (reader == null && contextReader == null) return ApplyRange(_value, range);
             }
             UaDataValue result;
-            try { result = contextReader == null ? reader!() : contextReader(authorization); }
+            try { result = contextReader == null ? reader!() : contextReader(authorization, Volatile.Read(ref _initialBrowseName)); }
             catch (UaException exception) { result = new UaDataValue(null, exception.StatusCode); }
             var status = CheckReadAccess(PermissionType.Read);
             return status == UaStatusCodes.Good ? ApplyRange(result, range) : new UaDataValue(null, status);
         }
+        if (attributeId is UaAttributeIds.BrowseName or UaAttributeIds.DisplayName or UaAttributeIds.Description)
+        {
+            var initialName = Volatile.Read(ref _initialBrowseName);
+            var initialText = Volatile.Read(ref _initialDisplayText);
+            var initialLocale = Volatile.Read(ref _initialDisplayLocale);
+            var state = Volatile.Read(ref _metadata);
+            var metadata = state as UaNodeMetadata;
+            var displayName = metadata?.DisplayName ?? new UaLocalizedText(initialText, initialLocale);
+            var presentation = attributeId == UaAttributeIds.BrowseName
+                ? new UaVariant(UaBuiltInType.QualifiedName, metadata?.BrowseName ?? new UaQualifiedName(_browseNamespaceIndex, initialName))
+                : new UaVariant(UaBuiltInType.LocalizedText,
+                    attributeId == UaAttributeIds.DisplayName ? displayName : GetDescription(state) ?? displayName);
+            return ApplyRange(new UaDataValue(presentation), range);
+        }
+        var options = GetOptions(Volatile.Read(ref _metadata));
         UaVariant? value = attributeId switch
         {
             UaAttributeIds.NodeId => new UaVariant(UaBuiltInType.NodeId, NodeId),
             UaAttributeIds.NodeClass => UaVariant.FromInt32((int)NodeClass),
-            UaAttributeIds.BrowseName => new UaVariant(UaBuiltInType.QualifiedName, metadata?.BrowseName ?? _browseName),
-            UaAttributeIds.DisplayName => new UaVariant(UaBuiltInType.LocalizedText, metadata?.DisplayName ?? _displayName),
-            UaAttributeIds.Description => new UaVariant(UaBuiltInType.LocalizedText, metadata?.Description ?? metadata?.DisplayName ?? _displayName),
             UaAttributeIds.WriteMask => UaVariant.FromUInt32(options?.WriteMask ?? 0),
             UaAttributeIds.UserWriteMask => UaVariant.FromUInt32((options?.UserWriteMask ?? 0) & (options?.WriteMask ?? 0)),
             UaAttributeIds.IsAbstract when NodeClass is NodeClass.DataType or NodeClass.ObjectType or NodeClass.VariableType or NodeClass.ReferenceType
@@ -367,7 +418,7 @@ public sealed class UaNode
     /// </summary>
     private UaVariant? ReadDataTypeDefinition(UaNodeOptions? metadata)
     {
-        var definition = metadata?.DataTypeDefinitionOverride ?? _dataTypeDefinition;
+        var definition = metadata?.DataTypeDefinitionOverride ?? (_dataTypeDefinition?.Value ?? default);
         return definition.EncodingId.IsNull ? null : new UaVariant(UaBuiltInType.ExtensionObject,
             definition with { Body = definition.Body?.AsSpan().ToArray() });
     }
@@ -385,7 +436,7 @@ public sealed class UaNode
         if (attributeId == UaAttributeIds.UserRolePermissions)
             return ApplyRange(new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, authorization.UserPermissions(this), true)), range);
         var result = ReadCore(attributeId, range, authorization);
-        if (attributeId == UaAttributeIds.Value && Volatile.Read(ref _metadata)?.Options is { } dynamicMetadata
+        if (attributeId == UaAttributeIds.Value && GetOptions(Volatile.Read(ref _metadata)) is { } dynamicMetadata
             && (dynamicMetadata.ValueReader != null || dynamicMetadata.ContextValueReader != null))
         {
             status = authorization.Check(this, permission);
@@ -435,7 +486,7 @@ public sealed class UaNode
     }
 
     /// <summary>只有显式安装业务委托的变量进入异步提交路径，普通值和标准元数据沿用同步写入。</summary>
-    internal bool HasAsyncValueWriter => Volatile.Read(ref _metadata)?.Options?.ValueWriterAsync != null;
+    internal bool HasAsyncValueWriter => GetOptions(Volatile.Read(ref _metadata))?.ValueWriterAsync != null;
 
     /// <summary>
     /// 请求与业务输入分别冻结，锁外等待真实结果；成功后再次验证原节点声明、授权与取消再提交缓存。
@@ -444,20 +495,20 @@ public sealed class UaNode
         UaAuthorizationContext? authorization, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var metadata = Volatile.Read(ref _metadata)!;
+        var metadata = Volatile.Read(ref _metadata);
         var range = string.IsNullOrEmpty(request.IndexRange) ? null : UaNumericRange.Parse(request.IndexRange);
         var status = addressSpace.CheckValueWriteTarget(this, metadata, request.Value, range, authorization, cancellationToken);
         if (status != UaStatusCodes.Good) return status;
         var value = UaValueOperations.Clone(request.Value);
         var context = new UaValueWriteContext { NodeId = NodeId, Value = UaValueOperations.Clone(value),
-            IndexRange = range, User = authorization?.User };
+            IndexRange = range, User = authorization?.User, State = ValueWriteState };
         status = ValidateValueWriteRange(value, range);
         if (status != UaStatusCodes.Good) return status;
         status = addressSpace.CheckValueWriteTarget(this, metadata, value, range, authorization, cancellationToken);
         if (status != UaStatusCodes.Good) return status;
         try
         {
-            status = await metadata.Options!.ValueWriterAsync!(context, cancellationToken).ConfigureAwait(false);
+            status = await GetOptions(metadata)!.ValueWriterAsync!(context, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -521,8 +572,8 @@ public sealed class UaNode
             UaAttributeIds.UserExecutable when NodeClass == NodeClass.Method => AttributeWriteMask.UserExecutable,
             _ => default
         };
-        var metadata = Volatile.Read(ref _metadata);
-        status = CheckAttributeWriteMask(metadata?.Options, mask);
+        var snapshot = Volatile.Read(ref _metadata);
+        status = CheckAttributeWriteMask(GetOptions(snapshot), mask);
         if (status != UaStatusCodes.Good) return status;
         if (!string.IsNullOrEmpty(request.IndexRange)) return UaStatusCodes.BadIndexRangeInvalid;
         var value = request.Value;
@@ -609,8 +660,9 @@ public sealed class UaNode
             if (IsDeleted) return UaStatusCodes.BadNodeIdUnknown;
             status = authorization?.Check(this, permission) ?? UaStatusCodes.Good;
             if (status != UaStatusCodes.Good) return status;
-            metadata = _metadata;
-            var options = metadata?.Options;
+            var state = _metadata;
+            var metadata = state as UaNodeMetadata;
+            var options = GetOptions(state);
             status = CheckAttributeWriteMask(options, mask);
             if (status != UaStatusCodes.Good) return status;
             if (attribute is UaAttributeIds.DataType or UaAttributeIds.ValueRank or UaAttributeIds.ArrayDimensions)
@@ -628,7 +680,7 @@ public sealed class UaNode
             }
             if (attribute == UaAttributeIds.IsAbstract && NodeClass == NodeClass.DataType && !variant.GetBoolean())
             {
-                var existing = options?.DataTypeDefinitionOverride ?? _dataTypeDefinition;
+                var existing = options?.DataTypeDefinitionOverride ?? (_dataTypeDefinition?.Value ?? default);
                 status = addressSpace.ValidateDataTypeDefinition(this, existing.EncodingId.IsNull ? null : UaMessageEncoding.DecodeExtension(existing), false);
                 if (status != UaStatusCodes.Good) return status;
             }
@@ -637,10 +689,10 @@ public sealed class UaNode
             {
                 if (attribute == UaAttributeIds.Description && options?.Description != null)
                     options = options with { Description = null };
-                Volatile.Write(ref _metadata, new(options,
-                    attribute == UaAttributeIds.BrowseName ? (UaQualifiedName)variant.Value! : metadata?.BrowseName ?? _browseName,
-                    attribute == UaAttributeIds.DisplayName ? (UaLocalizedText)variant.Value! : metadata?.DisplayName ?? _displayName,
-                    attribute == UaAttributeIds.Description ? (UaLocalizedText)variant.Value! : metadata?.Description));
+                PublishMetadata(new UaNodeMetadata(options,
+                    attribute == UaAttributeIds.BrowseName ? (UaQualifiedName)variant.Value! : metadata?.BrowseName ?? BrowseName,
+                    attribute == UaAttributeIds.DisplayName ? (UaLocalizedText)variant.Value! : metadata?.DisplayName ?? DisplayName,
+                    attribute == UaAttributeIds.Description ? (UaLocalizedText)variant.Value! : GetDescription(state)));
             }
             else
             {
@@ -674,8 +726,8 @@ public sealed class UaNode
                     if (attribute == UaAttributeIds.Executable) Method.Executable = variant.GetBoolean();
                     else if (attribute == UaAttributeIds.UserExecutable) Method.UserExecutable = variant.GetBoolean();
                 }
-                Volatile.Write(ref _metadata, new(next, metadata?.BrowseName ?? _browseName,
-                    metadata?.DisplayName ?? _displayName, metadata?.Description));
+                PublishMetadata(new UaNodeMetadata(next, metadata?.BrowseName ?? BrowseName,
+                    metadata?.DisplayName ?? DisplayName, GetDescription(state)));
             }
         }
         return UaStatusCodes.Good;
@@ -694,7 +746,7 @@ public sealed class UaNode
     {
         if (IsDeleted) return UaStatusCodes.BadNodeIdUnknown;
         if (NodeClass != NodeClass.Variable) return UaStatusCodes.Good;
-        var options = Volatile.Read(ref _metadata)?.Options;
+        var options = GetOptions(Volatile.Read(ref _metadata));
         var access = options?.AccessLevel ?? _defaultAccessLevel;
         var user = access & (options?.UserAccessLevel ?? access);
         if ((permission & PermissionType.Read) != 0)
@@ -740,8 +792,9 @@ public sealed class UaNode
         {
             if (IsDeleted) return UaStatusCodes.BadNodeIdUnknown;
             cancellationToken.ThrowIfCancellationRequested();
-            var current = _metadata;
-            var options = current?.Options;
+            var state = _metadata;
+            var current = state as UaNodeMetadata;
+            var options = GetOptions(state);
             if ((options?.ValueReader != null || options?.ContextValueReader != null)
                 && (update.DataType.HasValue || update.ValueRank.HasValue || update.ArrayDimensions != null || value.HasValue))
                 return UaStatusCodes.BadNotSupported;
@@ -762,9 +815,9 @@ public sealed class UaNode
                 || update.UserAccessLevel.HasValue && update.UserAccessLevel != options?.UserAccessLevel
                 || update.EventNotifier is { } notifier && notifier != (options?.EventNotifierOverride ?? _eventNotifier);
             changed = optionsChanged
-                || update.BrowseName is { } name && name != (current?.BrowseName ?? _browseName)
-                || update.DisplayName is { } display && display != (current?.DisplayName ?? _displayName)
-                || update.Description.HasValue && update.Description != current?.Description;
+                || update.BrowseName is { } name && name != (current?.BrowseName ?? BrowseName)
+                || update.DisplayName is { } display && display != (current?.DisplayName ?? DisplayName)
+                || update.Description.HasValue && update.Description != GetDescription(state);
             var nextOptions = optionsChanged ? (options ?? new UaNodeOptions()) with
             {
                 DataTypeOverride = update.DataType ?? options?.DataTypeOverride,
@@ -777,12 +830,12 @@ public sealed class UaNode
             } : changed && update.Description.HasValue && options?.Description != null
                 ? options with { Description = null } : options;
             var next = changed ? new UaNodeMetadata(nextOptions,
-                update.BrowseName ?? current?.BrowseName ?? _browseName,
-                update.DisplayName ?? current?.DisplayName ?? _displayName,
-                update.Description ?? current?.Description) : current;
+                update.BrowseName ?? current?.BrowseName ?? BrowseName,
+                update.DisplayName ?? current?.DisplayName ?? DisplayName,
+                update.Description ?? GetDescription(state)) : current;
             cancellationToken.ThrowIfCancellationRequested();
             if (value is { } replacement) _value = replacement;
-            if (changed) Volatile.Write(ref _metadata, next);
+            if (changed) PublishMetadata(next!);
             return UaStatusCodes.Good;
         }
     }
@@ -797,7 +850,7 @@ public sealed class UaNode
             var metadata = Volatile.Read(ref _metadata);
             var status = ValidateValueWrite(value, metadata, range, addressSpace);
             if (status != UaStatusCodes.Good) return status;
-            var options = metadata?.Options;
+            var options = GetOptions(metadata);
             if (options?.ValueWriterAsync != null) return UaStatusCodes.BadWriteNotSupported;
 
             if (options?.ContextValueWriter != null || options?.ValueWriter != null)
@@ -813,10 +866,10 @@ public sealed class UaNode
     }
 
     /// <summary>同步写入和异步业务准备共用值、品质、选区及当前声明校验，模型查询在节点锁外完成。</summary>
-    internal uint ValidateValueWrite(UaDataValue value, UaNodeMetadata? metadata, UaNumericRange? range, UaAddressSpace? addressSpace)
+    internal uint ValidateValueWrite(UaDataValue value, IUaNodeState? metadata, UaNumericRange? range, UaAddressSpace? addressSpace)
     {
         if (IsDeleted) return UaStatusCodes.BadNodeIdUnknown;
-        var options = metadata?.Options;
+        var options = GetOptions(metadata);
         var access = ValidateValueWriteAccess(value, options);
         if (access != UaStatusCodes.Good) return access;
         if (NodeClass == NodeClass.VariableType && range != null) return UaStatusCodes.BadWriteNotSupported;
@@ -828,7 +881,7 @@ public sealed class UaNode
     }
 
     /// <summary>原声明快照被替换后不重复外部业务写入，由调用方报告本次异步提交已失去模型资格。</summary>
-    internal bool HasValueWriteSnapshot(UaNodeMetadata metadata) => ReferenceEquals(metadata, Volatile.Read(ref _metadata));
+    internal bool HasValueWriteSnapshot(IUaNodeState? metadata) => ReferenceEquals(metadata, Volatile.Read(ref _metadata));
 
     /// <summary>业务执行前验证选区和当前数组形状，真正提交仍合并最新值以保留其他选区的并发更新。</summary>
     private uint ValidateValueWriteRange(UaDataValue value, UaNumericRange? range)
@@ -847,7 +900,7 @@ public sealed class UaNode
     /// <summary>
     /// 在值锁内合并最新选区并发布；空结果仅表示元数据发生变化，同步调用可以重新验证，异步业务不可重放。
     /// </summary>
-    internal uint? TryCommitValue(UaDataValue value, DateTime timestamp, UaNumericRange? range, UaNodeMetadata? metadata,
+    internal uint? TryCommitValue(UaDataValue value, DateTime timestamp, UaNumericRange? range, IUaNodeState? metadata,
         bool checkStoredType, CancellationToken cancellationToken)
     {
         lock (_valueGate)

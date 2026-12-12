@@ -4,10 +4,13 @@ using System.Text.Json.Serialization;
 namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>固定一轮进程采用的策略和模式，证书目录只用于启动，不写入计量结果。</summary>
-internal sealed record TransportSecurity(string Policy, string Mode, [property: JsonIgnore] string? PkiDirectory)
+internal sealed record TransportSecurity(string Policy, string Mode, [property: JsonIgnore] string? PkiDirectory, string Identity = "Anonymous")
 {
-    /// <summary>当前传输负载以匿名用户隔离应用通道保护成本。</summary>
-    public string Identity => "Anonymous";
+    /// <summary>两端固定同一独立用户名，实际密码仍通过各自实现加密与验证。</summary>
+    internal const string UserName = "transport-operator";
+
+    /// <summary>测试凭据只用于独占进程，逐字节验证完整密码。</summary>
+    internal static ReadOnlySpan<byte> Password => "TransportBenchmark!2026"u8;
 
     /// <summary>原匿名非保护负载仍使用同一默认合同，不把环境中的其他配置带入本轮。</summary>
     internal static readonly TransportSecurity None = new("None", "None", null);
@@ -31,10 +34,14 @@ internal sealed record TransportSecurity(string Policy, string Mode, [property: 
         var policy = Environment.GetEnvironmentVariable("OPCUA_BENCHMARK_SECURITY_POLICY") ?? "None";
         var mode = Environment.GetEnvironmentVariable("OPCUA_BENCHMARK_SECURITY_MODE") ?? "None";
         var directory = Environment.GetEnvironmentVariable("OPCUA_BENCHMARK_PKI");
-        if (policy == "None" && mode == "None") return None;
+        var identity = Environment.GetEnvironmentVariable("OPCUA_BENCHMARK_IDENTITY") ?? "Anonymous";
+        if (identity is not ("Anonymous" or "UserName" or "Certificate"))
+            throw new ArgumentException("The requested user identity is unsupported.");
+        if (policy == "None" && mode == "None" && identity == "Anonymous")
+            return HostingContract.UsesTls ? new TransportSecurity(policy, mode, directory, identity) : None;
         if (policy is not ("Basic256Sha256" or "Aes128_Sha256_RsaOaep" or "Aes256_Sha256_RsaPss")
             || mode is not ("Sign" or "SignAndEncrypt") || string.IsNullOrWhiteSpace(directory))
             throw new ArgumentException("Protected benchmarks require a supported RSA policy, Sign or SignAndEncrypt, and a certificate directory.");
-        return new TransportSecurity(policy, mode, directory);
+        return new TransportSecurity(policy, mode, directory, identity);
     }
 }

@@ -62,16 +62,16 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var schemas = context.AdditionalTextsProvider
-            .Where(file => file.Path.EndsWith("ProtocolSchema.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty);
+            .Where(static file => file.Path.EndsWith("ProtocolSchema.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty);
         context.RegisterSourceOutput(schemas, static (output, text) => Generate(output, text));
         var identifiers = context.AdditionalTextsProvider
-            .Where(file => file.Path.EndsWith("StandardIdentifiers.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty);
+            .Where(static file => file.Path.EndsWith("StandardIdentifiers.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty);
         context.RegisterSourceOutput(identifiers, static (output, text) => GenerateIdentifiers(output, text));
         var policies = context.AdditionalTextsProvider
-            .Where(file => file.Path.EndsWith("SecurityPolicies.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty);
+            .Where(static file => file.Path.EndsWith("SecurityPolicies.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty);
         context.RegisterSourceOutput(policies, static (output, text) => GenerateSecurityPolicies(output, text));
     }
 
@@ -113,7 +113,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
                 ValidateIdentifier(name);
                 if (policy.Name != "Policy" || name == "UaSecurityPolicies" || !names.Add(name) || !uris.Add(uri)
                     || uri != "http://opcfoundation.org/UA/SecurityPolicy#" + name
-                    || name[0] == '@' || policy.Attributes().Any(attribute => attribute.Name.Namespace != XNamespace.None
+                    || name[0] == '@' || policy.Attributes().Any(static attribute => attribute.Name.Namespace != XNamespace.None
                         || attribute.Name.LocalName is not ("Name" or "Uri" or "Description" or "Kind" or "Base"))
                     || kind != null && kind is not ("RsaSha256" or "RsaSha1" or "EccCbc" or "EccAesGcm" or "EccChaChaPoly" or "RsaDhAesGcm" or "RsaDhChaChaPoly")
                     || policy.Attribute("Base") != null && kind is not ("EccAesGcm" or "EccChaChaPoly"))
@@ -138,7 +138,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
                     var value = RequiredIdentifierAttribute(member, "Value");
                     ValidateIdentifier(memberName);
                     if (!members.Add(memberName) || memberName[0] == '@' || memberName == "Ua" + name + "Parameters" || member.HasElements
-                        || member.Attributes().Any(attribute => attribute.Name.Namespace != XNamespace.None
+                        || member.Attributes().Any(static attribute => attribute.Name.Namespace != XNamespace.None
                             || attribute.Name.LocalName is not ("Name" or "Value" or "Description" or "Type")))
                         throw new InvalidOperationException("Invalid or duplicate security parameter: " + memberName);
                     AppendIdentifierDocumentation(builder, RequiredIdentifierAttribute(member, "Description"));
@@ -274,8 +274,8 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
                         if (member.Name != expectedKind || member.Attribute("Type")?.Value != expectedType)
                             throw new InvalidOperationException("The RSA CBC parameter has an invalid kind: " + required[index]);
                     }
-                    var values = policy.Elements().ToDictionary(member => member.Attribute("Name")!.Value,
-                        member => member.Attribute("Value")!.Value, StringComparer.Ordinal);
+                    var values = policy.Elements().ToDictionary(static member => member.Attribute("Name")!.Value,
+                        static member => member.Attribute("Value")!.Value, StringComparer.Ordinal);
                     var sha1 = kind == "RsaSha1";
                     var rsa15 = sha1 && name == "Basic128Rsa15";
                     if (sha1 && name is not ("Basic128Rsa15" or "Basic256")
@@ -335,8 +335,8 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
                     };
                     var highStrength = name is "ECC_nistP384" or "ECC_brainpoolP384r1";
                     var hash = highStrength ? "SHA384" : "SHA256";
-                    var values = policy.Elements().ToDictionary(member => member.Attribute("Name")!.Value,
-                        member => member.Attribute("Value")!.Value, StringComparer.Ordinal);
+                    var values = policy.Elements().ToDictionary(static member => member.Attribute("Name")!.Value,
+                        static member => member.Attribute("Value")!.Value, StringComparer.Ordinal);
                     if (values["DerivedSignatureKeyLength"] != (highStrength ? "48" : "32")
                         || values["SymmetricEncryptionKeyLength"] != (highStrength ? "32" : "16")
                         || values["InitializationVectorLength"] != "16" || values["SymmetricBlockLength"] != "16"
@@ -607,7 +607,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
                         throw new InvalidOperationException("Sequence decoding requires non-optional array fields: " + type.Name);
                     foreach (var field in fields) SequenceConsumerType(model, field.Type);
                 }
-                if (fields.Count(field => field.IsOptional) > sizeof(uint) * 8)
+                if (fields.Count(static field => field.IsOptional) > sizeof(uint) * 8)
                     throw new InvalidOperationException("A standard structure exceeds the optional field mask width: " + type.Name);
                 var members = new HashSet<string>(StringComparer.Ordinal) { type.Name, "BinaryEncodingId", "Encode", "UaTypeId", "EncodingMask" };
                 foreach (var field in fields)
@@ -649,7 +649,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
             output.AddSource("UaXmlKnownNames.g.cs", SourceText.From(UaXmlProtocolEmitter.EmitKnownNames(model), Encoding.UTF8));
             output.AddSource("UaProtocolIds.g.cs", SourceText.From(EmitProtocolIds(model), Encoding.UTF8));
             output.AddSource("UaStandardDataTypes.g.cs", SourceText.From(UaStandardTypeEmitter.Emit(model), Encoding.UTF8));
-            if (model.Types.Any(type => type.Name == "SessionDiagnosticsDataType"))
+            if (model.Types.Any(static type => type.Name == "SessionDiagnosticsDataType"))
                 output.AddSource("UaDiagnostics.g.cs", SourceText.From(UaDiagnosticEmitter.Emit(model), Encoding.UTF8));
             if (model.DataTypeIds.ContainsKey("Decimal"))
             {
@@ -856,8 +856,8 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
     /// </summary>
     internal static string OptionalMaskExpression(IReadOnlyList<ProtocolField> fields)
     {
-        return string.Join(" | ", fields.Where(field => field.IsOptional)
-            .Select((field, index) => "(value.Has" + field.Name + " ? 1u << " + index.ToString(CultureInfo.InvariantCulture) + " : 0u)"));
+        return string.Join(" | ", fields.Where(static field => field.IsOptional)
+            .Select(static (field, index) => "(value.Has" + field.Name + " ? 1u << " + index.ToString(CultureInfo.InvariantCulture) + " : 0u)"));
     }
 
     /// <summary>
@@ -893,7 +893,7 @@ public sealed class UaProtocolGenerator : IIncrementalGenerator
         foreach (var type in model.Types)
         {
             var fields = model.Fields(type);
-            var optional = fields.Where(field => field.IsOptional).ToArray();
+            var optional = fields.Where(static field => field.IsOptional).ToArray();
             var snapshot = type.Kind == "Request" && model.Types.Any(static item => item.Name == "RequestHeader");
             builder.Append("    /// <summary>\n    /// 编码 ").Append(type.Name).Append(" 正文，并限制嵌套深度。\n    /// </summary>\n    public static void Write")
                 .Append(type.Name).Append("(ref UaBinaryWriter writer, ").Append(type.Name).Append(" value")

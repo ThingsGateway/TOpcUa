@@ -68,7 +68,7 @@ public sealed class HttpsBinaryTransportTests
             await release.Task.WaitAsync(token);
             return Reply(EncodeResponse(header.RequestHandle, checked((int)header.RequestHandle)));
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http, new() { TimeProvider = clock,
             SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256,
             AuthenticationToken = fixedToken ? new UaNodeId("fixed-session", 1) : default });
@@ -112,7 +112,7 @@ public sealed class HttpsBinaryTransportTests
             stream = new(body, blockSize: 7);
             return Reply(stream, fault == "length-short" ? body.Length - 1 : fault == "length-long" ? body.Length + 1 : null);
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http, new() { MaximumPendingRequests = 1 });
         var error = await Assert.ThrowsAsync<UaException>(async () => await transport.ReadAsync(NewRequest()));
         Assert.That(error!.StatusCode, Is.EqualTo(status));
@@ -144,7 +144,7 @@ public sealed class HttpsBinaryTransportTests
             stream = new(body, blockSize: 3001);
             return Reply(stream, declared ? body.Length : null);
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http, new() { MaximumPendingRequests = 1,
             Limits = new UaEncodingLimits(maximum, maximum) });
         if (delta > 0)
@@ -187,7 +187,7 @@ public sealed class HttpsBinaryTransportTests
             response.StatusCode = httpStatus;
             return response;
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http, new() { MaximumPendingRequests = 1 });
         var error = await Assert.ThrowsAsync<UaException>(async () => await transport.ReadAsync(NewRequest()));
         Assert.That(error!.StatusCode, Is.EqualTo(status));
@@ -212,7 +212,7 @@ public sealed class HttpsBinaryTransportTests
             if (kind == "redirected") response.RequestMessage = new(HttpMethod.Post, new Uri(Endpoint, "/other"));
             return Task.FromResult(response);
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http);
         var error = await Assert.ThrowsAsync<UaException>(async () => await transport.ReadAsync(NewRequest()));
         Assert.That(error!.StatusCode, Is.EqualTo(status));
@@ -233,7 +233,7 @@ public sealed class HttpsBinaryTransportTests
             var request = DecodeRequest(await message.Content!.ReadAsByteArrayAsync(token));
             return Reply(EncodeResponse(request.RequestHeader.RequestHandle, SuccessorValue));
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http, new() { MaximumPendingRequests = 1 });
         var error = await Assert.ThrowsAsync<UaException>(async () => await transport.ReadAsync(NewRequest()));
         Assert.That(error!.StatusCode, Is.EqualTo(status));
@@ -253,7 +253,7 @@ public sealed class HttpsBinaryTransportTests
             var request = DecodeRequest(await message.Content!.ReadAsByteArrayAsync(token));
             return Reply(EncodeResponse(request.RequestHeader.RequestHandle, SuccessorValue));
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http, new() { MaximumPendingRequests = 1 });
         var error = await Assert.ThrowsAsync<UaException>(async () => await transport.ReadAsync(NewRequest()));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadCommunicationError));
@@ -281,7 +281,7 @@ public sealed class HttpsBinaryTransportTests
             var request = DecodeRequest(await message.Content!.ReadAsByteArrayAsync(token));
             return Reply(EncodeResponse(request.RequestHeader.RequestHandle, SuccessorValue));
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http, new() { MaximumPendingRequests = 1,
             OperationTimeout = cause == "deadline" ? TimeSpan.FromMilliseconds(500) : TestBudget });
         var request = NewRequest();
@@ -317,7 +317,7 @@ public sealed class HttpsBinaryTransportTests
             var request = DecodeRequest(await message.Content!.ReadAsByteArrayAsync(token));
             return Reply(EncodeResponse(request.RequestHeader.RequestHandle, SampleValue));
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http, new() { MaximumPendingRequests = 1 });
         var error = await Assert.CatchAsync<OperationCanceledException>(async () => await transport.InvokeAsync(NewRequest(),
             (ref UaBinaryReader reader) => { var result = UaProtocolCodec.ReadReadResponse(ref reader); cancellation.Cancel(); return result; }, cancellation.Token));
@@ -342,7 +342,7 @@ public sealed class HttpsBinaryTransportTests
         });
         var calls = 0;
         using var handler = new HttpsBinaryHandler((_, _) => Task.FromResult(++calls == 1 ? Reply(stream) : Reply([1])));
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http);
         var pending = transport.ReadAsync(NewRequest()).AsTask();
         await entered.Task.WaitAsync(budget.Token);
@@ -382,7 +382,7 @@ public sealed class HttpsBinaryTransportTests
             Assert.That(message.Content.Headers.Contains("OPCUA-SecurityPolicy"), Is.False);
             return Reply(EncodeResponse(request.RequestHeader.RequestHandle, SuccessorValue));
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http, new() { MaximumPendingRequests = 1,
             Limits = new UaEncodingLimits(1024, 1024) });
         if (kind == "canceled")
@@ -417,7 +417,7 @@ public sealed class HttpsBinaryTransportTests
             Assert.That(received.RequestHeader.TimeoutHint, Is.EqualTo(expected));
             return Reply(EncodeResponse(received.RequestHeader.RequestHandle, SampleValue));
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http, new() { OperationTimeout = TimeSpan.FromSeconds(3) });
         var request = NewRequest();
         request.RequestHeader = hint < 0 ? null! : new() { TimeoutHint = (uint)hint };
@@ -445,7 +445,7 @@ public sealed class HttpsBinaryTransportTests
             stream = new(UaMessageEncoding.EncodeMessage(response), blockSize: 11);
             return Reply(stream);
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http);
         var first = await transport.ReadAsync(NewRequest());
         AssertCleared(stream!);
@@ -470,7 +470,7 @@ public sealed class HttpsBinaryTransportTests
     {
         var stream = new HttpsBinaryStream([1]);
         using var handler = new HttpsBinaryHandler((_, _) => Task.FromResult(Reply(stream, long.MaxValue)));
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http);
         var error = await Assert.ThrowsAsync<UaException>(async () => await transport.ReadAsync(NewRequest()));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadResponseTooLarge));
@@ -488,7 +488,7 @@ public sealed class HttpsBinaryTransportTests
             var request = DecodeRequest(await message.Content!.ReadAsByteArrayAsync(token));
             return Reply(EncodeResponse(request.RequestHeader.RequestHandle, SuccessorValue));
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         await using var transport = new UaHttpsTransport(Endpoint, http, new() { MaximumPendingRequests = 1 });
         var error = await Assert.ThrowsAsync<UaException>(async () => await transport.InvokeAsync(NewRequest(), (ref UaBinaryReader reader) =>
         {
@@ -510,7 +510,7 @@ public sealed class HttpsBinaryTransportTests
     public void InvalidEndpointsCannotSendBusiness(string address)
     {
         using var handler = new HttpsBinaryHandler((_, _) => Task.FromResult(Reply([1])));
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         Assert.Throws<ArgumentException>(() => _ = new UaHttpsTransport(new Uri(address, UriKind.RelativeOrAbsolute), http));
         Assert.That(handler.Calls, Is.Zero);
     }
@@ -531,7 +531,7 @@ public sealed class HttpsBinaryTransportTests
             token.ThrowIfCancellationRequested();
             return Reply([1]);
         });
-        using var http = new HttpClient(handler);
+        using var http = new HttpsTestClient(handler);
         var transport = new UaHttpsTransport(Endpoint, http);
         var pending = transport.ReadAsync(NewRequest()).AsTask();
         Task? stopping = null;

@@ -8,13 +8,16 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\TOpcUa\TOpcUa.csproj" />
+    <!-- 复用的传输负载包含 HTTPS 和 WebSocket 客户端及服务端。 -->
+    <ProjectReference Include="..\..\src\TOpcUa.Https\TOpcUa.Https.csproj" />
     <ProjectReference Include="..\..\benchmarks\Generators\TOpcUa.BenchmarkGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <!-- 只读取原始参数和本库操作，不构建或加载对照基准宿主。 -->
     <AdditionalFiles Include="..\..\benchmarks\*Benchmarks.cs" />
     <AdditionalFiles Include="..\..\benchmarks\transport\Common\TransportBenchmarks.xml" />
     <AdditionalFiles Include="..\..\benchmarks\transport\Common\AggregateBenchmarks.xml" />
-    <!-- 复用完整 TCP 业务负载及合同，控制台和计量器由启动器自身提供。 -->
-    <Compile Include="..\..\benchmarks\transport\CandidateHost\Candidate*.cs" Link="Transport\%(Filename)%(Extension)" />
-    <Compile Include="..\..\benchmarks\transport\Common\TransportContract.cs;..\..\benchmarks\transport\Common\HistoryContract.cs;..\..\benchmarks\transport\Common\ITransportBenchmarkClient.cs;..\..\benchmarks\transport\Common\TransportSecurity.cs;..\..\benchmarks\transport\Common\TransportCertificates.cs" Link="Transport\%(Filename)%(Extension)" />
+    <AdditionalFiles Include="..\..\benchmarks\transport\Common\StaticTransportModels.xml" />
+    <!-- 与候选宿主同步完整传输实现和公共合同，使用启动器自身的控制台入口。 -->
+    <Compile Include="..\..\benchmarks\transport\CandidateHost\*.cs" Exclude="..\..\benchmarks\transport\CandidateHost\Program.cs" Link="Transport\%(Filename)%(Extension)" />
+    <Compile Include="..\..\benchmarks\transport\Common\*.cs" Link="Transport\%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

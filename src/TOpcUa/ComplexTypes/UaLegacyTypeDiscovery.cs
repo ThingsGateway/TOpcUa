@@ -94,7 +94,7 @@ internal sealed class UaLegacyTypeDiscovery
             while (pending.TryDequeue(out var uri))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (selected.ContainsKey(uri) || uri is UaBinarySchema.NamespaceUri or UaBinarySchema.UaNamespaceUri)
+                if (selected.ContainsKey(uri) || uri is UaBinarySchema.NamespaceUri or UaBinarySchema.UaNamespaceUri or UaBinarySchema.BuiltInNamespaceUri)
                 {
                     continue;
                 }
@@ -111,7 +111,7 @@ internal sealed class UaLegacyTypeDiscovery
                             continue;
                         }
                         var candidate = await ReadDictionaryAsync(id, cancellationToken).ConfigureAwait(false);
-                        if (candidate.NamespaceUri is UaBinarySchema.NamespaceUri or UaBinarySchema.UaNamespaceUri)
+                        if (candidate.NamespaceUri is UaBinarySchema.NamespaceUri or UaBinarySchema.UaNamespaceUri or UaBinarySchema.BuiltInNamespaceUri)
                         {
                             continue;
                         }
@@ -161,7 +161,7 @@ internal sealed class UaLegacyTypeDiscovery
             {
                 throw new UaException(UaStatusCodes.BadDecodingError, "Binary type description and encoding identities disagree.");
             }
-            return UaBinarySchema.Parse(selected.Values.Select(document => document.Bytes), identities.Values,
+            return UaBinarySchema.Parse(selected.Values.Select(static document => document.Bytes), identities.Values,
                 maximumTypes: _maximumTypes, cancellationToken: cancellationToken);
         }
         catch (Exception exception) when (exception is XmlException or ArgumentException or InvalidOperationException)
@@ -539,7 +539,7 @@ internal sealed class UaLegacyTypeDiscovery
     /// </summary>
     private UaNodeId BinaryEncoding(List<ReferenceDescription> references)
     {
-        var encodings = references.Where(reference => reference.BrowseName.NamespaceIndex == 0
+        var encodings = references.Where(static reference => reference.BrowseName.NamespaceIndex == 0
             && reference.BrowseName.Name == "Default Binary").ToArray();
         return Single(encodings);
     }

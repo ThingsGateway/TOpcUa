@@ -29,8 +29,8 @@ public sealed class UaAliasNamesGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var inputs = context.AdditionalTextsProvider
-            .Where(file => string.Equals(Path.GetFileName(file.Path), "AliasNames.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect();
+            .Where(static file => string.Equals(Path.GetFileName(file.Path), "AliasNames.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect();
         context.RegisterSourceOutput(inputs, static (output, texts) => Generate(output, texts));
     }
 
@@ -61,7 +61,7 @@ public sealed class UaAliasNamesGenerator : IIncrementalGenerator
                 if (method.Attributes().Count() != 3 || UaModelDeclaration.HasText(method) || !names.Add(name)
                     || name is not ("FindAlias" or "FindAliasVerbose" or "AddAliasesToCategory" or "DeleteAliasesFromCategory")
                     || result != (name == "FindAlias" ? "AliasNameDataType" : name == "FindAliasVerbose" ? "AliasNameVerboseDataType" : "StatusCode")
-                    || string.IsNullOrWhiteSpace(description) || description!.Any(value => char.IsControl(value) || value is '\u2028' or '\u2029'))
+                    || string.IsNullOrWhiteSpace(description) || description!.Any(static value => char.IsControl(value) || value is '\u2028' or '\u2029'))
                     throw new InvalidOperationException("An alias method has invalid or duplicate metadata.");
                 ValidateParameters(method, name);
                 methods.Add(name);
@@ -108,7 +108,7 @@ public sealed class UaAliasNamesGenerator : IIncrementalGenerator
                 client.Append("    /// <summary>\n    /// ").Append(Escape(description!)).Append("\n    /// </summary>\n    public async ValueTask<")
                     .Append(result == "StatusCode" ? "uint" : result).Append("[]> ").Append(name).Append("Async(UaNodeId categoryId, ")
                     .Append(parameters).Append("CancellationToken cancellationToken = default)\n    {\n");
-                foreach (var input in method.Elements("Input").Where(input => (string?)input.Attribute("Rank") == "OneDimension"))
+                foreach (var input in method.Elements("Input").Where(static input => (string?)input.Attribute("Rank") == "OneDimension"))
                 {
                     var parameter = (string)input.Attribute("Name")!;
                     client.Append("        ArgumentNullException.ThrowIfNull(").Append(char.ToLowerInvariant(parameter[0])).Append(parameter.Substring(1)).Append(");\n");
@@ -185,7 +185,7 @@ public sealed class UaAliasNamesGenerator : IIncrementalGenerator
             "AddAliasesToCategory" => new[] { "Input:AliasNames:String:OneDimension", "Input:TargetNodes:ExpandedNodeId:OneDimension", "Input:TargetServers:String:OneDimension", "Input:TargetReferenceType:NodeId:Scalar", "Output:ErrorCodes:StatusCode:OneDimension" },
             _ => new[] { "Input:AliasNames:String:OneDimension", "Input:TargetNodes:ExpandedNodeId:OneDimension", "Output:ErrorCodes:StatusCode:OneDimension" }
         };
-        var actual = method.Elements().Select(argument => argument.Name + ":" + (string?)argument.Attribute("Name") + ":"
+        var actual = method.Elements().Select(static argument => argument.Name + ":" + (string?)argument.Attribute("Name") + ":"
             + (string?)argument.Attribute("Type") + ":" + (string?)argument.Attribute("Rank"));
         if (!actual.SequenceEqual(expected, StringComparer.Ordinal))
             throw new InvalidOperationException("The alias method signature differs from the standard contract.");

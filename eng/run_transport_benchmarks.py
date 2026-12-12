@@ -22,6 +22,7 @@ sys.dont_write_bytecode = True
 from run_benchmarks import fingerprint, source_inputs
 from run_dotnet import task_root
 from verify import execute
+from transport_families import family_cases, family_ids, case_key, base_workload
 
 
 # 两套同构栈与两个交叉方向均实际执行，不能拿一个自测方向推断客户端和服务器的独立成本。
@@ -32,8 +33,8 @@ RSA_POLICIES = ("Basic256Sha256", "Aes128_Sha256_RsaOaep", "Aes256_Sha256_RsaPss
 SECURITY_MODES = ("Sign", "SignAndEncrypt")
 
 
-def security_cases(policy, mode):
-    """严格展开已支持的匿名通道组合，拒绝把缺失模式解释为安全降级。"""
+def security_cases(policy, mode, identity="Anonymous"):
+    """显式展开消息策略和用户身份，拒绝把缺失模式解释为安全降级。"""
     if policy == "None" and mode == "None":
         pairs = [(policy, mode)]
     elif policy in (*RSA_POLICIES, "all") and mode in (*SECURITY_MODES, "all"):
@@ -41,8 +42,14 @@ def security_cases(policy, mode):
                  for protection in SECURITY_MODES if mode in (protection, "all")]
     else:
         raise ValueError("Select None/None or a supported RSA policy with Sign, SignAndEncrypt or all.")
-    return [{"policy": selected, "mode": protection, "identity": "Anonymous",
-             "policyUri": "http://opcfoundation.org/UA/SecurityPolicy#" + selected} for selected, protection in pairs]
+    identities = ("Anonymous", "UserName", "Certificate") if identity == "all" else (identity,)
+    if any(value not in ("Anonymous", "UserName", "Certificate") for value in identities):
+        raise ValueError("The user identity is not supported.")
+    if any(selected == "None" for selected, _ in pairs) and identities != ("Anonymous",):
+        raise ValueError("Non-anonymous identities require an explicit protected policy.")
+    return [{"policy": selected, "mode": protection, "identity": user,
+             "policyUri": "http://opcfoundation.org/UA/SecurityPolicy#" + selected}
+            for selected, protection in pairs for user in identities]
 
 
 def validate_security(message, expected):
@@ -297,21 +304,53 @@ def validate_run(result, case, operations, runtime):
             raise ValueError("The measured runtime or garbage collector does not match its declared mode.")
 
 
+def reserve_transport_port():
+    """租用动态客户端端口范围以外的本机端口，文件租约覆盖服务器整个运行期。"""
+    directory = Path(__file__).resolve().parents[2] / ".codex-temp" / "jit-transport-ports"
+    directory.mkdir(parents=True, exist_ok=True)
+    for _ in range(256):
+        port = 20000 + uuid.uuid4().int % 20000
+        lease = directory / str(port)
+        try:
+            with lease.open("x", encoding="ascii") as marker:
+                marker.write(str(os.getpid()))
+        except FileExistsError:
+            continue
+        try:
+            with socket.socket() as listener:
+                if os.name == "nt":
+                    listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                listener.bind(("127.0.0.1", port))
+            return port, lease
+        except OSError:
+            lease.unlink()
+    raise RuntimeError("No exclusive benchmark transport port is available.")
+
+
 def run_case(output, commands, environment, case, operations, repetition, client_owner, server_owner, runtime, budget,
              continue_on_failure=False, pki_template=None, security=None):
     """先预热双方真实业务，再按严格握手测量；每个方向都使用新的两进程和独占端口。"""
-    identity = f"{case['workload']}-{case['batchSize']}-r{repetition}-{client_owner}-client-{server_owner}-server"
-    security = security or security_cases("None", "None")[0]
+    security = security or case.get("security") or security_cases("None", "None")[0]
+    identity = case_key(case) + f"-r{repetition}-{client_owner}-client-{server_owner}-server-" + json.dumps(security, sort_keys=True)
     protected = security["policy"] != "None"
     if protected:
         identity += "-" + security["policy"] + "-" + security["mode"] + "-" + security["identity"]
     # 场景身份保留完整名称，产物目录采用固定短摘要，避免证书文件名与深层任务路径超过Windows限制。
     folder = output / f"r{repetition}-{hashlib.sha256(identity.encode('utf-8')).hexdigest()[:16]}"
     folder.mkdir()
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        endpoint = f"opc.tcp://127.0.0.1:{listener.getsockname()[1]}/transport-benchmark"
-    deadline = min(budget, time.monotonic() + 240)
+    port, lease = reserve_transport_port()
+    leases = [lease]
+    # 双方均使用标准UA别名，官方UACP按HEL与广告端点的协议名精确匹配。
+    scheme = "opc.wss" if case.get("scheme") == "wss" else case.get("scheme", "opc.tcp")
+    endpoint = f"{scheme}://127.0.0.1:{port}/transport-benchmark/"
+    # 到期、监控、条件和故障负载包含真实等待，方向预算随完整操作数增长。
+    service = base_workload(case["workload"])
+    operation_seconds = 5 if service == "SessionExpiration" else 2 if (
+        service.startswith(("Monitor", "LiveAggregate.", "Condition")) or service == "HostingRecovery") else 1
+    if case["workload"].startswith("Fault."):
+        operation_seconds += 30
+    case_seconds = max(240, (operations + 64) * operation_seconds + 120)
+    deadline = min(budget, time.monotonic() + case_seconds)
     server = None
     client = None
     sampler = None
@@ -319,14 +358,35 @@ def run_case(output, commands, environment, case, operations, repetition, client
               "runtime": runtime, "security": security, "endpoint": endpoint, "artifactDirectory": folder.name, "status": "running"}
     try:
         # 证书初始化位于准备阶段；独立复制同一夹具可减少重复生成，仍为每轮保留私有存储。
-        if protected and pki_template is None:
+        tls = case.get("scheme", "opc.tcp") in ("https", "wss")
+        if (protected or tls) and pki_template is None:
             raise ValueError("Protected transport measurements require a shared certificate fixture.")
-        if (protected or server_owner == "official") and pki_template is not None:
+        if (protected or tls or server_owner == "official") and pki_template is not None:
             record["pkiTemplate"] = str(pki_template)
             shutil.copytree(pki_template, folder / "pki")
         run_environment = environment.copy()
+        # 真实文件负载仅写入本次配对独占的数据目录，两种服务器采用相同物理I/O合同。
+        run_environment["OPCUA_TRANSPORT_DATA_ROOT"] = str(folder / "file-system")
+        run_environment["OPCUA_TRANSPORT_SCHEME"] = case.get("scheme", "opc.tcp")
+        for key, variable in (("modelTypes", "OPCUA_TRANSPORT_MODEL_TYPES"),
+                              ("modelCache", "OPCUA_TRANSPORT_MODEL_CACHE"),
+                              ("modelDictionary", "OPCUA_TRANSPORT_MODEL_DICTIONARY")):
+            run_environment.pop(variable, None)
+            if key in case:
+                run_environment[variable] = str(case[key])
+        # 反向监听使用本轮独占端口，服务端不得猜测或扫描客户端地址。
+        dimensions = case["workload"].removeprefix("Fault.").split(".")
+        client_count = int(dimensions[-2][1:]) if dimensions[0] == "Fanout" else 1
+        reverse_endpoints = []
+        for _ in range(client_count):
+            reverse_port, reverse_lease = reserve_transport_port()
+            leases.append(reverse_lease)
+            reverse_endpoints.append(f"opc.tcp://127.0.0.1:{reverse_port}/reverse")
+        run_environment["OPCUA_TRANSPORT_REVERSE_ENDPOINTS"] = ";".join(reverse_endpoints)
+        run_environment["OPCUA_TRANSPORT_REVERSE_ENDPOINT"] = reverse_endpoints[0]
         run_environment["OPCUA_BENCHMARK_SECURITY_POLICY"] = security["policy"]
         run_environment["OPCUA_BENCHMARK_SECURITY_MODE"] = security["mode"]
+        run_environment["OPCUA_BENCHMARK_IDENTITY"] = security["identity"]
         run_environment["OPCUA_BENCHMARK_PKI"] = str(folder / "pki")
         server_command = commands[server_owner] + ["server", endpoint, case["workload"]]
         if server_owner == "official":
@@ -399,6 +459,8 @@ def run_case(output, commands, environment, case, operations, repetition, client
         if cleanup_errors:
             record.update(status="failed", cleanupErrors=cleanup_errors)
         (folder / "result.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+        for lease in leases:
+            lease.unlink()
         if cleanup_errors and sys.exc_info()[0] is None:
             raise RuntimeError("A transport process could not be cleaned up: " + "; ".join(cleanup_errors))
 
@@ -409,15 +471,23 @@ def run():
     parser.add_argument("--workload", choices=["all", "history", "history-edges", "history-updates", "history-events", "events", "service-errors", "aggregates", "concurrent-read", *WORKLOADS], default="all")
     parser.add_argument("--batch", choices=["all", "1", "100", "1000"], default="all")
     parser.add_argument("--operations", type=int, default=1000)
-    parser.add_argument("--repetitions", type=int, choices=[1, 3, 5], default=3)
+    parser.add_argument("--repetitions", type=int, choices=[1, 3, 5])
     parser.add_argument("--runtime", choices=["Jit", "Aot"], default="Jit")
     parser.add_argument("--security-policy", choices=["None", *RSA_POLICIES, "all"], default="None")
     parser.add_argument("--security-mode", choices=["None", *SECURITY_MODES, "all"], default="None")
+    parser.add_argument("--identity", choices=["Anonymous", "UserName", "Certificate", "all"], default="Anonymous")
+    parser.add_argument("--scheme", choices=["opc.tcp", "https", "wss"], default="opc.tcp")
+    parser.add_argument("--family", action="append", choices=family_ids(), help="Select a missing family and its real workload dimensions; may be repeated.")
+    parser.add_argument("--all-missing-families", action="store_true", help="Select all 167 declared missing workload families.")
     parser.add_argument("--continue-on-failure", action="store_true",
                         help="Record failed directions and continue after their processes are cleaned up; any failure keeps a nonzero exit code.")
     parser.add_argument("--timeout-minutes", type=int, default=240, help="Budget for the complete declared run, including builds and all repetitions.")
     args = parser.parse_args()
-    security_contract = security_cases(args.security_policy, args.security_mode)
+    security_contract = security_cases(args.security_policy, args.security_mode, args.identity)
+    selected_families = family_ids() if args.all_missing_families else args.family
+    args.repetitions = args.repetitions if args.repetitions is not None else (5 if selected_families else 3)
+    if selected_families and (args.runtime != "Jit" or args.repetitions != 5 or args.operations != 1000):
+        parser.error("Family acceptance requires Jit, five repetitions and 1000 complete operations per window.")
     if os.name != "nt" or not 1000 <= args.operations <= 100000:
         raise ValueError("Use Windows and between 1000 and 100000 complete operations per run.")
     if args.workload not in {"all", "history", "history-edges", "history-updates", "history-events", "events", "service-errors", "concurrent-read"} and args.workload not in BATCH_WORKLOADS and args.batch not in {"all", "1"}:
@@ -427,7 +497,7 @@ def run():
     output = scratch / "transport-benchmarks" / (args.runtime.lower() + "-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8])
     output.mkdir(parents=True)
     reference = root.parent / "opencode/UA-.NETStandard"
-    baseline = json.loads((root / "docs/baseline/protocol-data.json").read_text(encoding="utf-8"))
+    baseline = json.loads((root / "eng/baseline/protocol-data.json").read_text(encoding="utf-8"))
     commit = subprocess.check_output(["git", "-C", str(reference), "rev-parse", "HEAD"], text=True).strip()
     changes = subprocess.check_output(["git", "-C", str(reference), "status", "--porcelain"], text=True)
     if commit != baseline["referenceCommit"] or changes.strip():
@@ -444,8 +514,11 @@ def run():
     if dotnet is None:
         raise ValueError("The .NET SDK executable is not available on PATH.")
     command = [sys.executable, "-B", str(root / "eng/run_dotnet.py")]
-    contract = cases(args.workload, args.batch)
-    record = {"status": "running", "scope": "TCP with explicit policy/mode and Anonymous identity, one connection and a base session per client; ReadConcurrent4/16 use 4/16 complete concurrent reads, other operations are serial; SessionLifecycle creates and closes an additional session",
+    contract = family_cases(selected_families, BATCH_WORKLOADS, WORKLOADS) if selected_families else [dict(item, scheme=args.scheme) for item in cases(args.workload, args.batch)]
+    if selected_families:
+        security_contract = list({json.dumps(item["security"], sort_keys=True): item["security"] for item in contract}.values())
+    record = {"status": "running", "scope": "Explicit real transport, service, model, connection, session and security dimensions; each operation consumes and validates complete responses",
+              "families": selected_families or [],
               "runtime": args.runtime, "referenceCommit": commit, "operations": args.operations, "repetitions": args.repetitions,
               "serverDiagnostics": "enabled-and-protocol-verified",
               "contract": contract, "securityContract": security_contract, "directions": DIRECTIONS, "steps": [], "runs": [],
@@ -485,25 +558,25 @@ def run():
                     raise ValueError("The official standalone host unexpectedly depends on the new runtime.")
             record["commands"][owner] = [str(frozen / (name + ".exe"))] if args.runtime == "Aot" else [dotnet, "exec", str(frozen / (name + ".dll"))]
         pki = None
-        if any(item["policy"] != "None" for item in security_contract):
+        if any(item["policy"] != "None" for item in security_contract) or any(item.get("scheme") in ("https", "wss") for item in contract):
             pki = output / "pki-template"
             record["steps"].append(execute(root, record["commands"]["candidate"] + ["security-pki", str(pki)],
                                             output / "security-pki.log", 60, environment))
-            record["certificates"] = {name: fingerprint(pki / name) for name in ("client.der", "server.der")}
+            record["certificates"] = {path.name: fingerprint(path) for path in sorted(pki.iterdir()) if path.is_file()}
         for repetition in range(1, args.repetitions + 1):
             directions = DIRECTIONS if repetition % 2 else list(reversed(DIRECTIONS))
             for case in contract:
-                for security in security_contract:
+                for security in [case["security"]] if "security" in case else security_contract:
                     for client, server in directions:
                         if time.monotonic() >= budget:
                             raise TimeoutError("The complete transport run exceeded its declared budget.")
                         record["runs"].append(run_case(output, record["commands"], environment, case, args.operations,
                             repetition, client, server, args.runtime, budget, args.continue_on_failure,
                             pki_template=pki, security=security))
-        expected = {(item["workload"], item["batchSize"], repetition, client, server, security["policy"], security["mode"], security["identity"])
+        expected = {(case_key(item), repetition, client, server, security["policy"], security["mode"], security["identity"])
                     for item in contract for repetition in range(1, args.repetitions + 1) for client, server in DIRECTIONS
-                    for security in security_contract}
-        actual = [(item["workload"], item["batchSize"], item["repetition"], item["client"], item["server"],
+                    for security in ([item["security"]] if "security" in item else security_contract)}
+        actual = [(case_key(item), item["repetition"], item["client"], item["server"],
                    item["security"]["policy"], item["security"]["mode"], item["security"]["identity"]) for item in record["runs"]]
         if len(actual) != len(expected) or len(set(actual)) != len(actual) or set(actual) != expected:
             raise ValueError("The transport directions do not match the complete declared contract.")

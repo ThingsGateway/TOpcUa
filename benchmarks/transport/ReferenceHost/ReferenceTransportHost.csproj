@@ -2,6 +2,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- 固定参考的包审计仍输出警告，不因上游包告警阻止对比宿主构建。 -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1903</WarningsNotAsErrors>
     <!-- 官方宿主由隔离脚本提供专用构建属性，VS 中仅展示项目，不参与整套解决方案还原。 -->
     <RestoreProjectStyle Condition="'$(BuildingInsideVisualStudio)' == 'true'">None</RestoreProjectStyle>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
@@ -12,10 +14,16 @@
   <ItemGroup>
     <!-- 官方宿主不引用新运行时或Foundation，协议、图和会话由冻结官方实现承担。 -->
     <Compile Include="..\Common\*.cs" Link="Measurement\%(Filename)%(Extension)" />
+    <!-- 直接编译固定参考源码的持久队列和存储，不复制或修改官方实现。 -->
+    <Compile Include="..\..\..\..\opencode\UA-.NETStandard\samples\Quickstarts.Servers\DurableSubscription\*.cs" Link="OfficialDurable\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\opencode\UA-.NETStandard\samples\Quickstarts.Servers\EventIds.cs" Link="OfficialDurable\EventIds.cs" />
     <ProjectReference Include="..\..\..\..\opencode\UA-.NETStandard\src\Opc.Ua.Server\Opc.Ua.Server.csproj" />
     <ProjectReference Include="..\..\..\..\opencode\UA-.NETStandard\src\Opc.Ua.Client\Opc.Ua.Client.csproj" />
+    <!-- HTTPS 与 WSS 必须使用官方真实监听器和通道。 -->
+    <ProjectReference Include="..\..\..\..\opencode\UA-.NETStandard\src\Opc.Ua.Bindings.Https\Opc.Ua.Bindings.Https.csproj" />
     <!-- 官方依赖采用冻结构建规则，基准生成器继续使用本仓库的编译期工程设置。 -->
     <ProjectReference Include="..\..\Generators\TOpcUa.BenchmarkGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <AdditionalFiles Include="..\Common\AggregateBenchmarks.xml" />
+    <AdditionalFiles Include="..\Common\StaticTransportModels.xml" />
   </ItemGroup>
 </Project>

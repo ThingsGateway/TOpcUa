@@ -37,8 +37,8 @@ public sealed class UaUserManagementGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var inputs = context.AdditionalTextsProvider
-            .Where(file => string.Equals(Path.GetFileName(file.Path), "UserManagement.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect();
+            .Where(static file => string.Equals(Path.GetFileName(file.Path), "UserManagement.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect();
         context.RegisterSourceOutput(inputs, static (output, texts) => Generate(output, texts));
     }
 
@@ -79,7 +79,7 @@ public sealed class UaUserManagementGenerator : IIncrementalGenerator
             {
                 var method = methods[index]; Validate(method, "Method", "Name", "TypeId", "InputTypeId", "DeclarationId", "InputDeclarationId", "InstanceId", "InputInstanceId");
                 var name = method.Attribute("Name")!.Value; var arguments = method.Elements().ToArray();
-                if (name + ":" + string.Join(",", arguments.Select(argument => argument.Attribute("Name")?.Value + "." + argument.Attribute("Type")?.Value)) != MethodContracts[index])
+                if (name + ":" + string.Join(",", arguments.Select(static argument => argument.Attribute("Name")?.Value + "." + argument.Attribute("Type")?.Value)) != MethodContracts[index])
                     throw new InvalidOperationException("A user management method differs from its standard contract.");
                 foreach (var key in new[] { "TypeId", "InputTypeId", "DeclarationId", "InputDeclarationId", "InstanceId", "InputInstanceId" })
                     Constant(constants, name + key, method.Attribute(key)!.Value, ids);
@@ -132,7 +132,7 @@ public sealed class UaUserManagementGenerator : IIncrementalGenerator
     private static void Validate(XElement element, string name, params string[] attributes)
     {
         if (element.Name != name || element.Attributes().Count() != attributes.Length || attributes.Any(attribute => element.Attribute(attribute) == null)
-            || element.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value)))
+            || element.Nodes().OfType<XText>().Any(static text => !string.IsNullOrWhiteSpace(text.Value)))
             throw new InvalidOperationException("The user management declaration contains an unexpected element or attribute.");
     }
 }

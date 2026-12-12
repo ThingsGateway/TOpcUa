@@ -204,14 +204,17 @@ def run_benchmarks():
     parser.add_argument("--job", choices=["Dry", "Quick", "Short", "Medium"], default="Dry")
     parser.add_argument("--preflight-only", action="store_true", help="Validate every text input without running a performance job; requires --suite text.")
     parser.add_argument("--input", action="append", default=[], help="Run an explicitly named builtin/text input; the manifest retains this subset scope.")
+    parser.add_argument("--selection", type=Path, help="Run the exact comparisons and BDN filters recorded in a selection manifest.")
     args = parser.parse_args()
     if args.preflight_only and args.suite != "text":
         parser.error("--preflight-only requires --suite text")
     if args.input and (args.suite not in {"builtin", "text"} or args.preflight_only):
         parser.error("--input requires a builtin/text measurement")
+    if args.selection and (args.input or args.preflight_only):
+        parser.error("--selection requires a measurement without --input")
     root = Path(__file__).resolve().parents[1]
     reference = root.parent / "opencode" / "UA-.NETStandard"
-    baseline = json.loads((root / "docs" / "baseline" / "protocol-data.json").read_text(encoding="utf-8"))
+    baseline = json.loads((root / "eng" / "baseline" / "protocol-data.json").read_text(encoding="utf-8"))
     commit = subprocess.check_output(["git", "-C", str(reference), "rev-parse", "HEAD"], text=True).strip()
     changes = subprocess.check_output(["git", "-C", str(reference), "status", "--porcelain"], text=True)
     if commit != baseline["referenceCommit"] or changes.strip():
@@ -227,6 +230,17 @@ def run_benchmarks():
     output.mkdir(parents=True)
     command = [sys.executable, str(root / "eng" / "run_dotnet.py")]
     contract = comparison_contract(root, args.suite)
+    selection = None
+    if args.selection:
+        # 选择清单保留逐项理由与原始来源，筛选后的合同仍由结构化结果逐项核对。
+        selection = json.loads(args.selection.read_text(encoding="utf-8-sig"))
+        chosen = selection["comparisons"]
+        identities = {(item["type"], item["parameters"], item["operation"]) for item in chosen}
+        if not chosen or len(identities) != len(chosen) or any(item not in contract for item in chosen):
+            raise ValueError("The selected comparisons are empty, duplicated or outside the current contract.")
+        if not selection.get("filters") or any(not isinstance(value, str) or not value for value in selection["filters"]):
+            raise ValueError("The selection manifest has no valid benchmark filters.")
+        contract = [item for item in contract if (item["type"], item["parameters"], item["operation"]) in identities]
     if args.input:
         known = {item["parameters"].removeprefix("Input=") for item in contract}
         if len(args.input) != len(set(args.input)) or not set(args.input) <= known:
@@ -236,6 +250,8 @@ def run_benchmarks():
                 "expectedComparisonCount": len(contract), "expectedComparisons": contract, "selectedInputs": args.input,
                 "preflightOnly": args.preflight_only,
                 "securityPolicies": ["Basic256Sha256", "Aes128_Sha256_RsaOaep"] if args.suite in {"security", "all"} else []}
+    if args.selection:
+        manifest["selection"] = {"file": fingerprint(args.selection.resolve()), "filters": selection["filters"]}
     print(f"Benchmark evidence: {output}", flush=True)
     try:
         # 串行构建且不保留编译进程，避免验证宿主随机器核心数扩大常驻内存。
@@ -334,7 +350,7 @@ def run_benchmarks():
         manifest["benchmarkTimeoutSeconds"] = benchmark_timeout
         print(f"Running {args.suite} / {args.job}; reference SHA256={manifest['referenceAssembly']['sha256']}", flush=True)
         if not args.preflight_only:
-            selected = [filters[args.suite]]
+            selected = selection["filters"] if selection else [filters[args.suite]]
             manifest["steps"].append(execute(root, command + ["exec", str(executable), "--filter", *selected, *job_arguments,
                                                             "--artifacts", str(output / "bdn"), "--noOverwrite", "--exporters", "json"],
                                              output / "benchmark.log", benchmark_timeout, environment))

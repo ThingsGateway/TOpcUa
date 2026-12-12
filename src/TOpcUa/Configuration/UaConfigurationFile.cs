@@ -100,7 +100,7 @@ public sealed class UaConfigurationFile : IUaOpenFileOwner
             throw new ArgumentException("The configuration capabilities exceed their limits.", nameof(options));
         _capabilities = capabilities with { AvailableNetworks = capabilities.AvailableNetworks.ToArray(), SecurityPolicyUris = capabilities.SecurityPolicyUris.ToArray(),
             CertificateTypes = capabilities.CertificateTypes.ToArray(), CertificateGroupPurposes = capabilities.CertificateGroupPurposes.ToArray(),
-            UserTokenTypes = capabilities.UserTokenTypes.ToArray().Select(value => value == null ? throw new ArgumentException("A user token policy is null.", nameof(options))
+            UserTokenTypes = capabilities.UserTokenTypes.ToArray().Select(static value => value == null ? throw new ArgumentException("A user token policy is null.", nameof(options))
                 : new UserTokenPolicy { PolicyId = value.PolicyId, TokenType = value.TokenType, IssuedTokenType = value.IssuedTokenType,
                     IssuerEndpointUrl = value.IssuerEndpointUrl, SecurityPolicyUri = value.SecurityPolicyUri }).ToArray() };
         _lifetimeToken = _lifetime.Token;
@@ -129,9 +129,16 @@ public sealed class UaConfigurationFile : IUaOpenFileOwner
             if (layout.Name == "Declaration") references.Add(new(layout.Id, UaNodeIds.HasModellingRule, UaNodeIds.ModellingRuleOptional));
             foreach (var property in layout.Properties)
             {
+                Func<UaDataValue> reader;
+                if (active)
+                {
+                    var propertyName = property.Name;
+                    reader = () => instance!.ReadProperty(propertyName);
+                }
+                else reader = DeclarationValue;
                 var node = new UaNode(property.Id, NodeClass.Variable, new(0, property.Name), new(property.Name), property.DataType,
                     valueRank: property.ValueRank, typeDefinition: UaNodeIds.PropertyType,
-                    options: Access() with { ValueReader = active ? () => instance!.ReadProperty(property.Name) : () => DeclarationValue(property) });
+                    options: Access() with { ValueReader = reader });
                 nodes.Add(node); references.Add(new(layout.Id, UaNodeIds.HasProperty, property.Id));
                 if (active) { instance!._file.Nodes.Add(node); instance._file.Properties.Add(property.Name, node); }
                 else references.Add(new(property.Id, UaNodeIds.HasModellingRule, property.Name is "MimeType" or "MaxByteStringLength" or "LastModifiedTime" ? UaNodeIds.ModellingRuleOptional : UaNodeIds.ModellingRuleMandatory));
@@ -152,7 +159,7 @@ public sealed class UaConfigurationFile : IUaOpenFileOwner
     private static UaNodeOptions Access() => new() { AccessRestrictions = AccessRestrictionType.SessionRequired | AccessRestrictionType.SigningRequired | AccessRestrictionType.EncryptionRequired,
         RolePermissions = new[] { new RolePermissionType { RoleId = UaRoleIds.SecurityAdmin, Permissions = UaRolePermissions.All } } };
     /// <summary>无实例的属性只声明合同，不读取宿主配置或制造可用值。</summary>
-    private static UaDataValue DeclarationValue(UaConfigurationFileProperty property) => new(null, UaStatusCodes.BadOutOfService);
+    private static UaDataValue DeclarationValue() => new(null, UaStatusCodes.BadOutOfService);
     /// <summary>Size按标准明确不支持，其他属性不从未验证的写候选推测当前配置。</summary>
     private UaDataValue ReadProperty(string name)
     {
@@ -165,7 +172,7 @@ public sealed class UaConfigurationFile : IUaOpenFileOwner
             "AvailableNetworks" => new(UaBuiltInType.String, _capabilities.AvailableNetworks.ToArray(), true), "AvailablePorts" => new(UaBuiltInType.String, _capabilities.AvailablePorts),
             "MaxEndpoints" => UaVariant.FromUInt16(_capabilities.MaxEndpoints), "MaxCertificateGroups" => UaVariant.FromUInt16(_capabilities.MaxCertificateGroups),
             "SecurityPolicyUris" => new(UaBuiltInType.String, _capabilities.SecurityPolicyUris.ToArray(), true),
-            "UserTokenTypes" => new(UaBuiltInType.ExtensionObject, _capabilities.UserTokenTypes.ToArray().Select(value => UaMessageEncoding.EncodeExtension(value)).ToArray(), true),
+            "UserTokenTypes" => new(UaBuiltInType.ExtensionObject, _capabilities.UserTokenTypes.ToArray().Select(static value => UaMessageEncoding.EncodeExtension(value)).ToArray(), true),
             "CertificateTypes" => new(UaBuiltInType.NodeId, _capabilities.CertificateTypes.ToArray(), true),
             "CertificateGroupPurposes" => new(UaBuiltInType.NodeId, _capabilities.CertificateGroupPurposes.ToArray(), true),
             _ => throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The configuration file property is unknown.") };
@@ -504,7 +511,7 @@ public sealed class UaConfigurationFile : IUaOpenFileOwner
                 {
                     if (_stopped) return;
                     expired = _options.ActivityTimeout <= TimeSpan.Zero ? Array.Empty<UaOpenFile>() : _handles.Values
-                        .Where(entry => entry.Busy == 0 && _server.TimeProvider.GetElapsedTime(entry.LastActivity) >= _options.ActivityTimeout).Select(entry => entry.File).ToArray();
+                        .Where(entry => entry.Busy == 0 && _server.TimeProvider.GetElapsedTime(entry.LastActivity) >= _options.ActivityTimeout).Select(static entry => entry.File).ToArray();
                 }
                 foreach (var file in expired) await file.Retire().ConfigureAwait(false);
                 await ProcessPendingAsync(_lifetimeToken).ConfigureAwait(false);
@@ -598,8 +605,8 @@ public sealed class UaConfigurationFile : IUaOpenFileOwner
     {
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         await _lifetime.CancelAsync().ConfigureAwait(false);
-        UaOpenFile[] handles; lock (_gate) handles = _handles.Values.Select(entry => entry.File).ToArray();
-        await Task.WhenAll(handles.Select(file => file.Retire())).ConfigureAwait(false);
+        UaOpenFile[] handles; lock (_gate) handles = _handles.Values.Select(static entry => entry.File).ToArray();
+        await Task.WhenAll(handles.Select(static file => file.Retire())).ConfigureAwait(false);
         await _operation.WaitAsync().ConfigureAwait(false);
         try { _lifetime.Dispose(); }
         finally { _operation.Release(); }

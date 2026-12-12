@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 
 using NUnit.Framework;
 
+using TOpcUa.Https;
 using TOpcUa.Protocol;
 using TOpcUa.Verification;
 
@@ -18,6 +19,206 @@ namespace TOpcUa.Tests;
 /// </summary>
 public sealed class ReverseConnectLifecycleTests
 {
+    /// <summary>服务器停止必须等待反向通道工厂退出，并回收停止期间才创建出来的真实通道。</summary>
+    [Test]
+    public async Task ServerStopDrainsPendingReverseChannelCreation()
+    {
+        using var resume = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var fixture = new WebSocketFixture();
+        await fixture.StartAsync();
+        await using var listener = new WebSocketReverseFixture(fixture);
+        await listener.StartAsync();
+        UaWebSocketChannel? created = null;
+        var connecting = Task.Run(async () => await fixture.Server.ConnectReverseAsync(listener.Endpoint.AbsoluteUri, owner =>
+        {
+            entered.TrySetResult();
+            if (!resume.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+            created = new UaWebSocketChannel(listener.Endpoint, 30000, owner.ReceiveExternalFrameAsync,
+                owner.ExternalChannelStoppedAsync, new UaWebSocketConnection(UaWebSocketProfiles.UacpSubProtocol,
+                    new() { TrustedRoot = fixture.Root }), maximumChunkLength: fixture.Server.MaximumChunkLength);
+            return created;
+        }, 30000, fixture.Token), fixture.Token);
+        Task? stopping = null;
+        try
+        {
+            await entered.Task.WaitAsync(fixture.Token);
+            stopping = fixture.Server.DisposeAsync().AsTask();
+            Assert.That(stopping.IsCompleted, Is.False, "Server disposal must drain the reverse channel factory.");
+            resume.Set();
+            await Assert.CatchAsync<OperationCanceledException>(async () => await connecting.WaitAsync(fixture.Token));
+            await stopping.WaitAsync(fixture.Token);
+            Assert.That(created, Is.Not.Null);
+            Assert.That(created!.DisposedValue, Is.True);
+            Assert.That(created.Online, Is.False);
+        }
+        finally
+        {
+            resume.Set();
+            try { await connecting.WaitAsync(fixture.Token); }
+            catch (OperationCanceledException) { }
+            if (stopping != null) await stopping.WaitAsync(fixture.Token);
+            if (created is { DisposedValue: false })
+            {
+                await created.CloseAsync("Reverse channel creation test cleanup.", fixture.Token);
+                created.Dispose();
+            }
+        }
+    }
+
+    /// <summary>服务器等待已接纳的检查点期间拒绝新 OPN，反向建立调用不能把未执行的握手报告为成功。</summary>
+    [Test]
+    public async Task StoppingServerRejectsPendingReverseOpening()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var saving = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var store = new ControlledDurableStore { BeforeSave = async (_, token) =>
+        {
+            saving.TrySetResult();
+            await release.Task.WaitAsync(token);
+        } };
+        await using var server = new UaServer
+        {
+            DurableSubscriptions = new() { Store = store, CheckpointInterval = int.MaxValue }
+        };
+        await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), timeout.Token);
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var connecting = server.ConnectReverseAsync(
+            $"opc.tcp://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/reverse",
+            cancellationToken: timeout.Token).AsTask();
+        using var raw = await listener.AcceptTcpClientAsync(timeout.Token);
+        Task? checkpoint = null;
+        Task? stopping = null;
+        UaReverseServerConnection? established = null;
+        try
+        {
+            await RequireReverseHelloAsync(raw, server, timeout.Token);
+            var endpoint = Encoding.UTF8.GetBytes(server.Endpoint!.AbsoluteUri);
+            var hello = new byte[32 + endpoint.Length];
+            new UaTcpHeader(UaTcpMessageType.Hello, (byte)'F', hello.Length).Write(hello);
+            BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(12), UaTcpTestServer.ChunkLength);
+            BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(16), UaTcpTestServer.ChunkLength);
+            BinaryPrimitives.WriteInt32LittleEndian(hello.AsSpan(28), endpoint.Length);
+            endpoint.CopyTo(hello, 32);
+            await raw.GetStream().WriteAsync(hello, timeout.Token);
+            var acknowledgement = new byte[28];
+            await raw.GetStream().ReadExactlyAsync(acknowledgement, timeout.Token);
+            Assert.That(UaTcpHeader.Read(acknowledgement, acknowledgement.Length).Type, Is.EqualTo(UaTcpMessageType.Acknowledge));
+
+            var secure = new UaSecureConversation(UaEncodingLimits.Default);
+            var body = UaMessageEncoding.EncodeMessage(new OpenSecureChannelRequest
+            {
+                RequestHeader = new() { RequestHandle = 1 }, RequestType = SecurityTokenRequestType.Issue,
+                SecurityMode = MessageSecurityMode.None, RequestedLifetime = 600000
+            });
+            var opening = secure.EncodeChunk(UaTcpMessageType.Open, (byte)'F', 1, body);
+            secure.Clear();
+            checkpoint = server.SaveSubscriptionCheckpointAsync(timeout.Token).AsTask();
+            await saving.Task.WaitAsync(timeout.Token);
+            stopping = server.DisposeAsync().AsTask();
+            Assert.That(server.ServerStatus.State, Is.EqualTo(ServerState.Shutdown));
+            await raw.GetStream().WriteAsync(opening, timeout.Token);
+            var failure = await Assert.ThrowsAsync<UaException>(async () =>
+                established = await connecting.WaitAsync(timeout.Token));
+            Assert.That(failure!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecureChannelClosed));
+        }
+        finally
+        {
+            release.TrySetResult();
+            raw.Dispose();
+            if (checkpoint != null) await checkpoint.WaitAsync(timeout.Token);
+            if (stopping != null) await stopping.WaitAsync(timeout.Token);
+            if (established != null) await established.DisposeAsync();
+        }
+    }
+
+    /// <summary>重复启动只拒绝本次调用，原监听和后续反向会话仍能完成真实服务。</summary>
+    [Test]
+    public async Task DuplicateStartPreservesTheActiveListener()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var listener = new UaReverseConnectListener();
+        var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
+        await listener.StartAsync(endpoint, timeout.Token);
+        var channel = listener.Channel;
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await listener.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), timeout.Token));
+        Assert.That(listener.Endpoint?.AbsoluteUri, Is.EqualTo(new Uri(endpoint).AbsoluteUri));
+        Assert.That(listener.Channel, Is.SameAs(channel));
+        Assert.That(channel!.Online, Is.True);
+        await using var server = new UaServer();
+        await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), timeout.Token);
+        await using var client = new UaClient();
+        var accepting = client.ConnectReverseAsync(listener, server.Endpoint!.AbsoluteUri, server.ApplicationUri, timeout.Token).AsTask();
+        await using var connection = await server.ConnectReverseAsync(endpoint, cancellationToken: timeout.Token);
+        await accepting;
+        await client.OpenSessionAsync(timeout.Token);
+        await RequireServerStateAsync(client, timeout.Token);
+    }
+
+    /// <summary>端口占用解除后，同一监听器可重新启动并完成反向握手和服务请求。</summary>
+    [Test]
+    public async Task FailedListenerStartCanRetryAfterThePortIsReleased()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var blocker = new TcpListener(IPAddress.Loopback, 0);
+        blocker.Server.ExclusiveAddressUse = true;
+        blocker.Start();
+        var endpoint = $"opc.tcp://127.0.0.1:{((IPEndPoint)blocker.LocalEndpoint).Port}/retry";
+        await using var listener = new UaReverseConnectListener();
+        await Assert.ThrowsAsync<SocketException>(async () => await listener.StartAsync(endpoint, timeout.Token));
+        blocker.Stop();
+        await listener.StartAsync(endpoint, timeout.Token);
+        await using var server = new UaServer();
+        await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), timeout.Token);
+        await using var client = new UaClient();
+        var accepting = client.ConnectReverseAsync(listener, server.Endpoint!.AbsoluteUri, server.ApplicationUri, timeout.Token).AsTask();
+        await using var connection = await server.ConnectReverseAsync(endpoint, cancellationToken: timeout.Token);
+        await accepting;
+        await client.OpenSessionAsync(timeout.Token);
+        await RequireServerStateAsync(client, timeout.Token);
+    }
+
+    /// <summary>端口占用导致启动失败后，异步作用域的释放必须保留原始绑定异常。</summary>
+    [Test]
+    public async Task FailedListenerStartPreservesTheBindErrorDuringDisposal()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var blocker = new TcpListener(IPAddress.Loopback, 0);
+        blocker.Server.ExclusiveAddressUse = true;
+        blocker.Start();
+        var endpoint = $"opc.tcp://127.0.0.1:{((IPEndPoint)blocker.LocalEndpoint).Port}/reverse";
+        SocketException? bindError = null;
+        var observed = await Assert.ThrowsAsync<SocketException>(async () =>
+        {
+            await using var listener = new UaReverseConnectListener();
+            try { await listener.StartAsync(endpoint, timeout.Token); }
+            catch (SocketException error) { bindError = error; throw; }
+        });
+        Assert.That(bindError, Is.Not.Null);
+        Assert.That(observed, Is.SameAs(bindError));
+    }
+
+    /// <summary>物理监听已释放时，重复关闭及所属设备释放都应成功，停止令牌仍可观察。</summary>
+    [Test]
+    public async Task DisposedListenerChannelCanBeClosedRepeatedly()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using var listener = new UaReverseConnectListener();
+        await listener.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), timeout.Token);
+        var channel = listener.Channel!;
+        channel.Dispose();
+        Assert.That(channel.ClosedToken.IsCancellationRequested, Is.True);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var result = await channel.CloseAsync("The reverse listener has already stopped.", timeout.Token);
+            Assert.That(result.IsSuccess, Is.True);
+        }
+        await listener.DisposeAsync().AsTask().WaitAsync(timeout.Token);
+    }
+
     /// <summary>
     /// 持续目标在原客户端断线后实际创建新通道并恢复原Session，单独停止目标不停止普通服务。
     /// </summary>

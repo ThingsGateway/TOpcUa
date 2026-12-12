@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,6 +15,38 @@ public sealed class RoleManagementTests
 {
     /// <summary>宿主明确指定的应用身份用于验证碰撞和同身份后继实例。</summary>
     private static readonly UaNodeId Custom = new("roles/custom", 1);
+
+    /// <summary>角色保留原字段节点时，配置换代释放初始及大正文快照，旧节点继续读取最新配置。</summary>
+    [Test]
+    public async Task RetainedFieldReadersReleaseSupersededRoleSnapshots()
+    {
+        await using var server = new UaServer();
+        var role = server.Roles.AddRole("SnapshotLifetime");
+        var field = NamespaceMetadataTests.Field(server.AddressSpace, role, "Applications");
+        var retired = ReplaceRoleSnapshots(server, role);
+        GC.Collect(2, GCCollectionMode.Forced, true, true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(2, GCCollectionMode.Forced, true, true);
+        Assert.That(retired.All(static item => !item.IsAlive), Is.True);
+        Assert.That(field.Read(UaAttributeIds.Value).Value!.Value.Value, Is.EqualTo(new[] { "urn:role:current" }));
+        server.Roles.RemoveRole(role);
+        Assert.That(field.Read(UaAttributeIds.Value).StatusCode, Is.EqualTo(UaStatusCodes.BadNodeIdUnknown));
+        GC.KeepAlive(field);
+        GC.KeepAlive(server);
+    }
+
+    /// <summary>独立栈帧仅交出弱引用，确保回收检查观察目录与节点实际持有的对象。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference[] ReplaceRoleSnapshots(UaServer server, UaNodeId role)
+    {
+        var user = new UaAuthenticatedUser(UserTokenType.Anonymous, null, null, default);
+        var initial = server.Roles.Resolve(user, null, null).Catalog.Roles[role].Snapshot;
+        var text = "urn:role:" + new string('x', 2048);
+        server.Roles.Configure(role, new() { Applications = new[] { text } });
+        var large = server.Roles.Resolve(user, null, null).Catalog.Roles[role].Snapshot;
+        server.Roles.Configure(role, new() { Applications = new[] { "urn:role:current" } });
+        return new[] { new WeakReference(initial), new WeakReference(large), new WeakReference(text) };
+    }
 
     /// <summary>标准实例、类型和占位均有完整字段及方法图，必选和可选建模规则保持独立。</summary>
     [Test]

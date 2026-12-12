@@ -25,6 +25,9 @@ public static class UaBinarySchema
     /// </summary>
     public const string UaNamespaceUri = "http://opcfoundation.org/UA/";
 
+    /// <summary>二进制字典导入的标准内置类型命名空间。</summary>
+    public const string BuiltInNamespaceUri = "http://opcfoundation.org/UA/BuiltInTypes/";
+
     /// <summary>
     /// UA 可选字段在线格式中的固定存在位宽。
     /// </summary>
@@ -316,7 +319,7 @@ public static class UaBinarySchema
         {
             throw new InvalidOperationException("Binary schema optional-field mask must contain exactly 32 bits.");
         }
-        var union = raw.Any(item => item.Attribute("SwitchValue") != null);
+        var union = raw.Any(static item => item.Attribute("SwitchValue") != null);
         string? selector = null;
         if (union)
         {
@@ -424,7 +427,7 @@ public static class UaBinarySchema
     private static bool TryBuiltIn(XName name, out UaNodeId id)
     {
         id = default;
-        if (name.NamespaceName is not (NamespaceUri or UaNamespaceUri))
+        if (name.NamespaceName is not (NamespaceUri or UaNamespaceUri or BuiltInNamespaceUri))
         {
             return false;
         }

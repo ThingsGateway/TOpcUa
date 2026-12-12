@@ -17,4 +17,4 @@ python eng/run_dotnet.py run --project samples/TOpcUa.History -c Release -f net1
 python eng/run_dotnet.py run --project samples/TOpcUa.History -c Release -f net10.0 -- read D:/history-example/history.bin opc.tcp://127.0.0.1:48492/history
 ```
 
-宿主显式传入命名空间顺序并配置 `UaFileHistoryStore`，在客户端和服务器退出后释放文件。工作流复用 [SampleHistory](../TOpcUa.Validation/SampleHistory.cs)，provider 和分页所有权见[历史用法](../../docs/history.md)。
+宿主显式传入命名空间顺序并配置 `UaFileHistoryStore`，在客户端和服务器退出后释放文件。工作流复用 [SampleHistory](../TOpcUa.Validation/SampleHistory.cs)，provider 和分页所有权见[历史用法](https://common.thingsgateway.cn/docs/opcua/history/)。

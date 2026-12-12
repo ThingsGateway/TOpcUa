@@ -79,10 +79,11 @@ internal sealed class HttpsTouchSocketClientFixture : IAsyncDisposable
                 AllowAnonymous = allowAnonymous, WebApiServiceSet = serviceSet }, token), identityProvider);
     }
 
-    /// <summary>正式处理器是唯一网络实现，核心HttpClient只承担消息生命周期。</summary>
-    internal HttpClient CreateClient(int maximumConnections = 1, UaHttpServiceMapping mapping = UaHttpServiceMapping.Message)
-        => new(new UaTouchSocketHttpHandler(Endpoint,
-        new() { TrustedRoot = Root, MaximumConnections = maximumConnections, ServiceMapping = mapping })) { Timeout = Timeout.InfiniteTimeSpan };
+    /// <summary>客户端直接使用正式原生连接池，所有请求均经过真实 TLS 与 HTTP 管线。</summary>
+    internal UaHttpsConnectionPool CreateClient(int maximumConnections = 1, UaHttpServiceMapping mapping = UaHttpServiceMapping.Message,
+        IReadOnlyDictionary<string, string>? requestHeaders = null)
+        => new(Endpoint,
+        new() { TrustedRoot = Root, MaximumConnections = maximumConnections, ServiceMapping = mapping, RequestHeaders = requestHeaders });
 
     /// <summary>先停止业务准入，再停止实际监听，最后释放借用证书。</summary>
     public async ValueTask DisposeAsync()

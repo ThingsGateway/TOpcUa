@@ -17,8 +17,8 @@ def build_manifest(root):
     """完整对照四字段、四方法、两个位集合、结构及配置归属；所有编号来自独立冻结CSV。"""
     reference = root.parent / "opencode/UA-.NETStandard"
     design = reference / "tools/Opc.Ua.SourceGeneration.Core/Design"
-    frozen = json.loads((root / "docs/baseline/protocol-data.json").read_text(encoding="utf-8"))
-    identifier_baseline = json.loads((root / "docs/baseline/standard-identifiers.json").read_text(encoding="utf-8"))
+    frozen = json.loads((root / "eng/baseline/protocol-data.json").read_text(encoding="utf-8"))
+    identifier_baseline = json.loads((root / "eng/baseline/standard-identifiers.json").read_text(encoding="utf-8"))
     if frozen["referenceCommit"] != identifier_baseline["referenceCommit"]:
         raise ValueError("The user management standard baselines identify different reference commits.")
     expected = {item["path"].replace("\\", "/"): item["sha256"]
@@ -143,7 +143,7 @@ def verify_user_management():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     manifest = build_manifest(root)
-    destination = root / "docs/baseline/user-management.json"
+    destination = root / "eng/baseline/user-management.json"
     if args.update:
         destination.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     elif not destination.exists() or json.loads(destination.read_text(encoding="utf-8")) != manifest:

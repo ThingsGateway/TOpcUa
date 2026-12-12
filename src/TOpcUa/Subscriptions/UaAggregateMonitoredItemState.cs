@@ -19,6 +19,8 @@ internal sealed class UaAggregateMonitoredItemState
     /// 注释只保留独立组合身份，计数不保留消息正文，也不借用父变量普通数据点。
     /// </summary>
     private readonly SortedSet<(long Source, long Created)>? _annotations;
+    /// <summary>Annotation 类型节点自身承载实时注释流，不从普通数值推导注释数量。</summary>
+    private readonly bool _annotationStream;
     /// <summary>
     /// 组合键和树节点按保守字节收费，不能绕过原始聚合正文预算。
     /// </summary>
@@ -108,6 +110,8 @@ internal sealed class UaAggregateMonitoredItemState
     /// 独立注释函数使用专用输入，普通Value采样只提供其数据存在域。
     /// </summary>
     internal bool IsAnnotationCount => _annotations != null;
+    /// <summary>实时 Annotation 节点只使用当前读权限，不借用历史提供器或历史读授权。</summary>
+    internal bool IsAnnotationStream => _annotationStream;
     /// <summary>
     /// 当前未完成网格起点供初值请求固定，重新启用后不再读取禁用期间的旧区间。
     /// </summary>
@@ -118,10 +122,10 @@ internal sealed class UaAggregateMonitoredItemState
     /// </summary>
     internal UaAggregateMonitoredItemState(AggregateFilter filter, double samplingInterval, int queueSize, bool discardOldest,
         UaSubscriptionOptions options, DateTime now, Action<UaDataValue> receive, UaHistoricalDataConfiguration? historyConfiguration = null,
-        bool annotationAvailable = false)
+        bool annotationAvailable = false, bool annotationStream = false)
     {
         var annotations = filter.AggregateType == UaNodeIds.AggregateFunctionAnnotationCount;
-        if (!(annotations && annotationAvailable) && !UaAggregateCalculator.Supports(filter.AggregateType))
+        if (!(annotations && (annotationAvailable || annotationStream)) && !UaAggregateCalculator.Supports(filter.AggregateType))
             throw new UaException(UaStatusCodes.BadAggregateNotSupported, "The requested monitored aggregate is not supported.");
         if (filter.StartTime.Kind == DateTimeKind.Local || filter.StartTime != DateTime.MinValue && filter.StartTime < DateTime.FromFileTimeUtc(0))
             throw new UaException(UaStatusCodes.BadInvalidTimestamp, "An aggregate start time must be a valid UTC timestamp.");
@@ -135,6 +139,7 @@ internal sealed class UaAggregateMonitoredItemState
             throw new UaException(UaStatusCodes.BadAggregateInvalidInputs, "The processing interval requires more raw samples than the monitored aggregate budget.");
         _function = filter.AggregateType;
         if (annotations) _annotations = new SortedSet<(long Source, long Created)>();
+        _annotationStream = annotations && annotationStream;
         _configuration = UaAggregateOptions.Capture(filter.AggregateConfiguration, historyConfiguration?.AggregateConfiguration ?? options.AggregateConfiguration);
         _requestedStart = filter.StartTime;
         _maximumSamples = options.MaximumAggregateSamplesPerItem;
@@ -155,7 +160,8 @@ internal sealed class UaAggregateMonitoredItemState
     /// 等价请求复用未完成时间轴，客户端传入对象的后继修改不参与内部配置。
     /// </summary>
     internal bool Equivalent(UaAggregateMonitoredItemState other) => _function == other._function && _interval == other._interval
-        && _requestedStart == other._requestedStart && _configuration == other._configuration && _stepped == other._stepped;
+        && _requestedStart == other._requestedStart && _configuration == other._configuration && _stepped == other._stepped
+        && _annotationStream == other._annotationStream;
 
     /// <summary>
     /// 队列大小或丢弃方向可独立改变，不能因此丢掉尚未计算的样本。
@@ -271,6 +277,7 @@ internal sealed class UaAggregateMonitoredItemState
         {
             try
             {
+                if (_annotationStream) SampleAnnotations(value, time);
                 var record = new UaHistoryRecord(value with { SourceTimestamp = time, ServerTimestamp = now });
                 var bytes = record.Body.LongLength + 64L;
                 if (_samples.Count + (_annotations?.Count ?? 0) >= _maximumSamples
@@ -285,6 +292,32 @@ internal sealed class UaAggregateMonitoredItemState
             catch (UaException exception) { _inputFailure = exception.StatusCode; }
         }
         return !_initialHistoryPending && Flush(now);
+    }
+
+    /// <summary>实时属性只接受真正的 Annotation 正文，以来源和创建时间组合去重并共享原缓冲预算。</summary>
+    private void SampleAnnotations(UaDataValue value, DateTime source)
+    {
+        if (value.Value is not { Type: UaBuiltInType.ExtensionObject } variant)
+            throw new UaException(UaStatusCodes.BadTypeMismatch, "The annotation stream requires Annotation values.");
+        if (variant.IsArray && variant.Value is UaExtensionObject[] entries)
+            foreach (var entry in entries) AddAnnotation(entry, source);
+        else if (!variant.IsArray && variant.Value is UaExtensionObject entry) AddAnnotation(entry, source);
+        else throw new UaException(UaStatusCodes.BadTypeMismatch, "The annotation stream has an invalid value shape.");
+    }
+
+    /// <summary>仅保存已验证的轻量身份；普通数据值、无效时间和超额输入都保留明确失败品质。</summary>
+    private void AddAnnotation(UaExtensionObject extension, DateTime source)
+    {
+        if (UaMessageEncoding.DecodeExtension(extension) is not Annotation annotation)
+            throw new UaException(UaStatusCodes.BadTypeMismatch, "The annotation stream contains a non-Annotation body.");
+        if (annotation.AnnotationTime <= DateTime.FromFileTimeUtc(0) || annotation.AnnotationTime.Kind == DateTimeKind.Local)
+            throw new UaException(UaStatusCodes.BadInvalidTimestamp, "An annotation requires a valid UTC creation timestamp.");
+        var key = (Source: source.Ticks, Created: annotation.AnnotationTime.Ticks);
+        if (key.Source < _nextStart || _annotations!.Contains(key)) return;
+        if (_samples.Count + _annotations.Count >= _maximumSamples
+            || AnnotationKeyBytes > _maximumBytes - _bytes - _annotations.Count * AnnotationKeyBytes)
+            throw new UaException(UaStatusCodes.BadTooManyOperations, "The annotation stream exceeds its aggregate budget.");
+        _annotations.Add(key);
     }
 
     /// <summary>
@@ -341,7 +374,7 @@ internal sealed class UaAggregateMonitoredItemState
     /// </summary>
     internal bool BeginInitialHistory(DateTime now)
     {
-        if (_initialHistoryAttempted || (IsAnnotationCount ? now.Ticks < _nextStart : now.Ticks <= _nextStart)) return false;
+        if (_annotationStream || _initialHistoryAttempted || (IsAnnotationCount ? now.Ticks < _nextStart : now.Ticks <= _nextStart)) return false;
         _initialHistoryAttempted = _initialHistoryPending = true;
         return true;
     }

@@ -1,5 +1,4 @@
 using System;
-using System.Net.Http;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,8 +17,7 @@ internal static class SampleHttpsCertificateUser
         using var user = X509CertificateLoader.LoadPkcs12FromFile(userPfx, password);
         using var server = X509CertificateLoader.LoadCertificateFromFile(serverPath);
         using var root = X509CertificateLoader.LoadCertificateFromFile(rootPath);
-        using var handler = new UaTouchSocketHttpHandler(new(endpoint, UriKind.Absolute), new() { TrustedRoot = root });
-        using var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        using var http = new UaHttpsConnectionPool(new(endpoint, UriKind.Absolute), new() { TrustedRoot = root });
         await SampleHttpsBinary.RunManagedSessionAsync(endpoint, http, token, new()
         {
             ApplicationUri = "urn:TOpcUa:HttpsSampleClient",

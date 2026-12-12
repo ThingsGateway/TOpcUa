@@ -17,7 +17,7 @@ def build_manifest(root):
     """反查标准方法类型的完整参数及分类组织关系，与手工声明及已有结构逐项比较。"""
     reference = root.parent / "opencode/UA-.NETStandard"
     design = reference / "tools/Opc.Ua.SourceGeneration.Core/Design"
-    frozen = json.loads((root / "docs/baseline/protocol-data.json").read_text(encoding="utf-8"))
+    frozen = json.loads((root / "eng/baseline/protocol-data.json").read_text(encoding="utf-8"))
     hashes = {item["path"].replace("\\", "/"): item["sha256"] for item in frozen["inputs"]}
     inputs = [design / "StandardTypes.xml", design / "StandardTypes.csv"]
     for path in inputs:
@@ -105,7 +105,7 @@ def verify_alias_names():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     manifest = build_manifest(root)
-    destination = root / "docs/baseline/alias-names.json"
+    destination = root / "eng/baseline/alias-names.json"
     if args.update:
         destination.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     elif not destination.exists() or json.loads(destination.read_text(encoding="utf-8")) != manifest:

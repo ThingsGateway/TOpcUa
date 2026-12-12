@@ -78,8 +78,8 @@ public sealed class WebApiTransportTests
             await HttpsScriptedPeer.WriteAsync(stream, Response(body), token);
         });
         var endpoint = new Uri(peer.Endpoint, "/ua/api/");
-        using var http = new HttpClient(new UaTouchSocketHttpHandler(endpoint, new()
-        { TrustedRoot = certificates.Root, ServiceMapping = UaHttpServiceMapping.WebApi }));
+        using var http = new HttpsTestClient(new HttpsPoolMessageHandler(new UaHttpsConnectionPool(endpoint, new()
+        { TrustedRoot = certificates.Root, ServiceMapping = UaHttpServiceMapping.WebApi })));
         await using var transport = new UaHttpsTransport(endpoint, http, Options(certificates));
         var original = new RequestHeader { RequestHandle = uint.MaxValue };
         request.RequestHeader = original;
@@ -145,8 +145,8 @@ public sealed class WebApiTransportTests
             await HttpsScriptedPeer.WriteAsync(stream, Response(body), token);
         });
         var endpoint = new Uri(peer.Endpoint, "/ua/api");
-        using var http = new HttpClient(new UaTouchSocketHttpHandler(endpoint, new()
-        { TrustedRoot = certificates.Root, ServiceMapping = UaHttpServiceMapping.WebApi }));
+        using var http = new HttpsTestClient(new HttpsPoolMessageHandler(new UaHttpsConnectionPool(endpoint, new()
+        { TrustedRoot = certificates.Root, ServiceMapping = UaHttpServiceMapping.WebApi })));
         await using var transport = new UaHttpsTransport(endpoint, http, Options(certificates));
         var read = new ReadRequest { NodesToRead = new[] { new ReadValueId
         { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value } } };
@@ -171,8 +171,8 @@ public sealed class WebApiTransportTests
         using var http = fixture.CreateClient(mapping: UaHttpServiceMapping.WebApi);
         var target = invalid == "host" ? new UriBuilder(fixture.Endpoint) { Host = "unrelated.example.test", Path = "/ua/api/read" }.Uri
             : new Uri(fixture.Endpoint.AbsoluteUri + (invalid == "prefix" ? "extra/read" : invalid == "query" ? "/read?tenant=other" : "/unknown"));
-        using var request = new HttpRequestMessage(HttpMethod.Post, target) { Content = new ByteArrayContent("{}"u8.ToArray()) };
-        await Assert.ThrowsAsync<HttpRequestException>(async () => await http.SendAsync(request, budget.Token));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await http.SendAsync(target, "{}"u8.ToArray(),
+            "application/json; encoding=compact", cancellationToken: budget.Token));
         Assert.That(fixture.Posts, Is.Zero);
         await using var transport = new UaHttpsTransport(fixture.Endpoint, http, Options(fixture));
         Assert.That((await transport.GetEndpointsAsync(new(), budget.Token)).Endpoints!.Single().EndpointUrl, Is.EqualTo(fixture.Endpoint.AbsoluteUri));

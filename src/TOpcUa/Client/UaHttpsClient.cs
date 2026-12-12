@@ -1,10 +1,10 @@
 using System;
-using System.Net.Http;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
+using TOpcUa.Https;
 using TOpcUa.Protocol;
 
 namespace TOpcUa;
@@ -54,7 +54,7 @@ public sealed class UaHttpsClient : IUaServiceTransport, IUaSessionSource, IAsyn
     /// <summary>固定服务器应用证书的实际算法，与None端点独立的用户签名策略分别验证。</summary>
     private readonly string? _serverSecurityPolicyUri;
 
-    /// <summary>增强会话使用宿主真实TLS验证回调固定的双叶，应用身份与通道证书互不替代。</summary>
+    /// <summary>宿主真实TLS验证回调固定的双叶同时用于None/TLS证书准入及增强会话证明。</summary>
     private readonly UaHttpsTlsBinding? _tlsBinding;
 
     /// <summary>独立用户证书的自有签名句柄，与应用私钥分别验证并在停止排空后释放。</summary>
@@ -88,13 +88,13 @@ public sealed class UaHttpsClient : IUaServiceTransport, IUaSessionSource, IAsyn
     private event Action? SessionContextChanged;
 
     /// <summary>固定None/TLS或显式mTLS身份；应用私钥与用户名缓冲归本实例，HTTP及TLS连接池继续借用。</summary>
-    public UaHttpsClient(Uri endpoint, HttpClient client, UaHttpsClientOptions? options = null)
+    public UaHttpsClient(Uri endpoint, UaHttpsConnectionPool client, UaHttpsClientOptions? options = null)
         : this(endpoint, options, (authentication, transport) => new(endpoint, client, transport with { AuthenticationToken = authentication }), null)
     {
     }
 
-    /// <summary>内部 WSS 消息承载复用同一完整 Session 生命周期，工厂只拥有各认证代次的在途请求。</summary>
-    internal UaHttpsClient(Uri endpoint, UaHttpsClientOptions? options,
+    /// <summary>WSS 消息承载复用完整 Session 生命周期，传输工厂只拥有各认证代次的在途请求。</summary>
+    public UaHttpsClient(Uri endpoint, UaHttpsClientOptions? options,
         Func<UaNodeId, UaHttpsTransportOptions, UaHttpsTransport> createTransport, string? transportProfile)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
@@ -113,6 +113,7 @@ public sealed class UaHttpsClient : IUaServiceTransport, IUaSessionSource, IAsyn
             throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "An independent HTTPS certificate user policy requires a certificate identity on a None/TLS endpoint.");
         if (options.Transport.MessageEncoding == UaServiceMessageEncoding.Json && options.Security != null)
             throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "HTTPS JSON requires MessageSecurityMode None instead of UA application security.");
+        options.TlsBinding?.ValidateEndpoint(endpoint);
         if (options.Security == null && (options.Transport.SecurityPolicyUri != UaSecurityPolicies.None
             || options.CertificateIdentity != null && options.CertificateUserSecurity == null))
             throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "An explicit HTTPS application security identity is required.");
@@ -135,7 +136,6 @@ public sealed class UaHttpsClient : IUaServiceTransport, IUaSessionSource, IAsyn
                 if (security.SecurityMode is not (MessageSecurityMode.Sign or MessageSecurityMode.SignAndEncrypt) || policy.AuthenticatedEncryption && options.TlsBinding == null
                     || transport.SecurityPolicyUri != UaSecurityPolicies.None && transport.SecurityPolicyUri != policy.Uri)
                     throw new UaException(UaStatusCodes.BadSecurityPolicyRejected, "HTTPS mutual TLS requires one Sign or SignAndEncrypt application policy and its enhanced TLS binding.");
-                options.TlsBinding?.ValidateEndpoint(endpoint);
                 application = new(security.SecurityMode, security.ApplicationCertificate, security.ApplicationCertificateChain,
                     options.ApplicationUri, null, transport.TimeProvider, policy);
                 remote = UaCertificateChain.Read(security.ServerCertificate);
@@ -244,7 +244,8 @@ public sealed class UaHttpsClient : IUaServiceTransport, IUaSessionSource, IAsyn
                 }
                 var discovered = await _management.GetEndpointsAsync(new GetEndpointsRequest { EndpointUrl = Endpoint.AbsoluteUri }, linked.Token).ConfigureAwait(false);
                 var selected = SelectToken(discovered.Endpoints, out var applicationUri);
-                if (_identity?.Policy.AuthenticatedEncryption == true) _ = _tlsBinding!.ServerCertificate;
+                if (_tlsBinding != null) _ = _tlsBinding.ServerCertificate;
+                var clientCertificate = _identity?.Encoded ?? _tlsBinding?.ClientCertificate;
                 nonce = RandomNumberGenerator.GetBytes(_identity?.Policy.SessionNonceLength
                     ?? _certificatePolicy?.SessionNonceLength ?? UaBasic256Sha256Parameters.SessionNonceLength);
                 created = await _management.CreateSessionAsync(new CreateSessionRequest
@@ -253,7 +254,7 @@ public sealed class UaHttpsClient : IUaServiceTransport, IUaSessionSource, IAsyn
                         ProductUri = "urn:TOpcUa", ApplicationName = new("TOpcUa") },
                     EndpointUrl = Endpoint.AbsoluteUri, SessionName = _options.SessionName ?? _options.ApplicationUri,
                     RequestHeader = new() { AdditionalHeader = _userName == null ? default : _identity?.Policy.UserNameKeyRequest ?? default },
-                    ClientNonce = nonce, ClientCertificate = _identity?.Encoded, RequestedSessionTimeout = _options.RequestedSessionTimeout,
+                    ClientNonce = nonce, ClientCertificate = clientCertificate, RequestedSessionTimeout = _options.RequestedSessionTimeout,
                     MaxResponseMessageSize = (uint)_options.Transport.Limits.MaxMessageLength
                 }, linked.Token).ConfigureAwait(false);
                 _pendingCleanup = created.AuthenticationToken;
@@ -310,7 +311,7 @@ public sealed class UaHttpsClient : IUaServiceTransport, IUaSessionSource, IAsyn
                 try
                 {
                     ValidateActivationResponse(new() { UserIdentityToken = encodedIdentity }, activated, created.ServerNonce);
-                    activation = new(created, nonce, _identity?.Encoded, confirmed, Endpoint, _options.ApplicationUri,
+                    activation = new(created, nonce, clientCertificate, confirmed, Endpoint, _options.ApplicationUri,
                         _securityMode, _identity?.Policy.Uri ?? UaSecurityPolicies.None);
                     activation.Update(activated);
                 }
@@ -793,7 +794,7 @@ public sealed class UaHttpsClient : IUaServiceTransport, IUaSessionSource, IAsyn
         return new(completion.Task);
     }
 
-    /// <summary>取消回调失败也先排空；最后在独立有限预算内关闭远端，不释放借用的HttpClient。</summary>
+    /// <summary>取消回调失败也先排空；最后在独立有限预算内关闭远端，不释放借用的连接池。</summary>
     private async Task CompleteStopAsync(TaskCompletionSource completion, Task drain, UaHttpsSessionState? session)
     {
         Exception? failure = null;

@@ -131,9 +131,9 @@ internal sealed class WebSocketFixture : IAsyncDisposable
     }
 
     /// <summary>普通拨号和反向接纳共用同一应用身份、验证时钟及释放所有权，创建时不联网。</summary>
-    internal UaClient CreateClient()
+    internal UaClient CreateClient(TimeProvider? timeProvider = null)
     {
-        var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = _security.Clock,
+        var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = timeProvider ?? _security.Clock,
             Security = _mode == MessageSecurityMode.None ? null : _security.ClientOptions(_mode, _policy) };
         _clients.Add(client);
         return client;

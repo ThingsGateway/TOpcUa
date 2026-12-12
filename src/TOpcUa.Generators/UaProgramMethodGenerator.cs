@@ -22,8 +22,8 @@ public sealed class UaProgramMethodGenerator : IIncrementalGenerator
     /// <summary>同名声明必须唯一，仅该声明变化时重建五种标准控制入口。</summary>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var inputs = context.AdditionalTextsProvider.Where(file => string.Equals(Path.GetFileName(file.Path), "ProgramMethods.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty).Collect();
+        var inputs = context.AdditionalTextsProvider.Where(static file => string.Equals(Path.GetFileName(file.Path), "ProgramMethods.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty).Collect();
         context.RegisterSourceOutput(inputs, static (output, texts) => Generate(output, texts));
     }
 

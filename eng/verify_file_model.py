@@ -15,7 +15,7 @@ def digest(path):
 
 def build_manifest(root, reference, declarations):
     """按标准对象归属、BrowseName及方法类型反查全部参数，拒绝遗漏、增项和标量宽度或顺序变化。"""
-    baseline = root / "docs/baseline"
+    baseline = root / "eng/baseline"
     frozen = json.loads((baseline / "protocol-data.json").read_text(encoding="utf-8"))
     design = reference / "tools/Opc.Ua.SourceGeneration.Core/Design"
     inputs = [design / "StandardTypes.xml", design / "StandardTypes.csv"]
@@ -89,7 +89,7 @@ def verify_file_model():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     manifest = build_manifest(root, root.parent / "opencode/UA-.NETStandard", root / "schema/FileMethods.xml")
-    destination = root / "docs/baseline/file-model.json"
+    destination = root / "eng/baseline/file-model.json"
     if args.update:
         destination.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     elif not destination.exists() or json.loads(destination.read_text(encoding="utf-8")) != manifest:

@@ -63,14 +63,14 @@ public sealed class HttpsJsonTlsTests
                 CertificateUserSecurity = identity == UserTokenType.Certificate ? certificateOptions.CertificateUserSecurity : null,
                 UserIdentity = identity == UserTokenType.UserName ? new() { UserName = "operator", PasswordUtf8 = "password"u8.ToArray() } : null
             };
-            using (var wrongHttp = new HttpClient(Handler(unrelated)))
+            using (var wrongHttp = new HttpsTestClient(Handler(unrelated)))
             {
                 await using var wrong = new UaHttpsClient(uri, wrongHttp, options);
                 Assert.That((await Assert.ThrowsAsync<UaException>(async () => await wrong.OpenSessionAsync(budget.Token)))!.StatusCode,
                     Is.EqualTo(UaStatusCodes.BadSecurityChecksFailed));
                 Assert.That(requests, Is.Zero); Assert.That(fixture.UserCalls, Is.Zero); Assert.That(wrong.AuthenticationToken.IsNull, Is.True);
             }
-            using var http = new HttpClient(Handler(root)) { Timeout = Timeout.InfiniteTimeSpan };
+            using var http = new HttpsTestClient(Handler(root)) { Timeout = Timeout.InfiniteTimeSpan };
             await using var client = new UaHttpsClient(uri, http, options);
             await client.OpenSessionAsync(budget.Token);
             var original = client.AuthenticationToken; var session = client.SessionId; var captured = client.CaptureSession();

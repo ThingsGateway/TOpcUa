@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -13,6 +15,40 @@ namespace TOpcUa.Tests;
 /// <summary>通过真实加密TCP验证配置文件正文、目标、版本、会话、权限和持久事务生命周期。</summary>
 public sealed class ConfigurationFileTests
 {
+    /// <summary>标准声明的读回调只描述静态合同，外部保留声明节点不应延长已停止配置文件实例的寿命。</summary>
+    [Test]
+    public async Task RetainedDeclarationsReleaseStoppedConfigurationFile()
+    {
+        using var security = new SecurityHandshakeFixture();
+        await using var server = ServerConfigurationTests.Server(security);
+        var configuration = server.EnableServerConfiguration();
+        var retained = await CreateStoppedConfigurationDeclarations(configuration, server)
+            .ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+        GC.Collect(2, GCCollectionMode.Forced, true, true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(2, GCCollectionMode.Forced, true, true);
+        Assert.That(retained.Instance.IsAlive, Is.False);
+        Assert.That(retained.Declarations, Is.Not.Empty);
+        foreach (var node in retained.Declarations)
+            Assert.That(node.Read(UaAttributeIds.Value).StatusCode, Is.EqualTo(UaStatusCodes.BadOutOfService));
+        GC.KeepAlive(retained.Declarations);
+        GC.KeepAlive(server);
+    }
+
+    /// <summary>用独立栈帧停止未安装的实例，仅将真实声明节点与弱引用交给生命周期断言。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task<(UaNode[] Declarations, WeakReference Instance)> CreateStoppedConfigurationDeclarations(
+        UaServerConfiguration configuration, UaServer server)
+    {
+        var instance = new UaConfigurationFile(configuration, server, new() { Provider = new ConfigurationFileProvider() });
+        var nodes = new List<UaNode>();
+        UaConfigurationFile.AppendModel(instance, nodes, new List<UaModelReference>());
+        var declarations = UaConfigurationFileDeclarations.Layouts.Where(static layout => layout.Name != "Instance")
+            .SelectMany(static layout => layout.Properties).Select(static property => property.Id).ToHashSet();
+        await instance.StopAsync();
+        return (nodes.Where(node => declarations.Contains(node.NodeId)).ToArray(), new WeakReference(instance));
+    }
+
     /// <summary>八个文件方法共同验证源生成标准正文，Size不支持仍可完整分块下载。</summary>
     [Test]
     public async Task EncryptedFileMethodsRoundTripStandardBinaryConfigurationAndVersion()

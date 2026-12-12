@@ -946,7 +946,7 @@ public ref struct UaBinaryReader
         if (_responseBodies != null && encoding == UaExtensionObjectEncodings.Binary
             && length is >= UaResponseBodyCache.MinimumLength and <= UaResponseBodyCache.MaximumLength
             && id is { Kind: 0, NamespaceIndex: 0, NumericIdentifier: Protocol.UaBinaryEncodingIds.HistoryModifiedData
-                or Protocol.UaBinaryEncodingIds.EventNotificationList })
+                or Protocol.UaBinaryEncodingIds.EventNotificationList or Protocol.UaBinaryEncodingIds.HistoryEvent })
             return _responseBodies.Capture(id, bytes, textCache);
         var copy = GC.AllocateUninitializedArray<byte>(length);
         bytes.CopyTo(copy);

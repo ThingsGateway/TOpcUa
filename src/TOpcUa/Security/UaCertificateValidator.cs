@@ -108,7 +108,7 @@ public sealed class UaCertificateValidator
     private readonly TimeProvider _timeProvider;
 
     /// <summary>不可变信任代次的轻量身份，空闲会话只保留此标记而不延长完整旧目录的寿命。</summary>
-    internal object Epoch { get; } = new();
+    public object Epoch { get; } = new();
 
     /// <summary>
     /// 构造独占快照；配置无效时不发布半份信任状态，未明确选择时拒绝未知证书。

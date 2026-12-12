@@ -158,7 +158,7 @@ public sealed class RawHistoryReleaseTests
         Assert.That(Consume(reader, 3, false, modified), Is.EqualTo(3));
     }
 
-    /// <summary>真实存储关闭后旧快照仍可读，消费后的大正文不必保留到游标Dispose。</summary>
+    /// <summary>真实存储关闭后旧快照仍可读，进程总存活仅记录诊断，精确正文退场由独立弱引用用例核对。</summary>
     [TestCase(false, false)]
     [TestCase(false, true)]
     [TestCase(true, false)]
@@ -180,15 +180,54 @@ public sealed class RawHistoryReleaseTests
             ConsumeLarge(reader, consumed, encoded, modified, 0, size);
             var afterPages = Collect();
             TestContext.Out.WriteLine($"RawReleaseGc modified={modified}; encoded={encoded}; opened={opened}; afterPages={afterPages}; retained={retained}");
-            Assert.That(opened - afterPages, Is.GreaterThan(consumed * (long)size * 3 / 4));
             Assert.That(reader.RetainedBytes, Is.EqualTo(retained));
             ConsumeLarge(reader, count - consumed, encoded, modified, consumed, size);
             var afterLast = Collect();
             TestContext.Out.WriteLine($"RawReleaseGc baseline={baseline}; afterLast={afterLast}");
-            Assert.That(opened - afterLast, Is.GreaterThan(count * (long)size * 3 / 4));
-            Assert.That(afterLast - baseline, Is.LessThan(size * 4L));
+            Assert.That(store.IsAlive, Is.False);
             GC.KeepAlive(reader);
         }
+    }
+
+    /// <summary>大正文按实际弱引用逐项确认回收，后台对象分配不能掩盖已读或未读记录的所有权。</summary>
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public void LargePagesReleaseExactlyConsumedBodies(bool modified, bool encoded)
+    {
+        const int count = 128, size = 64 * 1024, consumed = 96;
+        var (reader, bodies) = CreateTrackedLargeReader(count, size, modified);
+        using (reader)
+        {
+            ConsumeLarge(reader, consumed, encoded, modified, 0, size);
+            Collect();
+            for (var index = 0; index < count; index++)
+                Assert.That(bodies[index].IsAlive, Is.EqualTo(index >= consumed), $"Body {index}");
+            ConsumeLarge(reader, count - consumed, encoded, modified, consumed, size);
+            Collect();
+            Assert.That(Array.TrueForAll(bodies, static body => !body.IsAlive), Is.True);
+            GC.KeepAlive(reader);
+        }
+    }
+
+    /// <summary>只将记录交给真实分页器，测试侧仅保留大正文的弱引用。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (UaMemoryHistoryReader Reader, WeakReference[] Bodies) CreateTrackedLargeReader(int count, int size, bool modified)
+    {
+        var records = new UaHistoryRecord[count];
+        var bodies = new WeakReference[count];
+        var context = new UaHistoryUpdateContext("store-author", Origin.AddDays(1));
+        for (var index = 0; index < count; index++)
+        {
+            var bytes = new byte[size];
+            bytes.AsSpan().Fill((byte)index);
+            var record = new UaHistoryRecord(new UaDataValue(new UaVariant(UaBuiltInType.ByteString, bytes),
+                SourceTimestamp: Origin.AddTicks(index)));
+            records[index] = modified ? new UaHistoryRecord(record, new UaHistoryModification(context, HistoryUpdateType.Delete)) : record;
+            bodies[index] = new WeakReference(records[index].Body);
+        }
+        return (new UaMemoryHistoryReader(records, modified), bodies);
     }
 
     /// <summary>实际存储仍存活时继续保留归档正文，消费旧页只释放游标持有的索引引用。</summary>

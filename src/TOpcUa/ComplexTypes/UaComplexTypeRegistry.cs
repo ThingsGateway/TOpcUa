@@ -318,7 +318,6 @@ public sealed class UaComplexTypeRegistry : IUaJsonModelCodec, IUaXmlModelCodec
     /// </summary>
     void IUaJsonModelCodec.WriteExtensionObject(UaJsonWriter writer, UaTypeDescriptor descriptor, UaExtensionObject value)
     {
-        ArgumentNullException.ThrowIfNull(writer);
         var catalog = Volatile.Read(ref _catalog);
         RequireJsonDescriptor(catalog, descriptor);
         if (value.Encoding != UaExtensionObjectEncodings.Binary || value.Body == null || value.EncodingId != descriptor.BinaryEncodingId)
@@ -535,12 +534,15 @@ public sealed class UaComplexTypeRegistry : IUaJsonModelCodec, IUaXmlModelCodec
             if (storage != UaBuiltInType.Null)
                 UaXmlVariantCodec.WriteField(writer, field.Name, value[index], storage, field.IsArray,
                     field.IsArray ? field.ArrayRank : 0, fieldNamespace, target?.Kind == UaTypeKind.Enumeration ? target : null);
-            else if (field.IsArray && field.ArrayRank > 1)
-                writer.WriteMatrix<UaStructureValue>(field.Name, (UaMatrix?)value[index], field.ArrayRank,
-                    (writer, item) => WriteXmlStructure(writer, catalog, target!, item, target!.Name, target.XmlNamespaceUri), fieldNamespace);
             else if (field.IsArray)
-                writer.WriteArray(field.Name, (UaStructureValue[]?)value[index],
-                    (writer, item) => WriteXmlStructure(writer, catalog, target!, item, target!.Name, target.XmlNamespaceUri), fieldNamespace);
+            {
+                var arrayCatalog = catalog; var elementType = target!;
+                if (field.ArrayRank > 1)
+                    writer.WriteMatrix<UaStructureValue>(field.Name, (UaMatrix?)value[index], field.ArrayRank,
+                        (writer, item) => WriteXmlStructure(writer, arrayCatalog, elementType, item, elementType.Name, elementType.XmlNamespaceUri), fieldNamespace);
+                else writer.WriteArray(field.Name, (UaStructureValue[]?)value[index],
+                    (writer, item) => WriteXmlStructure(writer, arrayCatalog, elementType, item, elementType.Name, elementType.XmlNamespaceUri), fieldNamespace);
+            }
             else WriteXmlStructure(writer, catalog, target!, (UaStructureValue?)value[index], field.Name, fieldNamespace);
         }
         writer.EndElement();
@@ -590,12 +592,15 @@ public sealed class UaComplexTypeRegistry : IUaJsonModelCodec, IUaXmlModelCodec
             if (storage != UaBuiltInType.Null)
                 value[fieldIndex] = UaXmlVariantCodec.ReadField(reader, field.Name, storage, field.IsArray,
                     field.IsArray ? field.ArrayRank : 0, fieldNamespace, target?.Kind == UaTypeKind.Enumeration ? target : null);
-            else if (field.IsArray && field.ArrayRank > 1)
-                value[fieldIndex] = reader.ReadMatrix(field.Name, field.ArrayRank,
-                    reader => ReadXmlStructure(reader, catalog, target!, target!.Name, target.XmlNamespaceUri)!, fieldNamespace);
             else if (field.IsArray)
-                value[fieldIndex] = reader.ReadArray(field.Name,
-                    reader => ReadXmlStructure(reader, catalog, target!, target!.Name, target.XmlNamespaceUri)!, fieldNamespace);
+            {
+                var arrayCatalog = catalog; var elementType = target!;
+                value[fieldIndex] = field.ArrayRank > 1
+                    ? reader.ReadMatrix(field.Name, field.ArrayRank,
+                        reader => ReadXmlStructure(reader, arrayCatalog, elementType, elementType.Name, elementType.XmlNamespaceUri)!, fieldNamespace)
+                    : reader.ReadArray(field.Name,
+                        reader => ReadXmlStructure(reader, arrayCatalog, elementType, elementType.Name, elementType.XmlNamespaceUri)!, fieldNamespace);
+            }
             else value[fieldIndex] = ReadXmlStructure(reader, catalog, target!, field.Name, fieldNamespace);
             ValidateField(catalog, field, value[fieldIndex]);
         }

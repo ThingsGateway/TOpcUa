@@ -14,6 +14,60 @@ namespace TOpcUa.Tests;
 /// <summary>检查源生成配置的真实字段、嵌套错误、预算与原子注册，不使用反射绑定作为后备。</summary>
 public sealed class HostingConfigurationTests
 {
+    /// <summary>省略字段和空嵌套对象均沿用属性默认值，正常客户端默认建立会话并在停止时删除订阅。</summary>
+    [Test]
+    public void OmittedJsonFieldsPreserveDefaultsAtEveryConfigurationLevel()
+    {
+        var empty = UaHostingConfiguration.Parse("{}"u8);
+        Assert.That(empty.Servers, Is.Empty);
+        Assert.That(empty.Clients, Is.Empty);
+        var configuration = UaHostingConfiguration.Parse("""
+            {"servers":[{"name":"server","endpointUrl":"opc.tcp://127.0.0.1:4840/server",
+              "information":{},"subscriptionOptions":{"aggregateConfiguration":{}},"aliasOptions":{}}],
+             "clients":[{"name":"client","endpointUrl":"opc.tcp://127.0.0.1:4840/server"}]}
+            """u8);
+        var server = configuration.Servers.Single();
+        Assert.That(server.MaximumSessions, Is.EqualTo(1024));
+        Assert.That(server.ShutdownTimeout, Is.EqualTo(10000));
+        Assert.That(server.Information.ProductName, Is.EqualTo("TOpcUa"));
+        Assert.That(server.Information.BuildDate, Is.EqualTo(DateTime.UnixEpoch));
+        Assert.That(server.Information.BuildDate.Kind, Is.EqualTo(DateTimeKind.Utc));
+        Assert.That(server.SubscriptionOptions.MaximumMonitoredItems, Is.EqualTo(65536));
+        Assert.That(server.SubscriptionOptions.MinimumInterval, Is.EqualTo(10));
+        Assert.That(server.SubscriptionOptions.AggregateConfiguration.TreatUncertainAsBad, Is.True);
+        Assert.That(server.SubscriptionOptions.AggregateConfiguration.PercentDataBad, Is.EqualTo(100));
+        Assert.That(server.SubscriptionOptions.AggregateConfiguration.PercentDataGood, Is.EqualTo(100));
+        Assert.That(server.AliasOptions.MaximumMappings, Is.EqualTo(65536));
+        Assert.That(configuration.Clients.Single().OperationTimeout, Is.EqualTo(10000));
+        Assert.That(configuration.Clients.Single().OpenSession, Is.True);
+        Assert.That(configuration.Clients.Single().DeleteSubscriptionsOnStop, Is.True);
+    }
+
+    /// <summary>显式零和 false 不回退为默认值，非法零预算仍由真实配置入口拒绝。</summary>
+    [Test]
+    public void ExplicitJsonZeroAndFalseAreNotTreatedAsMissing()
+    {
+        var configuration = UaHostingConfiguration.Parse("""
+            {"servers":[{"name":"server","endpointUrl":"opc.tcp://127.0.0.1:4840/server",
+              "maximumConditions":0,"maximumStateMachines":0,"aliasOptions":{"maximumMappings":0},
+              "subscriptionOptions":{"aggregateConfiguration":{"treatUncertainAsBad":false,"percentDataBad":0,"percentDataGood":0}}}],
+             "clients":[{"name":"client","endpointUrl":"opc.tcp://127.0.0.1:4840/server",
+               "openSession":false,"deleteSubscriptionsOnStop":false}]}
+            """u8);
+        var server = configuration.Servers.Single();
+        Assert.That(server.MaximumConditions, Is.Zero);
+        Assert.That(server.MaximumStateMachines, Is.Zero);
+        Assert.That(server.AliasOptions.MaximumMappings, Is.Zero);
+        Assert.That(server.SubscriptionOptions.AggregateConfiguration.TreatUncertainAsBad, Is.False);
+        Assert.That(server.SubscriptionOptions.AggregateConfiguration.PercentDataBad, Is.Zero);
+        Assert.That(server.SubscriptionOptions.AggregateConfiguration.PercentDataGood, Is.Zero);
+        Assert.That(configuration.Clients.Single().OpenSession, Is.False);
+        Assert.That(configuration.Clients.Single().DeleteSubscriptionsOnStop, Is.False);
+        Assert.Throws<ArgumentOutOfRangeException>(() => UaHostingConfiguration.Parse("""
+            {"servers":[{"name":"server","endpointUrl":"opc.tcp://127.0.0.1:4840/server","maximumSessions":0}]}
+            """u8));
+    }
+
     /// <summary>非默认嵌套预算和产品日期必须从实际UTF-8输入进入强类型对象，不能静默使用默认值。</summary>
     [Test]
     public void SourceGeneratedJsonPreservesNestedBudgetsAndCurrentContracts()
@@ -56,6 +110,11 @@ public sealed class HostingConfigurationTests
     [TestCase("{\"servers\":[],\"servers\":[]}")]
     [TestCase("{\"servers\":[{\"name\":\"x\",\"name\":\"other\"}]}")]
     [TestCase("{\"servers\":null}")]
+    [TestCase("{\"clients\":null}")]
+    [TestCase("{\"servers\":[{\"information\":null}]}")]
+    [TestCase("{\"servers\":[{\"subscriptionOptions\":null}]}")]
+    [TestCase("{\"servers\":[{\"aliasOptions\":null}]}")]
+    [TestCase("{\"servers\":[{\"subscriptionOptions\":{\"aggregateConfiguration\":null}}]}")]
     [TestCase("{\"servers\":[{\"name\":3}]}")]
     [TestCase("{\"servers\":[{\"name\":\"x\",\"information\":{\"productname\":\"x\"}}]}")]
     [TestCase("{\"servers\":[{\"name\":\"x\",\"subscriptionOptions\":{\"unknown\":1}}]}")]

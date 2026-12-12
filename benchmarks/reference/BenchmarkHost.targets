@@ -39,7 +39,7 @@
       <_FrozenBenchmarkDirectory>$([System.IO.Path]::GetDirectoryName('$(UaBenchmarkRuntimeDll)'))</_FrozenBenchmarkDirectory>
     </PropertyGroup>
     <ItemGroup>
-      <_FrozenBenchmarkDependency Include="$(_FrozenBenchmarkDirectory)\TGateway.Foundation.dll;$(_FrozenBenchmarkDirectory)\TUtility.dll;$(_FrozenBenchmarkDirectory)\TUtility.Core.dll;$(_FrozenBenchmarkDirectory)\TUtility.App.dll" />
+      <_FrozenBenchmarkDependency Include="$(_FrozenBenchmarkDirectory)\TUtility.dll;$(_FrozenBenchmarkDirectory)\TUtility.Core.dll" />
       <_FrozenBenchmarkSymbol Include="@(_FrozenBenchmarkDependency->'%(RootDir)%(Directory)%(Filename).pdb')" />
       <_FrozenBenchmarkSymbol Remove="@(_FrozenBenchmarkSymbol)" Condition="!Exists('%(Identity)')" />
     </ItemGroup>

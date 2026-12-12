@@ -71,7 +71,8 @@ public sealed class UaAlarmMetrics
         foreach (var field in UaConditionDeclarations.Fields)
             if (field.Owner == UaNodeIds.AlarmMetricsType)
             {
-                var metadata = (UaFileModel.ReadOnlyOptions(_options.NodeOptions) ?? new UaNodeOptions()) with { ValueReader = () => ReadField(field.Path) };
+                var path = field.Path;
+                var metadata = (UaFileModel.ReadOnlyOptions(_options.NodeOptions) ?? new UaNodeOptions()) with { ValueReader = () => ReadField(path) };
                 _nodes.Add(new UaNode(FieldId(field.Path), NodeClass.Variable, new UaQualifiedName(0, field.Name), new UaLocalizedText(field.Name), field.DataType,
                     typeDefinition: field.TypeDefinition, options: metadata));
             }

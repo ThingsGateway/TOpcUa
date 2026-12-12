@@ -32,8 +32,8 @@ public sealed class UaCertificateGroupAlarmGenerator : IIncrementalGenerator
     /// <summary>只订阅本清单，输入缺失时不影响未使用在线配置的生成器消费者。</summary>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var inputs = context.AdditionalTextsProvider.Where(file => string.Equals(Path.GetFileName(file.Path), "CertificateGroupAlarms.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect();
+        var inputs = context.AdditionalTextsProvider.Where(static file => string.Equals(Path.GetFileName(file.Path), "CertificateGroupAlarms.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, token) => file.GetText(token)?.ToString() ?? string.Empty).Collect();
         context.RegisterSourceOutput(inputs, static (output, texts) => Generate(output, texts));
     }
 
@@ -76,7 +76,7 @@ public sealed class UaCertificateGroupAlarmGenerator : IIncrementalGenerator
                     var path = (string?)node.Attribute("Path");
                     var kind = (string?)node.Attribute("Class");
                     if (node.Name != "Node" || node.HasElements || UaModelDeclaration.HasText(node) || node.Attributes().Count() != 3 || path == null
-                        || path.Length != 0 && path.Split('/').Any(part => !SyntaxFacts.IsValidIdentifier(part))
+                        || path.Length != 0 && path.Split('/').Any(static part => !SyntaxFacts.IsValidIdentifier(part))
                         || kind is not ("Object" or "Variable" or "Method") || members.ContainsKey(path))
                         throw new InvalidOperationException("An alarm member path or node class is invalid.");
                     var values = ((string?)node.Attribute("Ids") ?? string.Empty).Split(',');

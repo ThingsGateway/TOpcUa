@@ -48,11 +48,13 @@ public sealed class UaServerDiagnostics
         references.Add(new(UaNodeIds.ServerDiagnostics, UaNodeIds.HasComponent, UaNodeIds.ServerDiagnosticsSummary));
         foreach (var field in UaConditionDeclarations.Fields)
         {
-            if (field.Owner != UaNodeIds.ServerDiagnosticsSummaryType) continue;
-            var id = SummaryFieldId(field.Id); var name = field.Name;
-            nodes.Add(new UaNode(id, NodeClass.Variable, new(0, name), new(name), UaNodeIds.UInt32,
-                typeDefinition: UaNodeIds.BaseDataVariableType, options: new UaNodeOptions { ValueReader = () => ReadSummaryField(name) }));
-            references.Add(new(UaNodeIds.ServerDiagnosticsSummary, UaNodeIds.HasComponent, id));
+            if (field.Owner == UaNodeIds.ServerDiagnosticsSummaryType)
+            {
+                var id = SummaryFieldId(field.Id); var name = field.Name;
+                nodes.Add(new UaNode(id, NodeClass.Variable, new(0, name), new(name), UaNodeIds.UInt32,
+                    typeDefinition: UaNodeIds.BaseDataVariableType, options: new UaNodeOptions { ValueReader = () => ReadSummaryField(name) }));
+                references.Add(new(UaNodeIds.ServerDiagnosticsSummary, UaNodeIds.HasComponent, id));
+            }
         }
         nodes.Add(new UaNode(UaNodeIds.ServerDiagnosticsEnabledFlag, NodeClass.Variable, new(0, "EnabledFlag"), new("EnabledFlag"), UaNodeIds.Boolean,
             new UaDataValue(UaVariant.FromBoolean(true)), writable: true, typeDefinition: UaNodeIds.PropertyType,
@@ -333,21 +335,24 @@ public sealed class UaServerDiagnostics
     private List<UaNode> PrepareSubscription(UaSubscriptionManager manager, UaSubscriptionState subscription, UaNode? parent,
         List<UaModelReference> references)
     {
-        var nodes = new List<UaNode>();
+        const string rootName = "SubscriptionDiagnostics";
+        var nodes = new List<UaNode>(UaDiagnosticProjection.SubscriptionFieldCount + 1);
         var prefix = "Diagnostics/Subscription/" + subscription.Id.ToString(CultureInfo.InvariantCulture);
         var id = new UaNodeId(prefix, 1);
         var options = new UaNodeOptions { VolatileDiagnostics = true,
             ContextAccess = (context, _) => !Enabled ? UaStatusCodes.BadNotReadable : manager.CheckDiagnosticAccess(subscription, context),
-            ContextValueReader = context => ReadSubscription(manager, subscription, context, null) };
-        nodes.Add(new UaNode(id, NodeClass.Variable, new(0, "SubscriptionDiagnostics"), new("SubscriptionDiagnostics"), UaNodeIds.SubscriptionDiagnosticsDataType,
+            ContextValueReader = (context, name) => ReadSubscription(manager, subscription, context, name == rootName ? null : name) };
+        nodes.Add(new UaNode(id, NodeClass.Variable, new(0, rootName), new(rootName), UaNodeIds.SubscriptionDiagnosticsDataType,
             typeDefinition: UaNodeIds.SubscriptionDiagnosticsType, options: options));
         foreach (var field in UaConditionDeclarations.Fields)
         {
-            if (field.Owner != UaNodeIds.SubscriptionDiagnosticsType) continue;
-            var name = field.Name;
-            var fieldId = new UaNodeId(prefix + "/" + name, 1);
-            nodes.Add(new UaNode(fieldId, NodeClass.Variable, new(0, name), new(name), field.DataType, typeDefinition: field.TypeDefinition,
-                options: options with { ContextValueReader = context => ReadSubscription(manager, subscription, context, name) }));
+            if (field.Owner == UaNodeIds.SubscriptionDiagnosticsType)
+            {
+                var name = field.Name;
+                var fieldId = new UaNodeId(prefix + "/" + name, 1);
+                nodes.Add(new UaNode(fieldId, NodeClass.Variable, new(0, name), new(name), field.DataType, typeDefinition: field.TypeDefinition,
+                    options: options));
+            }
         }
         references.EnsureCapacity(references.Count + nodes.Count + (parent != null ? 1 : 0));
         references.Add(new(UaNodeIds.SubscriptionDiagnosticsArray, UaNodeIds.HasComponent, id));
@@ -380,7 +385,7 @@ public sealed class UaServerDiagnostics
             options: new UaNodeOptions { VolatileDiagnostics = session.HasValue,
                 ContextAccess = (context, permission) => permission == PermissionType.Read && !Enabled ? UaStatusCodes.BadNotReadable
                     : session.HasValue ? context.CheckDiagnostics(session.Value, false) : UaStatusCodes.Good,
-                ContextValueReader = context => ReadSubscriptions(context, session) }));
+                ContextValueReader = (context, _) => ReadSubscriptions(context, session) }));
         references.Add(new(parent, UaNodeIds.HasComponent, id));
     }
 
@@ -460,7 +465,7 @@ public sealed class UaServerDiagnostics
         nodes.Add(new UaNode(id, NodeClass.Variable, new(0, name), new(name),
             security ? UaNodeIds.SessionSecurityDiagnosticsDataType : UaNodeIds.SessionDiagnosticsDataType,
             valueRank: UaValueRanks.OneDimension, typeDefinition: security ? UaNodeIds.SessionSecurityDiagnosticsArrayType : UaNodeIds.SessionDiagnosticsArrayType,
-            options: new UaNodeOptions { ContextValueReader = context => ReadSessions(context, security),
+            options: new UaNodeOptions { ContextValueReader = (context, _) => ReadSessions(context, security),
                 ContextAccess = (context, permission) => permission == PermissionType.Read && !Enabled ? UaStatusCodes.BadNotReadable : UaStatusCodes.Good,
                 AccessRestrictions = security ? AccessRestrictionType.EncryptionRequired : null }));
         references.Add(new(UaNodeIds.SessionsDiagnosticsSummary, UaNodeIds.HasComponent, id));
@@ -510,11 +515,13 @@ public sealed class UaServerDiagnostics
             references.Add(new(root.NodeId, UaNodeIds.HasComponent, id));
             foreach (var field in UaConditionDeclarations.Fields)
             {
-                if (field.Owner != type) continue;
-                var fieldName = field.Name; var fieldId = new UaNodeId(session.NodePrefix + "/" + name + "/" + fieldName, 1);
-                nodes.Add(new UaNode(fieldId, NodeClass.Variable, new(0, fieldName), new(fieldName), field.DataType,
-                    typeDefinition: field.TypeDefinition, valueRank: field.Rank, options: metadata with { ValueReader = () => ReadSessionValue(session, security, fieldName) }));
-                references.Add(new(id, UaNodeIds.HasComponent, fieldId));
+                if (field.Owner == type)
+                {
+                    var fieldName = field.Name; var fieldId = new UaNodeId(session.NodePrefix + "/" + name + "/" + fieldName, 1);
+                    nodes.Add(new UaNode(fieldId, NodeClass.Variable, new(0, fieldName), new(fieldName), field.DataType,
+                        typeDefinition: field.TypeDefinition, valueRank: field.Rank, options: metadata with { ValueReader = () => ReadSessionValue(session, security, fieldName) }));
+                    references.Add(new(id, UaNodeIds.HasComponent, fieldId));
+                }
             }
         }
     }

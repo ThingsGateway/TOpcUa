@@ -521,6 +521,43 @@ public sealed class JsonCodecTests
         Assert.That(next.GetEncodedBytes(), Is.EqualTo("{\"Value\":7}"u8.ToArray()));
     }
 
+    /// <summary>按值传递的句柄共享租约，副本释放后原句柄不能释放或写入后来租出的状态。</summary>
+    [Test]
+    public void WriterCopiesShareOneLeaseAndRejectStaleAccess()
+    {
+        using var original = new UaJsonWriter();
+        var copy = original;
+        original.StartArray(2);
+        copy.WriteInt32(3);
+        original.WriteInt32(5);
+        copy.EndArray();
+        Assert.That(original.GetEncodedBytes(), Is.EqualTo("[3,5]"u8.ToArray()));
+        copy.Dispose();
+        using var next = new UaJsonWriter();
+        next.StartArray(1);
+        Assert.Throws<ObjectDisposedException>(() => original.WriteInt32(99));
+        Assert.Throws<ObjectDisposedException>(() => copy.GetEncodedBytes());
+        original.Dispose();
+        copy.Dispose();
+        next.WriteInt32(7);
+        next.EndArray();
+        Assert.That(next.GetEncodedBytes(), Is.EqualTo("[7]"u8.ToArray()));
+    }
+
+    /// <summary>零初始化的句柄不拥有租约，重复释放安全且不能写入另一实例的正文。</summary>
+    [Test]
+    public void DefaultWriterHasNoLease()
+    {
+        var empty = default(UaJsonWriter);
+        empty.Dispose();
+        using var next = new UaJsonWriter();
+        next.WriteString("live");
+        Assert.Throws<ObjectDisposedException>(() => empty.WriteNull());
+        Assert.Throws<ObjectDisposedException>(() => empty.GetEncodedBytes());
+        empty.Dispose();
+        Assert.That(next.GetEncodedBytes(), Is.EqualTo("\"live\""u8.ToArray()));
+    }
+
     /// <summary>
     /// 默认词法器复用不能覆盖显式缩进和深度规则，定制编码失败后默认编码仍使用自身配额。
     /// </summary>

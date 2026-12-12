@@ -16,6 +16,60 @@ namespace TOpcUa.Tests;
 /// </summary>
 public sealed class FoundationTransportTests
 {
+    /// <summary>已释放客户端必须在分配通道之前拒绝普通拨号，释放结束后不能再开启物理连接。</summary>
+    [Test]
+    public async Task DisposedClientRejectsConnectionBeforeCreatingTransport()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var server = new UaServer();
+        var endpoint = AllocateEndpoint();
+        await server.StartAsync(endpoint, timeout.Token);
+        await using var client = new UaClient();
+        await client.DisposeAsync();
+        try
+        {
+            await Assert.ThrowsAsync<ObjectDisposedException>(async () => await client.ConnectAsync(endpoint, timeout.Token));
+            Assert.That(client.Channel, Is.Null);
+        }
+        finally
+        {
+            if (client.Channel is { } channel)
+            {
+                await channel.CloseAsync("Disposed client test cleanup.", CancellationToken.None);
+                (channel as IDisposable)?.Dispose();
+            }
+        }
+    }
+
+    /// <summary>重复拨号或反向连接被拒绝时，原通道和已激活会话仍能执行服务请求。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task DuplicateConnectPreservesTheActiveSession(bool reverse)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var server = new UaServer();
+        var endpoint = AllocateEndpoint();
+        await server.StartAsync(endpoint, timeout.Token);
+        await using var client = new UaClient();
+        await client.ConnectAsync(endpoint, timeout.Token);
+        await client.OpenSessionAsync(timeout.Token);
+        var channel = client.Channel;
+        var authentication = client.AuthenticationToken;
+        await using var listener = new UaReverseConnectListener();
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            if (reverse) await client.ConnectReverseAsync(listener, endpoint, server.ApplicationUri, timeout.Token);
+            else await client.ConnectAsync(endpoint, timeout.Token);
+        });
+        Assert.That(client.Channel, Is.SameAs(channel));
+        Assert.That(channel!.Online, Is.True);
+        Assert.That(client.AuthenticationToken, Is.EqualTo(authentication));
+        var read = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
+        { NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        Assert.That(read.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(read.Results[0].Value!.Value.GetInt32(), Is.EqualTo((int)ServerState.Running));
+    }
+
     /// <summary>
     /// 从发现、通道和 Session 到读写完整贯通，并验证部分失败不会覆盖成功项。
     /// </summary>

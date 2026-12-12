@@ -159,7 +159,7 @@ def freeze_protocol_data():
     destination.parent.mkdir(parents=True, exist_ok=True)
     ET.indent(schema, space="  ")
     ET.ElementTree(schema).write(destination, encoding="utf-8", xml_declaration=True)
-    baseline = root / "docs" / "baseline"
+    baseline = root / "eng" / "baseline"
     baseline.mkdir(parents=True, exist_ok=True)
     inventory = []
     for item in document:

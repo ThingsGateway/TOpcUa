@@ -28,8 +28,8 @@ public sealed class UaTcpProtocolGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var schemas = context.AdditionalTextsProvider
-            .Where(file => file.Path.EndsWith("TcpMessages.xml", StringComparison.OrdinalIgnoreCase))
-            .Select((file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty);
+            .Where(static file => file.Path.EndsWith("TcpMessages.xml", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, cancellation) => file.GetText(cancellation)?.ToString() ?? string.Empty);
         context.RegisterSourceOutput(schemas, static (output, text) => Generate(output, text));
     }
 

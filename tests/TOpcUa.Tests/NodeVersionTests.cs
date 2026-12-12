@@ -52,6 +52,42 @@ public sealed class NodeVersionTests
         Assert.That(Read(second), Is.EqualTo(beforeSecond + 2));
     }
 
+    /// <summary>大量普通正向边与两种属性引用并存时，版本选择保持全局引用顺序并响应类型继承变化。</summary>
+    [Test]
+    public void HighFanoutVersionLookupPreservesOrderAcrossPropertyReferenceTypes()
+    {
+        var space = CreateSpace();
+        for (var index = 0; index < 64; index++)
+        {
+            var child = new UaNodeId("outgoing-" + index, 1);
+            space.AddNode(Object(child));
+            space.AddReference(Owner, UaNodeIds.Organizes, child);
+        }
+        var customReference = new UaNodeId("version-reference", 1);
+        space.AddNode(new UaNode(customReference, NodeClass.ReferenceType, new UaQualifiedName(1, "VersionReference"), default));
+        var first = Property(Version);
+        space.AddNode(first);
+        space.AddReference(Owner, customReference, Version);
+        var second = Attach(space, Owner, PeerVersion);
+        var beforeFirst = Read(first);
+        var beforeSecond = Read(second);
+        space.AddReference(Owner, UaNodeIds.Organizes, Peer);
+        Assert.That(Read(first), Is.EqualTo(beforeFirst));
+        Assert.That(Read(second), Is.EqualTo(beforeSecond + 1));
+        space.AddReference(UaNodeIds.HasProperty, UaNodeIds.HasSubtype, customReference);
+        space.AddReference(Owner, UaNodeIds.Organizes, Other);
+        Assert.That(Read(first), Is.EqualTo(beforeFirst + 1));
+        Assert.That(Read(second), Is.EqualTo(beforeSecond + 1));
+        Assert.That(space.DeleteReference(new DeleteReferencesItem { SourceNodeId = Owner,
+            ReferenceTypeId = customReference, TargetNodeId = new UaExpandedNodeId(Version),
+            IsForward = true, DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(Read(first), Is.EqualTo(beforeFirst + 1));
+        Assert.That(Read(second), Is.EqualTo(beforeSecond + 2));
+        space.AddReference(Owner, customReference, Version);
+        Assert.That(Read(first), Is.EqualTo(beforeFirst + 1));
+        Assert.That(Read(second), Is.EqualTo(beforeSecond + 3));
+    }
+
     /// <summary>
     /// 一批多边只推进一次，失败、取消及删后重建相同引用的净空事务不改属性或原节点。
     /// </summary>

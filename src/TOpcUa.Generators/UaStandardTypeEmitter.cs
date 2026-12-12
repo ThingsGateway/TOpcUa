@@ -19,7 +19,7 @@ internal static class UaStandardTypeEmitter
         builder.Append("    /// <summary>标准类型父关系的数量，用于一次预留索引容量。</summary>\n    internal const int ParentCount = ")
             .Append(model.AddressSpaceTypes.Count(item => model.ParentDataTypeIds[item.Value.DataTypeId] != 0)).Append(";\n\n")
             .Append("    /// <summary>标准二进制和XML编码节点的数量，用于一次预留编码索引容量。</summary>\n    internal const int EncodingCount = ")
-            .Append(model.Types.Where(type => model.AddressSpaceTypes.ContainsKey(type.Name)).Sum(type => type.XmlId == 0 ? 1 : 2)).Append(";\n\n");
+            .Append(model.Types.Where(type => model.AddressSpaceTypes.ContainsKey(type.Name)).Sum(static type => type.XmlId == 0 ? 1 : 2)).Append(";\n\n");
         foreach (var item in model.AddressSpaceTypes)
         {
             var type = model.Types.SingleOrDefault(type => type.Name == item.Key);
@@ -86,7 +86,7 @@ internal static class UaStandardTypeEmitter
     private static void AppendStructureDefinition(StringBuilder builder, ProtocolModel model, ProtocolType type)
     {
         var fields = model.Fields(type);
-        var kind = fields.Any(field => field.IsOptional) ? "StructureWithOptionalFields" : type.Name == "Union" ? "Union" : "Structure";
+        var kind = fields.Any(static field => field.IsOptional) ? "StructureWithOptionalFields" : type.Name == "Union" ? "Union" : "Structure";
         var parent = model.ParentDataTypeIds[type.DataTypeId];
         var parentName = model.DataTypeIds.Single(item => item.Value == parent).Key;
         builder.Append("new StructureDefinition\n                {\n")

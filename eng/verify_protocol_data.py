@@ -11,7 +11,7 @@ def verify_protocol_data():
     """从官方数据反向检查每一项冻结声明及排除理由，防止只核对总数掩盖类型缺漏。"""
     root = Path(__file__).resolve().parents[1]
     reference = root.parent / "opencode" / "UA-.NETStandard"
-    baseline = root / "docs" / "baseline"
+    baseline = root / "eng" / "baseline"
     manifest = json.loads((baseline / "protocol-data.json").read_text(encoding="utf-8"))
     if manifest["codeImported"] is not False:
         raise ValueError("Protocol input must contain data declarations only.")

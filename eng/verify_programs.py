@@ -82,7 +82,7 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     manifest = check(root)
-    path = root / "docs/baseline/programs.json"
+    path = root / "eng/baseline/programs.json"
     if args.update:
         path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     elif not path.exists() or json.loads(path.read_text(encoding="utf-8")) != manifest:

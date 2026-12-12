@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -16,6 +17,28 @@ namespace TOpcUa.Tests;
 /// <summary>通过公共配置API及真实加密TCP验证暂存、生效、CSR、标准签名及身份资源生命周期。</summary>
 public sealed class ServerConfigurationTests
 {
+    /// <summary>未启用的证书组保持缺省，已启用组的空字节及正文仍按真实状态往返。</summary>
+    [Test]
+    public void StoredCertificatePreservesAbsentAndEmptyOptionalGroups()
+    {
+        var stored = new UaStoredApplicationCertificate { Pfx = [1, 2], Chain = [3, 4] };
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(stored, UaServerConfigurationJsonContext.Default.UaStoredApplicationCertificate);
+        var restored = JsonSerializer.Deserialize(bytes, UaServerConfigurationJsonContext.Default.UaStoredApplicationCertificate)!;
+        Assert.That(restored.TrustList, Is.Null);
+        Assert.That(restored.UserTokenTrustList, Is.Null);
+        Assert.That(restored.HttpsPfx, Is.Null);
+        Assert.That(restored.HttpsChain, Is.Null);
+        Assert.That(restored.HttpsTrustList, Is.Null);
+        stored = stored with { TrustList = [], UserTokenTrustList = [5], HttpsPfx = [6], HttpsChain = [7], HttpsTrustList = [] };
+        bytes = JsonSerializer.SerializeToUtf8Bytes(stored, UaServerConfigurationJsonContext.Default.UaStoredApplicationCertificate);
+        restored = JsonSerializer.Deserialize(bytes, UaServerConfigurationJsonContext.Default.UaStoredApplicationCertificate)!;
+        Assert.That(restored.TrustList, Is.Empty);
+        Assert.That(restored.UserTokenTrustList, Is.EqualTo(new byte[] { 5 }));
+        Assert.That(restored.HttpsPfx, Is.EqualTo(new byte[] { 6 }));
+        Assert.That(restored.HttpsChain, Is.EqualTo(new byte[] { 7 }));
+        Assert.That(restored.HttpsTrustList, Is.Empty);
+    }
+
     /// <summary>用户管理和在线配置任意启用顺序都保留标准共享根的原身份和已有方法。</summary>
     [TestCase(false)]
     [TestCase(true)]
