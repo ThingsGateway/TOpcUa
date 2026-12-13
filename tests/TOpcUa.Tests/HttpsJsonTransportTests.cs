@@ -36,8 +36,15 @@ public sealed class HttpsJsonTransportTests
         var bodies = new ConcurrentBag<ReadOnlyMemory<byte>>();
         var arrived = 0;
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var original = new RequestHeader { AuthenticationToken = new("external", 1), RequestHandle = uint.MaxValue,
-            Timestamp = DateTime.UnixEpoch, TimeoutHint = 4000, ReturnDiagnostics = 3, AuditEntryId = "audit-json" };
+        var original = new RequestHeader
+        {
+            AuthenticationToken = new("external", 1),
+            RequestHandle = uint.MaxValue,
+            Timestamp = DateTime.UnixEpoch,
+            TimeoutHint = 4000,
+            ReturnDiagnostics = 3,
+            AuditEntryId = "audit-json"
+        };
         var request = HttpsServerFixture.ReadValue();
         request.RequestHeader = original;
         using var handler = new HttpsBinaryHandler(async (message, token) =>
@@ -64,8 +71,11 @@ public sealed class HttpsJsonTransportTests
             return Reply(GoldenResponse(header.RequestHandle, checked((int)header.RequestHandle)));
         });
         using var http = new HttpsTestClient(handler);
-        await using var transport = new UaHttpsTransport(Endpoint, http, Options() with { TimeProvider = new CertificateClock(CertificateFixture.Now),
-            AuthenticationToken = fixedToken ? new("fixed", 1) : default });
+        await using var transport = new UaHttpsTransport(Endpoint, http, Options() with
+        {
+            TimeProvider = new CertificateClock(CertificateFixture.Now),
+            AuthenticationToken = fixedToken ? new("fixed", 1) : default
+        });
         var values = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => transport.ReadAsync(request, budget.Token).AsTask()));
         Assert.That(values.Select(HttpsClientTests.Value).OrderBy(x => x), Is.EqualTo(handles.Keys.Select(x => (int)x).OrderBy(x => x)));
         Assert.That(request.RequestHeader, Is.SameAs(original)); Assert.That(original.RequestHandle, Is.EqualTo(uint.MaxValue));
@@ -233,7 +243,7 @@ public sealed class HttpsJsonTransportTests
         });
         using var http = new HttpsTestClient(handler);
         Assert.That(Assert.Throws<UaException>(() => new UaHttpsTransport(Endpoint, http, Options() with
-            { JsonContext = policy ? Context : null, SecurityPolicyUri = policy ? UaSecurityPolicies.Basic256Sha256 : UaSecurityPolicies.None }))!.StatusCode,
+        { JsonContext = policy ? Context : null, SecurityPolicyUri = policy ? UaSecurityPolicies.Basic256Sha256 : UaSecurityPolicies.None }))!.StatusCode,
             Is.EqualTo(UaStatusCodes.BadSecurityPolicyRejected));
         Assert.That(handler.Calls, Is.Zero); Assert.That(handler.Disposed, Is.False);
         await using var valid = new UaHttpsTransport(Endpoint, http, Options());
@@ -262,11 +272,17 @@ public sealed class HttpsJsonTransportTests
         if (invalid.StartsWith("fault", StringComparison.Ordinal))
         {
             var code = invalid == "fault-good" ? UaStatusCodes.Good : invalid == "fault-uncertain" ? UaStatusCodes.Uncertain : UaStatusCodes.BadNotWritable;
-            return UaJsonEncoding.EncodeMessage(new ServiceFault { ResponseHeader = new()
-                { RequestHandle = invalid == "fault-handle" ? handle + 1 : handle, ServiceResult = code } });
+            return UaJsonEncoding.EncodeMessage(new ServiceFault
+            {
+                ResponseHeader = new()
+                { RequestHandle = invalid == "fault-handle" ? handle + 1 : handle, ServiceResult = code }
+            });
         }
-        if (invalid == "bad-result") return UaJsonEncoding.EncodeMessage(new ReadResponse { ResponseHeader = new()
-            { RequestHandle = handle, ServiceResult = UaStatusCodes.BadUserAccessDenied } });
+        if (invalid == "bad-result") return UaJsonEncoding.EncodeMessage(new ReadResponse
+        {
+            ResponseHeader = new()
+            { RequestHandle = handle, ServiceResult = UaStatusCodes.BadUserAccessDenied }
+        });
         var text = invalid switch
         {
             "wrong-type" => "{\"UaTypeId\":\"i=" + UaDataTypeIds.WriteResponse + "\",\"ResponseHeader\":{\"RequestHandle\":" + handle + "}}",

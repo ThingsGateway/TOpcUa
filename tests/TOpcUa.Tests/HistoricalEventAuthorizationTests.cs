@@ -45,7 +45,9 @@ public sealed class HistoricalEventAuthorizationTests
         var details = Details();
         if (sorted) details = new ReadEventDetailsSorted
         {
-            StartTime = details.StartTime, EndTime = details.EndTime, Filter = details.Filter,
+            StartTime = details.StartTime,
+            EndTime = details.EndTime,
+            Filter = details.Filter,
             SortClause = [new() { EventField = Field("Time"), SortOrder = SortOrderType.Ascending }]
         };
         using var reader = (UaEventHistoryReader)await store.OpenEventReaderAsync(Notifier, details, server.AddressSpace);
@@ -54,8 +56,11 @@ public sealed class HistoricalEventAuthorizationTests
         Assert.That(first.Events!.Select(static item => ((byte[])item.EventFields![0].Value!)[0]), Is.EqualTo(new byte[] { 1 }));
         Assert.That(first.HasMore, Is.True);
         if (change.EndsWith("delete", StringComparison.Ordinal))
-            Assert.That(server.AddressSpace.DeleteNode(new() { NodeId = change == "source-delete" ? Source : EventType,
-                DeleteTargetReferences = true }), Is.EqualTo(UaStatusCodes.Good));
+            Assert.That(server.AddressSpace.DeleteNode(new()
+            {
+                NodeId = change == "source-delete" ? Source : EventType,
+                DeleteTargetReferences = true
+            }), Is.EqualTo(UaStatusCodes.Good));
         else
             Volatile.Write(ref roles, [change == "source-role" ? TypeRole : SourceRole]);
         var second = await ReadAsync(reader, encoded);
@@ -155,8 +160,11 @@ public sealed class HistoricalEventAuthorizationTests
         Assert.That(first.HasMore, Is.True);
         Assert.That(source.Reads, Is.EqualTo(1));
         if (change.EndsWith("delete", StringComparison.Ordinal))
-            Assert.That(server.AddressSpace.DeleteNode(new() { NodeId = change == "source-delete" ? Source : EventType,
-                DeleteTargetReferences = true }), Is.EqualTo(UaStatusCodes.Good));
+            Assert.That(server.AddressSpace.DeleteNode(new()
+            {
+                NodeId = change == "source-delete" ? Source : EventType,
+                DeleteTargetReferences = true
+            }), Is.EqualTo(UaStatusCodes.Good));
         else Volatile.Write(ref roles, [change == "source-role" ? TypeRole : SourceRole]);
         var next = await reader.ReadAsync(1);
         Assert.That(next.Events, Is.Empty);
@@ -198,8 +206,11 @@ public sealed class HistoricalEventAuthorizationTests
             server.AddressSpace.AddReference(view, UaNodeIds.Organizes, child);
         }
         var request = Details();
-        request.Filter.WhereClause = new() { Elements = [new() { FilterOperator = FilterOperator.InView,
-            FilterOperands = [UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new(UaBuiltInType.NodeId, view) })] }] };
+        request.Filter.WhereClause = new()
+        {
+            Elements = [new() { FilterOperator = FilterOperator.InView,
+            FilterOperands = [UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new(UaBuiltInType.NodeId, view) })] }]
+        };
         var value = new UaEvent(EventType, Source, "source", Origin.AddSeconds(1), new("private"), 600, instanceId: Source);
         var source = new ExternalEventSource([value]) { RetainedBytes = 256 };
         using var reader = (UaExternalEventHistoryReader)UaHistoryProcessing.OpenEvents(source, request, server.AddressSpace,
@@ -247,16 +258,24 @@ public sealed class HistoricalEventAuthorizationTests
         var ns = server.AddressSpace.RegisterNamespace(uri);
         var sourceId = new UaNodeId("source", ns);
         server.AddressSpace.AddNode(new UaNode(sourceId, NodeClass.Object, new(ns, "Source"), new("Source")));
-        server.NamespaceMetadata.Set(new() { NamespaceUri = uri, DefaultRolePermissions =
-            [new() { RoleId = SourceRole, Permissions = PermissionType.ReceiveEvents }] });
+        server.NamespaceMetadata.Set(new()
+        {
+            NamespaceUri = uri,
+            DefaultRolePermissions =
+            [new() { RoleId = SourceRole, Permissions = PermissionType.ReceiveEvents }]
+        });
         var values = Enumerable.Range(1, 2).Select(index => new UaEvent(UaNodeIds.BaseEventType, sourceId, "source",
             Origin.AddSeconds(index), new("private"), 600, eventId: [(byte)index])).ToArray();
         using var reader = (UaExternalEventHistoryReader)UaHistoryProcessing.OpenEvents(new ExternalEventSource(values, 1),
             Details(), server.AddressSpace, new() { PreserveEventSourcePages = true });
         reader.Authorization = Context(server.AddressSpace, new() { ResolveRoles = static _ => new[] { SourceRole } });
         Assert.That((await reader.ReadAsync(1)).Events, Has.Length.EqualTo(1));
-        server.NamespaceMetadata.Set(new() { NamespaceUri = uri, DefaultRolePermissions =
-            [new() { RoleId = TypeRole, Permissions = PermissionType.ReceiveEvents }] });
+        server.NamespaceMetadata.Set(new()
+        {
+            NamespaceUri = uri,
+            DefaultRolePermissions =
+            [new() { RoleId = TypeRole, Permissions = PermissionType.ReceiveEvents }]
+        });
         var last = await reader.ReadAsync(1);
         Assert.That(last.Events, Is.Empty);
         Assert.That(last.HasMore, Is.False);
@@ -267,8 +286,11 @@ public sealed class HistoricalEventAuthorizationTests
     {
         var server = new UaServer();
         server.AddressSpace.AddNode(new UaNode(Notifier, NodeClass.Object, new(1, "Notifier"), new("Notifier"),
-            eventNotifier: EventNotifierType.HistoryRead, options: new() { RolePermissions =
-                [new() { RoleId = SourceRole, Permissions = PermissionType.ReadHistory | PermissionType.ReceiveEvents }] }));
+            eventNotifier: EventNotifierType.HistoryRead, options: new()
+            {
+                RolePermissions =
+                [new() { RoleId = SourceRole, Permissions = PermissionType.ReadHistory | PermissionType.ReceiveEvents }]
+            }));
         server.AddressSpace.AddNode(new UaNode(Source, NodeClass.Object, new(1, "Source"), new("Source"),
             options: new() { RolePermissions = [new() { RoleId = SourceRole, Permissions = PermissionType.ReceiveEvents }] }));
         server.AddressSpace.AddNode(new UaNode(EventType, NodeClass.ObjectType, new(1, "PrivateEventType"), new("PrivateEventType"),
@@ -290,7 +312,9 @@ public sealed class HistoricalEventAuthorizationTests
     /// <summary>选择全部身份字段以验证原始来源归一化与交付所有权。</summary>
     private static ReadEventDetails Details() => new()
     {
-        StartTime = Origin, EndTime = Origin.AddSeconds(10), Filter = new()
+        StartTime = Origin,
+        EndTime = Origin.AddSeconds(10),
+        Filter = new()
         { SelectClauses = [Field("EventId"), Field("Time"), Field("EventType"), Field("SourceNode"), Field("Message")] }
     };
 
@@ -309,8 +333,13 @@ public sealed class HistoricalEventAuthorizationTests
             return new HistoryEventFieldList
             { EventFields = clauses.Select(clause => UaValueOperations.Clone(value.Read(UaEvent.FieldKey(clause.BrowsePath!, clause.AttributeId)))).ToArray() };
         }).ToArray();
-        var result = await store.UpdateEventsAsync(new() { NodeId = Notifier, PerformInsertReplace = PerformUpdateType.Insert,
-            Filter = new() { SelectClauses = clauses }, EventData = rows }, new("operator", Origin.AddDays(1)), space);
+        var result = await store.UpdateEventsAsync(new()
+        {
+            NodeId = Notifier,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            Filter = new() { SelectClauses = clauses },
+            EventData = rows
+        }, new("operator", Origin.AddDays(1)), space);
         Assert.That(result.OperationResults, Is.EqualTo(Enumerable.Repeat(UaStatusCodes.GoodEntryInserted, rows.Length)));
     }
 

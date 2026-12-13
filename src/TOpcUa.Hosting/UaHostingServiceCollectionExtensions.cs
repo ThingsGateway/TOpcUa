@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -31,7 +30,8 @@ public static class UaHostingServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services); ArgumentNullException.ThrowIfNull(options); options.Validate();
         EnsureAvailable<UaServer>(services, options.Name);
-        services.AddKeyedSingleton<UaHostedInstance<UaServer>>(options.Name, (provider, _) => {
+        services.AddKeyedSingleton<UaHostedInstance<UaServer>>(options.Name, (provider, _) =>
+        {
             var server = factory == null ? options.CreateServer(provider.GetService<TimeProvider>()) : factory(provider, options);
             if (server == null) throw new InvalidOperationException("The hosted server factory returned no instance.");
             return new(options.Name, server, (instance, token) => instance.StartAsync(options.EndpointUrl, token), null, options.ShutdownTimeout);
@@ -46,10 +46,12 @@ public static class UaHostingServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services); ArgumentNullException.ThrowIfNull(options); options.Validate();
         EnsureAvailable<UaClient>(services, options.Name);
-        services.AddKeyedSingleton<UaHostedInstance<UaClient>>(options.Name, (provider, _) => {
+        services.AddKeyedSingleton<UaHostedInstance<UaClient>>(options.Name, (provider, _) =>
+        {
             var client = factory == null ? options.CreateClient(provider.GetService<TimeProvider>()) : factory(provider, options);
             if (client == null) throw new InvalidOperationException("The hosted client factory returned no instance.");
-            return new(options.Name, client, async (instance, token) => {
+            return new(options.Name, client, async (instance, token) =>
+            {
                 await instance.ConnectAsync(options.EndpointUrl, token).ConfigureAwait(false);
                 if (options.OpenSession) await instance.OpenSessionAsync(token).ConfigureAwait(false);
             }, (instance, token) => CloseClientAsync(instance, options.DeleteSubscriptionsOnStop, token), options.ShutdownTimeout);

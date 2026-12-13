@@ -60,8 +60,12 @@ public sealed class UserNamePolicyTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var first = new UserTokenPolicy { PolicyId = "first", TokenType = UserTokenType.UserName };
-        var fallback = new UserTokenPolicy { PolicyId = "fallback", TokenType = UserTokenType.UserName,
-            SecurityPolicyUri = UaSecurityPolicies.Aes128_Sha256_RsaOaep };
+        var fallback = new UserTokenPolicy
+        {
+            PolicyId = "fallback",
+            TokenType = UserTokenType.UserName,
+            SecurityPolicyUri = UaSecurityPolicies.Aes128_Sha256_RsaOaep
+        };
         var expectedId = "first";
         var expectedUri = UaSecurityPolicies.Basic256Sha256;
         if (scenario is "unsupportedFirst" or "unsupportedOnly")

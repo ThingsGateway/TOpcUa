@@ -66,17 +66,27 @@ public sealed class RoleTransportTests
     public async Task CapabilityDeclarationsAndManagementSecurityModesRemainIndependent(MessageSecurityMode mode)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25)); using var fixture = new SecurityHandshakeFixture();
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock) { Security = mode == MessageSecurityMode.None ? null : fixture.ServerOptions(mode),
-            Authorization = new() { ResolveRoles = _ => new[] { UaRoleIds.SecurityAdmin } } };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock)
+        {
+            Security = mode == MessageSecurityMode.None ? null : fixture.ServerOptions(mode),
+            Authorization = new() { ResolveRoles = _ => new[] { UaRoleIds.SecurityAdmin } }
+        };
         var role = server.Roles.AddRole("BeforeStart"); var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
-        await using var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock,
-            Security = mode == MessageSecurityMode.None ? null : fixture.ClientOptions(mode) };
+        await using var client = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
+            Security = mode == MessageSecurityMode.None ? null : fixture.ClientOptions(mode)
+        };
         await Open(client, endpoint, timeout.Token); var roles = new UaRoleClient(client);
         foreach (var item in new[] { (UaRoleIds.ServerTypeServerCapabilities, UaRoleIds.ServerTypeRoleSet), (UaNodeIds.ServerCapabilitiesType, UaRoleIds.ServerCapabilitiesTypeRoleSet),
             (UaNodeIds.ServerCapabilities, UaRoleIds.RoleSet) })
         {
-            var browse = await client.BrowseAsync(new() { NodesToBrowse = new[] { new BrowseDescription { NodeId = item.Item1,
-                ReferenceTypeId = UaNodeIds.HasComponent, BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All } } }, timeout.Token);
+            var browse = await client.BrowseAsync(new()
+            {
+                NodesToBrowse = new[] { new BrowseDescription { NodeId = item.Item1,
+                ReferenceTypeId = UaNodeIds.HasComponent, BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All } }
+            }, timeout.Token);
             Assert.That(browse.Results!.Single().References!.Any(value => value.NodeId.NodeId == item.Item2 && value.TypeDefinition.NodeId == UaRoleIds.RoleSetType), Is.True);
         }
         foreach (var method in UaRoleDeclarations.Methods.Where(item => item.RoleSet))
@@ -109,11 +119,20 @@ public sealed class RoleTransportTests
         server.AddressSpace.AddNode(node); var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var admin = Client(fixture, "admin"); await Open(admin, endpoint, timeout.Token); var roles = new UaRoleClient(admin);
         await using var reader = Client(fixture, "reader"); await Open(reader, endpoint, timeout.Token);
-        var subscription = (await reader.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20, RequestedLifetimeCount = 300,
-            RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, timeout.Token)).SubscriptionId;
-        var created = await reader.CreateMonitoredItemsAsync(new() { SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+        var subscription = (await reader.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, timeout.Token)).SubscriptionId;
+        var created = await reader.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = Value, AttributeId = UaAttributeIds.Value },
-                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { ClientHandle = 21, SamplingInterval = 10, QueueSize = 8, DiscardOldest = true } } } }, timeout.Token);
+                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { ClientHandle = 21, SamplingInterval = 10, QueueSize = 8, DiscardOldest = true } } }
+        }, timeout.Token);
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That((await NextData(reader, timeout.Token)).Value!.Value.GetInt32(), Is.EqualTo(42));
         node.UpdateValue(new(UaVariant.FromInt32(77))); await roles.RemoveIdentityAsync(role, RoleManagementTests.Rule("reader"), timeout.Token);
@@ -131,10 +150,22 @@ public sealed class RoleTransportTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25)); using var fixture = new SecurityHandshakeFixture();
         using var certificate = fixture.Certificates.CreateApplication(uri: null, host: null, usage: X509KeyUsageFlags.DigitalSignature, server: false);
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock) { Security = fixture.ServerOptions(MessageSecurityMode.SignAndEncrypt),
-            UserCertificateAuthentication = new() { CertificateValidator = new(new() { TrustedCertificates = new[] { fixture.Certificates.Root },
-                IssuerCertificates = new[] { fixture.Certificates.Issuer }, RevocationLists = new ReadOnlyMemory<byte>[] { CertificateFixture.CreateCrl(fixture.Certificates.Root),
-                    CertificateFixture.CreateCrl(fixture.Certificates.Issuer) }, TimeProvider = fixture.Clock }), Validator = value => value.RawDataMemory.Span.SequenceEqual(certificate.RawDataMemory.Span) } };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock)
+        {
+            Security = fixture.ServerOptions(MessageSecurityMode.SignAndEncrypt),
+            UserCertificateAuthentication = new()
+            {
+                CertificateValidator = new(new()
+                {
+                    TrustedCertificates = new[] { fixture.Certificates.Root },
+                    IssuerCertificates = new[] { fixture.Certificates.Issuer },
+                    RevocationLists = new ReadOnlyMemory<byte>[] { CertificateFixture.CreateCrl(fixture.Certificates.Root),
+                    CertificateFixture.CreateCrl(fixture.Certificates.Issuer) },
+                    TimeProvider = fixture.Clock
+                }),
+                Validator = value => value.RawDataMemory.Span.SequenceEqual(certificate.RawDataMemory.Span)
+            }
+        };
         var role = server.Roles.AddRole("CertificateReader");
         var selected = criterion == "leaf" ? certificate : criterion == "issuer" ? fixture.Certificates.Issuer : fixture.Certificates.Root;
         var rule = new IdentityMappingRuleType { CriteriaType = IdentityCriteriaType.Thumbprint, Criteria = selected.Thumbprint };
@@ -142,8 +173,13 @@ public sealed class RoleTransportTests
         server.AddressSpace.AddNode(new(Value, NodeClass.Variable, new(1, "CertificateValue"), default, UaNodeIds.Int32, new(UaVariant.FromInt32(42)),
             options: new() { RolePermissions = new[] { new RolePermissionType { RoleId = role, Permissions = PermissionType.Read } } }));
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
-        await using var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock,
-            Security = fixture.ClientOptions(MessageSecurityMode.SignAndEncrypt), CertificateIdentity = new() { Certificate = certificate } };
+        await using var client = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
+            Security = fixture.ClientOptions(MessageSecurityMode.SignAndEncrypt),
+            CertificateIdentity = new() { Certificate = certificate }
+        };
         await Open(client, endpoint, timeout.Token); var initial = await Read(client, timeout.Token);
         Assert.That(initial.StatusCode, Is.EqualTo(UaStatusCodes.Good)); Assert.That(initial.Value!.Value.GetInt32(), Is.EqualTo(42));
         server.Roles.RemoveIdentity(role, rule); Assert.That((await Read(client, timeout.Token)).StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
@@ -159,23 +195,36 @@ public sealed class RoleTransportTests
         await using var server = Server(fixture, auditing); var role = server.Roles.AddRole("Audited");
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var admin = Client(fixture, "admin"); await Open(admin, endpoint, timeout.Token);
-        var subscription = (await admin.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20, RequestedLifetimeCount = 300,
-            RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, timeout.Token)).SubscriptionId;
+        var subscription = (await admin.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, timeout.Token)).SubscriptionId;
         var selected = new[] { Field(UaNodeIds.BaseEventType, "EventType"), Field(UaNodeIds.AuditUpdateMethodEventType, "MethodId"),
             Field(UaNodeIds.AuditEventType, "Status"), Field(UaNodeIds.AuditUpdateMethodEventType, "StatusCodeId"), Field(UaNodeIds.AuditEventType, "ClientAuditEntryId"),
             Field(UaNodeIds.AuditEventType, "ClientUserId"), Field(UaNodeIds.AuditUpdateMethodEventType, "InputArguments"), Field(UaNodeIds.AuditEventType, "ClientApplicationUri") };
-        var created = await admin.CreateMonitoredItemsAsync(new() { SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+        var created = await admin.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { QueueSize = 16, ClientHandle = 31, DiscardOldest = true,
                     Filter = UaMessageEncoding.EncodeExtension(new EventFilter { SelectClauses = selected, WhereClause = new() { Elements = new[] {
                         new ContentFilterElement { FilterOperator = FilterOperator.OfType, FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand {
-                            Value = new(UaBuiltInType.NodeId, UaRoleIds.AuditType) }) } } } } }) } } } }, timeout.Token);
+                            Value = new(UaBuiltInType.NodeId, UaRoleIds.AuditType) }) } } } } }) } } }
+        }, timeout.Token);
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var inputs = new[] { new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(RoleManagementTests.Rule("reader"))) };
         foreach (var entry in new[] { "ok", "duplicate", "missing" })
         {
-            var called = await admin.CallAsync(new() { RequestHeader = new() { AuditEntryId = entry }, MethodsToCall = new[] { new CallMethodRequest {
-                ObjectId = role, MethodId = UaRoleIds.RoleTypeAddIdentity, InputArguments = entry == "missing" ? Array.Empty<UaVariant>() : inputs } } }, timeout.Token);
+            var called = await admin.CallAsync(new()
+            {
+                RequestHeader = new() { AuditEntryId = entry },
+                MethodsToCall = new[] { new CallMethodRequest {
+                ObjectId = role, MethodId = UaRoleIds.RoleTypeAddIdentity, InputArguments = entry == "missing" ? Array.Empty<UaVariant>() : inputs } }
+            }, timeout.Token);
             Assert.That(called.Results!.Single().StatusCode, Is.EqualTo(entry == "ok" ? UaStatusCodes.Good : entry == "duplicate" ? UaStatusCodes.BadAlreadyExists : UaStatusCodes.BadArgumentsMissing));
         }
         var events = new List<EventFieldList>();
@@ -199,18 +248,30 @@ public sealed class RoleTransportTests
     /// <summary>服务器以自身RoleSet规则授予管理员，用户名验证和加密通道均为真实激活入口。</summary>
     private static UaServer Server(SecurityHandshakeFixture fixture, bool auditing = false)
     {
-        var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock) { Security = fixture.ServerOptions(MessageSecurityMode.SignAndEncrypt),
-            Auditing = auditing, UserNameValidator = (name, secret) => name is "admin" or "reader" && secret.SequenceEqual("password"u8) };
+        var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock)
+        {
+            Security = fixture.ServerOptions(MessageSecurityMode.SignAndEncrypt),
+            Auditing = auditing,
+            UserNameValidator = (name, secret) => name is "admin" or "reader" && secret.SequenceEqual("password"u8)
+        };
         server.Roles.AddIdentity(UaRoleIds.SecurityAdmin, RoleManagementTests.Rule("admin")); return server;
     }
     /// <summary>每个客户端有独立会话并借用夹具证书，密码不会进入角色配置或审计正文。</summary>
-    private static UaClient Client(SecurityHandshakeFixture fixture, string user) => new() { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock,
-        Security = fixture.ClientOptions(MessageSecurityMode.SignAndEncrypt), UserIdentity = new() { UserName = user, PasswordUtf8 = "password"u8.ToArray() } };
+    private static UaClient Client(SecurityHandshakeFixture fixture, string user) => new()
+    {
+        ApplicationUri = SecurityHandshakeFixture.ClientUri,
+        TimeProvider = fixture.Clock,
+        Security = fixture.ClientOptions(MessageSecurityMode.SignAndEncrypt),
+        UserIdentity = new() { UserName = user, PasswordUtf8 = "password"u8.ToArray() }
+    };
     /// <summary>连接和激活分开等待，后续断言只能基于真正已认证的会话。</summary>
     private static async Task Open(UaClient client, string endpoint, CancellationToken token) { await client.ConnectAsync(endpoint, token); await client.OpenSessionAsync(token); }
     /// <summary>只读取受限值的准确逐项结果，避免服务头Good掩盖权限错误。</summary>
-    private static async Task<UaDataValue> Read(UaClient client, CancellationToken token) => (await client.ReadAsync(new() { NodesToRead = new[] {
-        new ReadValueId { NodeId = Value, AttributeId = UaAttributeIds.Value } } }, token)).Results!.Single();
+    private static async Task<UaDataValue> Read(UaClient client, CancellationToken token) => (await client.ReadAsync(new()
+    {
+        NodesToRead = new[] {
+        new ReadValueId { NodeId = Value, AttributeId = UaAttributeIds.Value } }
+    }, token)).Results!.Single();
     /// <summary>真实发布可能先返回保活；只等待目标数据通知并始终受整例取消预算约束。</summary>
     private static async Task<UaDataValue> NextData(UaClient client, CancellationToken token)
     {

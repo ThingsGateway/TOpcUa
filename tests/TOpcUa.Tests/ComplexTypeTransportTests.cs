@@ -1,7 +1,7 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
-using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,8 +11,8 @@ using Microsoft.CodeAnalysis.CSharp;
 
 using NUnit.Framework;
 
-using TOpcUa.Protocol;
 using TOpcUa.Generators;
+using TOpcUa.Protocol;
 
 namespace TOpcUa.Tests;
 
@@ -49,14 +49,18 @@ public sealed class ComplexTypeTransportTests
         server.AddressSpace.AddNode(new UaNode(union.DataTypeId, NodeClass.DataType, new UaQualifiedName(1, "Choice"), new UaLocalizedText("Choice"),
             dataTypeDefinition: new StructureDefinition
             {
-                StructureType = StructureType.Union, DefaultEncodingId = union.BinaryEncodingId, BaseDataType = UaNodeIds.Union,
+                StructureType = StructureType.Union,
+                DefaultEncodingId = union.BinaryEncodingId,
+                BaseDataType = UaNodeIds.Union,
                 Fields = new[] { new StructureField { Name = "Text", DataType = UaNodeIds.String, ValueRank = UaValueRanks.Scalar },
                     new StructureField { Name = "Number", DataType = UaNodeIds.UInt64, ValueRank = UaValueRanks.Scalar } }
             }));
         server.AddressSpace.AddNode(new UaNode(root.DataTypeId, NodeClass.DataType, new UaQualifiedName(1, "Sample"), new UaLocalizedText("Sample"),
             dataTypeDefinition: new StructureDefinition
             {
-                StructureType = StructureType.StructureWithOptionalFields, DefaultEncodingId = root.BinaryEncodingId, BaseDataType = UaNodeIds.Structure,
+                StructureType = StructureType.StructureWithOptionalFields,
+                DefaultEncodingId = root.BinaryEncodingId,
+                BaseDataType = UaNodeIds.Structure,
                 Fields = new[] { new StructureField { Name = "Choice", DataType = union.DataTypeId, ValueRank = UaValueRanks.Scalar },
                     new StructureField { Name = "Note", DataType = UaNodeIds.String, ValueRank = UaValueRanks.Scalar, IsOptional = true } }
             }));

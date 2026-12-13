@@ -90,8 +90,13 @@ public sealed class AliasNameStoreTests
         await using var server = new UaServer(); await using var backend = new UaServer();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var original = new AliasNameStoreProbe(backend.Aliases, UaNodeIds.TagVariables) { ReadHandler = async (_, token) => {
-            entered.TrySetResult(); await resume.Task.WaitAsync(token); return new[] { Definition("old") }; } };
+        var original = new AliasNameStoreProbe(backend.Aliases, UaNodeIds.TagVariables)
+        {
+            ReadHandler = async (_, token) =>
+            {
+                entered.TrySetResult(); await resume.Task.WaitAsync(token); return new[] { Definition("old") };
+            }
+        };
         var owner = Guid.NewGuid(); using var old = server.Aliases.Stores.Register(original, owner);
         var pending = server.Aliases.Stores.FindAliasAsync(UaNodeIds.TagVariables, "%", cancellationToken: timeout.Token).AsTask();
         await entered.Task.WaitAsync(timeout.Token);
@@ -113,9 +118,14 @@ public sealed class AliasNameStoreTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var store = new AliasNameStoreProbe(backend.Aliases, UaNodeIds.TagVariables) { ReadHandler = async (_, token) => {
-            using var registration = token.Register(() => cancelled.TrySetResult()); entered.TrySetResult();
-            await resume.Task; return new[] { Definition("late") }; } };
+        var store = new AliasNameStoreProbe(backend.Aliases, UaNodeIds.TagVariables)
+        {
+            ReadHandler = async (_, token) =>
+            {
+                using var registration = token.Register(() => cancelled.TrySetResult()); entered.TrySetResult();
+                await resume.Task; return new[] { Definition("late") };
+            }
+        };
         using var claim = server.Aliases.Stores.Register(store, Guid.NewGuid());
         var pending = server.Aliases.Stores.FindAliasAsync(UaNodeIds.TagVariables, "%", cancellationToken: timeout.Token).AsTask();
         try
@@ -145,10 +155,14 @@ public sealed class AliasNameStoreTests
         await using var server = new UaServer(); await using var backend = new UaServer();
         server.Aliases.AddCategory(new() { Id = Category, BrowseName = new(1, "Backend") });
         backend.Aliases.AddCategory(new() { Id = Category, BrowseName = new(1, "Backend") });
-        var invalid = fault switch {
-            "name" => Definition("broken\ud800"), "reference" => Definition("bad") with { ReferenceType = UaNodeIds.HasComponent },
+        var invalid = fault switch
+        {
+            "name" => Definition("broken\ud800"),
+            "reference" => Definition("bad") with { ReferenceType = UaNodeIds.HasComponent },
             "target" => Definition("bad") with { Targets = new[] { new UaExpandedNodeId(new UaNodeId("invalid", ushort.MaxValue)) } },
-            "servers" => Definition("bad") with { Servers = new[] { "", "" } }, _ => Definition("valid") };
+            "servers" => Definition("bad") with { Servers = new[] { "", "" } },
+            _ => Definition("valid")
+        };
         IReadOnlyList<UaAliasDefinition> snapshot = new[] { Definition("valid"), invalid };
         var store = new AliasNameStoreProbe(backend.Aliases, Category) { ReadHandler = (_, _) => ValueTask.FromResult(snapshot) };
         using var claim = server.Aliases.Stores.Register(store, Guid.NewGuid());
@@ -257,8 +271,13 @@ public sealed class AliasNameStoreTests
         server.Aliases.AddCategory(new() { Id = Category, BrowseName = new(1, "Before") });
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var contribution = new AliasNameStoreProbe(backend.Aliases) { ReadHandler = async (_, token) => {
-            entered.TrySetResult(); await resume.Task.WaitAsync(token); return new[] { Definition("old") }; } };
+        var contribution = new AliasNameStoreProbe(backend.Aliases)
+        {
+            ReadHandler = async (_, token) =>
+            {
+                entered.TrySetResult(); await resume.Task.WaitAsync(token); return new[] { Definition("old") };
+            }
+        };
         contribution.Coverage.Add(Category); using var claim = server.Aliases.Stores.Register(contribution, Guid.NewGuid(), true);
         var pending = server.Aliases.Stores.FindAliasAsync(Category, "%", cancellationToken: timeout.Token).AsTask();
         await entered.Task.WaitAsync(timeout.Token);
@@ -280,9 +299,14 @@ public sealed class AliasNameStoreTests
         await using var server = new UaServer(); await using var backend = new UaServer();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var store = new AliasNameStoreProbe(backend.Aliases, UaNodeIds.TagVariables) { MutationHandler = async (id, names, targets, token) => {
-            var status = backend.Aliases.AddAliases(id, names, targets, null, UaNodeIds.AliasFor, token);
-            entered.TrySetResult(); await resume.Task.WaitAsync(token); return status; } };
+        var store = new AliasNameStoreProbe(backend.Aliases, UaNodeIds.TagVariables)
+        {
+            MutationHandler = async (id, names, targets, token) =>
+            {
+                var status = backend.Aliases.AddAliases(id, names, targets, null, UaNodeIds.AliasFor, token);
+                entered.TrySetResult(); await resume.Task.WaitAsync(token); return status;
+            }
+        };
         using var claim = server.Aliases.Stores.Register(store, Guid.NewGuid());
         var pending = server.Aliases.Stores.AddAliasesAsync(UaNodeIds.TagVariables, new[] { "committed" }, new[] { new UaExpandedNodeId(Target) }, null,
             UaNodeIds.AliasFor, timeout.Token).AsTask();
@@ -366,9 +390,14 @@ public sealed class AliasNameStoreTests
         backend.Aliases.AddCategory(new() { Id = Category, BrowseName = new(1, "Automatic") });
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var reads = 0;
-        var store = new AliasNameStoreProbe(backend.Aliases, Category) { ReadHandler = async (_, token) => {
-            if (Interlocked.Increment(ref reads) == 1) { entered.TrySetResult(); await resume.Task.WaitAsync(token); return new[] { Definition("stale") }; }
-            return new[] { Definition("current") }; } };
+        var store = new AliasNameStoreProbe(backend.Aliases, Category)
+        {
+            ReadHandler = async (_, token) =>
+            {
+                if (Interlocked.Increment(ref reads) == 1) { entered.TrySetResult(); await resume.Task.WaitAsync(token); return new[] { Definition("stale") }; }
+                return new[] { Definition("current") };
+            }
+        };
         using var claim = server.Aliases.Stores.Register(store, Guid.NewGuid());
         try
         {
@@ -413,9 +442,14 @@ public sealed class AliasNameStoreTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var store = new AliasNameStoreProbe(backend.Aliases, Category) { ReadHandler = async (_, token) => {
-            using var registration = token.Register(() => cancelled.TrySetResult()); entered.TrySetResult();
-            await resume.Task; return new[] { Definition("late") }; } };
+        var store = new AliasNameStoreProbe(backend.Aliases, Category)
+        {
+            ReadHandler = async (_, token) =>
+            {
+                using var registration = token.Register(() => cancelled.TrySetResult()); entered.TrySetResult();
+                await resume.Task; return new[] { Definition("late") };
+            }
+        };
         using var claim = server.Aliases.Stores.Register(store, Guid.NewGuid());
         try
         {
@@ -474,10 +508,16 @@ public sealed class AliasNameStoreTests
         server.Aliases.AddCategory(new() { Id = Category, BrowseName = new(1, "First") });
         server.Aliases.AddCategory(new() { Id = other, BrowseName = new(1, "Second"), MaterializeNodes = true });
         var snapshot = new[] { Definition("first") };
-        var firstStore = new AliasNameStoreProbe(backend.Aliases, Category) { VersionHandler = _ => null,
-            ReadHandler = (_, _) => ValueTask.FromResult<IReadOnlyList<UaAliasDefinition>>(snapshot) };
-        var secondStore = new AliasNameStoreProbe(backend.Aliases, other) { VersionHandler = _ => null,
-            ReadHandler = (_, _) => ValueTask.FromResult<IReadOnlyList<UaAliasDefinition>>(new[] { Definition("second") }) };
+        var firstStore = new AliasNameStoreProbe(backend.Aliases, Category)
+        {
+            VersionHandler = _ => null,
+            ReadHandler = (_, _) => ValueTask.FromResult<IReadOnlyList<UaAliasDefinition>>(snapshot)
+        };
+        var secondStore = new AliasNameStoreProbe(backend.Aliases, other)
+        {
+            VersionHandler = _ => null,
+            ReadHandler = (_, _) => ValueTask.FromResult<IReadOnlyList<UaAliasDefinition>>(new[] { Definition("second") })
+        };
         using var first = server.Aliases.Stores.Register(firstStore, Guid.NewGuid()); await first.RefreshCompletion.WaitAsync(timeout.Token);
         using var second = server.Aliases.Stores.Register(secondStore, Guid.NewGuid());
         var error = await Assert.ThrowsAsync<UaException>(async () => await second.RefreshCompletion.WaitAsync(timeout.Token));
@@ -486,15 +526,23 @@ public sealed class AliasNameStoreTests
         snapshot = Array.Empty<UaAliasDefinition>(); firstStore.Emit(Category, 1); await first.RefreshCompletion.WaitAsync(timeout.Token);
         secondStore.Emit(other, 1); await second.RefreshCompletion.WaitAsync(timeout.Token);
         Assert.That(BrowseAliases(server), Is.Empty);
-        Assert.That(server.AddressSpace.Browse(new BrowseDescription { NodeId = other, ReferenceTypeId = UaNodeIds.Organizes,
-            ResultMask = UaBrowseResultMasks.All }).Single().BrowseName.Name, Is.EqualTo("second"));
+        Assert.That(server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = other,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            ResultMask = UaBrowseResultMasks.All
+        }).Single().BrowseName.Name, Is.EqualTo("second"));
     }
 
     /// <summary>
     /// 只读取分类直接组织的别名对象，方法与LastChange不会混入可观察结果。
     /// </summary>
-    private static string?[] BrowseAliases(UaServer server) => server.AddressSpace.Browse(new BrowseDescription {
-        NodeId = Category, ReferenceTypeId = UaNodeIds.Organizes, ResultMask = UaBrowseResultMasks.All }).Select(item => item.BrowseName.Name).ToArray();
+    private static string?[] BrowseAliases(UaServer server) => server.AddressSpace.Browse(new BrowseDescription
+    {
+        NodeId = Category,
+        ReferenceTypeId = UaNodeIds.Organizes,
+        ResultMask = UaBrowseResultMasks.All
+    }).Select(item => item.BrowseName.Name).ToArray();
 
     /// <summary>
     /// 简洁快照保留实际目标和引用类型，供独立坏输入分区及来源预算测试使用。

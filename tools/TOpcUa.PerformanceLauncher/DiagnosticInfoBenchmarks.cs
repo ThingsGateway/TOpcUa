@@ -14,8 +14,13 @@ internal sealed partial class DiagnosticInfoBenchmarks
             for (var index = 0; index < (Shape == "Nested" ? NestedDepth : 1); index++)
                 _value = new UaDiagnosticInfo
                 {
-                    SymbolicId = index, NamespaceUri = index + 1, Locale = index + 2, LocalizedText = index + 3,
-                    AdditionalInfo = "Diagnostic 中文/🙂 " + index, InnerStatusCode = UaStatusCodes.BadTypeMismatch, InnerDiagnosticInfo = _value
+                    SymbolicId = index,
+                    NamespaceUri = index + 1,
+                    Locale = index + 2,
+                    LocalizedText = index + 3,
+                    AdditionalInfo = "Diagnostic 中文/🙂 " + index,
+                    InnerStatusCode = UaStatusCodes.BadTypeMismatch,
+                    InnerDiagnosticInfo = _value
                 };
         }
         else if (Shape is not ("Absent" or "Empty")) throw new InvalidOperationException("Unknown diagnostic workload shape.");

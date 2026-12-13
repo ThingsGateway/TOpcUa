@@ -183,8 +183,12 @@ public sealed class UaNode
         UserRolePermissions = options?.UserRolePermissions == null ? null : new UaRolePermissions(options.UserRolePermissions);
         var captured = options == null || options.ArrayDimensions == null && options.RolePermissions == null
             && options.UserRolePermissions == null
-            ? options : options with { ArrayDimensions = options.ArrayDimensions?.AsSpan().ToArray(),
-                RolePermissions = null, UserRolePermissions = null };
+            ? options : options with
+            {
+                ArrayDimensions = options.ArrayDimensions?.AsSpan().ToArray(),
+                RolePermissions = null,
+                UserRolePermissions = null
+            };
         _metadata = captured;
         _dataTypeDefinition = dataTypeDefinition == null ? null : new(UaMessageEncoding.EncodeExtension(dataTypeDefinition));
     }
@@ -500,8 +504,14 @@ public sealed class UaNode
         var status = addressSpace.CheckValueWriteTarget(this, metadata, request.Value, range, authorization, cancellationToken);
         if (status != UaStatusCodes.Good) return status;
         var value = UaValueOperations.Clone(request.Value);
-        var context = new UaValueWriteContext { NodeId = NodeId, Value = UaValueOperations.Clone(value),
-            IndexRange = range, User = authorization?.User, State = ValueWriteState };
+        var context = new UaValueWriteContext
+        {
+            NodeId = NodeId,
+            Value = UaValueOperations.Clone(value),
+            IndexRange = range,
+            User = authorization?.User,
+            State = ValueWriteState
+        };
         status = ValidateValueWriteRange(value, range);
         if (status != UaStatusCodes.Good) return status;
         status = addressSpace.CheckValueWriteTarget(this, metadata, value, range, authorization, cancellationToken);
@@ -699,8 +709,11 @@ public sealed class UaNode
                 var current = options ?? new UaNodeOptions();
                 var next = attribute switch
                 {
-                    UaAttributeIds.AccessRestrictions => current with { AccessRestrictions = variant.Type == UaBuiltInType.Null
-                        ? null : (AccessRestrictionType)variant.GetUInt16() },
+                    UaAttributeIds.AccessRestrictions => current with
+                    {
+                        AccessRestrictions = variant.Type == UaBuiltInType.Null
+                        ? null : (AccessRestrictionType)variant.GetUInt16()
+                    },
                     UaAttributeIds.Historizing => current with { Historizing = variant.GetBoolean() },
                     UaAttributeIds.ContainsNoLoops => current with { ContainsNoLoops = variant.GetBoolean() },
                     UaAttributeIds.EventNotifier => current with { EventNotifierOverride = (EventNotifierType)variant.GetByte() },

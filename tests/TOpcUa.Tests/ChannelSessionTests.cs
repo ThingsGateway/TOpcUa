@@ -37,7 +37,8 @@ public sealed class ChannelSessionTests
             new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock);
-        InstallMethod(server, async (context, token) => {
+        InstallMethod(server, async (context, token) =>
+        {
             entered[context.InputArguments.Span[0].GetInt32()].TrySetResult();
             await release.Task.WaitAsync(token);
             return new() { OutputArguments = new[] { new UaVariant(UaBuiltInType.ByteString, new byte[10000]) } };
@@ -72,11 +73,17 @@ public sealed class ChannelSessionTests
         using var store = new UaMemoryHistoryStore();
         await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(1, 10),
             HistoryStoreTests.Value(2, 20), HistoryStoreTests.Value(3, 30));
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock) {
-            HistoryStore = store, HistoryOptions = new() { PageSize = 1, MaximumContinuationPoints = 1 } };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock)
+        {
+            HistoryStore = store,
+            HistoryOptions = new() { PageSize = 1, MaximumContinuationPoints = 1 }
+        };
         server.AddressSpace.AddNode(new(HistoryStoreTests.NodeId, NodeClass.Variable, new(1, "History"), new("History"),
-            UaNodeIds.Int32, HistoryStoreTests.Value(0, 0), options: new() {
-                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead, Historizing = true }));
+            UaNodeIds.Int32, HistoryStoreTests.Value(0, 0), options: new()
+            {
+                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead,
+                Historizing = true
+            }));
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock };
         await client.ConnectAsync(endpoint, timeout.Token);
@@ -173,10 +180,14 @@ public sealed class ChannelSessionTests
         var entered = new[] { new TaskCompletionSource<UaMethodContext>(TaskCreationOptions.RunContinuationsAsynchronously),
             new TaskCompletionSource<UaMethodContext>(TaskCreationOptions.RunContinuationsAsynchronously) };
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock) { Security = fixture.ServerOptions(mode),
-            UserNameValidator = (name, password) => name is "first" or "second" && password.SequenceEqual("channel-password"u8) };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock)
+        {
+            Security = fixture.ServerOptions(mode),
+            UserNameValidator = (name, password) => name is "first" or "second" && password.SequenceEqual("channel-password"u8)
+        };
         AddValue(server);
-        InstallMethod(server, async (context, token) => {
+        InstallMethod(server, async (context, token) =>
+        {
             entered[context.InputArguments.Span[0].GetInt32()].TrySetResult(context);
             await release.Task.WaitAsync(token);
             return new() { OutputArguments = new[] { new UaVariant(UaBuiltInType.String, context.User!.Value.Subject) } };
@@ -228,7 +239,8 @@ public sealed class ChannelSessionTests
             new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var server = new UaServer(); AddValue(server);
-        InstallMethod(server, async (context, token) => {
+        InstallMethod(server, async (context, token) =>
+        {
             var index = context.InputArguments.Span[0].GetInt32();
             using var registration = token.Register(() => cancelled[index].TrySetResult());
             entered[index].TrySetResult(); await release.Task.WaitAsync(timeout.Token);
@@ -236,8 +248,12 @@ public sealed class ChannelSessionTests
         });
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         using var peer = new UaTcpTestPeer(); await peer.ConnectAsync(endpoint, timeout.Token); var first = peer.AuthenticationToken;
-        var createId = await peer.SendAsync(new CreateSessionRequest { ClientDescription = new() { ApplicationUri = "urn:channel-cancel", ApplicationType = ApplicationType.Client },
-            EndpointUrl = endpoint, RequestedSessionTimeout = 60000 }, 10, timeout.Token);
+        var createId = await peer.SendAsync(new CreateSessionRequest
+        {
+            ClientDescription = new() { ApplicationUri = "urn:channel-cancel", ApplicationType = ApplicationType.Client },
+            EndpointUrl = endpoint,
+            RequestedSessionTimeout = 60000
+        }, 10, timeout.Token);
         var created = await peer.ReadResponseAsync(timeout.Token); Assert.That(created.RequestId, Is.EqualTo(createId));
         var second = ((CreateSessionResponse)created.Response).AuthenticationToken; peer.AuthenticationToken = second;
         var activateId = await peer.SendAsync(new ActivateSessionRequest { UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" }) }, 11, timeout.Token);
@@ -280,7 +296,8 @@ public sealed class ChannelSessionTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var server = new UaServer(); AddValue(server);
-        InstallMethod(server, async (_, token) => {
+        InstallMethod(server, async (_, token) =>
+        {
             using var registration = token.Register(() => cancelled.TrySetResult()); entered.TrySetResult();
             await cancelled.Task.WaitAsync(timeout.Token); token.ThrowIfCancellationRequested(); return new();
         });
@@ -303,13 +320,23 @@ public sealed class ChannelSessionTests
     public async Task SubscriptionsSurviveMigrationIntoAnOccupiedChannelAndOriginalDisconnection(MessageSecurityMode mode)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)); using var fixture = new SecurityHandshakeFixture();
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock) {
-            Security = mode == MessageSecurityMode.None ? null : fixture.ServerOptions(mode) }; AddValue(server);
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock)
+        {
+            Security = mode == MessageSecurityMode.None ? null : fixture.ServerOptions(mode)
+        }; AddValue(server);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
-        await using var original = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock,
-            Security = mode == MessageSecurityMode.None ? null : fixture.ClientOptions(mode) };
-        await using var target = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock,
-            Security = mode == MessageSecurityMode.None ? null : fixture.ClientOptions(mode) };
+        await using var original = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
+            Security = mode == MessageSecurityMode.None ? null : fixture.ClientOptions(mode)
+        };
+        await using var target = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
+            Security = mode == MessageSecurityMode.None ? null : fixture.ClientOptions(mode)
+        };
         await original.ConnectAsync(endpoint, timeout.Token); await target.ConnectAsync(endpoint, timeout.Token); await target.OpenSessionAsync(timeout.Token);
         var targetDefault = target.AuthenticationToken;
         var first = await Create(original, timeout.Token); var second = await Create(original, timeout.Token);
@@ -327,17 +354,26 @@ public sealed class ChannelSessionTests
         Assert.That((await Assert.ThrowsAsync<UaException>(async () => await one.ReadAsync(Read(), timeout.Token)))!.StatusCode,
             Is.EqualTo(UaStatusCodes.BadSecureChannelIdInvalid));
         await RequireValue(two, timeout.Token); await RequireValue(movedOne, timeout.Token); await RequireValue(target, timeout.Token);
-        RequireReplay(await movedOne.RepublishAsync(new() { SubscriptionId = firstSubscription,
-            RetransmitSequenceNumber = firstMessage.NotificationMessage.SequenceNumber }, timeout.Token), firstMessage);
+        RequireReplay(await movedOne.RepublishAsync(new()
+        {
+            SubscriptionId = firstSubscription,
+            RetransmitSequenceNumber = firstMessage.NotificationMessage.SequenceNumber
+        }, timeout.Token), firstMessage);
         await original.DisposeAsync();
         var movedTwo = target.CreateSessionTransport(second.AuthenticationToken);
         await Activate(movedTwo, new() { ServerCertificate = second.ServerCertificate, ServerNonce = activatedTwo.ServerNonce }, fixture, mode, timeout.Token);
         await RequireValue(movedOne, timeout.Token); await RequireValue(movedTwo, timeout.Token); await RequireValue(target, timeout.Token);
-        RequireReplay(await movedTwo.RepublishAsync(new() { SubscriptionId = secondSubscription,
-            RetransmitSequenceNumber = secondMessage.NotificationMessage.SequenceNumber }, timeout.Token), secondMessage);
+        RequireReplay(await movedTwo.RepublishAsync(new()
+        {
+            SubscriptionId = secondSubscription,
+            RetransmitSequenceNumber = secondMessage.NotificationMessage.SequenceNumber
+        }, timeout.Token), secondMessage);
         await movedOne.CloseSessionAsync(new() { DeleteSubscriptions = true }, timeout.Token);
-        RequireReplay(await movedTwo.RepublishAsync(new() { SubscriptionId = secondSubscription,
-            RetransmitSequenceNumber = secondMessage.NotificationMessage.SequenceNumber }, timeout.Token), secondMessage);
+        RequireReplay(await movedTwo.RepublishAsync(new()
+        {
+            SubscriptionId = secondSubscription,
+            RetransmitSequenceNumber = secondMessage.NotificationMessage.SequenceNumber
+        }, timeout.Token), secondMessage);
         await movedTwo.CloseSessionAsync(new() { DeleteSubscriptions = true }, timeout.Token);
         Assert.That(target.AuthenticationToken, Is.EqualTo(targetDefault)); await RequireValue(target, timeout.Token);
     }
@@ -351,8 +387,11 @@ public sealed class ChannelSessionTests
         var clock = new HandshakeClock(); using var store = new UaMemoryHistoryStore();
         await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(1, 10), HistoryStoreTests.Value(2, 20));
         var probe = new HistoryProviderProbe(store, pauseFirstRead: true);
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, clock) {
-            HistoryStore = probe, HistoryOptions = new() { PageSize = 1, MaximumContinuationPoints = 1 } };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, clock)
+        {
+            HistoryStore = probe,
+            HistoryOptions = new() { PageSize = 1, MaximumContinuationPoints = 1 }
+        };
         AddValue(server);
         server.AddressSpace.AddNode(new(HistoryStoreTests.NodeId, NodeClass.Variable, new(1, "History"), new("History"), UaNodeIds.Int32,
             options: new() { AccessLevel = AccessLevelType.HistoryRead, Historizing = true }));
@@ -390,7 +429,8 @@ public sealed class ChannelSessionTests
         var resumeFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var clock = new HandshakeClock();
         await using var server = new UaServer(timeProvider: clock); AddValue(server);
-        InstallMethod(server, async (context, token) => {
+        InstallMethod(server, async (context, token) =>
+        {
             var index = context.InputArguments.Span[0].GetInt32();
             if (index == 0) { firstEntered.TrySetResult(); await resumeFirst.Task.WaitAsync(token); }
             else if (index == 1) secondEntered.TrySetResult();
@@ -459,12 +499,18 @@ public sealed class ChannelSessionTests
     public async Task SessionsCanActivateOutOfOrderAndCloseIndependentlyOnOneChannel(MessageSecurityMode mode)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)); using var fixture = new SecurityHandshakeFixture();
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock) {
-            Security = mode == MessageSecurityMode.None ? null : fixture.ServerOptions(mode) };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock)
+        {
+            Security = mode == MessageSecurityMode.None ? null : fixture.ServerOptions(mode)
+        };
         AddValue(server);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
-        await using var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock,
-            Security = mode == MessageSecurityMode.None ? null : fixture.ClientOptions(mode) };
+        await using var client = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
+            Security = mode == MessageSecurityMode.None ? null : fixture.ClientOptions(mode)
+        };
         await client.ConnectAsync(endpoint, timeout.Token);
         var first = await Create(client, timeout.Token); var second = await Create(client, timeout.Token);
         Assert.That(first.AuthenticationToken, Is.Not.EqualTo(second.AuthenticationToken));
@@ -485,18 +531,25 @@ public sealed class ChannelSessionTests
 
     /// <summary>创建经源生成服务发送独占应用证明输入，不暂时替换UaClient的默认Session。</summary>
     private static ValueTask<CreateSessionResponse> Create(UaClient client, CancellationToken token, uint maximumResponse = 0, double sessionTimeout = 60000)
-        => client.CreateSessionTransport().CreateSessionAsync(new() {
+        => client.CreateSessionTransport().CreateSessionAsync(new()
+        {
             ClientDescription = new() { ApplicationUri = client.ApplicationUri, ApplicationName = new("channel sessions"), ApplicationType = ApplicationType.Client },
-            EndpointUrl = client.Endpoint!.AbsoluteUri, ClientNonce = RandomNumberGenerator.GetBytes(UaBasic256Sha256Parameters.SessionNonceLength),
-            ClientCertificate = client.Security?.ApplicationCertificateChain.ToArray(), RequestedSessionTimeout = sessionTimeout, MaxResponseMessageSize = maximumResponse }, token);
+            EndpointUrl = client.Endpoint!.AbsoluteUri,
+            ClientNonce = RandomNumberGenerator.GetBytes(UaBasic256Sha256Parameters.SessionNonceLength),
+            ClientCertificate = client.Security?.ApplicationCertificateChain.ToArray(),
+            RequestedSessionTimeout = sessionTimeout,
+            MaxResponseMessageSize = maximumResponse
+        }, token);
 
     /// <summary>经典安全策略的应用签名精确绑定该Session创建响应，第二Session不能复用第一挑战。</summary>
     private static ValueTask<ActivateSessionResponse> Activate(IUaServiceTransport transport, CreateSessionResponse created,
         SecurityHandshakeFixture fixture, MessageSecurityMode mode, CancellationToken token)
-        => transport.ActivateSessionAsync(new() {
+        => transport.ActivateSessionAsync(new()
+        {
             ClientSignature = mode == MessageSecurityMode.None ? new() : UaRsaSecurityPolicies.Basic256Sha256.SignApplication(
                 fixture.ClientCertificate, created.ServerCertificate, created.ServerNonce),
-            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" }) }, token);
+            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" })
+        }, token);
 
     /// <summary>真实用户名令牌加密并绑定各自Session挑战，发送完成后清除独占加密正文。</summary>
     private static async ValueTask<ActivateSessionResponse> ActivateUser(IUaServiceTransport transport, CreateSessionResponse created,
@@ -508,9 +561,11 @@ public sealed class ChannelSessionTests
             new UserTokenPolicy { PolicyId = "username", SecurityPolicyUri = policy.Uri }, policy, key, created.ServerNonce!, MessageSecurityMode.SignAndEncrypt);
         try
         {
-            return await transport.ActivateSessionAsync(new() {
+            return await transport.ActivateSessionAsync(new()
+            {
                 ClientSignature = policy.SignApplication(fixture.ClientCertificate, created.ServerCertificate, created.ServerNonce),
-                UserIdentityToken = UaMessageEncoding.EncodeExtension(identity) }, token);
+                UserIdentityToken = UaMessageEncoding.EncodeExtension(identity)
+            }, token);
         }
         finally { identity.Password?.AsSpan().Clear(); }
     }
@@ -535,8 +590,11 @@ public sealed class ChannelSessionTests
                 new[] { new Argument { Name = "Result", DataType = UaNodeIds.BaseDataType, ValueRank = UaValueRanks.Scalar } }, handler)), InputId, OutputId);
 
     /// <summary>输入位置由测试屏障使用，源生成服务为每次调用创建独立请求头。</summary>
-    private static CallRequest Call(int index) => new() { MethodsToCall = new[] { new CallMethodRequest {
-        ObjectId = UaNodeIds.ObjectsFolder, MethodId = MethodId, InputArguments = new[] { UaVariant.FromInt32(index) } } } };
+    private static CallRequest Call(int index) => new()
+    {
+        MethodsToCall = new[] { new CallMethodRequest {
+        ObjectId = UaNodeIds.ObjectsFolder, MethodId = MethodId, InputArguments = new[] { UaVariant.FromInt32(index) } } }
+    };
 
     /// <summary>超额故障后重新执行正常方法，排除通道关闭或两条请求一起失败产生的假通过。</summary>
     private static async Task RequireValueFromMethod(IUaServiceTransport transport, CancellationToken token)
@@ -547,15 +605,22 @@ public sealed class ChannelSessionTests
     }
 
     /// <summary>Root的既有标准引用足以形成多页，测试无需新增不可达业务对象。</summary>
-    private static BrowseRequest Browse() => new() { RequestedMaxReferencesPerNode = 1, NodesToBrowse = new[] {
+    private static BrowseRequest Browse() => new()
+    {
+        RequestedMaxReferencesPerNode = 1,
+        NodesToBrowse = new[] {
         new BrowseDescription { NodeId = UaNodeIds.RootFolder, BrowseDirection = BrowseDirection.Forward,
-            ReferenceTypeId = UaNodeIds.Organizes, ResultMask = UaBrowseResultMasks.All } } };
+            ReferenceTypeId = UaNodeIds.Organizes, ResultMask = UaBrowseResultMasks.All } }
+    };
 
     /// <summary>每页只读一条历史记录，续点的所有权与数据内容分别断言。</summary>
-    private static HistoryReadRequest History(byte[]? continuation = null) => new() {
+    private static HistoryReadRequest History(byte[]? continuation = null) => new()
+    {
         HistoryReadDetails = UaMessageEncoding.EncodeExtension(HistoryStoreTests.Range(0, 4)),
-        TimestampsToReturn = TimestampsToReturn.Both, NodesToRead = new[] { new HistoryReadValueId {
-            NodeId = HistoryStoreTests.NodeId, ContinuationPoint = continuation } } };
+        TimestampsToReturn = TimestampsToReturn.Both,
+        NodesToRead = new[] { new HistoryReadValueId {
+            NodeId = HistoryStoreTests.NodeId, ContinuationPoint = continuation } }
+    };
 
     /// <summary>错误状态和空正文不能伪装成合法历史页，精确核对该页唯一值。</summary>
     private static void RequireHistoryValue(HistoryReadResult result, int value)
@@ -568,11 +633,19 @@ public sealed class ChannelSessionTests
     /// <summary>每个Session建立不同客户端句柄，通知解码可证明Publish没有偷取另一Session的待发数据。</summary>
     private static async Task<uint> Subscribe(IUaServiceTransport transport, uint handle, CancellationToken token)
     {
-        var subscription = await transport.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 10, RequestedLifetimeCount = 1000,
-            RequestedMaxKeepAliveCount = 10, PublishingEnabled = true }, token);
-        var monitored = await transport.CreateMonitoredItemsAsync(new() { SubscriptionId = subscription.SubscriptionId,
+        var subscription = await transport.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 10,
+            RequestedLifetimeCount = 1000,
+            RequestedMaxKeepAliveCount = 10,
+            PublishingEnabled = true
+        }, token);
+        var monitored = await transport.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = subscription.SubscriptionId,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value },
-                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { ClientHandle = handle, SamplingInterval = 0, QueueSize = 4, DiscardOldest = true } } } }, token);
+                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { ClientHandle = handle, SamplingInterval = 0, QueueSize = 4, DiscardOldest = true } } }
+        }, token);
         Assert.That(monitored.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good)); return subscription.SubscriptionId;
     }
 

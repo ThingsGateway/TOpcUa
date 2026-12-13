@@ -26,7 +26,10 @@ internal static class SampleSessionRecovery
         var token = first.AuthenticationToken;
         var subscription = await first.CreateSubscriptionAsync(new CreateSubscriptionRequest
         {
-            RequestedPublishingInterval = 20, RequestedLifetimeCount = 1000, RequestedMaxKeepAliveCount = 10, PublishingEnabled = true
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 1000,
+            RequestedMaxKeepAliveCount = 10,
+            PublishingEnabled = true
         }, cancellationToken);
         var item = await first.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
@@ -48,23 +51,32 @@ internal static class SampleSessionRecovery
         await second.RecoverSessionAsync(recovery, cancellationToken);
         if (second.AuthenticationToken != token)
             throw new InvalidOperationException("Recovery created a different logical session.");
-        var replay = await second.RepublishAsync(new RepublishRequest { SubscriptionId = subscription.SubscriptionId,
-            RetransmitSequenceNumber = initial.NotificationMessage.SequenceNumber }, cancellationToken);
+        var replay = await second.RepublishAsync(new RepublishRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            RetransmitSequenceNumber = initial.NotificationMessage.SequenceNumber
+        }, cancellationToken);
         if (replay.NotificationMessage.SequenceNumber != initial.NotificationMessage.SequenceNumber
             || !replay.NotificationMessage.NotificationData!.Single().Body!.AsSpan()
                 .SequenceEqual(initial.NotificationMessage.NotificationData!.Single().Body))
             throw new InvalidOperationException("Recovery did not preserve the original notification.");
-        var written = await second.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue
+        var written = await second.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue
         {
             NodeId = SampleModel.SetpointId, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromDouble(45.5))
-        } } }, cancellationToken);
+        } }
+        }, cancellationToken);
         if (written.Results?.Single() != UaStatusCodes.Good)
             throw new InvalidOperationException("The recovered session could not write Setpoint.");
         await using var third = await second.ReconnectAsync(cancellationToken);
-        var read = await third.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
+        var read = await third.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
         {
             NodeId = SampleModel.SetpointId, AttributeId = UaAttributeIds.Value
-        } } }, cancellationToken);
+        } }
+        }, cancellationToken);
         var value = read.Results?.Single();
         if (third.AuthenticationToken != token || value?.StatusCode != UaStatusCodes.Good
             || value.Value.Value?.Type != UaBuiltInType.Double || value.Value.Value.Value.GetDouble() != 45.5)

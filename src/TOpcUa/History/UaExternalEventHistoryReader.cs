@@ -57,7 +57,9 @@ internal sealed class UaExternalEventHistoryReader : IUaHistoryReader
             throw new UaException(UaStatusCodes.BadHistoryOperationUnsupported, "The external event stream does not support field sorting.");
         UaMemoryHistoryStore.ValidateRaw(new ReadRawModifiedDetails
         {
-            StartTime = details.StartTime, EndTime = details.EndTime, NumValuesPerNode = details.NumValuesPerNode
+            StartTime = details.StartTime,
+            EndTime = details.EndTime,
+            NumValuesPerNode = details.NumValuesPerNode
         });
         if (details.StartTime.Kind == DateTimeKind.Local || details.EndTime.Kind == DateTimeKind.Local)
             throw new UaException(UaStatusCodes.BadInvalidTimestamp, "Event history bounds must be UTC timestamps.");
@@ -143,8 +145,12 @@ internal sealed class UaExternalEventHistoryReader : IUaHistoryReader
                     if (changes != null)
                     {
                         var change = _page.ModificationInfos![_offset];
-                        changes.Add(new ModificationInfo { ModificationTime = change.ModificationTime,
-                            UserName = change.UserName, UpdateType = change.UpdateType });
+                        changes.Add(new ModificationInfo
+                        {
+                            ModificationTime = change.ModificationTime,
+                            UserName = change.UserName,
+                            UpdateType = change.UpdateType
+                        });
                     }
                 }
             cancellationToken.ThrowIfCancellationRequested();

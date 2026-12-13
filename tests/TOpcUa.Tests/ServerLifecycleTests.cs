@@ -31,8 +31,11 @@ public sealed class ServerLifecycleTests
         var advertised = await client.GetEndpointsAsync(new(), timeout.Token);
         Assert.That(advertised.Endpoints!.Single().EndpointUrl, Is.EqualTo(endpoint));
         await client.OpenSessionAsync(timeout.Token);
-        var read = await client.ReadAsync(new() { NodesToRead = new[] { new ReadValueId {
-            NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var read = await client.ReadAsync(new()
+        {
+            NodesToRead = new[] { new ReadValueId {
+            NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         var value = read.Results!.Single();
         Assert.That(value.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(value.Value!.Value.GetInt32(), Is.EqualTo((int)ServerState.Running));

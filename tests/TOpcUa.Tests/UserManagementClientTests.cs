@@ -170,12 +170,18 @@ public sealed class UserManagementClientTests
         => new(new UaTypeDiscoveryTransport(async (request, token) =>
         {
             var space = server.AddressSpace;
-            IUaServiceResponse response = request switch {
+            IUaServiceResponse response = request switch
+            {
                 TranslateBrowsePathsToNodeIdsRequest paths => new TranslateBrowsePathsToNodeIdsResponse { ResponseHeader = new(), Results = paths.BrowsePaths!.Select(space.Translate).ToArray() },
-                ReadRequest read => new ReadResponse { ResponseHeader = new(), Results = read.NodesToRead!.Select(item => space.TryGetNode(item.NodeId, out var node)
-                    ? node!.Read(item.AttributeId) : new UaDataValue(default, UaStatusCodes.BadNodeIdUnknown)).ToArray() },
+                ReadRequest read => new ReadResponse
+                {
+                    ResponseHeader = new(),
+                    Results = read.NodesToRead!.Select(item => space.TryGetNode(item.NodeId, out var node)
+                    ? node!.Read(item.AttributeId) : new UaDataValue(default, UaStatusCodes.BadNodeIdUnknown)).ToArray()
+                },
                 CallRequest call => new CallResponse { ResponseHeader = new(), Results = new[] { await space.CallAsync(call.MethodsToCall![0], token) } },
-                _ => throw new InvalidOperationException("Unexpected user management client request.") };
+                _ => throw new InvalidOperationException("Unexpected user management client request.")
+            };
             return transform(request, response);
         }));
 }

@@ -33,12 +33,24 @@ public sealed class AlarmDerivedTypeTests
         foreach (var classification in classes)
         {
             var name = "diagnostic-" + classification;
-            var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new(name, 1), Name = name, EventType = type,
-                ConditionClassId = classification, ConditionClassName = new UaLocalizedText("diagnostic category") });
+            var condition = server.Conditions.Create(new UaConditionOptions
+            {
+                NodeId = new(name, 1),
+                Name = name,
+                EventType = type,
+                ConditionClassId = classification,
+                ConditionClassName = new UaLocalizedText("diagnostic category")
+            });
             var active = condition.SetActive(true);
-            var plan = new UaEventFilterPlan(new EventFilter { SelectClauses = new[] { Field("ConditionClassId"), Field("ConditionClassName"), Field("ActiveState", "Id") },
-                WhereClause = new ContentFilter { Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.OfType,
-                    FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, type) }) } } } } }, server.AddressSpace);
+            var plan = new UaEventFilterPlan(new EventFilter
+            {
+                SelectClauses = new[] { Field("ConditionClassId"), Field("ConditionClassName"), Field("ActiveState", "Id") },
+                WhereClause = new ContentFilter
+                {
+                    Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.OfType,
+                    FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, type) }) } } }
+                }
+            }, server.AddressSpace);
             Assert.That(plan.Status, Is.EqualTo(UaStatusCodes.Good));
             Assert.That(plan.Matches(active.Event), Is.True);
             var selected = plan.Select(active.Event);
@@ -57,9 +69,14 @@ public sealed class AlarmDerivedTypeTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         await using var server = new UaServer();
-        var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("audio-tcp", 1), Name = "audio-tcp",
-            OnDelay = TimeSpan.FromMilliseconds(1250), OffDelay = TimeSpan.FromMilliseconds(2500),
-            AudibleSound = new UaAlarmSound { Data = new byte[] { 1, 3, 5 }, ListId = "alerts", AgencyId = "plant", VersionId = "v1" } });
+        var condition = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("audio-tcp", 1),
+            Name = "audio-tcp",
+            OnDelay = TimeSpan.FromMilliseconds(1250),
+            OffDelay = TimeSpan.FromMilliseconds(2500),
+            AudibleSound = new UaAlarmSound { Data = new byte[] { 1, 3, 5 }, ListId = "alerts", AgencyId = "plant", VersionId = "v1" }
+        });
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient();
@@ -68,8 +85,11 @@ public sealed class AlarmDerivedTypeTests
         Assert.That(condition.SetActive(true).Active, Is.True);
         var paths = new[] { new[] { "AudibleSound" }, new[] { "AudibleSound", "ListId" }, new[] { "AudibleSound", "AgencyId" },
             new[] { "AudibleSound", "VersionId" }, new[] { "OnDelay" }, new[] { "OffDelay" }, new[] { "ActiveState", "Id" } };
-        var response = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = paths.Select(path => new ReadValueId { NodeId = AlarmTypeTestModel.Resolve(server, condition.NodeId, path), AttributeId = UaAttributeIds.Value }).ToArray() }, timeout.Token);
+        var response = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = paths.Select(path => new ReadValueId { NodeId = AlarmTypeTestModel.Resolve(server, condition.NodeId, path), AttributeId = UaAttributeIds.Value }).ToArray()
+        }, timeout.Token);
         var values = response.Results!;
         Assert.That(values.Select(value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         Assert.That(values[0].Value!.Value.Type, Is.EqualTo(UaBuiltInType.ByteString));
@@ -89,8 +109,13 @@ public sealed class AlarmDerivedTypeTests
     public async Task InvalidDelayConfigurationDoesNotInstallAnInstance(bool off, int days)
     {
         await using var server = new UaServer();
-        var options = new UaConditionOptions { NodeId = new("delay-invalid", 1), Name = "delay-invalid", OnDelay = off ? TimeSpan.Zero : TimeSpan.FromDays(days),
-            OffDelay = off ? TimeSpan.FromDays(days) : TimeSpan.Zero };
+        var options = new UaConditionOptions
+        {
+            NodeId = new("delay-invalid", 1),
+            Name = "delay-invalid",
+            OnDelay = off ? TimeSpan.Zero : TimeSpan.FromDays(days),
+            OffDelay = off ? TimeSpan.FromDays(days) : TimeSpan.Zero
+        };
         Assert.Throws<ArgumentOutOfRangeException>(() => server.Conditions.Create(options));
         Assert.That(server.AddressSpace.TryGetNode(options.NodeId, out _), Is.False);
         var condition = server.Conditions.Create(options with { OnDelay = TimeSpan.FromDays(365), OffDelay = TimeSpan.Zero });
@@ -99,6 +124,10 @@ public sealed class AlarmDerivedTypeTests
     }
 
     /// <summary>条件标准字段保持各自的完整限定路径，嵌套Id不能被根字段替代。</summary>
-    private static SimpleAttributeOperand Field(params string[] path) => new() { TypeDefinitionId = UaNodeIds.AlarmConditionType,
-        AttributeId = UaAttributeIds.Value, BrowsePath = path.Select(name => new UaQualifiedName(0, name)).ToArray() };
+    private static SimpleAttributeOperand Field(params string[] path) => new()
+    {
+        TypeDefinitionId = UaNodeIds.AlarmConditionType,
+        AttributeId = UaAttributeIds.Value,
+        BrowsePath = path.Select(name => new UaQualifiedName(0, name)).ToArray()
+    };
 }

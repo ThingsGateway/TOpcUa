@@ -71,8 +71,11 @@ public sealed class EventNotifierMetadataTests
         for (var bit = 1; bit <= byte.MaxValue; bit <<= 1)
         {
             if (((EventNotifierType)bit & allowed) != 0) continue;
-            Assert.That(space.UpdateMetadata(node, new() { DisplayName = new("Rejected"),
-                EventNotifier = allowed | (EventNotifierType)bit }), Is.EqualTo(UaStatusCodes.BadOutOfRange));
+            Assert.That(space.UpdateMetadata(node, new()
+            {
+                DisplayName = new("Rejected"),
+                EventNotifier = allowed | (EventNotifierType)bit
+            }), Is.EqualTo(UaStatusCodes.BadOutOfRange));
             Assert.That(node.DisplayName, Is.EqualTo(new UaLocalizedText("Original")));
             Assert.That(node.EventNotifier, Is.EqualTo(EventNotifierType.SubscribeToEvents));
             Assert.That(space.ModelVersion, Is.EqualTo(version));
@@ -130,31 +133,54 @@ public sealed class EventNotifierMetadataTests
         var clock = new HandshakeClock();
         using var store = new UaMemoryHistoryStore();
         var probe = new HistoryProviderProbe(store);
-        await using var server = new UaServer(timeProvider: clock) { HistoryStore = probe,
-            HistoryOptions = new UaHistoryOptions { PageSize = 1 } };
+        await using var server = new UaServer(timeProvider: clock)
+        {
+            HistoryStore = probe,
+            HistoryOptions = new UaHistoryOptions { PageSize = 1 }
+        };
         Assert.That(server.AddressSpace.TryGetNode(UaNodeIds.Server, out var node), Is.True);
         Assert.That(node!.EventNotifier, Is.EqualTo(EventNotifierType.SubscribeToEvents));
         var rows = new[] { HistoryEventTests.Row(1, 1, 100, "first"), HistoryEventTests.Row(2, 2, 200, "second") };
         foreach (var row in rows) row.EventFields![4] = new(UaBuiltInType.NodeId, UaNodeIds.Server);
-        Assert.That((await store.UpdateEventsAsync(new() { NodeId = UaNodeIds.Server, PerformInsertReplace = PerformUpdateType.Insert,
-            Filter = HistoryEventTests.Filter(), EventData = rows }, HistoryStoreTests.Context, server.AddressSpace, timeout.Token)).OperationResults,
+        Assert.That((await store.UpdateEventsAsync(new()
+        {
+            NodeId = UaNodeIds.Server,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            Filter = HistoryEventTests.Filter(),
+            EventData = rows
+        }, HistoryStoreTests.Context, server.AddressSpace, timeout.Token)).OperationResults,
             Is.All.EqualTo(UaStatusCodes.GoodEntryInserted));
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var subscription = (await client.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 100, RequestedLifetimeCount = 300, PublishingEnabled = true }, timeout.Token)).SubscriptionId;
-        var filter = new EventFilter { SelectClauses = new[] { HistoryEventTests.Field("Message") },
-            WhereClause = new() { Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.Equals,
+        var subscription = (await client.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 100,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
+        }, timeout.Token)).SubscriptionId;
+        var filter = new EventFilter
+        {
+            SelectClauses = new[] { HistoryEventTests.Field("Message") },
+            WhereClause = new()
+            {
+                Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.Equals,
                 FilterOperands = new[] { UaMessageEncoding.EncodeExtension(HistoryEventTests.Field("EventType")),
-                    UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new(UaBuiltInType.NodeId, UaNodeIds.BaseEventType) }) } } } } };
-        var created = await client.CreateMonitoredItemsAsync(new() { SubscriptionId = subscription,
-            TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = new[] { new MonitoredItemCreateRequest {
+                    UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new(UaBuiltInType.NodeId, UaNodeIds.BaseEventType) }) } } }
+            }
+        };
+        var created = await client.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest {
                 ItemToMonitor = new() { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { ClientHandle = EventHandle,
-                    QueueSize = 4, DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) } } } }, timeout.Token);
+                    QueueSize = 4, DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) } } }
+        }, timeout.Token);
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         await PublishEvent(server, client, clock, "before", timeout.Token);
         Assert.That((await ReadHistory(client, timeout.Token)).StatusCode, Is.EqualTo(UaStatusCodes.BadHistoryOperationUnsupported));
@@ -163,11 +189,17 @@ public sealed class EventNotifierMetadataTests
         Assert.That(server.AddressSpace.UpdateMetadata(node, new() { EventNotifier = supported }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(server.AddressSpace.TryGetNode(UaNodeIds.Server, out var current), Is.True);
         Assert.That(current, Is.SameAs(node));
-        var read = await client.ReadAsync(new() { NodesToRead = new[] { new ReadValueId {
-            NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier } } }, timeout.Token);
+        var read = await client.ReadAsync(new()
+        {
+            NodesToRead = new[] { new ReadValueId {
+            NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier } }
+        }, timeout.Token);
         Assert.That(read.Results!.Single().Value!.Value.GetByte(), Is.EqualTo((byte)supported));
-        var attempted = await client.WriteAsync(new() { NodesToWrite = new[] { new WriteValue {
-            NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier, Value = new(UaVariant.FromByte(0)) } } }, timeout.Token);
+        var attempted = await client.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue {
+            NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier, Value = new(UaVariant.FromByte(0)) } }
+        }, timeout.Token);
         Assert.That(attempted.Results, Is.EqualTo(new[] { UaStatusCodes.BadNotWritable }));
         Assert.That(node.EventNotifier, Is.EqualTo(supported));
         var first = await ReadHistory(client, timeout.Token);
@@ -189,8 +221,12 @@ public sealed class EventNotifierMetadataTests
         Assert.That(last.ContinuationPoint, Is.Null.Or.Empty);
         Assert.That(probe.Released, Is.EqualTo(2));
         await PublishEvent(server, client, clock, "after", timeout.Token);
-        var mode = await client.SetMonitoringModeAsync(new() { SubscriptionId = subscription, MonitoringMode = MonitoringMode.Reporting,
-            MonitoredItemIds = new[] { created.Results!.Single().MonitoredItemId } }, timeout.Token);
+        var mode = await client.SetMonitoringModeAsync(new()
+        {
+            SubscriptionId = subscription,
+            MonitoringMode = MonitoringMode.Reporting,
+            MonitoredItemIds = new[] { created.Results!.Single().MonitoredItemId }
+        }, timeout.Token);
         Assert.That(mode.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
     }
 
@@ -210,7 +246,11 @@ public sealed class EventNotifierMetadataTests
 
     /// <summary>初次读取与继续读取均通过标准历史服务，便于验证运行时能力变化对既有Token生效。</summary>
     private static async Task<HistoryReadResult> ReadHistory(UaClient client, CancellationToken cancellationToken, byte[]? continuation = null)
-        => (await client.HistoryReadAsync(new() { HistoryReadDetails = UaMessageEncoding.EncodeExtension(HistoryEventTests.Details()),
-            TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = new[] { new HistoryReadValueId {
-                NodeId = UaNodeIds.Server, ContinuationPoint = continuation } } }, cancellationToken)).Results!.Single();
+        => (await client.HistoryReadAsync(new()
+        {
+            HistoryReadDetails = UaMessageEncoding.EncodeExtension(HistoryEventTests.Details()),
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new HistoryReadValueId {
+                NodeId = UaNodeIds.Server, ContinuationPoint = continuation } }
+        }, cancellationToken)).Results!.Single();
 }

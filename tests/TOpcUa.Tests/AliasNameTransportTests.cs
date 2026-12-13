@@ -35,12 +35,18 @@ public sealed class AliasNameTransportTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token); await client.OpenSessionAsync(timeout.Token);
         var aliases = new UaAliasNamesClient(client);
-        var browse = await client.BrowseAsync(new() { NodesToBrowse = new[] { new BrowseDescription { NodeId = Category,
-            ReferenceTypeId = UaNodeIds.HasComponent, BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All } } }, timeout.Token);
+        var browse = await client.BrowseAsync(new()
+        {
+            NodesToBrowse = new[] { new BrowseDescription { NodeId = Category,
+            ReferenceTypeId = UaNodeIds.HasComponent, BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All } }
+        }, timeout.Token);
         Assert.That(browse.Results!.Single().References!.Select(item => item.BrowseName.Name),
             Is.EquivalentTo(new[] { "FindAlias", "FindAliasVerbose", "AddAliasesToCategory", "DeleteAliasesFromCategory" }));
-        var signature = await client.ReadAsync(new() { NodesToRead = new[] { new ReadValueId {
-            NodeId = UaNodeIds.AliasNameCategoryTypeAddAliasesToCategoryInputArguments, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var signature = await client.ReadAsync(new()
+        {
+            NodesToRead = new[] { new ReadValueId {
+            NodeId = UaNodeIds.AliasNameCategoryTypeAddAliasesToCategoryInputArguments, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         var arguments = (UaExtensionObject[])signature.Results!.Single().Value!.Value.Value!;
         Assert.That(arguments.Select(item => (Argument)UaMessageEncoding.DecodeExtension(item)!).Select(item => (item.Name, item.DataType, item.ValueRank)), Is.EqualTo(new[] {
             ("AliasNames", UaNodeIds.String, UaValueRanks.OneDimension), ("TargetNodes", UaNodeIds.ExpandedNodeId, UaValueRanks.OneDimension),
@@ -55,13 +61,16 @@ public sealed class AliasNameTransportTests
         var verbose = await aliases.FindAliasVerboseAsync(Category, "%", UaNodeIds.AliasFor, timeout.Token);
         Assert.That(verbose.Single().AliasNameCategoryId, Is.EqualTo(Category));
         Assert.That(verbose[0].ReferencedNodes, Is.EqualTo(new[] { target })); Assert.That(verbose[0].ServerUris, Is.EqualTo(new[] { "" }));
-        var invalid = await client.CallAsync(new() { MethodsToCall = new[] {
+        var invalid = await client.CallAsync(new()
+        {
+            MethodsToCall = new[] {
             new CallMethodRequest { ObjectId = Category, MethodId = UaNodeIds.AliasNameCategoryTypeFindAlias },
             new CallMethodRequest { ObjectId = Category, MethodId = UaNodeIds.AliasNameCategoryTypeFindAlias,
                 InputArguments = new[] { UaVariant.FromInt32(1), new UaVariant(UaBuiltInType.NodeId, UaNodeIds.AliasFor) } },
             new CallMethodRequest { ObjectId = UaNodeIds.AliasNameCategoryType, MethodId = UaNodeIds.AliasNameCategoryTypeFindAlias,
                 InputArguments = new[] { new UaVariant(UaBuiltInType.String, "%"), new UaVariant(UaBuiltInType.NodeId, UaNodeIds.AliasFor) } }
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(invalid.Results!.Select(item => item.StatusCode), Is.EqualTo(new[] {
             UaStatusCodes.BadArgumentsMissing, UaStatusCodes.BadInvalidArgument, UaStatusCodes.BadNotExecutable }));
         Assert.That(invalid.Results![1].InputArgumentResults, Is.EqualTo(new[] { UaStatusCodes.BadTypeMismatch, UaStatusCodes.Good }));
@@ -87,8 +96,11 @@ public sealed class AliasNameTransportTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)); using var fixture = new SecurityHandshakeFixture();
         var roles = new[] { UaNodeIds.WellKnownRoleSecurityAdmin };
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock) { Security = fixture.ServerOptions(mode),
-            Authorization = new UaAuthorizationOptions { ResolveRoles = _ => Volatile.Read(ref roles) } };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock)
+        {
+            Security = fixture.ServerOptions(mode),
+            Authorization = new UaAuthorizationOptions { ResolveRoles = _ => Volatile.Read(ref roles) }
+        };
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock, Security = fixture.ClientOptions(mode) };
         await client.ConnectAsync(endpoint, timeout.Token); await client.OpenSessionAsync(timeout.Token);

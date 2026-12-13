@@ -71,12 +71,18 @@ public sealed class ModelChangeTransportTests
             Assert.That(changes.Select(item => (ModelChangeStructureVerbMask)item.Verb), Is.EqualTo(new[]
                 { ModelChangeStructureVerbMask.NodeDeleted, ModelChangeStructureVerbMask.NodeAdded }));
         }
-        var replay = await client.RepublishAsync(new RepublishRequest { SubscriptionId = subscription,
-            RetransmitSequenceNumber = published.NotificationMessage.SequenceNumber }, timeout.Token);
+        var replay = await client.RepublishAsync(new RepublishRequest
+        {
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = published.NotificationMessage.SequenceNumber
+        }, timeout.Token);
         Assert.That(replay.NotificationMessage.NotificationData!.Single().Body,
             Is.EqualTo(published.NotificationMessage.NotificationData!.Single().Body));
-        var read = await client.ReadAsync(new ReadRequest { NodesToRead = new[]
-            { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[]
+            { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(read.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(read.Results!.Single().Value!.Value.GetInt32(), Is.EqualTo(9));
         Assert.That(server.AddressSpace.ModelVersion, Is.EqualTo(baselineVersion + 2));
@@ -226,13 +232,22 @@ public sealed class ModelChangeTransportTests
         server.AddressSpace.AddReference(UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, ValueId);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, budget.Token);
-        await using var original = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri,
-            TimeProvider = clock, Security = identity.ClientOptions(mode) };
+        await using var original = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = clock,
+            Security = identity.ClientOptions(mode)
+        };
         await original.ConnectAsync(endpoint, budget.Token);
         await original.OpenSessionAsync(budget.Token);
         var firstStream = new UaPublishStream(original.CaptureSession());
-        var group = await firstStream.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 100, RequestedLifetimeCount = 300, PublishingEnabled = true },
+        var group = await firstStream.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 100,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
+        },
             [ModelEventItem()], cancellationToken: budget.Token);
         using var firstLoader = new UaComplexTypeLoader(firstStream.Transport);
         firstStream.WatchModelChanges(group.SubscriptionId, ModelHandle, firstLoader);
@@ -264,9 +279,12 @@ public sealed class ModelChangeTransportTests
     private static MonitoredItemCreateRequest ModelEventItem() => new()
     {
         ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
-        MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters
+        MonitoringMode = MonitoringMode.Reporting,
+        RequestedParameters = new MonitoringParameters
         {
-            ClientHandle = ModelHandle, QueueSize = 8, DiscardOldest = true,
+            ClientHandle = ModelHandle,
+            QueueSize = 8,
+            DiscardOldest = true,
             Filter = UaMessageEncoding.EncodeExtension(UaPublishStream.CreateModelChangeFilter(includeChanges: true))
         }
     };
@@ -278,12 +296,15 @@ public sealed class ModelChangeTransportTests
     {
         var subscription = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
         {
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 100,
-            RequestedLifetimeCount = 300, PublishingEnabled = true
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 100,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
         }, cancellationToken)).SubscriptionId;
         var response = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription, ItemsToCreate = [ModelEventItem()]
+            SubscriptionId = subscription,
+            ItemsToCreate = [ModelEventItem()]
         }, cancellationToken);
         Assert.That(response.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var filter = (EventFilterResult)UaMessageEncoding.DecodeExtension(response.Results!.Single().FilterResult)!;
@@ -313,7 +334,8 @@ public sealed class ModelChangeTransportTests
     private static UaNode Model(UaNodeId fieldType) => new(TypeId, NodeClass.DataType, new UaQualifiedName(1, "ChangingType"),
         default, dataTypeDefinition: new StructureDefinition
         {
-            BaseDataType = UaNodeIds.Structure, DefaultEncodingId = EncodingId,
+            BaseDataType = UaNodeIds.Structure,
+            DefaultEncodingId = EncodingId,
             Fields = new[] { new StructureField { Name = "Number", DataType = fieldType, ValueRank = UaValueRanks.Scalar } }
         });
 }

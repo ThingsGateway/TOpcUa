@@ -41,8 +41,11 @@ internal sealed class HttpsSessionProbe(HttpsServerFixture fixture)
             var rewritten = Rewrite(request, decoded);
             if (ReferenceEquals(decoded, rewritten)) return response;
             response.Dispose();
-            return new(HttpStatusCode.OK) { RequestMessage = message,
-                Content = new ByteArrayContent(UaMessageEncoding.EncodeMessage(rewritten)) { Headers = { ContentType = new(UaHttpsServerTransport.ContentType) } } };
+            return new(HttpStatusCode.OK)
+            {
+                RequestMessage = message,
+                Content = new ByteArrayContent(UaMessageEncoding.EncodeMessage(rewritten)) { Headers = { ContentType = new(UaHttpsServerTransport.ContentType) } }
+            };
         }
         catch
         {

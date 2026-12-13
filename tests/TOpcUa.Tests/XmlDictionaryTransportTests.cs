@@ -182,8 +182,12 @@ public sealed class XmlDictionaryTransportTests
         server.AddressSpace.AddNode(new UaNode(parentId, NodeClass.DataType, new UaQualifiedName(1, "AbstractBase"), new UaLocalizedText("AbstractBase"),
             dataTypeDefinition: new StructureDefinition { BaseDataType = UaNodeIds.Structure, Fields = fields }, options: new UaNodeOptions { IsAbstract = true }));
         server.AddressSpace.AddNode(new UaNode(Packet, NodeClass.DataType, new UaQualifiedName(1, "Packet"), new UaLocalizedText("Packet"),
-            dataTypeDefinition: new StructureDefinition { BaseDataType = parentId, DefaultEncodingId = Binary,
-                Fields = fields.Concat(new[] { new StructureField { Name = "Total", DataType = UaNodeIds.UInt64, ValueRank = UaValueRanks.Scalar } }).ToArray() }));
+            dataTypeDefinition: new StructureDefinition
+            {
+                BaseDataType = parentId,
+                DefaultEncodingId = Binary,
+                Fields = fields.Concat(new[] { new StructureField { Name = "Total", DataType = UaNodeIds.UInt64, ValueRank = UaValueRanks.Scalar } }).ToArray()
+            }));
         server.AddressSpace.AddReference(UaNodeIds.Structure, UaNodeIds.HasSubtype, parentId);
         server.AddressSpace.AddReference(parentId, UaNodeIds.HasSubtype, Packet);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
@@ -219,8 +223,12 @@ public sealed class XmlDictionaryTransportTests
         var space = server.AddressSpace;
         space.AddNode(new UaNode(UaNodeIds.XmlSchemaTypeSystem, NodeClass.Object, new UaQualifiedName(0, "XML Schema"), new UaLocalizedText("XML Schema")));
         space.AddNode(new UaNode(Packet, NodeClass.DataType, new UaQualifiedName(1, "Packet"), new UaLocalizedText("Packet"),
-            dataTypeDefinition: new StructureDefinition { DefaultEncodingId = Binary, BaseDataType = UaNodeIds.Structure,
-                Fields = new[] { new StructureField { Name = "Counter", DataType = UaNodeIds.UInt32, ValueRank = UaValueRanks.Scalar } } }));
+            dataTypeDefinition: new StructureDefinition
+            {
+                DefaultEncodingId = Binary,
+                BaseDataType = UaNodeIds.Structure,
+                Fields = new[] { new StructureField { Name = "Counter", DataType = UaNodeIds.UInt32, ValueRank = UaValueRanks.Scalar } }
+            }));
         space.AddReference(UaNodeIds.Structure, UaNodeIds.HasSubtype, Packet);
         space.AddNode(new UaNode(Binary, NodeClass.Object, new UaQualifiedName(0, UaXmlNames.DefaultBinary), new UaLocalizedText("Binary")));
         space.AddNode(new UaNode(Xml, NodeClass.Object, new UaQualifiedName(0, UaXmlNames.DefaultXml), new UaLocalizedText("XML")));

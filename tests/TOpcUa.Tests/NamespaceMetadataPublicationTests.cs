@@ -22,8 +22,14 @@ public sealed class NamespaceMetadataPublicationTests
     public async Task StartupPublishesApplicationCodeAndNodeSetNamespacesBeforeTheFirstSession()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        await using var server = new UaServer("urn:metadata:application") { Information = new() {
-            SoftwareVersion = "9.8.7", BuildDate = new(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc) } };
+        await using var server = new UaServer("urn:metadata:application")
+        {
+            Information = new()
+            {
+                SoftwareVersion = "9.8.7",
+                BuildDate = new(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc)
+            }
+        };
         server.AddressSpace.RegisterNamespace(CodeUri);
         server.AddressSpace.InstallNodeSets(new[] { Model("2.4.6") });
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
@@ -164,7 +170,9 @@ public sealed class NamespaceMetadataPublicationTests
         await using var server = new UaServer(); var space = server.AddressSpace; space.RegisterNamespace(ModelUri);
         var root = Imported(space, "Imported", ModelUri); var uri = NamespaceMetadataTests.Field(space, root.NodeId, "NamespaceUri");
         using var cancellation = new CancellationTokenSource(); var change = true;
-        var dynamic = new UaNode(uri.NodeId, NodeClass.Variable, uri.BrowseName, default, UaNodeIds.String, options: new() { ValueReader = () =>
+        var dynamic = new UaNode(uri.NodeId, NodeClass.Variable, uri.BrowseName, default, UaNodeIds.String, options: new()
+        {
+            ValueReader = () =>
         {
             if (change)
             {
@@ -173,7 +181,8 @@ public sealed class NamespaceMetadataPublicationTests
                 else space.ApplyUpdate(new(addedNodes: new[] { new UaNode(new("Concurrent", 1), NodeClass.Object, new(1, "Concurrent"), default) }));
             }
             return new(new(UaBuiltInType.String, ModelUri));
-        } });
+        }
+        });
         space.ApplyUpdate(new(new[] { dynamic }, new[] { uri.NodeId }, new[] { new UaModelReference(root.NodeId, UaNodeIds.HasProperty, dynamic.NodeId) }));
         if (fault == "cancelled") Assert.Throws<OperationCanceledException>(() => server.NamespaceMetadata.PublishRegisteredNamespaces(cancellation.Token));
         else Assert.That(Assert.Throws<UaException>(() => server.NamespaceMetadata.PublishRegisteredNamespaces())!.StatusCode, Is.EqualTo(UaStatusCodes.BadInvalidState));
@@ -207,7 +216,12 @@ public sealed class NamespaceMetadataPublicationTests
     }
 
     /// <summary>目录的对象级实际结果用于核对原子发布，不以内部注册数量替代可见图。</summary>
-    private static ReferenceDescription[] Directory(UaAddressSpace space) => space.Browse(new() { NodeId = UaNodeIds.ServerNamespaces,
-        ReferenceTypeId = UaNodeIds.HasComponent, BrowseDirection = BrowseDirection.Forward, NodeClassMask = (uint)NodeClass.Object,
-        ResultMask = UaBrowseResultMasks.All });
+    private static ReferenceDescription[] Directory(UaAddressSpace space) => space.Browse(new()
+    {
+        NodeId = UaNodeIds.ServerNamespaces,
+        ReferenceTypeId = UaNodeIds.HasComponent,
+        BrowseDirection = BrowseDirection.Forward,
+        NodeClassMask = (uint)NodeClass.Object,
+        ResultMask = UaBrowseResultMasks.All
+    });
 }

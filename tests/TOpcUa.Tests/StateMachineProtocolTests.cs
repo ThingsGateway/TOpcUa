@@ -28,39 +28,64 @@ public sealed class StateMachineProtocolTests
         await using var client = new UaClient { TimeProvider = clock };
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 10,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, timeout.Token);
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 10,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, timeout.Token);
         Assert.That(subscription.ResponseHeader!.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         var stateId = StateMachineTestModel.Resolve(server, machine.NodeId, new UaQualifiedName(0, "CurrentState"), new UaQualifiedName(0, "Id")).NodeId;
-        var filter = new EventFilter { SelectClauses = new[] { Field("SourceNode"),
+        var filter = new EventFilter
+        {
+            SelectClauses = new[] { Field("SourceNode"),
             Field("FromState"), Field("FromState", "Id"), Field("FromState", "Name"), Field("FromState", "Number"), Field("FromState", "EffectiveDisplayName"),
             Field("ToState"), Field("ToState", "Id"), Field("ToState", "Name"), Field("ToState", "Number"), Field("ToState", "EffectiveDisplayName"),
             Field("Transition"), Field("Transition", "Id"), Field("Transition", "Name"), Field("Transition", "Number"),
-            Field("Transition", "TransitionTime"), Field("Transition", "EffectiveTransitionTime") } };
-        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
-            TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] {
+            Field("Transition", "TransitionTime"), Field("Transition", "EffectiveTransitionTime") }
+        };
+        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToCreate = new[] {
                 new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
                     MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters { ClientHandle = 71, QueueSize = 16,
                         DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) } },
                 new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId { NodeId = stateId, AttributeId = UaAttributeIds.Value },
                     MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters { ClientHandle = 83, SamplingInterval = 0,
-                        QueueSize = 16, DiscardOldest = true } } } }, timeout.Token);
+                        QueueSize = 16, DiscardOldest = true } } }
+        }, timeout.Token);
         Assert.That(monitored.Results!.Select(value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
-        var refused = await client.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest { ObjectId = machine.NodeId,
-            MethodId = model.MethodId } } }, timeout.Token);
+        var refused = await client.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = machine.NodeId,
+            MethodId = model.MethodId } }
+        }, timeout.Token);
         Assert.That(refused.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.BadInvalidState));
         var input = StateMachineTestModel.Resolve(server, machine.NodeId, StateMachineTestModel.InputName);
-        var written = await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue { NodeId = input.NodeId,
-            AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromBoolean(true)) } } }, timeout.Token);
+        var written = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = input.NodeId,
+            AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromBoolean(true)) } }
+        }, timeout.Token);
         Assert.That(written.Results!.Single(), Is.EqualTo(UaStatusCodes.Good));
         clock.Advance(TimeSpan.FromMilliseconds(25));
-        var called = await client.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest { ObjectId = machine.NodeId,
-            MethodId = model.MethodId, InputArguments = new[] { UaVariant.FromUInt32(5) } } } }, timeout.Token);
+        var called = await client.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = machine.NodeId,
+            MethodId = model.MethodId, InputArguments = new[] { UaVariant.FromUInt32(5) } } }
+        }, timeout.Token);
         Assert.That(called.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
-        var read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Both, NodesToRead = new[] {
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = new[] {
             new ReadValueId { NodeId = stateId, AttributeId = UaAttributeIds.Value },
             new ReadValueId { NodeId = StateMachineTestModel.Resolve(server, machine.NodeId, new UaQualifiedName(0, "LastTransition"),
-                new UaQualifiedName(0, "Number")).NodeId, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+                new UaQualifiedName(0, "Number")).NodeId, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(read.Results!.Select(value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         Assert.That(read.Results![0].Value!.Value.Value, Is.EqualTo(model.ReadyId));
         Assert.That(read.Results![0].SourceTimestamp, Is.EqualTo(clock.GetUtcNow().UtcDateTime));
@@ -81,12 +106,19 @@ public sealed class StateMachineProtocolTests
         var data = bodies.OfType<DataChangeNotification>().SelectMany(value => value.MonitoredItems!).ToArray();
         Assert.That(data.Select(value => value.ClientHandle), Is.All.EqualTo(83u));
         Assert.That(data.Select(value => value.Value.Value?.Value), Does.Contain(model.ReadyId));
-        var stopped = await client.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest { ObjectId = machine.NodeId,
-            MethodId = model.MethodId } } }, timeout.Token);
+        var stopped = await client.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = machine.NodeId,
+            MethodId = model.MethodId } }
+        }, timeout.Token);
         Assert.That(stopped.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.BadNotExecutable));
     }
 
     /// <summary>标准TransitionEventType声明包含基础事件与状态机字段，限定名不依赖业务命名空间。</summary>
-    private static SimpleAttributeOperand Field(params string[] path) => new() { TypeDefinitionId = UaNodeIds.TransitionEventType,
-        AttributeId = UaAttributeIds.Value, BrowsePath = path.Select(name => new UaQualifiedName(0, name)).ToArray() };
+    private static SimpleAttributeOperand Field(params string[] path) => new()
+    {
+        TypeDefinitionId = UaNodeIds.TransitionEventType,
+        AttributeId = UaAttributeIds.Value,
+        BrowsePath = path.Select(name => new UaQualifiedName(0, name)).ToArray()
+    };
 }

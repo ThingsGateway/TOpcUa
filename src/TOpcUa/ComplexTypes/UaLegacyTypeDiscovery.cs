@@ -331,8 +331,11 @@ internal sealed class UaLegacyTypeDiscovery
             BrowseResponse response;
             try
             {
-                response = await _transport.BrowseAsync(new BrowseRequest { RequestedMaxReferencesPerNode = BrowseBatchSize,
-                    NodesToBrowse = descriptions }, cancellationToken).ConfigureAwait(false);
+                response = await _transport.BrowseAsync(new BrowseRequest
+                {
+                    RequestedMaxReferencesPerNode = BrowseBatchSize,
+                    NodesToBrowse = descriptions
+                }, cancellationToken).ConfigureAwait(false);
                 if (response.ResponseHeader.ServiceResult == UaStatusCodes.BadTooManyOperations && descriptions.Length > 1)
                 {
                     _reduceBrowseBatchSize(descriptions.Length);
@@ -433,8 +436,11 @@ internal sealed class UaLegacyTypeDiscovery
     /// </summary>
     private async ValueTask<UaDataValue> ReadAsync(UaNodeId id, CancellationToken cancellationToken)
     {
-        var response = await _transport.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.Value } } }, cancellationToken).ConfigureAwait(false);
+        var response = await _transport.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken).ConfigureAwait(false);
         if (response.Results is not { Length: 1 })
         {
             throw new UaException(UaStatusCodes.BadDecodingError, "Incomplete Binary type value response.");
@@ -452,8 +458,11 @@ internal sealed class UaLegacyTypeDiscovery
     internal async ValueTask<List<ReferenceDescription>> BrowseAsync(UaNodeId id, UaNodeId referenceType,
         BrowseDirection direction, CancellationToken cancellationToken)
     {
-        var response = await _transport.BrowseAsync(new BrowseRequest { RequestedMaxReferencesPerNode = BrowseBatchSize,
-            NodesToBrowse = new[] { Description(id, referenceType, direction) } }, cancellationToken).ConfigureAwait(false);
+        var response = await _transport.BrowseAsync(new BrowseRequest
+        {
+            RequestedMaxReferencesPerNode = BrowseBatchSize,
+            NodesToBrowse = new[] { Description(id, referenceType, direction) }
+        }, cancellationToken).ConfigureAwait(false);
         if (response.Results is not { Length: 1 })
         {
             throw new UaException(UaStatusCodes.BadDecodingError, "Incomplete Binary type browse response.");
@@ -516,8 +525,11 @@ internal sealed class UaLegacyTypeDiscovery
             using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             try
             {
-                await _transport.BrowseNextAsync(new BrowseNextRequest { ReleaseContinuationPoints = true,
-                    ContinuationPoints = new[] { continuation } }, cleanup.Token).ConfigureAwait(false);
+                await _transport.BrowseNextAsync(new BrowseNextRequest
+                {
+                    ReleaseContinuationPoints = true,
+                    ContinuationPoints = new[] { continuation }
+                }, cleanup.Token).ConfigureAwait(false);
             }
             catch (Exception)
             {
@@ -530,8 +542,13 @@ internal sealed class UaLegacyTypeDiscovery
     /// </summary>
     private static BrowseDescription Description(UaNodeId id, UaNodeId referenceType, BrowseDirection direction)
     {
-        return new BrowseDescription { NodeId = id, ReferenceTypeId = referenceType, BrowseDirection = direction,
-            ResultMask = UaBrowseResultMasks.All };
+        return new BrowseDescription
+        {
+            NodeId = id,
+            ReferenceTypeId = referenceType,
+            BrowseDirection = direction,
+            ResultMask = UaBrowseResultMasks.All
+        };
     }
 
     /// <summary>

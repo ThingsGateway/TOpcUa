@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+
 using TOpcUa.Protocol;
 
 namespace TOpcUa.TransportBenchmarks;
@@ -33,16 +34,24 @@ internal sealed partial class CandidateClient
             var names = new List<UaQualifiedName>();
             if (path.Length != 0)
                 foreach (var name in path.Split('/')) names.Add(new UaQualifiedName(0, name));
-            columns[index] = new SimpleAttributeOperand { TypeDefinitionId = index is 1 or 2 ? UaNodeIds.BaseEventType
+            columns[index] = new SimpleAttributeOperand
+            {
+                TypeDefinitionId = index is 1 or 2 ? UaNodeIds.BaseEventType
                 : index >= 5 ? UaNodeIds.OffNormalAlarmType : UaNodeIds.ConditionType,
-                BrowsePath = names.ToArray(), AttributeId = path.Length == 0 ? UaAttributeIds.NodeId : UaAttributeIds.Value };
+                BrowsePath = names.ToArray(),
+                AttributeId = path.Length == 0 ? UaAttributeIds.NodeId : UaAttributeIds.Value
+            };
         }
-        var response = await _client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = _subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+        var response = await _client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = _subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest {
                 ItemToMonitor = new ReadValueId { NodeId = _conditionSource, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters {
                     ClientHandle = 1, QueueSize = TransportContract.NotificationQueueCapacity, DiscardOldest = true,
-                    Filter = UaMessageEncoding.EncodeExtension(new EventFilter { SelectClauses = columns }) } } } }, cancellationToken);
+                    Filter = UaMessageEncoding.EncodeExtension(new EventFilter { SelectClauses = columns }) } } }
+        }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         if (response.Results?.Length != 1) throw new InvalidOperationException("The condition monitor result is incomplete.");
         Good(response.Results![0].StatusCode);
@@ -55,10 +64,17 @@ internal sealed partial class CandidateClient
     {
         var elements = new List<RelativePathElement>();
         foreach (var name in path.Split('/'))
-            elements.Add(new RelativePathElement { ReferenceTypeId = UaNodeIds.HierarchicalReferences,
-                IncludeSubtypes = true, TargetName = new UaQualifiedName(0, name) });
-        var response = await _client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest { BrowsePaths = new[] { new BrowsePath {
-            StartingNode = _conditionId, RelativePath = new RelativePath { Elements = elements.ToArray() } } } }, cancellationToken);
+            elements.Add(new RelativePathElement
+            {
+                ReferenceTypeId = UaNodeIds.HierarchicalReferences,
+                IncludeSubtypes = true,
+                TargetName = new UaQualifiedName(0, name)
+            });
+        var response = await _client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest
+        {
+            BrowsePaths = new[] { new BrowsePath {
+            StartingNode = _conditionId, RelativePath = new RelativePath { Elements = elements.ToArray() } } }
+        }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         if (response.Results?.Length != 1) throw new InvalidOperationException("The condition path response is incomplete.");
         var result = response.Results![0]; Good(result.StatusCode);
@@ -165,8 +181,11 @@ internal sealed partial class CandidateClient
     /// <summary>投影逐列验证并重传完整通知；下一次Publish才确认，保留真实重传队列成本。</summary>
     private async ValueTask<List<ConditionNotice>> ReadConditionEventsAsync(CancellationToken cancellationToken)
     {
-        var response = await _client.PublishAsync(new PublishRequest { SubscriptionAcknowledgements = _sequence == 0 ? null : new[] {
-            new SubscriptionAcknowledgement { SubscriptionId = _subscription, SequenceNumber = _sequence } } }, cancellationToken);
+        var response = await _client.PublishAsync(new PublishRequest
+        {
+            SubscriptionAcknowledgements = _sequence == 0 ? null : new[] {
+            new SubscriptionAcknowledgement { SubscriptionId = _subscription, SequenceNumber = _sequence } }
+        }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult); RequireStatuses(response.Results, _sequence == 0 ? 0 : 1);
         var result = new List<ConditionNotice>();
         var message = response.NotificationMessage;

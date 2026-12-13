@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -33,8 +32,12 @@ public sealed class UserManagementTests
             Assert.That(field.DataType, Is.EqualTo(descriptor.DataType)); Assert.That(field.ValueRank, Is.EqualTo(descriptor.Rank));
             Assert.That(field.Write(new(UaVariant.FromInt32(1)), DateTime.UtcNow), Is.Not.EqualTo(UaStatusCodes.Good));
             var declaration = NamespaceMetadataTests.Field(space, UaUserManagementIds.TypeId, descriptor.Name);
-            Assert.That(space.Browse(new() { NodeId = declaration.NodeId, ReferenceTypeId = UaNodeIds.HasModellingRule,
-                BrowseDirection = BrowseDirection.Forward }).Single().NodeId.NodeId,
+            Assert.That(space.Browse(new()
+            {
+                NodeId = declaration.NodeId,
+                ReferenceTypeId = UaNodeIds.HasModellingRule,
+                BrowseDirection = BrowseDirection.Forward
+            }).Single().NodeId.NodeId,
                 Is.EqualTo(descriptor.Optional ? UaNodeIds.ModellingRuleOptional : UaNodeIds.ModellingRuleMandatory));
         }
         foreach (var method in UaUserManagementDeclarations.Methods)
@@ -42,8 +45,12 @@ public sealed class UserManagementTests
             var input = NamespaceMetadataTests.Field(space, method.InstanceId, "InputArguments").Read(UaAttributeIds.Value).Value!.Value;
             var decoded = ((UaExtensionObject[])input.Value!).Select(item => (Argument)UaMessageEncoding.DecodeExtension(item)!).ToArray();
             Assert.That(decoded.Select(item => (item.Name, item.DataType, item.ValueRank)), Is.EqualTo(method.Inputs.Select(item => (item.Name, item.DataType, item.ValueRank))));
-            var declaration = await space.CallAsync(new() { ObjectId = UaUserManagementIds.TypeId, MethodId = method.DeclarationId,
-                InputArguments = new UaVariant[method.Inputs.Length] });
+            var declaration = await space.CallAsync(new()
+            {
+                ObjectId = UaUserManagementIds.TypeId,
+                MethodId = method.DeclarationId,
+                InputArguments = new UaVariant[method.Inputs.Length]
+            });
             Assert.That(declaration.StatusCode, Is.EqualTo(UaStatusCodes.BadNotExecutable));
             Assert.That(space.TryGetNode(method.TypeId, out var methodType), Is.True); Assert.That(methodType!.Method, Is.Null);
         }

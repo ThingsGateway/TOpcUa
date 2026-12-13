@@ -63,9 +63,13 @@ public sealed class AuthorizationAggregateTests
         _clock = new HandshakeClock();
         _origin = _clock.GetUtcNow().UtcDateTime;
         _store = new UaMemoryHistoryStore();
-        var inserted = await _store.UpdateAsync(new UpdateDataDetails { NodeId = Signal, PerformInsertReplace = PerformUpdateType.Insert,
+        var inserted = await _store.UpdateAsync(new UpdateDataDetails
+        {
+            NodeId = Signal,
+            PerformInsertReplace = PerformUpdateType.Insert,
             UpdateValues = Enumerable.Range(0, 5).Select(second => new UaDataValue(UaVariant.FromInt32(second * 10),
-                SourceTimestamp: _origin.AddSeconds(second))).ToArray() }, HistoryStoreTests.Context);
+                SourceTimestamp: _origin.AddSeconds(second))).ToArray()
+        }, HistoryStoreTests.Context);
         Assert.That(inserted.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
         _clock.Advance(TimeSpan.FromSeconds(4));
         var space = new UaAddressSpace("urn:authorized-aggregate");
@@ -80,10 +84,16 @@ public sealed class AuthorizationAggregateTests
         _manager = new UaSubscriptionManager(space, _clock, new UaSubscriptionOptions(), _probe, new UaHistoryOptions { PageSize = 1 });
         _historyAllowed = true;
         var authorization = new UaAuthorizationContext(space, new UaAuthorizationPolicy(new UaAuthorizationOptions
-            { ResolveRoles = _ => Volatile.Read(ref _historyAllowed) ? new[] { Reader, Historian } : new[] { Reader } }),
+        { ResolveRoles = _ => Volatile.Read(ref _historyAllowed) ? new[] { Reader, Historian } : new[] { Reader } }),
             new UaAuthenticatedUser(UserTokenType.UserName, "operator", "urn:aggregate-client", Session), MessageSecurityMode.SignAndEncrypt, _clock);
-        _subscription = _manager.Create(new CreateSubscriptionRequest { RequestHeader = Header(), RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 1000, RequestedLifetimeCount = 10000, PublishingEnabled = true },
+        _subscription = _manager.Create(new CreateSubscriptionRequest
+        {
+            RequestHeader = Header(),
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 1000,
+            RequestedLifetimeCount = 10000,
+            PublishingEnabled = true
+        },
             new UaSubscriptionOwner(UserTokenType.UserName, "operator", true), authorization).SubscriptionId;
     }
 
@@ -115,8 +125,12 @@ public sealed class AuthorizationAggregateTests
         Volatile.Write(ref _historyAllowed, false);
         if (sent != null)
         {
-            var error = Assert.Throws<UaException>(() => _manager.Republish(new RepublishRequest { RequestHeader = Header(),
-                SubscriptionId = _subscription, RetransmitSequenceNumber = sent.NotificationMessage.SequenceNumber }));
+            var error = Assert.Throws<UaException>(() => _manager.Republish(new RepublishRequest
+            {
+                RequestHeader = Header(),
+                SubscriptionId = _subscription,
+                RetransmitSequenceNumber = sent.NotificationMessage.SequenceNumber
+            }));
             Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         }
         else
@@ -150,14 +164,19 @@ public sealed class AuthorizationAggregateTests
     /// <summary>
     /// 参数使用正式源生成AggregateFilter，队列足以保留两个完整历史区间。
     /// </summary>
-    private CreateMonitoredItemsRequest Request() => new() { RequestHeader = Header(), SubscriptionId = _subscription,
-        TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] { new MonitoredItemCreateRequest
+    private CreateMonitoredItemsRequest Request() => new()
+    {
+        RequestHeader = Header(),
+        SubscriptionId = _subscription,
+        TimestampsToReturn = TimestampsToReturn.Both,
+        ItemsToCreate = new[] { new MonitoredItemCreateRequest
         {
             ItemToMonitor = new ReadValueId { NodeId = Signal, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
             RequestedParameters = new MonitoringParameters { ClientHandle = 1, SamplingInterval = 1000, QueueSize = 4, DiscardOldest = true,
                 Filter = UaMessageEncoding.EncodeExtension(new AggregateFilter { StartTime = _origin, ProcessingInterval = 2000,
                     AggregateType = UaNodeIds.AggregateFunctionAverage, AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true } }) }
-        } } };
+        } }
+    };
 
     /// <summary>
     /// 发布只推进一个周期，保活不能替代实际聚合正文或授权错误。

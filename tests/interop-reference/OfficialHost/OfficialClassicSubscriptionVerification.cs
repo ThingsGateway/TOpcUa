@@ -3,9 +3,6 @@ using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Client;
-
 namespace TOpcUa.InteropReference;
 
 /// <summary>官方Classic引擎经公开订阅API验证自动发布、确认、会话恢复或重建及远端资源删除。</summary>
@@ -25,10 +22,23 @@ internal static class OfficialClassicSubscriptionVerification
     {
         await WriteAsync(session, nodeId, OriginalValue, cancellationToken);
         var beforeCount = session.SubscriptionCount;
-        using var subscription = new Subscription(telemetry) { PublishingInterval = 20, KeepAliveCount = 2,
-            LifetimeCount = 1000, PublishingEnabled = true, TimestampsToReturn = TimestampsToReturn.Both };
-        var item = new MonitoredItem(telemetry) { StartNodeId = nodeId, AttributeId = Attributes.Value,
-            MonitoringMode = MonitoringMode.Reporting, SamplingInterval = 0, QueueSize = 4, DiscardOldest = true };
+        using var subscription = new Subscription(telemetry)
+        {
+            PublishingInterval = 20,
+            KeepAliveCount = 2,
+            LifetimeCount = 1000,
+            PublishingEnabled = true,
+            TimestampsToReturn = TimestampsToReturn.Both
+        };
+        var item = new MonitoredItem(telemetry)
+        {
+            StartNodeId = nodeId,
+            AttributeId = Attributes.Value,
+            MonitoringMode = MonitoringMode.Reporting,
+            SamplingInterval = 0,
+            QueueSize = 4,
+            DiscardOldest = true
+        };
         var observer = new OfficialClassicSubscriptionObserver(subscription, item);
         var registered = session.AddSubscription(subscription);
         if (!registered) throw new InvalidOperationException("The official Classic subscription could not be registered.");
@@ -86,7 +96,8 @@ internal static class OfficialClassicSubscriptionVerification
         };
         var message = new NotificationMessage
         {
-            SequenceNumber = 1, PublishTime = now,
+            SequenceNumber = 1,
+            PublishTime = now,
             NotificationData = new[] { new ExtensionObject(new DataChangeNotification { MonitoredItems = new[] { change } }) }
         };
         var notification = new NotificationEventArgs(subscription, message, default);
@@ -105,7 +116,8 @@ internal static class OfficialClassicSubscriptionVerification
         };
         var invalidMessage = new NotificationMessage
         {
-            SequenceNumber = message.SequenceNumber, PublishTime = message.PublishTime,
+            SequenceNumber = message.SequenceNumber,
+            PublishTime = message.PublishTime,
             NotificationData = new[] { new ExtensionObject(new DataChangeNotification { MonitoredItems = new[] { unrelated } }) }
         };
         invalid.OnNotification(session, new NotificationEventArgs(subscription, invalidMessage, default));

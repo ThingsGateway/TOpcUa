@@ -87,10 +87,18 @@ internal sealed class UaCertificateGroupAlarmMonitor
                 : layout.Owner == UaServerConfigurationIds.DefaultUserTokenGroup ? inputs.User : inputs.Application;
             var trust = layout.Owner == UaServerConfigurationIds.DefaultHttpsGroup ? inputs.HttpsTrust
                 : layout.Owner == UaServerConfigurationIds.DefaultUserTokenGroup ? inputs.UserTrust : inputs.ApplicationTrust;
-            var condition = new UaCondition(_manager, new() { NodeId = layout.NodeId, SourceNode = layout.Owner, Name = layout.Name,
-                EventType = layout.EventType, Severity = UaEvent.MinimumSeverity, Groups = Array.Empty<UaNodeId>(),
-                CertificateAlarm = certificate ? source : null, TrustListAlarm = certificate ? null : trust,
-                NodeOptions = UaFileModel.CopyOptions(_access) }, layout, layout.Instance ? _requireOwnership : null);
+            var condition = new UaCondition(_manager, new()
+            {
+                NodeId = layout.NodeId,
+                SourceNode = layout.Owner,
+                Name = layout.Name,
+                EventType = layout.EventType,
+                Severity = UaEvent.MinimumSeverity,
+                Groups = Array.Empty<UaNodeId>(),
+                CertificateAlarm = certificate ? source : null,
+                TrustListAlarm = certificate ? null : trust,
+                NodeOptions = UaFileModel.CopyOptions(_access)
+            }, layout, layout.Instance ? _requireOwnership : null);
             var model = condition.CreateModel();
             nodes.AddRange(model.AddedNodes); references.AddRange(model.AddedReferences);
             if (layout.Instance) { Conditions.Add(condition); _instances.Add((condition, layout)); }

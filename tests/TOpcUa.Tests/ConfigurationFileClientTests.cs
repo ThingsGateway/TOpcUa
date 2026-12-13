@@ -36,13 +36,20 @@ public sealed class ConfigurationFileClientTests
                 var target = new BrowsePathTarget { RemainingPathIndex = uint.MaxValue, TargetId = new(UaConfigurationFileIds.InstanceCloseAndUpdate) };
                 if (fault == "external-target") target.TargetId = new(UaConfigurationFileIds.InstanceCloseAndUpdate, "urn:remote");
                 if (fault == "partial-path") target.RemainingPathIndex = 0;
-                response = new TranslateBrowsePathsToNodeIdsResponse { ResponseHeader = fault == "path-header" ? null! : new(), Results = new[] {
-                    new BrowsePathResult { Targets = fault == "path-target-count" ? Array.Empty<BrowsePathTarget>() : new[] { target } } } };
+                response = new TranslateBrowsePathsToNodeIdsResponse
+                {
+                    ResponseHeader = fault == "path-header" ? null! : new(),
+                    Results = new[] {
+                    new BrowsePathResult { Targets = fault == "path-target-count" ? Array.Empty<BrowsePathTarget>() : new[] { target } } }
+                };
             }
             else
             {
-                var result = new CallMethodResult { OutputArguments = new[] { new UaVariant(UaBuiltInType.StatusCode, new[] { UaStatusCodes.Good }, true),
-                    UaVariant.FromUInt32(ConfigurationFileProvider.UpdatedVersion), new(UaBuiltInType.Guid, Guid.Empty) } };
+                var result = new CallMethodResult
+                {
+                    OutputArguments = new[] { new UaVariant(UaBuiltInType.StatusCode, new[] { UaStatusCodes.Good }, true),
+                    UaVariant.FromUInt32(ConfigurationFileProvider.UpdatedVersion), new(UaBuiltInType.Guid, Guid.Empty) }
+                };
                 switch (fault)
                 {
                     case "argument-status-count": result.InputArgumentResults = new[] { UaStatusCodes.Good }; break;
@@ -115,8 +122,12 @@ public sealed class ConfigurationFileClientTests
                 Assert.That(path.BrowsePaths![0].StartingNode, Is.EqualTo(UaConfigurationFileIds.Instance));
                 Assert.That(path.BrowsePaths[0].RelativePath!.Elements![0].ReferenceTypeId, Is.EqualTo(UaNodeIds.HasProperty));
                 Assert.That(path.BrowsePaths[0].RelativePath!.Elements![0].TargetName, Is.EqualTo(new UaQualifiedName(0, "CurrentVersion")));
-                response = new TranslateBrowsePathsToNodeIdsResponse { ResponseHeader = new(), Results = new[] { new BrowsePathResult { Targets = new[] {
-                    new BrowsePathTarget { RemainingPathIndex = uint.MaxValue, TargetId = new(UaConfigurationFileIds.InstanceCurrentVersion) } } } } };
+                response = new TranslateBrowsePathsToNodeIdsResponse
+                {
+                    ResponseHeader = new(),
+                    Results = new[] { new BrowsePathResult { Targets = new[] {
+                    new BrowsePathTarget { RemainingPathIndex = uint.MaxValue, TargetId = new(UaConfigurationFileIds.InstanceCurrentVersion) } } } }
+                };
             }
             else if (request is ReadRequest read)
             {
@@ -127,9 +138,12 @@ public sealed class ConfigurationFileClientTests
                 if (fault == "version-type") value = UaVariant.FromInt32((int)ConfigurationFileProvider.InitialVersion);
                 if (fault == "version-array") value = new(UaBuiltInType.UInt32, new[] { ConfigurationFileProvider.InitialVersion }, true);
                 if (fault == "version-dimensions") value = new(UaBuiltInType.UInt32, ConfigurationFileProvider.InitialVersion, Dimensions: new[] { 1 });
-                response = new ReadResponse { ResponseHeader = fault == "read-header" ? null! : new() { ServiceResult = fault == "read-service" ? UaStatusCodes.BadUserAccessDenied : UaStatusCodes.Good },
+                response = new ReadResponse
+                {
+                    ResponseHeader = fault == "read-header" ? null! : new() { ServiceResult = fault == "read-service" ? UaStatusCodes.BadUserAccessDenied : UaStatusCodes.Good },
                     Results = fault == "read-results" ? Array.Empty<UaDataValue>() : new[] { new UaDataValue(value,
-                        fault == "read-status" ? UaStatusCodes.BadNotReadable : fault == "read-uncertain" ? UaStatusCodes.Uncertain : UaStatusCodes.Good) } };
+                        fault == "read-status" ? UaStatusCodes.BadNotReadable : fault == "read-uncertain" ? UaStatusCodes.Uncertain : UaStatusCodes.Good) }
+                };
             }
             else throw new InvalidOperationException("The version test received an unexpected service.");
             return Task.FromResult(response);

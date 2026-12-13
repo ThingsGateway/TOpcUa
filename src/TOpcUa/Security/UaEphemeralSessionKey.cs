@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
 using TOpcUa.Protocol;
@@ -55,8 +54,11 @@ internal sealed class UaEphemeralSessionKey : IDisposable
             var signature = new byte[policy.SignatureSize(key)];
             if (!policy.TrySignData(key, Exchange.PublicKey.Span, signature, out var written) || written != signature.Length)
                 throw new UaException(UaStatusCodes.BadSecurityChecksFailed, "The signing provider returned an incomplete ephemeral key signature.");
-            _response = new EphemeralKeyType { PublicKey = Exchange.PublicKey.ToArray(),
-                Signature = signature };
+            _response = new EphemeralKeyType
+            {
+                PublicKey = Exchange.PublicKey.ToArray(),
+                Signature = signature
+            };
         }
         catch
         {
@@ -69,10 +71,13 @@ internal sealed class UaEphemeralSessionKey : IDisposable
     /// 客户端请求用户封装策略，不把请求放到通道nonce或用户令牌自定义字段中。
     /// </summary>
     internal static UaExtensionObject Request(string uri)
-        => UaMessageEncoding.EncodeExtension(new AdditionalParametersType { Parameters = new[]
+        => UaMessageEncoding.EncodeExtension(new AdditionalParametersType
+        {
+            Parameters = new[]
         {
             new Protocol.KeyValuePair { Key = new UaQualifiedName(0, PolicyParameter), Value = new UaVariant(UaBuiltInType.String, uri) }
-        } });
+        }
+        });
 
     /// <summary>
     /// 从已认证响应中取得唯一签名公钥；错误状态、重复参数或错误Variant不能被当成空值降级。
@@ -133,8 +138,11 @@ internal sealed class UaEphemeralSessionKey : IDisposable
                 var policy = UaSecurityPolicy.Find(uri) as UaEphemeralSecurityPolicy;
                 if (policy == null || !policy.IsSupported || !TryCreate(policy, identity.Certificate, out candidate))
                 {
-                    response.Add(new Protocol.KeyValuePair { Key = new UaQualifiedName(0, KeyParameter),
-                        Value = new UaVariant(UaBuiltInType.StatusCode, UaStatusCodes.BadSecurityPolicyRejected) });
+                    response.Add(new Protocol.KeyValuePair
+                    {
+                        Key = new UaQualifiedName(0, KeyParameter),
+                        Value = new UaVariant(UaBuiltInType.StatusCode, UaStatusCodes.BadSecurityPolicyRejected)
+                    });
                     continue;
                 }
                 response.Add(candidate!.Parameter());

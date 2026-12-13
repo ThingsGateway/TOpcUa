@@ -38,11 +38,17 @@ internal static class SampleAliasNames
         if (found.Length != 1 || found[0].AliasName != new UaQualifiedName(1, "温度😀") || !found[0].ReferencedNodes!.SequenceEqual(new[] { target })
             || verbose.Length != 1 || verbose[0].AliasNameCategoryId != CategoryId || verbose[0].ServerUris is not [""])
             throw new InvalidOperationException("The alias query did not preserve Unicode, target or category identity.");
-        var browse = await client.BrowseAsync(new() { NodesToBrowse = new[] { new BrowseDescription { NodeId = CategoryId,
-            ReferenceTypeId = UaNodeIds.Organizes, BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All } } }, cancellationToken);
+        var browse = await client.BrowseAsync(new()
+        {
+            NodesToBrowse = new[] { new BrowseDescription { NodeId = CategoryId,
+            ReferenceTypeId = UaNodeIds.Organizes, BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All } }
+        }, cancellationToken);
         var materialized = browse.Results!.Single().References!.Single();
-        var references = await client.BrowseAsync(new() { NodesToBrowse = new[] { new BrowseDescription { NodeId = materialized.NodeId.NodeId,
-            ReferenceTypeId = UaNodeIds.AliasFor, BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All } } }, cancellationToken);
+        var references = await client.BrowseAsync(new()
+        {
+            NodesToBrowse = new[] { new BrowseDescription { NodeId = materialized.NodeId.NodeId,
+            ReferenceTypeId = UaNodeIds.AliasFor, BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All } }
+        }, cancellationToken);
         if (materialized.BrowseName != new UaQualifiedName(1, "温度😀") || references.Results!.Single().References!.Single().NodeId != target)
             throw new InvalidOperationException("The materialized alias did not expose its actual target.");
         var deleted = await aliases.DeleteAliasesFromCategoryAsync(CategoryId, new[] { "温度😀", "温度😀" }, new[] { target, target }, cancellationToken);

@@ -52,7 +52,8 @@ public sealed class HistoryDataSequenceTests
             .Select(static index => HistoryStoreTests.Value(index + 1, index * 10)).ToArray();
         var changes = changeCount < 0 ? null : Enumerable.Range(0, changeCount).Select(static index => new ModificationInfo
         {
-            ModificationTime = HistoryStoreTests.Origin.AddDays(index + 1), UserName = "author " + index,
+            ModificationTime = HistoryStoreTests.Origin.AddDays(index + 1),
+            UserName = "author " + index,
             UpdateType = index % 2 == 0 ? HistoryUpdateType.Replace : HistoryUpdateType.Delete
         }).ToArray();
         var expected = UaMessageEncoding.EncodeExtension(new HistoryModifiedData { DataValues = values, ModificationInfos = changes });
@@ -238,7 +239,7 @@ public sealed class HistoryDataSequenceTests
         for (var index = 0; index < count; index++)
         {
             var value = new UaHistoryRecord(HistoryStoreTests.Value(index + 1, index * 10) with
-                { SourcePicoseconds = (ushort)(index + 1), ServerPicoseconds = (ushort)(index + 2) });
+            { SourcePicoseconds = (ushort)(index + 1), ServerPicoseconds = (ushort)(index + 2) });
             records[index] = modified ? new UaHistoryRecord(value, new UaHistoryModification(
                 new UaHistoryUpdateContext("author " + index, HistoryStoreTests.Origin.AddDays(index + 1)),
                 index % 2 == 0 ? HistoryUpdateType.Replace : HistoryUpdateType.Delete)) : value;

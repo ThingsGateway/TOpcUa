@@ -115,8 +115,11 @@ public sealed class HistoryEncodedValueTests
     [Test]
     public async Task DeferredExtensionBecomesOpaqueBeforeJournalEnvelope()
     {
-        var inner = new HistoryData { DataValues = new[] { new UaDataValue(
-            RecursiveValue(UaBuiltInType.Variant, UaEncodingLimits.Default.MaxDepth - 2)) } };
+        var inner = new HistoryData
+        {
+            DataValues = new[] { new UaDataValue(
+            RecursiveValue(UaBuiltInType.Variant, UaEncodingLimits.Default.MaxDepth - 2)) }
+        };
         var value = new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, UaExtensionObject.FromModel(inner)),
             SourceTimestamp: HistoryStoreTests.Origin.AddSeconds(1));
         var root = new ArrayBufferWriter<byte>();
@@ -168,7 +171,9 @@ public sealed class HistoryEncodedValueTests
         writer.WriteString(HistoryStoreTests.Context.UserName);
         writer.WriteExtensionObject(UaMessageEncoding.EncodeExtension(new UpdateDataDetails
         {
-            NodeId = HistoryStoreTests.NodeId, PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = new[] { value }
+            NodeId = HistoryStoreTests.NodeId,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            UpdateValues = new[] { value }
         }));
         return buffer.WrittenSpan.ToArray();
     }

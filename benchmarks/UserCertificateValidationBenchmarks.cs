@@ -119,7 +119,8 @@ public class UserCertificateValidationBenchmarks
         _signature = new Protocol.SignatureData { Algorithm = _policy.SignatureUri, Signature = signature };
         _official = new Opc.Ua.X509IdentityTokenHandler(new Opc.Ua.X509IdentityToken
         {
-            PolicyId = "certificate", CertificateData = Opc.Ua.ByteString.Create(_candidate.CertificateData)
+            PolicyId = "certificate",
+            CertificateData = Opc.Ua.ByteString.Create(_candidate.CertificateData)
         });
         _officialSignature = new Opc.Ua.SignatureData { Algorithm = _policy.SignatureUri, Signature = Opc.Ua.ByteString.Create(signature) };
         _authentication = new UaUserCertificateAuthentication

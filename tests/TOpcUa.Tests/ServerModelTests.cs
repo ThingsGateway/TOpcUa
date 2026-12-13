@@ -59,9 +59,15 @@ public sealed class ServerModelTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var clock = new HandshakeClock();
-        var information = new UaServerInformation { ProductUri = "urn:model:product", ManufacturerName = "设备厂商",
-            ProductName = "状态示例", SoftwareVersion = "2.3.4", BuildNumber = "build-57",
-            BuildDate = new DateTime(2026, 11, 25, 8, 30, 0, DateTimeKind.Utc) };
+        var information = new UaServerInformation
+        {
+            ProductUri = "urn:model:product",
+            ManufacturerName = "设备厂商",
+            ProductName = "状态示例",
+            SoftwareVersion = "2.3.4",
+            BuildNumber = "build-57",
+            BuildDate = new DateTime(2026, 11, 25, 8, 30, 0, DateTimeKind.Utc)
+        };
         await using var server = new UaServer(timeProvider: clock) { Information = information };
         await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), timeout.Token);
         var started = clock.GetUtcNow().UtcDateTime;
@@ -140,19 +146,25 @@ public sealed class ServerModelTests
         var declaredBuild = await Browse(client, UaNodeIds.BuildInfoType, UaNodeIds.HasComponent, timeout.Token);
         Assert.That(declaredBuild.Select(item => item.BrowseName.Name), Is.EquivalentTo(nested.Select(item => item.BrowseName.Name)));
         Assert.That(declaredBuild.Single(item => item.BrowseName.Name == "ProductName").NodeId.NodeId, Is.EqualTo(UaNodeIds.BuildInfoTypeProductName));
-        var translated = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest { BrowsePaths = new[] {
+        var translated = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest
+        {
+            BrowsePaths = new[] {
             new BrowsePath { StartingNode = UaNodeIds.RootFolder, RelativePath = new() { Elements = new[] {
                 "Objects", "Server", "ServerStatus", "BuildInfo", "ProductName" }.Select(name => new RelativePathElement {
-                    ReferenceTypeId = UaNodeIds.HierarchicalReferences, IncludeSubtypes = true, TargetName = new(0, name) }).ToArray() } } } }, timeout.Token);
+                    ReferenceTypeId = UaNodeIds.HierarchicalReferences, IncludeSubtypes = true, TargetName = new(0, name) }).ToArray() } } }
+        }, timeout.Token);
         Assert.That(translated.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(translated.Results![0].Targets!.Single().TargetId.NodeId, Is.EqualTo(UaNodeIds.ServerStatusBuildInfoProductName));
         Assert.That(translated.Results[0].Targets![0].RemainingPathIndex, Is.EqualTo(uint.MaxValue));
         var ids = new[] { UaNodeIds.ServerStatus, UaNodeIds.ServerStatusState, UaNodeIds.ServerStatusStartTime,
             UaNodeIds.ServerStatusBuildInfo, UaNodeIds.ServerServiceLevel };
-        var response = await client.ReadAsync(new ReadRequest { NodesToRead = ids.SelectMany(id => new[] {
+        var response = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = ids.SelectMany(id => new[] {
             new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.DataType },
             new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.ValueRank },
-            new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.AccessLevel } }).ToArray() }, timeout.Token);
+            new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.AccessLevel } }).ToArray()
+        }, timeout.Token);
         var expected = new[] { UaNodeIds.ServerStatusDataType, UaNodeIds.ServerState, UaNodeIds.UtcTime, UaNodeIds.BuildInfo, UaNodeIds.Byte };
         for (var index = 0; index < ids.Length; index++)
         {
@@ -161,12 +173,22 @@ public sealed class ServerModelTests
             Assert.That(response.Results[index * 3 + 1].Value!.Value.GetInt32(), Is.EqualTo(UaValueRanks.Scalar));
             Assert.That(response.Results[index * 3 + 2].Value!.Value.GetByte(), Is.EqualTo((byte)AccessLevelType.CurrentRead));
         }
-        var written = await client.WriteAsync(new WriteRequest { NodesToWrite = ids.Select(id => new WriteValue {
-            NodeId = id, AttributeId = UaAttributeIds.Value, Value = new(Read(server, id)) }).ToArray() }, timeout.Token);
+        var written = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = ids.Select(id => new WriteValue
+            {
+                NodeId = id,
+                AttributeId = UaAttributeIds.Value,
+                Value = new(Read(server, id))
+            }).ToArray()
+        }, timeout.Token);
         Assert.That(written.Results, Is.All.EqualTo(UaStatusCodes.BadNotWritable));
         Assert.That(server.ServerStatus.State, Is.EqualTo(ServerState.Running));
-        var read = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId {
-            NodeId = UaNodeIds.ServerStatusBuildInfoProductName, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId {
+            NodeId = UaNodeIds.ServerStatusBuildInfoProductName, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(read.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(read.Results![0].Value!.Value.Value, Is.EqualTo(server.Information.ProductName));
     }
@@ -185,13 +207,22 @@ public sealed class ServerModelTests
     public async Task InvalidProductInformationCannotPublishAListener(string partition)
     {
         var information = new UaServerInformation();
-        information = partition switch {
-            "null" => null!, "relative-uri" => information with { ProductUri = "relative" },
-            "empty-uri" => information with { ProductUri = " " }, "null-uri" => information with { ProductUri = null! },
-            "empty-name" => information with { ProductName = " " }, "null-manufacturer" => information with { ManufacturerName = null! },
-            "null-version" => information with { SoftwareVersion = null! }, "null-build" => information with { BuildNumber = null! },
-            _ => information with { BuildDate = DateTime.SpecifyKind(DateTime.UnixEpoch,
-                partition == "local-date" ? DateTimeKind.Local : DateTimeKind.Unspecified) } };
+        information = partition switch
+        {
+            "null" => null!,
+            "relative-uri" => information with { ProductUri = "relative" },
+            "empty-uri" => information with { ProductUri = " " },
+            "null-uri" => information with { ProductUri = null! },
+            "empty-name" => information with { ProductName = " " },
+            "null-manufacturer" => information with { ManufacturerName = null! },
+            "null-version" => information with { SoftwareVersion = null! },
+            "null-build" => information with { BuildNumber = null! },
+            _ => information with
+            {
+                BuildDate = DateTime.SpecifyKind(DateTime.UnixEpoch,
+                partition == "local-date" ? DateTimeKind.Local : DateTimeKind.Unspecified)
+            }
+        };
         await using var server = new UaServer { Information = information };
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         Exception? error = partition == "null"
@@ -242,8 +273,11 @@ public sealed class ServerModelTests
             var found = (await client.FindServersAsync(new FindServersRequest { EndpointUrl = endpoints[index] }, timeout.Token)).Servers!.Single();
             Assert.That(found.ProductUri, Is.EqualTo(server.Information.ProductUri));
             await client.OpenSessionAsync(timeout.Token);
-            var response = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId {
-                NodeId = UaNodeIds.ServerStatusBuildInfoProductUri, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+            var response = await client.ReadAsync(new ReadRequest
+            {
+                NodesToRead = new[] { new ReadValueId {
+                NodeId = UaNodeIds.ServerStatusBuildInfoProductUri, AttributeId = UaAttributeIds.Value } }
+            }, timeout.Token);
             Assert.That(response.Results!.Single().Value!.Value.Value, Is.EqualTo(server.Information.ProductUri));
         }
         Assert.That(second.ServerStatus.StartTime - first.ServerStatus.StartTime, Is.EqualTo(TimeSpan.FromHours(1)));
@@ -263,12 +297,22 @@ public sealed class ServerModelTests
         await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), timeout.Token);
         var owner = new UaNodeId("server-model-owner");
         var header = new RequestHeader { AuthenticationToken = owner };
-        var subscription = server.Subscriptions.Create(new CreateSubscriptionRequest { RequestHeader = header, RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 100, PublishingEnabled = true });
-        var created = server.Subscriptions.CreateItems(new CreateMonitoredItemsRequest { RequestHeader = header, SubscriptionId = subscription.SubscriptionId,
+        var subscription = server.Subscriptions.Create(new CreateSubscriptionRequest
+        {
+            RequestHeader = header,
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 100,
+            PublishingEnabled = true
+        });
+        var created = server.Subscriptions.CreateItems(new CreateMonitoredItemsRequest
+        {
+            RequestHeader = header,
+            SubscriptionId = subscription.SubscriptionId,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = UaNodeIds.ServerStatusCurrentTime,
                 AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
-                RequestedParameters = new() { ClientHandle = 57, SamplingInterval = 20, QueueSize = 2 } } } });
+                RequestedParameters = new() { ClientHandle = 57, SamplingInterval = 20, QueueSize = 2 } } }
+        });
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         for (var step = 1; step <= 2; step++)
         {
@@ -305,8 +349,11 @@ public sealed class ServerModelTests
     /// <summary>线上浏览只取指定正向关系，保留类型及命名空间供断言核对。</summary>
     private static async Task<ReferenceDescription[]> Browse(UaClient client, UaNodeId id, UaNodeId reference, CancellationToken cancellationToken)
     {
-        var result = await client.BrowseAsync(new BrowseRequest { NodesToBrowse = new[] { new BrowseDescription {
-            NodeId = id, ReferenceTypeId = reference, BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All } } }, cancellationToken);
+        var result = await client.BrowseAsync(new BrowseRequest
+        {
+            NodesToBrowse = new[] { new BrowseDescription {
+            NodeId = id, ReferenceTypeId = reference, BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All } }
+        }, cancellationToken);
         Assert.That(result.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good)); return result.Results![0].References!;
     }
 }

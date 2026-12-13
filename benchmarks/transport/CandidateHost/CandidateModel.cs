@@ -79,8 +79,11 @@ internal static class CandidateModel
                 new Argument { Name = "Iteration", DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar },
                 new Argument { Name = "Count", DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar }
             }, new[] { new Argument { Name = "Count", DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar } },
-            static async (context, token) => new CallMethodResult { OutputArguments = new[] { UaVariant.FromInt32(
-                await RecoverySampling.WaitAsync(context.InputArguments.Span[0].GetInt32(), context.InputArguments.Span[1].GetInt32(), token)) } });
+            static async (context, token) => new CallMethodResult
+            {
+                OutputArguments = new[] { UaVariant.FromInt32(
+                await RecoverySampling.WaitAsync(context.InputArguments.Span[0].GetInt32(), context.InputArguments.Span[1].GetInt32(), token)) }
+            });
             server.AddressSpace.AddMethod(calculator, new UaNode(new UaNodeId(RecoverySampling.MethodName, ns), NodeClass.Method,
                 new UaQualifiedName(ns, "AwaitSampling"), new UaLocalizedText("AwaitSampling"), method: barrier),
                 new UaNodeId(RecoverySampling.MethodName + ".InputArguments", ns), new UaNodeId(RecoverySampling.MethodName + ".OutputArguments", ns));
@@ -95,9 +98,12 @@ internal static class CandidateModel
                 new Argument { Name = "First", DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar },
                 new Argument { Name = "Count", DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar }
             }, new[] { new Argument { Name = "Count", DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar } },
-            static async (context, token) => new CallMethodResult { OutputArguments = new[] { UaVariant.FromInt32(
+            static async (context, token) => new CallMethodResult
+            {
+                OutputArguments = new[] { UaVariant.FromInt32(
                 await RecoverySampling.WaitMonitorAsync(context.InputArguments.Span[0].GetInt32(), context.InputArguments.Span[1].GetInt32(),
-                    context.InputArguments.Span[2].GetInt32(), context.InputArguments.Span[3].GetInt32(), token)) } });
+                    context.InputArguments.Span[2].GetInt32(), context.InputArguments.Span[3].GetInt32(), token)) }
+            });
             server.AddressSpace.AddMethod(calculator, new UaNode(new UaNodeId(MonitorContract.SamplingMethod, ns), NodeClass.Method,
                 new UaQualifiedName(ns, "AwaitMonitorSampling"), new UaLocalizedText("AwaitMonitorSampling"), method: barrier),
                 new UaNodeId(MonitorContract.SamplingMethod + ".InputArguments", ns), new UaNodeId(MonitorContract.SamplingMethod + ".OutputArguments", ns));
@@ -109,9 +115,13 @@ internal static class CandidateModel
                 new UaQualifiedName(ns, LiveAggregateContract.NodeName), new UaLocalizedText(LiveAggregateContract.NodeName),
                 UaNodeIds.Int32, new UaDataValue(UaVariant.FromInt32(0)), writable: true,
                 typeDefinition: UaNodeIds.BaseDataVariableType,
-                options: new UaNodeOptions { AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite
-                    | AccessLevelType.TimestampWrite, UserAccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite
-                    | AccessLevelType.TimestampWrite }));
+                options: new UaNodeOptions
+                {
+                    AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite
+                    | AccessLevelType.TimestampWrite,
+                    UserAccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite
+                    | AccessLevelType.TimestampWrite
+                }));
             server.AddressSpace.AddReference(UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, id);
             if (workload == "LiveAggregate.AnnotationCount")
             {
@@ -121,8 +131,11 @@ internal static class CandidateModel
                     new UaQualifiedName(0, "Annotations"), new UaLocalizedText("Annotations"), new UaNodeId(UaDataTypeIds.Annotation),
                     new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, System.Array.Empty<UaExtensionObject>(), true)),
                     valueRank: UaValueRanks.OneDimension, writable: true, typeDefinition: UaNodeIds.PropertyType,
-                    options: new UaNodeOptions { AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite | AccessLevelType.TimestampWrite,
-                        UserAccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite | AccessLevelType.TimestampWrite }));
+                    options: new UaNodeOptions
+                    {
+                        AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite | AccessLevelType.TimestampWrite,
+                        UserAccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite | AccessLevelType.TimestampWrite
+                    }));
                 server.AddressSpace.AddReference(id, UaNodeIds.HasProperty, annotations);
             }
         }
@@ -144,8 +157,11 @@ internal static class CandidateModel
             new Argument { Name = "Operation", DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar },
             new Argument { Name = "Iteration", DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar }
         }, new[] { new Argument { Name = "Iteration", DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar } },
-        async (context, token) => new CallMethodResult { OutputArguments = new[] { UaVariant.FromInt32(
-            await barrier.InvokeAsync(context.InputArguments.Span[0].GetInt32(), context.InputArguments.Span[1].GetInt32(), token)) } });
+        async (context, token) => new CallMethodResult
+        {
+            OutputArguments = new[] { UaVariant.FromInt32(
+            await barrier.InvokeAsync(context.InputArguments.Span[0].GetInt32(), context.InputArguments.Span[1].GetInt32(), token)) }
+        });
         server.AddressSpace.AddMethod(calculator, new UaNode(new UaNodeId(name, ns), NodeClass.Method,
             new UaQualifiedName(ns, "ChannelBarrier"), new UaLocalizedText("ChannelBarrier"), method: method),
             new UaNodeId(name + ".InputArguments", ns), new UaNodeId(name + ".OutputArguments", ns));
@@ -161,8 +177,13 @@ internal static class CandidateModel
         server.AddressSpace.AddNode(new UaNode(source, NodeClass.Object, new UaQualifiedName(ns, sourceName),
             new UaLocalizedText(sourceName), typeDefinition: UaNodeIds.BaseObjectType, eventNotifier: EventNotifierType.SubscribeToEvents));
         server.AddressSpace.AddReference(UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, source);
-        var alarm = server.Conditions.Create(new UaConditionOptions { NodeId = new UaNodeId(alarmName, ns),
-            Name = alarmName, SourceNode = source, RequiresConfirmation = true });
+        var alarm = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new UaNodeId(alarmName, ns),
+            Name = alarmName,
+            SourceNode = source,
+            RequiresConfirmation = true
+        });
         var method = new UaMethod(new[] { new Argument { Name = "Active", DataType = UaNodeIds.Boolean, ValueRank = UaValueRanks.Scalar } },
             System.Array.Empty<Argument>(), (context, token) =>
             {

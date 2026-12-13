@@ -70,10 +70,17 @@ public sealed class TypedModelValueTests
     [Test]
     public void PresenceAndUnionSelectionControlLogicalContent()
     {
-        var value = new FixtureModel.FrameValue { Sequence = 42, Choice = new FixtureModel.ChoiceValue
+        var value = new FixtureModel.FrameValue
         {
-            Selection = FixtureModel.ChoiceSelection.Text, Text = null, Values = new[] { 7 }
-        }, Note = "inactive" };
+            Sequence = 42,
+            Choice = new FixtureModel.ChoiceValue
+            {
+                Selection = FixtureModel.ChoiceSelection.Text,
+                Text = null,
+                Values = new[] { 7 }
+            },
+            Note = "inactive"
+        };
         var clone = value.DeepClone();
         Assert.That(clone.Note, Is.Null);
         Assert.That(clone.HasNote, Is.False);
@@ -108,10 +115,17 @@ public sealed class TypedModelValueTests
         var time = new DateTime(638_700_000_000_000_001, DateTimeKind.Utc);
         var value = new TypedGraphModel.ScalarsValue
         {
-            UInt64Value = ulong.MaxValue, Int64Value = long.MinValue, FloatValue = float.NaN, DoubleValue = -0.0,
+            UInt64Value = ulong.MaxValue,
+            Int64Value = long.MinValue,
+            FloatValue = float.NaN,
+            DoubleValue = -0.0,
             ByteStringValue = new byte[] { 1, 2 },
-            DiagnosticValue = new UaDiagnosticInfo { AdditionalInfo = "outer", SymbolicId = 0,
-                InnerDiagnosticInfo = new UaDiagnosticInfo { InnerStatusCode = UaStatusCodes.BadOutOfRange, Locale = 1 } },
+            DiagnosticValue = new UaDiagnosticInfo
+            {
+                AdditionalInfo = "outer",
+                SymbolicId = 0,
+                InnerDiagnosticInfo = new UaDiagnosticInfo { InnerStatusCode = UaStatusCodes.BadOutOfRange, Locale = 1 }
+            },
             DataValueValue = new UaDataValue(new UaVariant(UaBuiltInType.ByteString, new byte[] { 3, 4 }),
                 UaStatusCodes.Uncertain, time, time.AddTicks(1), 7, 9),
             ExtensionValue = new UaExtensionObject(new UaNodeId("Vendor.Xml", 1), (byte)UaExtensionObjectEncodings.Xml, new byte[] { 5, 6 }),
@@ -132,8 +146,12 @@ public sealed class TypedModelValueTests
         clone.DataValueValue = clone.DataValueValue with { ServerPicoseconds = 10 };
         Assert.That(value.ContentEquals(clone), Is.False);
         clone.DataValueValue = value.DataValueValue;
-        clone.DiagnosticValue = new UaDiagnosticInfo { AdditionalInfo = "outer", SymbolicId = 0,
-            InnerDiagnosticInfo = new UaDiagnosticInfo { InnerStatusCode = UaStatusCodes.BadOutOfRange, Locale = 2 } };
+        clone.DiagnosticValue = new UaDiagnosticInfo
+        {
+            AdditionalInfo = "outer",
+            SymbolicId = 0,
+            InnerDiagnosticInfo = new UaDiagnosticInfo { InnerStatusCode = UaStatusCodes.BadOutOfRange, Locale = 2 }
+        };
         Assert.That(value.ContentEquals(clone), Is.False);
     }
 
@@ -143,10 +161,13 @@ public sealed class TypedModelValueTests
     [Test]
     public void OptionSetsKeepUnsignedFlagsAndRawByteStrings()
     {
-        var value = new OptionSetsModel.PacketValue { Long = (OptionSetsModel.LongFlagsValue)ulong.MaxValue,
+        var value = new OptionSetsModel.PacketValue
+        {
+            Long = (OptionSetsModel.LongFlagsValue)ulong.MaxValue,
             Longs = new[] { OptionSetsModel.LongFlagsValue.High },
             Extended = new OptionSetsModel.ExtendedFlagsValue { Value = new byte[] { 128 }, ValidBits = Array.Empty<byte>() },
-            Sets = new[] { new OptionSetsModel.ExtendedFlagsValue() } };
+            Sets = new[] { new OptionSetsModel.ExtendedFlagsValue() }
+        };
         var clone = value.DeepClone();
         Assert.That(value.ContentEquals(clone), Is.True);
         Assert.That((ulong)clone.Long, Is.EqualTo(ulong.MaxValue));
@@ -177,8 +198,11 @@ public sealed class TypedModelValueTests
         Assert.That(FixtureModel.CloneBaseValue(ref context, new FixtureModel.BaseValue { Sequence = 42 })!.Sequence, Is.EqualTo(42));
         context.ExitStructure();
         context.ExitStructure();
-        var wrapped = new TypedGraphModel.ScalarsValue { VariantValue = new UaVariant(UaBuiltInType.Variant,
-            new[] { UaVariant.FromUInt64(ulong.MaxValue) }, true) };
+        var wrapped = new TypedGraphModel.ScalarsValue
+        {
+            VariantValue = new UaVariant(UaBuiltInType.Variant,
+            new[] { UaVariant.FromUInt64(ulong.MaxValue) }, true)
+        };
         Assert.That(Assert.Throws<UaException>(() => wrapped.DeepClone(new UaEncodingLimits(maxDepth: 2)))!.StatusCode,
             Is.EqualTo(UaStatusCodes.BadEncodingLimitsExceeded));
         Assert.That(Assert.Throws<UaException>(() => wrapped.ContentEquals(wrapped, new UaEncodingLimits(maxDepth: 2)))!.StatusCode,

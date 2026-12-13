@@ -3,8 +3,8 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
-using TOpcUa.Protocol;
 using TOpcUa.Https;
+using TOpcUa.Protocol;
 
 namespace TOpcUa.QuickStart;
 
@@ -20,16 +20,24 @@ internal static class SampleHttpsJson
     {
         using var root = trustRootPath == null ? null : X509CertificateLoader.LoadCertificateFromFile(trustRootPath);
         using var http = new UaHttpsConnectionPool(new(endpoint, UriKind.Absolute), new() { TrustedRoot = root, ServiceMapping = mapping });
-        var options = new UaHttpsTransportOptions { MessageEncoding = UaServiceMessageEncoding.Json, JsonContext = Context,
-            Limits = new(1024 * 1024, 256 * 1024), ServiceMapping = mapping };
+        var options = new UaHttpsTransportOptions
+        {
+            MessageEncoding = UaServiceMessageEncoding.Json,
+            JsonContext = Context,
+            Limits = new(1024 * 1024, 256 * 1024),
+            ServiceMapping = mapping
+        };
         if (managed)
         {
             await SampleHttpsBinary.RunManagedSessionAsync(endpoint, http, token, new() { Transport = options });
             return;
         }
         await using var transport = new UaHttpsTransport(new(endpoint, UriKind.Absolute), http, options);
-        var discovered = await transport.GetEndpointsAsync(new() { EndpointUrl = endpoint,
-            ProfileUris = new[] { mapping == UaHttpServiceMapping.WebApi ? UaWebApiCatalog.ProfileUri : UaHttpsServerTransport.JsonTransportProfileUri } }, token);
+        var discovered = await transport.GetEndpointsAsync(new()
+        {
+            EndpointUrl = endpoint,
+            ProfileUris = new[] { mapping == UaHttpServiceMapping.WebApi ? UaWebApiCatalog.ProfileUri : UaHttpsServerTransport.JsonTransportProfileUri }
+        }, token);
         if (discovered.Endpoints is not { Length: > 0 }) throw new InvalidOperationException("The server did not publish an HTTPS JSON endpoint.");
         foreach (var item in discovered.Endpoints)
             Console.WriteLine($"HTTPS {(mapping == UaHttpServiceMapping.WebApi ? "WebApi" : "JSON")} discovered: {item.EndpointUrl}; {item.SecurityMode}; {item.TransportProfileUri}");

@@ -1,7 +1,6 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Opc.Ua;
 
 namespace TOpcUa.TransportBenchmarks;
 
@@ -23,7 +22,8 @@ internal sealed partial class ReferenceClient
     {
         var response = (BrowseResponse)await _discovery!.TransportChannel.SendRequestAsync(new BrowseRequest
         {
-            RequestHeader = Header(), NodesToBrowse = new[] { new BrowseDescription { NodeId = directory,
+            RequestHeader = Header(),
+            NodesToBrowse = new[] { new BrowseDescription { NodeId = directory,
                 BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = ReferenceTypeIds.HierarchicalReferences,
                 IncludeSubtypes = true, NodeClassMask = (uint)NodeClass.Object, ResultMask = (uint)BrowseResultMask.BrowseName } }
         }, cancellationToken);
@@ -44,15 +44,19 @@ internal sealed partial class ReferenceClient
                 }
                 if (continuation.IsEmpty) break;
                 var next = (BrowseNextResponse)await _discovery.TransportChannel.SendRequestAsync(new BrowseNextRequest
-                    { RequestHeader = Header(), ContinuationPoints = new[] { continuation } }, cancellationToken);
+                { RequestHeader = Header(), ContinuationPoints = new[] { continuation } }, cancellationToken);
                 Good(next.ResponseHeader.ServiceResult); continuation = default; results = next.Results;
             }
         }
         finally
         {
             if (!continuation.IsEmpty)
-                await _discovery.TransportChannel.SendRequestAsync(new BrowseNextRequest { RequestHeader = Header(),
-                    ReleaseContinuationPoints = true, ContinuationPoints = new[] { continuation } }, cancellationToken);
+                await _discovery.TransportChannel.SendRequestAsync(new BrowseNextRequest
+                {
+                    RequestHeader = Header(),
+                    ReleaseContinuationPoints = true,
+                    ContinuationPoints = new[] { continuation }
+                }, cancellationToken);
         }
         if (found.IsNull) throw new InvalidOperationException("The requested file directory child was not found.");
         return found;
@@ -148,8 +152,11 @@ internal sealed partial class ReferenceClient
     /// <summary>所有输出保留官方Variant类型，完整检查服务、方法和输入参数状态。</summary>
     private async ValueTask<ArrayOf<Variant>> FileCallAsync(NodeId target, NodeId method, int outputCount, CancellationToken cancellationToken, params Variant[] arguments)
     {
-        var response = (CallResponse)await _discovery!.TransportChannel.SendRequestAsync(new CallRequest { RequestHeader = Header(),
-            MethodsToCall = new[] { new CallMethodRequest { ObjectId = target, MethodId = method, InputArguments = arguments } } }, cancellationToken);
+        var response = (CallResponse)await _discovery!.TransportChannel.SendRequestAsync(new CallRequest
+        {
+            RequestHeader = Header(),
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = target, MethodId = method, InputArguments = arguments } }
+        }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         if (response.Results.Count != 1) throw new InvalidOperationException("The file method result is incomplete.");
         var result = response.Results[0]; Good(result.StatusCode);

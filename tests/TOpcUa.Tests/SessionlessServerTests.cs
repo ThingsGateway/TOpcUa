@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -57,17 +56,24 @@ public sealed class SessionlessServerTests
     {
         var calls = 0;
         await using var fixture = new HttpsServerFixture();
-        await fixture.StartAsync(new() { Sessionless = new() { AllowAnonymous = true,
-            ValidateAccessToken = scenario == "missing-provider" ? null : (token, _) =>
+        await fixture.StartAsync(new()
+        {
+            Sessionless = new()
             {
-                calls++;
-                if (scenario == "provider-error") throw new InvalidOperationException("The identity backend is unavailable.");
-                return ValueTask.FromResult(token == "invalid" ? null : new UaSessionlessIdentity(UserTokenType.IssuedToken,
-                    "operator", scenario == "expired" ? DateTimeOffset.UtcNow.AddMinutes(-1) : DateTimeOffset.UtcNow.AddMinutes(1)));
-            } } });
+                AllowAnonymous = true,
+                ValidateAccessToken = scenario == "missing-provider" ? null : (token, _) =>
+                {
+                    calls++;
+                    if (scenario == "provider-error") throw new InvalidOperationException("The identity backend is unavailable.");
+                    return ValueTask.FromResult(token == "invalid" ? null : new UaSessionlessIdentity(UserTokenType.IssuedToken,
+                        "operator", scenario == "expired" ? DateTimeOffset.UtcNow.AddMinutes(-1) : DateTimeOffset.UtcNow.AddMinutes(1)));
+                }
+            }
+        });
         var credential = scenario switch
         {
-            "namespace" => new UaNodeId("access", 1), "guid" => new UaNodeId(Guid.NewGuid()),
+            "namespace" => new UaNodeId("access", 1),
+            "guid" => new UaNodeId(Guid.NewGuid()),
             "oversize" => new UaNodeId(new string('x', UaSessionlessOptions.MaximumAccessTokenLength + 1)),
             _ => new UaNodeId(scenario)
         };
@@ -83,11 +89,17 @@ public sealed class SessionlessServerTests
     public async Task ProvenIdentityUsesExistingRolesAndMethodContextWithoutASession()
     {
         UaAuthenticatedUser? observed = null;
-        await using var fixture = new HttpsServerFixture(new() { Authorization = new() { ResolveRoles = user =>
+        await using var fixture = new HttpsServerFixture(new()
+        {
+            Authorization = new()
+            {
+                ResolveRoles = user =>
         {
             observed = user;
             return user.Subject == "operator" ? new[] { Role } : Array.Empty<UaNodeId>();
-        } } });
+        }
+            }
+        });
         fixture.Server.AddressSpace.AddNode(new(Restricted, NodeClass.Variable, new(1, "Restricted"), default, UaNodeIds.Int32,
             new(UaVariant.FromInt32(31)), options: new() { AccessRestrictions = AccessRestrictionType.SessionRequired }));
         fixture.Server.AddressSpace.AddNode(new(Root, NodeClass.Object, new(1, "Root"), default));
@@ -101,8 +113,11 @@ public sealed class SessionlessServerTests
         var proof = new UaHttpsRequestContext("peer-a", _ => ValueTask.FromResult<UaSessionlessIdentity?>(Identity()));
         var read = (ReadResponse)await ExchangeAsync(fixture, Read(Restricted), proof);
         Assert.That(read.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.BadSessionIdInvalid));
-        var written = (WriteResponse)await ExchangeAsync(fixture, new WriteRequest { NodesToWrite = new[] { new WriteValue
-            { NodeId = HttpsServerFixture.ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(77)) } } }, proof);
+        var written = (WriteResponse)await ExchangeAsync(fixture, new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue
+            { NodeId = HttpsServerFixture.ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(77)) } }
+        }, proof);
         Assert.That(written.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(Value((ReadResponse)await ExchangeAsync(fixture, HttpsServerFixture.ReadValue(), proof)), Is.EqualTo(77));
         var call = new CallRequest { MethodsToCall = new[] { new CallMethodRequest { ObjectId = Root, MethodId = Method } } };
@@ -125,8 +140,14 @@ public sealed class SessionlessServerTests
     public async Task UpstreamAndAccessTokenProofsMustAgree(string scenario, uint expected)
     {
         await using var fixture = new HttpsServerFixture();
-        await fixture.StartAsync(new() { Sessionless = new() { AllowAnonymous = true,
-            ValidateAccessToken = (_, _) => ValueTask.FromResult<UaSessionlessIdentity?>(Identity()) } });
+        await fixture.StartAsync(new()
+        {
+            Sessionless = new()
+            {
+                AllowAnonymous = true,
+                ValidateAccessToken = (_, _) => ValueTask.FromResult<UaSessionlessIdentity?>(Identity())
+            }
+        });
         var context = new UaHttpsRequestContext("upstream-peer", _ =>
         {
             if (scenario == "error") throw new InvalidOperationException("The upstream authentication failed.");
@@ -149,8 +170,12 @@ public sealed class SessionlessServerTests
         fixture.Server.AddressSpace.AddNode(new(Restricted, NodeClass.Variable, new(1, "Other"), default, UaNodeIds.Int32));
         fixture.Server.AddressSpace.AddReference(Root, UaNodeIds.HasComponent, Restricted);
         await fixture.StartAsync(new() { Sessionless = new() { AllowAnonymous = true } });
-        var browse = new BrowseRequest { RequestedMaxReferencesPerNode = 1, NodesToBrowse = new[] { new BrowseDescription
-            { NodeId = Root, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = (uint)BrowseResultMask.All } } };
+        var browse = new BrowseRequest
+        {
+            RequestedMaxReferencesPerNode = 1,
+            NodesToBrowse = new[] { new BrowseDescription
+            { NodeId = Root, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = (uint)BrowseResultMask.All } }
+        };
         var page = (BrowseResponse)await fixture.ExchangeAsync(browse);
         Assert.That(page.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.BadNoContinuationPoints));
         Assert.That(page.Results!.Single().ContinuationPoint, Is.Null.Or.Empty);
@@ -165,8 +190,10 @@ public sealed class SessionlessServerTests
         var all = ((BrowseResponse)await fixture.ExchangeAsync(browse)).Results!.Single();
         Assert.That(all.References!.Select(item => item.NodeId.NodeId), Is.EquivalentTo(new[] { HttpsServerFixture.ValueId, Restricted }));
         var translated = (TranslateBrowsePathsToNodeIdsResponse)await fixture.ExchangeAsync(new TranslateBrowsePathsToNodeIdsRequest
-        { BrowsePaths = new[] { new BrowsePath { StartingNode = Root, RelativePath = new() { Elements = new[] { new RelativePathElement
-            { ReferenceTypeId = UaNodeIds.HasComponent, TargetName = new(1, "Value") } } } } } });
+        {
+            BrowsePaths = new[] { new BrowsePath { StartingNode = Root, RelativePath = new() { Elements = new[] { new RelativePathElement
+            { ReferenceTypeId = UaNodeIds.HasComponent, TargetName = new(1, "Value") } } } } }
+        });
         Assert.That(translated.Results!.Single().Targets!.Single().TargetId.NodeId, Is.EqualTo(HttpsServerFixture.ValueId));
     }
 
@@ -179,20 +206,29 @@ public sealed class SessionlessServerTests
         fixture.Server.AddressSpace.AddNode(new(HistoryStoreTests.NodeId, NodeClass.Variable, new(1, "History"), default, UaNodeIds.Int32,
             HistoryStoreTests.Value(0, 0), options: new() { AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite, Historizing = true }));
         await fixture.StartAsync(new() { Sessionless = new() { AllowAnonymous = true } });
-        var updated = (HistoryUpdateResponse)await ExchangeAsync(fixture, new HistoryUpdateRequest { HistoryUpdateDetails = new[]
+        var updated = (HistoryUpdateResponse)await ExchangeAsync(fixture, new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[]
             { UaMessageEncoding.EncodeExtension(new UpdateDataDetails { NodeId = HistoryStoreTests.NodeId, PerformInsertReplace = PerformUpdateType.Insert,
-                UpdateValues = new[] { HistoryStoreTests.Value(1, 11), HistoryStoreTests.Value(2, 22) } }) } },
+                UpdateValues = new[] { HistoryStoreTests.Value(1, 11), HistoryStoreTests.Value(2, 22) } }) }
+        },
             new("history-peer", _ => ValueTask.FromResult<UaSessionlessIdentity?>(Identity())));
         Assert.That(updated.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
-        var request = new HistoryReadRequest { TimestampsToReturn = TimestampsToReturn.Both,
+        var request = new HistoryReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
             HistoryReadDetails = UaMessageEncoding.EncodeExtension(HistoryStoreTests.Range(0, 3)),
-            NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryStoreTests.NodeId } } };
+            NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryStoreTests.NodeId } }
+        };
         var refused = ((HistoryReadResponse)await fixture.ExchangeAsync(request)).Results!.Single();
         Assert.That(refused.StatusCode, Is.EqualTo(UaStatusCodes.BadNoContinuationPoints));
         Assert.That(refused.ContinuationPoint, Is.Null.Or.Empty);
-        var replaced = (HistoryUpdateResponse)await ExchangeAsync(fixture, new HistoryUpdateRequest { HistoryUpdateDetails = new[]
+        var replaced = (HistoryUpdateResponse)await ExchangeAsync(fixture, new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[]
             { UaMessageEncoding.EncodeExtension(new UpdateDataDetails { NodeId = HistoryStoreTests.NodeId, PerformInsertReplace = PerformUpdateType.Replace,
-                UpdateValues = new[] { HistoryStoreTests.Value(1, 111) } }) } },
+                UpdateValues = new[] { HistoryStoreTests.Value(1, 111) } }) }
+        },
             new("history-peer", _ => ValueTask.FromResult<UaSessionlessIdentity?>(Identity())));
         Assert.That(replaced.Results!.Single().OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good }));
         request.HistoryReadDetails = UaMessageEncoding.EncodeExtension(HistoryStoreTests.Range(0, 3, modified: true));
@@ -214,8 +250,14 @@ public sealed class SessionlessServerTests
     public async Task IdentityValidationIsBoundedByGlobalAndPeerBudgets(bool samePeer)
     {
         await using var fixture = new HttpsServerFixture();
-        await fixture.StartAsync(new() { Sessionless = new() { MaximumPendingRequests = samePeer ? 2 : 1,
-            MaximumPendingRequestsPerPeer = 1 } });
+        await fixture.StartAsync(new()
+        {
+            Sessionless = new()
+            {
+                MaximumPendingRequests = samePeer ? 2 : 1,
+                MaximumPendingRequestsPerPeer = 1
+            }
+        });
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = 0;
@@ -256,7 +298,7 @@ public sealed class SessionlessServerTests
             Assert.That((await fixture.ExchangeAsync(request)).ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.BadServiceUnsupported));
         var session = await fixture.OpenAsync();
         var subscription = (CreateSubscriptionResponse)await fixture.ExchangeAsync(new CreateSubscriptionRequest
-            { RequestedPublishingInterval = 100, RequestedLifetimeCount = 30, RequestedMaxKeepAliveCount = 10 }, session);
+        { RequestedPublishingInterval = 100, RequestedLifetimeCount = 30, RequestedMaxKeepAliveCount = 10 }, session);
         Assert.That(subscription.SubscriptionId, Is.GreaterThan(0));
         Assert.That(subscription.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
     }
@@ -283,13 +325,20 @@ public sealed class SessionlessServerTests
     {
         await using var fixture = new HttpsServerFixture();
         var failing = true;
-        await fixture.StartAsync(new() { Sessionless = new() { MaximumPendingRequests = 1, MaximumPendingRequestsPerPeer = 1,
-            ValidateAccessToken = (_, _) =>
+        await fixture.StartAsync(new()
+        {
+            Sessionless = new()
             {
-                if (failing && failure == "error") throw new InvalidOperationException("The identity provider failed.");
-                return ValueTask.FromResult(failing && failure == "reject" ? null : new UaSessionlessIdentity(UserTokenType.IssuedToken,
-                    "operator", failing ? DateTimeOffset.UtcNow.AddMinutes(-1) : DateTimeOffset.UtcNow.AddMinutes(1)));
-            } } });
+                MaximumPendingRequests = 1,
+                MaximumPendingRequestsPerPeer = 1,
+                ValidateAccessToken = (_, _) =>
+                {
+                    if (failing && failure == "error") throw new InvalidOperationException("The identity provider failed.");
+                    return ValueTask.FromResult(failing && failure == "reject" ? null : new UaSessionlessIdentity(UserTokenType.IssuedToken,
+                        "operator", failing ? DateTimeOffset.UtcNow.AddMinutes(-1) : DateTimeOffset.UtcNow.AddMinutes(1)));
+                }
+            }
+        });
         var rejected = await fixture.ExchangeAsync(HttpsServerFixture.ReadValue(), new("credential"));
         Assert.That(rejected.ResponseHeader.ServiceResult, Is.EqualTo(failure == "expired"
             ? UaStatusCodes.BadIdentityTokenInvalid : UaStatusCodes.BadIdentityTokenRejected));
@@ -309,10 +358,21 @@ public sealed class SessionlessServerTests
         using var pki = new SecurityHandshakeFixture();
         using var other = new CertificateFixture();
         await using var fixture = new HttpsServerFixture(new(SecurityHandshakeFixture.ServerUri, pki.Clock)
-            { Security = new() { ApplicationCertificate = pki.ServerCertificate, SecurityMode = mode,
-                CertificateValidator = new(new() { TrustedCertificates = new[] { pki.Certificates.Root },
-                    IssuerCertificates = new[] { pki.Certificates.Issuer, other.Issuer, other.Root }, CheckRevocation = false, TimeProvider = pki.Clock }) } })
-            { TlsClientCertificate = certificate switch { "valid" => pki.ClientCertificate, "untrusted" => other.Application, _ => null } };
+        {
+            Security = new()
+            {
+                ApplicationCertificate = pki.ServerCertificate,
+                SecurityMode = mode,
+                CertificateValidator = new(new()
+                {
+                    TrustedCertificates = new[] { pki.Certificates.Root },
+                    IssuerCertificates = new[] { pki.Certificates.Issuer, other.Issuer, other.Root },
+                    CheckRevocation = false,
+                    TimeProvider = pki.Clock
+                })
+            }
+        })
+        { TlsClientCertificate = certificate switch { "valid" => pki.ClientCertificate, "untrusted" => other.Application, _ => null } };
         await fixture.StartAsync(new() { RequireClientCertificate = true, Sessionless = new() { AllowAnonymous = true } }, HttpsEnhancedFixture.Endpoint.AbsoluteUri);
         using var http = fixture.CreateClient();
         await using var client = new UaHttpsTransport(HttpsEnhancedFixture.Endpoint, http,
@@ -362,8 +422,11 @@ public sealed class SessionlessServerTests
         { entered.TrySetResult(); await release.Task.WaitAsync(token); return new CallMethodResult(); })));
         await fixture.StartAsync(new() { Sessionless = new() });
         var expires = clock.GetUtcNow().AddMinutes(1);
-        var pending = ExchangeAsync(fixture, new CallRequest { MethodsToCall = new[] { new CallMethodRequest
-            { ObjectId = Root, MethodId = Method } } }, new("expiry-peer", _ => ValueTask.FromResult<UaSessionlessIdentity?>(
+        var pending = ExchangeAsync(fixture, new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest
+            { ObjectId = Root, MethodId = Method } }
+        }, new("expiry-peer", _ => ValueTask.FromResult<UaSessionlessIdentity?>(
                 new(UserTokenType.IssuedToken, "operator", expires))));
         try { await entered.Task.WaitAsync(fixture.Budget.Token); clock.Advance(TimeSpan.FromMinutes(1)); }
         finally { release.TrySetResult(); }

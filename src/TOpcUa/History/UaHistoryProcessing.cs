@@ -120,8 +120,11 @@ public static class UaHistoryProcessing
                 throw new UaException(UaStatusCodes.BadAggregateNotSupported, "This external data reader supports Count, Minimum, Maximum and Average.");
             var request = new ReadProcessedDetails
             {
-                StartTime = details.StartTime, EndTime = details.EndTime, ProcessingInterval = details.ProcessingInterval,
-                AggregateType = [function], AggregateConfiguration = Copy(details.AggregateConfiguration, options.UseHistorianAggregateConfiguration)
+                StartTime = details.StartTime,
+                EndTime = details.EndTime,
+                ProcessingInterval = details.ProcessingInterval,
+                AggregateType = [function],
+                AggregateConfiguration = Copy(details.AggregateConfiguration, options.UseHistorianAggregateConfiguration)
             };
             using (var validation = new UaProcessedHistoryReader(Array.Empty<UaHistoryRecord>(), request, options, cancellationToken)) { }
             var first = request.StartTime < request.EndTime ? request.StartTime : request.EndTime;
@@ -204,8 +207,10 @@ public static class UaHistoryProcessing
         return new AggregateConfiguration
         {
             UseServerCapabilitiesDefaults = value.UseServerCapabilitiesDefaults,
-            TreatUncertainAsBad = value.TreatUncertainAsBad, PercentDataBad = value.PercentDataBad,
-            PercentDataGood = value.PercentDataGood, UseSlopedExtrapolation = value.UseSlopedExtrapolation
+            TreatUncertainAsBad = value.TreatUncertainAsBad,
+            PercentDataBad = value.PercentDataBad,
+            PercentDataGood = value.PercentDataGood,
+            UseSlopedExtrapolation = value.UseSlopedExtrapolation
         };
     }
 

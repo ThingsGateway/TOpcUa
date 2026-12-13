@@ -828,8 +828,16 @@ public sealed class UaXmlReader : IDisposable
         }
         EndElement();
         ClaimAllocation(80);
-        return new UaDiagnosticInfo { SymbolicId = symbolic, NamespaceUri = uri, Locale = locale, LocalizedText = text,
-            AdditionalInfo = additional, InnerStatusCode = code, InnerDiagnosticInfo = inner };
+        return new UaDiagnosticInfo
+        {
+            SymbolicId = symbolic,
+            NamespaceUri = uri,
+            Locale = locale,
+            LocalizedText = text,
+            AdditionalInfo = additional,
+            InnerStatusCode = code,
+            InnerDiagnosticInfo = inner
+        };
     }
 
     /// <summary>

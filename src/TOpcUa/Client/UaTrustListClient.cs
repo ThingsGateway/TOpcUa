@@ -88,14 +88,20 @@ public sealed class UaTrustListClient
         token.ThrowIfCancellationRequested(); UaTrustListMethod? selected = null;
         foreach (var method in UaTrustListDeclarations.Layouts[0].Methods) if (method.Name == name) { selected = method; break; }
         if (selected is not { } descriptor) throw new UaException(UaStatusCodes.BadMethodInvalid, "The trust list method is unknown.");
-        var paths = await _transport.TranslateBrowsePathsToNodeIdsAsync(new() { BrowsePaths = new[] { new BrowsePath { StartingNode = NodeId,
-            RelativePath = new() { Elements = new[] { new RelativePathElement { ReferenceTypeId = UaNodeIds.HasComponent, TargetName = new(0, name) } } } } } }, token).ConfigureAwait(false);
+        var paths = await _transport.TranslateBrowsePathsToNodeIdsAsync(new()
+        {
+            BrowsePaths = new[] { new BrowsePath { StartingNode = NodeId,
+            RelativePath = new() { Elements = new[] { new RelativePathElement { ReferenceTypeId = UaNodeIds.HasComponent, TargetName = new(0, name) } } } } }
+        }, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested(); if (paths.ResponseHeader == null) throw InvalidResponse(); Good(paths.ResponseHeader.ServiceResult);
         if (paths.Results is not { Length: 1 } results || results[0] == null) throw InvalidResponse(); Good(results[0].StatusCode);
         if (results[0].Targets is not { Length: 1 } targets || targets[0] == null || targets[0].RemainingPathIndex != uint.MaxValue
             || targets[0].TargetId.ServerIndex != 0 || !string.IsNullOrEmpty(targets[0].TargetId.NamespaceUri) || targets[0].TargetId.NodeId.IsNull) throw InvalidResponse();
-        var response = await _transport.CallAsync(new() { MethodsToCall = new[] { new CallMethodRequest { ObjectId = NodeId,
-            MethodId = targets[0].TargetId.NodeId, InputArguments = inputs } } }, token).ConfigureAwait(false);
+        var response = await _transport.CallAsync(new()
+        {
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = NodeId,
+            MethodId = targets[0].TargetId.NodeId, InputArguments = inputs } }
+        }, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested(); if (response.ResponseHeader == null) throw InvalidResponse(); Good(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } called || called[0] == null) throw InvalidResponse(); var result = called[0]; Good(result.StatusCode);
         if (!result.MatchesInputCount(inputs.Length)) throw InvalidResponse();

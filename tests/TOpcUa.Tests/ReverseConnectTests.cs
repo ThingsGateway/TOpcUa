@@ -44,10 +44,13 @@ public sealed class ReverseConnectTests
         Assert.That(outgoing.IsConnected, Is.True);
         await first.OpenSessionAsync(timeout.Token);
         await RequireValueAsync(first, ulong.MaxValue, timeout.Token);
-        var written = await first.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue
+        var written = await first.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue
         {
             NodeId = ValueId, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(new UaVariant(UaBuiltInType.UInt64, ulong.MaxValue - 1))
-        } } }, timeout.Token);
+        } }
+        }, timeout.Token);
         Assert.That(written.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         using var recovery = first.CaptureSessionRecovery();
         var token = first.AuthenticationToken;
@@ -207,8 +210,11 @@ public sealed class ReverseConnectTests
     /// </summary>
     private static async Task RequireValueAsync(UaClient client, ulong expected, CancellationToken cancellationToken)
     {
-        var response = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
-        { NodeId = ValueId, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var response = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
+        { NodeId = ValueId, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         Assert.That(response.Results, Has.Length.EqualTo(1));
         Assert.That(response.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(response.Results[0].Value!.Value.Type, Is.EqualTo(UaBuiltInType.UInt64));

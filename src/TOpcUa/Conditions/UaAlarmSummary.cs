@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Threading;
 
@@ -169,9 +168,12 @@ public sealed class UaAlarmSummary
         if (filter == null) return (null, default);
         var encoded = UaMessageEncoding.EncodeExtension(filter);
         var copied = (ContentFilter)UaMessageEncoding.DecodeExtension(encoded)!;
-        var plan = new UaEventFilterPlan(new EventFilter { SelectClauses = new[] { new SimpleAttributeOperand
+        var plan = new UaEventFilterPlan(new EventFilter
+        {
+            SelectClauses = new[] { new SimpleAttributeOperand
             { TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, "Severity") } } },
-            WhereClause = copied }, _manager.Server.AddressSpace);
+            WhereClause = copied
+        }, _manager.Server.AddressSpace);
         if (plan.Status != UaStatusCodes.Good) throw new UaException(plan.Status, "The alarm summary content filter is invalid.");
         return (plan, encoded);
     }
@@ -197,7 +199,8 @@ public sealed class UaAlarmSummary
             null => UaVariant.FromUInt16((ushort)value.State),
             "HighestActiveSeverity" => UaVariant.FromUInt16(value.HighestActiveSeverity),
             "HighestUnackSeverity" => UaVariant.FromUInt16(value.HighestUnackSeverity),
-            "ActiveCount" => UaVariant.FromUInt32(value.ActiveCount), "UnacknowledgedCount" => UaVariant.FromUInt32(value.UnacknowledgedCount),
+            "ActiveCount" => UaVariant.FromUInt32(value.ActiveCount),
+            "UnacknowledgedCount" => UaVariant.FromUInt32(value.UnacknowledgedCount),
             "UnconfirmedCount" => UaVariant.FromUInt32(value.UnconfirmedCount),
             _ => UaValueOperations.Clone(new UaVariant(UaBuiltInType.ExtensionObject, view.Filter))
         };

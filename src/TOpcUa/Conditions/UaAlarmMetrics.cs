@@ -216,10 +216,14 @@ public sealed class UaAlarmMetrics
         var value = Volatile.Read(ref _view).Read(Elapsed());
         var field = path switch
         {
-            "AlarmCount" => UaVariant.FromUInt32(value.AlarmCount), "StartTime" => UaVariant.FromDateTime(value.StartTime),
-            "MaximumActiveState" => UaVariant.FromDouble(value.MaximumActiveState.TotalMilliseconds), "MaximumUnAck" => UaVariant.FromDouble(value.MaximumUnAck.TotalMilliseconds),
-            "CurrentAlarmRate" => UaVariant.FromDouble(value.CurrentAlarmRate), "MaximumAlarmRate" => UaVariant.FromDouble(value.MaximumAlarmRate),
-            "AverageAlarmRate" => UaVariant.FromDouble(value.AverageAlarmRate), "MaximumReAlarmCount" => UaVariant.FromUInt32(value.MaximumReAlarmCount),
+            "AlarmCount" => UaVariant.FromUInt32(value.AlarmCount),
+            "StartTime" => UaVariant.FromDateTime(value.StartTime),
+            "MaximumActiveState" => UaVariant.FromDouble(value.MaximumActiveState.TotalMilliseconds),
+            "MaximumUnAck" => UaVariant.FromDouble(value.MaximumUnAck.TotalMilliseconds),
+            "CurrentAlarmRate" => UaVariant.FromDouble(value.CurrentAlarmRate),
+            "MaximumAlarmRate" => UaVariant.FromDouble(value.MaximumAlarmRate),
+            "AverageAlarmRate" => UaVariant.FromDouble(value.AverageAlarmRate),
+            "MaximumReAlarmCount" => UaVariant.FromUInt32(value.MaximumReAlarmCount),
             _ => UaVariant.FromUInt16(value.Rate)
         };
         return new UaDataValue(field, SourceTimestamp: _manager.Server.TimeProvider.GetUtcNow().UtcDateTime);

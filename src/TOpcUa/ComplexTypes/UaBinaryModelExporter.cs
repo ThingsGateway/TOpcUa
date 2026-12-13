@@ -105,7 +105,10 @@ public static class UaBinaryModelExporter
         using var stream = new UaModelExportStream(maximumLength);
         using (var writer = XmlWriter.Create(stream, new XmlWriterSettings
         {
-            Encoding = new UTF8Encoding(false, true), Indent = true, NewLineChars = "\n", CloseOutput = false
+            Encoding = new UTF8Encoding(false, true),
+            Indent = true,
+            NewLineChars = "\n",
+            CloseOutput = false
         }))
         {
             writer.WriteStartDocument();

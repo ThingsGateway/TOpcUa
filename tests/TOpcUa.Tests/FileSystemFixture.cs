@@ -80,10 +80,13 @@ internal sealed class FileSystemFixture : IAsyncDisposable
     /// <summary>绕过便利API的本地预检，真实验证服务器方法状态与线参数类型。</summary>
     internal async ValueTask<CallMethodResult> CallAsync(UaNodeId owner, UaNodeId method, CancellationToken cancellationToken, params UaVariant[] args)
     {
-        var result = await Client.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest
+        var result = await Client.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest
         {
             ObjectId = owner, MethodId = method, InputArguments = args
-        } } }, cancellationToken);
+        } }
+        }, cancellationToken);
         Assert.That(result.Results, Has.Length.EqualTo(1));
         return result.Results![0];
     }
@@ -91,18 +94,22 @@ internal sealed class FileSystemFixture : IAsyncDisposable
     /// <summary>从线上可浏览属性读取真实值，断言不依赖挂载内部字段或缓存快照。</summary>
     internal async ValueTask<Dictionary<string, UaVariant>> PropertiesAsync(UaNodeId owner, CancellationToken cancellationToken)
     {
-        var browse = await Client.BrowseAsync(new BrowseRequest { NodesToBrowse = new[] { new BrowseDescription
+        var browse = await Client.BrowseAsync(new BrowseRequest
+        {
+            NodesToBrowse = new[] { new BrowseDescription
         {
             NodeId = owner, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasProperty,
             ResultMask = UaBrowseResultMasks.All
-        } } }, cancellationToken);
+        } }
+        }, cancellationToken);
         Assert.That(browse.Results, Has.Length.EqualTo(1));
         Assert.That(browse.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var references = browse.Results[0].References ?? Array.Empty<ReferenceDescription>();
         var requests = new ReadValueId[references.Length];
         for (var index = 0; index < requests.Length; index++) requests[index] = new ReadValueId
         {
-            NodeId = references[index].NodeId.NodeId, AttributeId = UaAttributeIds.Value
+            NodeId = references[index].NodeId.NodeId,
+            AttributeId = UaAttributeIds.Value
         };
         var read = await Client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = requests }, cancellationToken);
         Assert.That(read.Results, Has.Length.EqualTo(requests.Length));

@@ -22,16 +22,23 @@ internal static class SampleTcpSessionless
     internal static async Task RunAsync(string endpoint, SampleSecurity clientSecurity, SampleSecurity serverSecurity, CancellationToken cancellationToken)
     {
         var credential = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)); var expires = DateTimeOffset.UtcNow.AddMinutes(1);
-        await using var server = serverSecurity.CreateServer(sessionless: new() { MaximumPendingRequests = 16, MaximumPendingRequestsPerChannel = 4,
+        await using var server = serverSecurity.CreateServer(sessionless: new()
+        {
+            MaximumPendingRequests = 16,
+            MaximumPendingRequestsPerChannel = 4,
             ValidateAccessToken = (value, token) =>
             {
                 token.ThrowIfCancellationRequested();
                 return ValueTask.FromResult<UaSessionlessIdentity?>(string.Equals(value, credential, StringComparison.Ordinal)
                     ? new(UserTokenType.IssuedToken, Subject, expires) : null);
-            } });
+            }
+        });
         server.AddressSpace.AddNode(new(ValueId, NodeClass.Variable, new(1, "Value"), new("Sessionless value"), UaNodeIds.Int32,
-            new(UaVariant.FromInt32(41)), writable: true, options: new() { RolePermissions = new[] { new RolePermissionType {
-                RoleId = UaNodeIds.WellKnownRoleAuthenticatedUser, Permissions = PermissionType.Read | PermissionType.Write } } }));
+            new(UaVariant.FromInt32(41)), writable: true, options: new()
+            {
+                RolePermissions = new[] { new RolePermissionType {
+                RoleId = UaNodeIds.WellKnownRoleAuthenticatedUser, Permissions = PermissionType.Read | PermissionType.Write } }
+            }));
         server.AddressSpace.AddNode(new(SessionValueId, NodeClass.Variable, new(1, "SessionValue"), new("Session required"), UaNodeIds.Int32,
             new(UaVariant.FromInt32(9)), options: new() { AccessRestrictions = AccessRestrictionType.SessionRequired }));
         await server.StartAsync(endpoint, cancellationToken);
@@ -39,8 +46,11 @@ internal static class SampleTcpSessionless
         var sessionless = client.CreateSessionlessTransport(new(credential));
         if (Value(await sessionless.ReadAsync(Read(ValueId), cancellationToken)) != 41 || !client.AuthenticationToken.IsNull)
             throw new InvalidOperationException("The sessionless read created a session or returned an unexpected value.");
-        var write = await sessionless.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = ValueId, AttributeId = UaAttributeIds.Value,
-            Value = new(UaVariant.FromInt32(42)) } } }, cancellationToken);
+        var write = await sessionless.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = ValueId, AttributeId = UaAttributeIds.Value,
+            Value = new(UaVariant.FromInt32(42)) } }
+        }, cancellationToken);
         if (write.Results is not { Length: 1 } || write.Results[0] != UaStatusCodes.Good)
             throw new InvalidOperationException("The sessionless write did not succeed.");
         await client.OpenSessionAsync(cancellationToken); var original = client.AuthenticationToken;

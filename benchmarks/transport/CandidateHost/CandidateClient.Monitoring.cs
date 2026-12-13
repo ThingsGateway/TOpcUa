@@ -23,9 +23,13 @@ internal sealed partial class CandidateClient
                 {
                     ItemToMonitor = new ReadValueId { NodeId = _nodes[index], AttributeId = UaAttributeIds.Value },
                     MonitoringMode = MonitoringMode.Reporting,
-                    RequestedParameters = new MonitoringParameters { ClientHandle = (uint)index + 1,
-                        SamplingInterval = TransportContract.PublishingInterval, QueueSize = MonitorContract.QueueSize,
-                        DiscardOldest = _workload != "MonitorQueueNewest" }
+                    RequestedParameters = new MonitoringParameters
+                    {
+                        ClientHandle = (uint)index + 1,
+                        SamplingInterval = TransportContract.PublishingInterval,
+                        QueueSize = MonitorContract.QueueSize,
+                        DiscardOldest = _workload != "MonitorQueueNewest"
+                    }
                 };
             var created = await _client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = items }, cancellationToken);
             Good(created.ResponseHeader.ServiceResult);
@@ -98,11 +102,14 @@ internal sealed partial class CandidateClient
     /// <summary>确认原监控项已读取本次写入，不由客户端主动读取来伪造采样完成。</summary>
     private async ValueTask WaitMonitorSamplingAsync(int iteration, int write, CancellationToken cancellationToken)
     {
-        var response = await _client.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest
+        var response = await _client.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest
         {
             ObjectId = _calculator, MethodId = new UaNodeId(MonitorContract.SamplingMethod, _calculator.NamespaceIndex),
             InputArguments = new[] { UaVariant.FromInt32(iteration), UaVariant.FromInt32(write), UaVariant.FromInt32(_nodeOffset), UaVariant.FromInt32(_batchSize) }
-        } } }, cancellationToken);
+        } }
+        }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } || response.Results[0].StatusCode != UaStatusCodes.Good
             || response.Results[0].OutputArguments is not { Length: 1 } values || values[0].GetInt32() != _batchSize)
@@ -114,8 +121,12 @@ internal sealed partial class CandidateClient
     {
         var values = new WriteValue[_batchSize];
         for (var index = 0; index < values.Length; index++)
-            values[index] = new WriteValue { NodeId = _nodes[index], AttributeId = UaAttributeIds.Value,
-                Value = new UaDataValue(UaVariant.FromDouble(MonitorContract.Value(iteration, write, index))) };
+            values[index] = new WriteValue
+            {
+                NodeId = _nodes[index],
+                AttributeId = UaAttributeIds.Value,
+                Value = new UaDataValue(UaVariant.FromDouble(MonitorContract.Value(iteration, write, index)))
+            };
         var response = await _client.WriteAsync(new WriteRequest { NodesToWrite = values }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         RequireStatuses(response.Results, _batchSize);

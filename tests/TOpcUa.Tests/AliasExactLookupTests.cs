@@ -63,9 +63,11 @@ public sealed class AliasExactLookupTests
         var definitions = new[] {
             new UaAliasDefinition(new(0, "external"), UaNodeIds.AliasFor, new[] { target }),
             new UaAliasDefinition(new(1, "external"), UaNodeIds.AliasFor, new[] { target }) };
-        var store = new AliasNameStoreProbe(backend.Aliases, Root) {
+        var store = new AliasNameStoreProbe(backend.Aliases, Root)
+        {
             VersionHandler = static _ => null,
-            ReadHandler = (_, _) => ValueTask.FromResult<IReadOnlyList<UaAliasDefinition>>(definitions) };
+            ReadHandler = (_, _) => ValueTask.FromResult<IReadOnlyList<UaAliasDefinition>>(definitions)
+        };
         using var registration = server.Aliases.Stores.Register(store, Guid.NewGuid(), contributor: contributor);
         var found = await server.Aliases.Stores.FindAliasVerboseAsync(Root, "external");
         Assert.That(found.Select(static value => value.AliasName.NamespaceIndex), Is.EqualTo(new ushort[] { 0, 1 }));

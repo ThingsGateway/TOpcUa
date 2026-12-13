@@ -252,10 +252,20 @@ public sealed class BinaryModelExportTests
     public void InvalidPackagesDoNotPublishPartialModels(string scenario, uint status)
     {
         var id = new UaNodeId("Bad", 1);
-        var storage = scenario switch { "SByteRange" => UaBuiltInType.SByte, "Int16Range" => UaBuiltInType.Int16,
-            "Unsigned" => UaBuiltInType.UInt64, _ => UaBuiltInType.Int32 };
-        var number = scenario switch { "SByteRange" => (long)sbyte.MinValue - 1, "Int16Range" => (long)short.MaxValue + 1,
-            "Int32Range" => long.MaxValue, _ => 1L };
+        var storage = scenario switch
+        {
+            "SByteRange" => UaBuiltInType.SByte,
+            "Int16Range" => UaBuiltInType.Int16,
+            "Unsigned" => UaBuiltInType.UInt64,
+            _ => UaBuiltInType.Int32
+        };
+        var number = scenario switch
+        {
+            "SByteRange" => (long)sbyte.MinValue - 1,
+            "Int16Range" => (long)short.MaxValue + 1,
+            "Int32Range" => long.MaxValue,
+            _ => 1L
+        };
         var members = scenario == "MemberName" ? new[] { new UaEnumMember("Duplicate", 1), new UaEnumMember("Duplicate", 2) }
             : new[] { new UaEnumMember("Value", number) };
         var types = new[] { new UaTypeDescriptor(id, default, "Bad", UaTypeKind.Enumeration, enumStorage: storage, enumMembers: members) };
@@ -387,8 +397,13 @@ public sealed class BinaryModelExportTests
         }
         schemas.Compile();
         var errors = new List<string>();
-        var settings = new XmlReaderSettings { Schemas = schemas, ValidationType = ValidationType.Schema,
-            DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+        var settings = new XmlReaderSettings
+        {
+            Schemas = schemas,
+            ValidationType = ValidationType.Schema,
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null
+        };
         settings.ValidationEventHandler += (_, args) =>
         {
             if (args.Severity == XmlSeverityType.Error)

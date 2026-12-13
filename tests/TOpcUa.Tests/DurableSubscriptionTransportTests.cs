@@ -43,13 +43,16 @@ public sealed class DurableSubscriptionTransportTests
             var methods = new UaSubscriptionClient(client);
             Assert.That(await methods.SetSubscriptionDurableAsync(subscription, cancellationToken: timeout.Token), Is.EqualTo(24));
             await CheckSignature(client, timeout.Token);
-            var invalid = await client.CallAsync(new CallRequest { MethodsToCall = new[]
+            var invalid = await client.CallAsync(new CallRequest
+            {
+                MethodsToCall = new[]
             {
                 new CallMethodRequest { ObjectId = UaNodeIds.Server, MethodId = UaNodeIds.ServerSetSubscriptionDurable,
                     InputArguments = new[] { UaVariant.FromUInt32(subscription) } },
                 new CallMethodRequest { ObjectId = UaNodeIds.Server, MethodId = UaNodeIds.ServerSetSubscriptionDurable,
                     InputArguments = new[] { UaVariant.FromUInt32(subscription), UaVariant.FromInt32(1) } }
-            } }, timeout.Token);
+            }
+            }, timeout.Token);
             Assert.That(invalid.Results!.Select(result => result.StatusCode), Is.EqualTo(new[] { UaStatusCodes.BadArgumentsMissing, UaStatusCodes.BadInvalidArgument }));
             Assert.That(invalid.Results![1].InputArgumentResults, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadTypeMismatch }));
             item = await Monitor(client, subscription, timeout.Token);
@@ -77,14 +80,20 @@ public sealed class DurableSubscriptionTransportTests
         Assert.That(handles.ClientHandles.ToArray(), Is.EqualTo(new uint[] { 17 }));
         var replay = await target.RepublishAsync(new RepublishRequest { SubscriptionId = subscription, RetransmitSequenceNumber = sent.SequenceNumber }, timeout.Token);
         Assert.That(replay.NotificationMessage.NotificationData!.Single().Body, Is.EqualTo(sent.NotificationData!.Single().Body));
-        var queued = await target.PublishAsync(new PublishRequest { SubscriptionAcknowledgements = new[]
-            { new SubscriptionAcknowledgement { SubscriptionId = subscription, SequenceNumber = sent.SequenceNumber } } }, timeout.Token);
+        var queued = await target.PublishAsync(new PublishRequest
+        {
+            SubscriptionAcknowledgements = new[]
+            { new SubscriptionAcknowledgement { SubscriptionId = subscription, SequenceNumber = sent.SequenceNumber } }
+        }, timeout.Token);
         Assert.That(queued.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(Change(queued.NotificationMessage).Value.Value!.Value.GetInt32(), Is.EqualTo(20));
         Update(restored, clock, 99);
         Assert.That(Change((await target.PublishAsync(new PublishRequest(), timeout.Token)).NotificationMessage).Value.Value!.Value.GetInt32(), Is.EqualTo(99));
-        Assert.That((await target.ReadAsync(new ReadRequest { NodesToRead = new[]
-            { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } } }, timeout.Token)).Results!.Single().Value!.Value.GetInt32(), Is.EqualTo(99));
+        Assert.That((await target.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[]
+            { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token)).Results!.Single().Value!.Value.GetInt32(), Is.EqualTo(99));
     }
 
     /// <summary>
@@ -145,8 +154,11 @@ public sealed class DurableSubscriptionTransportTests
         var subscription = await Subscribe(client, timeout.Token);
         var error = await Assert.ThrowsAsync<UaException>(async () => await new UaSubscriptionClient(client).SetSubscriptionDurableAsync(subscription, 1, timeout.Token));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadNotSupported));
-        var read = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
-            { NodeId = UaNodeIds.ServerSetSubscriptionDurable, AttributeId = UaAttributeIds.Executable } } }, timeout.Token);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
+            { NodeId = UaNodeIds.ServerSetSubscriptionDurable, AttributeId = UaAttributeIds.Executable } }
+        }, timeout.Token);
         Assert.That(read.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(read.Results!.Single().Value!.Value.GetBoolean(), Is.True);
     }
@@ -179,8 +191,11 @@ public sealed class DurableSubscriptionTransportTests
         await using var replacement = Server(fixture, clock, new UaMemoryDurableSubscriptionStore());
         await replacement.StartAsync(endpoint, timeout.Token);
         await using var fresh = await Client(fixture, endpoint, timeout.Token);
-        var read = await fresh.ReadAsync(new ReadRequest { NodesToRead = new[]
-            { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var read = await fresh.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[]
+            { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(read.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(read.Results!.Single().Value!.Value.GetInt32(), Is.EqualTo(10));
     }
@@ -211,7 +226,8 @@ public sealed class DurableSubscriptionTransportTests
     {
         var client = new UaClient
         {
-            ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock,
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
             Security = fixture.ClientOptions(MessageSecurityMode.SignAndEncrypt),
             UserIdentity = userName == null ? null : new UaUserNameIdentity { UserName = userName, PasswordUtf8 = "password"u8.ToArray() }
         };
@@ -257,7 +273,7 @@ public sealed class DurableSubscriptionTransportTests
     /// 长寿命标准订阅保证网络初始化不会误触普通短期限，后继持久模式另行修订。
     /// </summary>
     private static async Task<uint> Subscribe(UaClient client, CancellationToken token) => (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
-        { RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 2, RequestedLifetimeCount = 1000, PublishingEnabled = true }, token)).SubscriptionId;
+    { RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 2, RequestedLifetimeCount = 1000, PublishingEnabled = true }, token)).SubscriptionId;
 
     /// <summary>
     /// 创建真实数据项并验证逐项状态，队列正文必须参与后续恢复和发布断言。
@@ -266,7 +282,9 @@ public sealed class DurableSubscriptionTransportTests
     {
         var response = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] { new MonitoredItemCreateRequest
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
                 RequestedParameters = new MonitoringParameters { SamplingInterval = 20, ClientHandle = 17, QueueSize = 4, DiscardOldest = true }

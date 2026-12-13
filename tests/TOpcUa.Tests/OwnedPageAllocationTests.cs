@@ -1,7 +1,9 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+
 using NUnit.Framework;
+
 using TOpcUa.Protocol;
 
 namespace TOpcUa.Tests;
@@ -19,7 +21,7 @@ public sealed class OwnedPageAllocationTests
         var values = Enumerable.Range(0, count).Select(i => new UaDataValue(UaVariant.FromDouble(i + 0.5),
             SourceTimestamp: start.AddTicks(i * 7L), ServerTimestamp: start)).ToArray();
         var changes = Enumerable.Range(0, count).Select(_ => new ModificationInfo
-            { UpdateType = HistoryUpdateType.Replace, UserName = "operator", ModificationTime = start }).ToArray();
+        { UpdateType = HistoryUpdateType.Replace, UserName = "operator", ModificationTime = start }).ToArray();
         var wire = UaMessageEncoding.EncodeExtension(new HistoryModifiedData { DataValues = values, ModificationInfos = changes });
         _ = UaMessageEncoding.DecodeExtension(wire);
         var startBytes = GC.GetAllocatedBytesForCurrentThread();
@@ -47,12 +49,16 @@ public sealed class OwnedPageAllocationTests
         var rows = new EventFieldList[count];
         for (var i = 0; i < count; i++)
         {
-            rows[i] = new EventFieldList { ClientHandle = 3, EventFields = new[]
+            rows[i] = new EventFieldList
+            {
+                ClientHandle = 3,
+                EventFields = new[]
             {
                 new UaVariant(UaBuiltInType.ByteString, BitConverter.GetBytes((long)i)),
                 UaVariant.FromInt32(7), UaVariant.FromInt32(8), UaVariant.FromDateTime(DateTime.UnixEpoch.AddTicks(i)),
                 new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("batch")), UaVariant.FromUInt16(20)
-            } };
+            }
+            };
         }
         var wire = UaMessageEncoding.EncodeExtension(new EventNotificationList { Events = rows });
         _ = UaMessageEncoding.DecodeExtension(wire);
@@ -91,8 +97,11 @@ public sealed class OwnedPageAllocationTests
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static (System.Collections.Generic.IReadOnlyList<UaVariant> Row, WeakReference<byte[]> OtherBytes) RetainOneRow(bool copy)
     {
-        var rows = Enumerable.Range(1, 32).Select(static id => new EventFieldList { ClientHandle = 1,
-            EventFields = new[] { new UaVariant(UaBuiltInType.ByteString, new byte[] { (byte)id }) } }).ToArray();
+        var rows = Enumerable.Range(1, 32).Select(static id => new EventFieldList
+        {
+            ClientHandle = 1,
+            EventFields = new[] { new UaVariant(UaBuiltInType.ByteString, new byte[] { (byte)id }) }
+        }).ToArray();
         var wire = UaMessageEncoding.EncodeExtension(new EventNotificationList { Events = rows });
         var decoded = (EventNotificationList)UaMessageEncoding.DecodeExtension(wire)!;
         var first = decoded.Events![0].EventFields!;
@@ -116,8 +125,12 @@ public sealed class OwnedPageAllocationTests
             if (i == 7) fields[0] = UaVariant.FromUInt32(9);
             if (i == 8) fields[1] = new UaVariant(UaBuiltInType.String, "变更");
             if (i == 9) fields[2] = new UaVariant(UaBuiltInType.Double, new[] { 4d, 5d }, true, new[] { 1, 2 });
-            rows[i] = new EventFieldList { ClientHandle = (uint)i, EventFields = i switch
-                { 1 => null, 2 => Array.Empty<UaVariant>(), 5 => fields[..1], _ => fields } };
+            rows[i] = new EventFieldList
+            {
+                ClientHandle = (uint)i,
+                EventFields = i switch
+                { 1 => null, 2 => Array.Empty<UaVariant>(), 5 => fields[..1], _ => fields }
+            };
         }
         var wire = UaMessageEncoding.EncodeExtension(new EventNotificationList { Events = rows });
         var decoded = (EventNotificationList)UaMessageEncoding.DecodeExtension(wire)!;
@@ -145,9 +158,12 @@ public sealed class OwnedPageAllocationTests
             UaVariant.FromDouble(i == 1 ? -0d : BitConverter.Int64BitsToDouble(0x7ff8000000000000L + i)),
             SourceTimestamp: start.AddTicks(i < 8 ? -7L * i : 1L), ServerTimestamp: start, SourcePicoseconds: 3)).ToArray();
         values[9] = new UaDataValue(null, UaStatusCodes.BadNoData);
-        var infos = Enumerable.Range(0, 12).Select(i => new ModificationInfo { ModificationTime = start,
+        var infos = Enumerable.Range(0, 12).Select(i => new ModificationInfo
+        {
+            ModificationTime = start,
             UpdateType = i == 10 ? HistoryUpdateType.Delete : HistoryUpdateType.Replace,
-            UserName = i < 8 ? "操作员" : i == 8 ? null : string.Empty }).ToArray();
+            UserName = i < 8 ? "操作员" : i == 8 ? null : string.Empty
+        }).ToArray();
         var wire = UaMessageEncoding.EncodeExtension(new HistoryModifiedData { DataValues = values, ModificationInfos = infos });
         var page = (HistoryModifiedData)UaMessageEncoding.DecodeExtension(wire)!;
         Assert.That(UaMessageEncoding.EncodeExtension(page).Body, Is.EqualTo(wire.Body));
@@ -169,8 +185,12 @@ public sealed class OwnedPageAllocationTests
         {
             DataValues = Enumerable.Range(0, 10).Select(i => new UaDataValue(UaVariant.FromDouble(i + 0.25),
                 SourceTimestamp: origin.AddSeconds(i), ServerTimestamp: origin)).ToArray(),
-            ModificationInfos = Enumerable.Repeat(new ModificationInfo { UserName = "编辑", ModificationTime = origin,
-                UpdateType = HistoryUpdateType.Replace }, 10).ToArray()
+            ModificationInfos = Enumerable.Repeat(new ModificationInfo
+            {
+                UserName = "编辑",
+                ModificationTime = origin,
+                UpdateType = HistoryUpdateType.Replace
+            }, 10).ToArray()
         });
         var page = (HistoryModifiedData)UaMessageEncoding.DecodeExtension(raw)!;
         HistoryModifiedData restored;

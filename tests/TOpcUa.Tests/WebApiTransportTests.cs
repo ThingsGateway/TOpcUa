@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -107,8 +106,10 @@ public sealed class WebApiTransportTests
         await using var transport = new UaHttpsTransport(fixture.Endpoint, http, Options(fixture));
         IUaServiceRequest request = service switch
         {
-            "nodes" => new AddNodesRequest(), "query" => new QueryFirstRequest(),
-            "register" => new RegisterServer2Request(), _ => new FindServersOnNetworkRequest()
+            "nodes" => new AddNodesRequest(),
+            "query" => new QueryFirstRequest(),
+            "register" => new RegisterServer2Request(),
+            _ => new FindServersOnNetworkRequest()
         };
         var error = await Assert.ThrowsAsync<UaException>(async () => await transport.InvokeAsync<IUaServiceResponse>(request,
             static (ref UaBinaryReader _) => throw new InvalidOperationException("An unmapped service must not decode a response."), budget.Token));
@@ -148,8 +149,11 @@ public sealed class WebApiTransportTests
         using var http = new HttpsTestClient(new HttpsPoolMessageHandler(new UaHttpsConnectionPool(endpoint, new()
         { TrustedRoot = certificates.Root, ServiceMapping = UaHttpServiceMapping.WebApi })));
         await using var transport = new UaHttpsTransport(endpoint, http, Options(certificates));
-        var read = new ReadRequest { NodesToRead = new[] { new ReadValueId
-        { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value } } };
+        var read = new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
+        { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value } }
+        };
         var error = await Assert.ThrowsAsync<UaException>(async () => await transport.ReadAsync(read, budget.Token));
         Assert.That(error!.StatusCode, Is.EqualTo(expectedStatus));
         Assert.That(Volatile.Read(ref posts), Is.EqualTo(1));

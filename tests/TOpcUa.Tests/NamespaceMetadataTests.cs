@@ -170,10 +170,14 @@ public sealed class NamespaceMetadataTests
     public async Task ExactTextRangeAndIdentifierKindBoundariesRemainUsable()
     {
         await using var server = new UaServer(); server.AddressSpace.RegisterNamespace(ModelUri);
-        var config = Configuration() with { NamespaceVersion = new string('v', UaNamespaceMetadataSnapshot.MaximumTextLength),
+        var config = Configuration() with
+        {
+            NamespaceVersion = new string('v', UaNamespaceMetadataSnapshot.MaximumTextLength),
             StaticNodeIdTypes = new[] { IdType.Numeric, IdType.String, IdType.Guid, IdType.Opaque },
             StaticNumericNodeIdRange = Enumerable.Repeat("4294967295:4294967295", UaNamespaceMetadataSnapshot.MaximumNumericRanges).ToArray(),
-            ModelVersion = "123456789012345678901234567890.0.1-rc-1.0+build.007", StaticStringNodeIdPattern = "[" };
+            ModelVersion = "123456789012345678901234567890.0.1-rc-1.0+build.007",
+            StaticStringNodeIdPattern = "["
+        };
         var result = server.NamespaceMetadata.Set(config, Root).Metadata;
         Assert.That(result.NamespaceVersion.Length, Is.EqualTo(UaNamespaceMetadataSnapshot.MaximumTextLength));
         Assert.That(result.StaticNumericNodeIdRange, Has.Length.EqualTo(UaNamespaceMetadataSnapshot.MaximumNumericRanges));
@@ -238,16 +242,31 @@ public sealed class NamespaceMetadataTests
     }
 
     /// <summary>完整配置覆盖全部12属性，角色和静态范围使用彼此不同的可识别值。</summary>
-    private static UaNamespaceMetadata Configuration() => new() { NamespaceUri = ModelUri, NamespaceVersion = "human-v1",
-        NamespacePublicationDate = new(2026, 12, 1, 8, 30, 0, DateTimeKind.Utc), IsNamespaceSubset = true,
-        StaticNodeIdTypes = new[] { IdType.Numeric, IdType.String }, StaticNumericNodeIdRange = new[] { "0:4294967295", "17", "200:300" },
-        StaticStringNodeIdPattern = "^设备/.*$", DefaultRolePermissions = new[] { new RolePermissionType {
+    private static UaNamespaceMetadata Configuration() => new()
+    {
+        NamespaceUri = ModelUri,
+        NamespaceVersion = "human-v1",
+        NamespacePublicationDate = new(2026, 12, 1, 8, 30, 0, DateTimeKind.Utc),
+        IsNamespaceSubset = true,
+        StaticNodeIdTypes = new[] { IdType.Numeric, IdType.String },
+        StaticNumericNodeIdRange = new[] { "0:4294967295", "17", "200:300" },
+        StaticStringNodeIdPattern = "^设备/.*$",
+        DefaultRolePermissions = new[] { new RolePermissionType {
             RoleId = UaNodeIds.WellKnownRoleAnonymous, Permissions = PermissionType.Read | PermissionType.Browse } },
-        DefaultUserRolePermissions = Array.Empty<RolePermissionType>(), DefaultAccessRestrictions = 0, ConfigurationVersion = uint.MaxValue, ModelVersion = "1.2.3" };
+        DefaultUserRolePermissions = Array.Empty<RolePermissionType>(),
+        DefaultAccessRestrictions = 0,
+        ConfigurationVersion = uint.MaxValue,
+        ModelVersion = "1.2.3"
+    };
 
     /// <summary>浏览实际模型中的属性，不根据实现内部字符串拼接猜测字段身份。</summary>
-    internal static ReferenceDescription[] Fields(UaAddressSpace space, UaNodeId root) => space.Browse(new BrowseDescription {
-        NodeId = root, ReferenceTypeId = UaNodeIds.HasProperty, BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All }).ToArray();
+    internal static ReferenceDescription[] Fields(UaAddressSpace space, UaNodeId root) => space.Browse(new BrowseDescription
+    {
+        NodeId = root,
+        ReferenceTypeId = UaNodeIds.HasProperty,
+        BrowseDirection = BrowseDirection.Forward,
+        ResultMask = UaBrowseResultMasks.All
+    }).ToArray();
     /// <summary>字段通过实际标准BrowseName定位，防止测试与实现共享错误数字身份而假通过。</summary>
     internal static UaNode Field(UaAddressSpace space, UaNodeId root, string name)
     {

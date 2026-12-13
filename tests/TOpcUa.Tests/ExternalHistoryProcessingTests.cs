@@ -26,8 +26,11 @@ public sealed class ExternalHistoryProcessingTests
         var values = new[] { Value(0, 0), Value(5, 500) with { StatusCode = UaStatusCodes.BadNoData }, Value(10, 100) };
         var source = new ExternalHistoryDataSource(values);
         var options = new UaHistoryOptions { Stepped = stepped, PageSize = 2 };
-        var details = new ReadAtTimeDetails { UseSimpleBounds = simple,
-            ReqTimes = [Origin.AddSeconds(-1), Origin.AddSeconds(3), Origin.AddSeconds(7), Origin.AddSeconds(5), Origin.AddSeconds(15), Origin.AddSeconds(3)] };
+        var details = new ReadAtTimeDetails
+        {
+            UseSimpleBounds = simple,
+            ReqTimes = [Origin.AddSeconds(-1), Origin.AddSeconds(3), Origin.AddSeconds(7), Origin.AddSeconds(5), Origin.AddSeconds(15), Origin.AddSeconds(3)]
+        };
         using var expected = new UaAtTimeHistoryReader(values.Select(static value => new UaHistoryRecord(value)).ToList(),
             details.ReqTimes, simple, stepped, default);
         using var actual = await UaHistoryProcessing.OpenAtTimeAsync(source, details, options);
@@ -140,8 +143,11 @@ public sealed class ExternalHistoryProcessingTests
     /// <summary>共享聚合请求固定UTC边界及标准函数身份，不改生产默认能力。</summary>
     internal static ReadProcessedDetails Processed(uint function, int first, int last, double interval) => new()
     {
-        StartTime = Origin.AddSeconds(first), EndTime = Origin.AddSeconds(last), ProcessingInterval = interval,
-        AggregateType = [new UaNodeId(function)], AggregateConfiguration = new() { UseServerCapabilitiesDefaults = true }
+        StartTime = Origin.AddSeconds(first),
+        EndTime = Origin.AddSeconds(last),
+        ProcessingInterval = interval,
+        AggregateType = [new UaNodeId(function)],
+        AggregateConfiguration = new() { UseServerCapabilitiesDefaults = true }
     };
     /// <summary>普通标量原始记录保留来源和服务器同一时间，用于数值与品质断言。</summary>
     internal static UaDataValue Value(int seconds, int value) => new(UaVariant.FromInt32(value),

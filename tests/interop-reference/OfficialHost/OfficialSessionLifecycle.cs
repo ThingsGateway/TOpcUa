@@ -5,9 +5,6 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Bindings;
-
 using OfficialCertificate = Opc.Ua.Security.Certificates.Certificate;
 
 namespace TOpcUa.InteropReference;
@@ -68,17 +65,25 @@ internal static class OfficialSessionLifecycle
         ICertificateValidatorEx validator, CancellationToken cancellationToken)
     {
         using var target = new TcpTransportChannel(new ReferenceTelemetry());
-        await target.OpenAsync(new Uri(endpoint.EndpointUrl!), new TransportChannelSettings {
-            Description = endpoint, Configuration = EndpointConfiguration.Create(), ClientCertificate = clientCertificate,
-            ServerCertificate = serverCertificate, CertificateValidator = validator, Factory = EncodeableFactory.Create()
+        await target.OpenAsync(new Uri(endpoint.EndpointUrl!), new TransportChannelSettings
+        {
+            Description = endpoint,
+            Configuration = EndpointConfiguration.Create(),
+            ClientCertificate = clientCertificate,
+            ServerCertificate = serverCertificate,
+            CertificateValidator = validator,
+            Factory = EncodeableFactory.Create()
         }, cancellationToken);
         var signature = SignChallenge(clientCertificate, endpoint.ServerCertificate, nonce, endpoint.SecurityPolicyUri!);
         var policy = endpoint.UserIdentityTokens.Memory.ToArray().Single(item => item.TokenType == UserTokenType.Anonymous);
         var identity = new ExtensionObject(new AnonymousIdentityToken { PolicyId = policy.PolicyId });
         await RequireActivationStatusAsync(target, token, signature, identity, StatusCodes.BadIdentityChangeNotSupported, cancellationToken);
         await ReadValueAsync(original, token, cancellationToken);
-        var reactivated = (ActivateSessionResponse)await original.SendRequestAsync(new ActivateSessionRequest {
-            RequestHeader = Header(token, 41), ClientSignature = signature, UserIdentityToken = identity
+        var reactivated = (ActivateSessionResponse)await original.SendRequestAsync(new ActivateSessionRequest
+        {
+            RequestHeader = Header(token, 41),
+            ClientSignature = signature,
+            UserIdentityToken = identity
         }, cancellationToken);
         RequireGood(reactivated.ResponseHeader.ServiceResult);
         if (reactivated.ServerNonce.IsEmpty || reactivated.ServerNonce.Memory.Span.SequenceEqual(nonce.Memory.Span))
@@ -89,8 +94,10 @@ internal static class OfficialSessionLifecycle
         if (fresh.Token == token)
             throw new InvalidOperationException("The refused anonymous Sign target reused the original authentication token.");
         await ReadValueAsync(target, fresh.Token, cancellationToken);
-        RequireGood((await target.SendRequestAsync(new CloseSessionRequest {
-            RequestHeader = Header(fresh.Token, 42), DeleteSubscriptions = true
+        RequireGood((await target.SendRequestAsync(new CloseSessionRequest
+        {
+            RequestHeader = Header(fresh.Token, 42),
+            DeleteSubscriptions = true
         }, cancellationToken)).ResponseHeader.ServiceResult);
         await target.CloseAsync(cancellationToken);
         Console.WriteLine("AnonymousSignRecoveryVerification: official client; exact refusal and preserved original session passed.");
@@ -109,12 +116,18 @@ internal static class OfficialSessionLifecycle
             throw new InvalidOperationException("Two simultaneous sessions share an authentication token.");
         await ReadValueAsync(channel, first.Token, cancellationToken);
         await ReadValueAsync(channel, second.Token, cancellationToken);
-        RequireGood((await channel.SendRequestAsync(new CloseSessionRequest {
-            RequestHeader = Header(first.Token, 30), DeleteSubscriptions = true }, cancellationToken)).ResponseHeader.ServiceResult);
+        RequireGood((await channel.SendRequestAsync(new CloseSessionRequest
+        {
+            RequestHeader = Header(first.Token, 30),
+            DeleteSubscriptions = true
+        }, cancellationToken)).ResponseHeader.ServiceResult);
         await RequireStatusAsync(channel, first.Token, StatusCodes.BadSessionIdInvalid, cancellationToken);
         await ReadValueAsync(channel, second.Token, cancellationToken);
-        RequireGood((await channel.SendRequestAsync(new CloseSessionRequest {
-            RequestHeader = Header(second.Token, 31), DeleteSubscriptions = true }, cancellationToken)).ResponseHeader.ServiceResult);
+        RequireGood((await channel.SendRequestAsync(new CloseSessionRequest
+        {
+            RequestHeader = Header(second.Token, 31),
+            DeleteSubscriptions = true
+        }, cancellationToken)).ResponseHeader.ServiceResult);
         await RequireStatusAsync(channel, second.Token, StatusCodes.BadSessionIdInvalid, cancellationToken);
         Console.WriteLine("SharedChannelSessionVerification: official client; independent close preserved Double 44.5.");
     }
@@ -130,8 +143,11 @@ internal static class OfficialSessionLifecycle
         var created = (CreateSessionResponse)await channel.SendRequestAsync(new CreateSessionRequest
         {
             RequestHeader = Header(default, 1),
-            ClientDescription = new ApplicationDescription { ApplicationUri = clientCertificate == null ? "urn:TOpcUa:OfficialInterop" : Program.SecureClientUri,
-                ApplicationType = ApplicationType.Client },
+            ClientDescription = new ApplicationDescription
+            {
+                ApplicationUri = clientCertificate == null ? "urn:TOpcUa:OfficialInterop" : Program.SecureClientUri,
+                ApplicationType = ApplicationType.Client
+            },
             EndpointUrl = endpoint,
             SessionName = "OfficialSessionLifecycle",
             ClientNonce = ByteString.Create(nonce),
@@ -208,7 +224,8 @@ internal static class OfficialSessionLifecycle
         }
         var activated = (ActivateSessionResponse)await channel.SendRequestAsync(new ActivateSessionRequest
         {
-            RequestHeader = Header(created.AuthenticationToken, 2), ClientSignature = signature,
+            RequestHeader = Header(created.AuthenticationToken, 2),
+            ClientSignature = signature,
             UserIdentityToken = userToken,
             UserTokenSignature = userSignature
         }, cancellationToken);
@@ -263,7 +280,9 @@ internal static class OfficialSessionLifecycle
         {
             var response = await channel.SendRequestAsync(new ActivateSessionRequest
             {
-                RequestHeader = Header(token, 20), ClientSignature = signature, UserIdentityToken = userToken,
+                RequestHeader = Header(token, 20),
+                ClientSignature = signature,
+                UserIdentityToken = userToken,
                 UserTokenSignature = userSignature ?? new SignatureData()
             }, cancellationToken);
             actual = response.ResponseHeader.ServiceResult;
@@ -311,8 +330,12 @@ internal static class OfficialSessionLifecycle
     /// </summary>
     private static ReadRequest Read(NodeId token)
     {
-        return new ReadRequest { RequestHeader = Header(token, 3), TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = new NodeId("Setpoint", 1), AttributeId = Attributes.Value } } };
+        return new ReadRequest
+        {
+            RequestHeader = Header(token, 3),
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = new NodeId("Setpoint", 1), AttributeId = Attributes.Value } }
+        };
     }
 
     /// <summary>

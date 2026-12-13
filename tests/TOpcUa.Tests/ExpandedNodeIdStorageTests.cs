@@ -101,11 +101,11 @@ public sealed class ExpandedNodeIdStorageTests
         var values = new UaExpandedNodeId[1024];
         var nodes = new UaNodeId[values.Length];
         foreach (var uri in new string?[] { null, string.Empty, "urn:remote" })
-        foreach (var server in new[] { 0u, uint.MaxValue })
-        {
-            StoreIdentities(node, uri, server, values, nodes);
-            Assert.That(StoreIdentities(node, uri, server, values, nodes), Is.Zero);
-        }
+            foreach (var server in new[] { 0u, uint.MaxValue })
+            {
+                StoreIdentities(node, uri, server, values, nodes);
+                Assert.That(StoreIdentities(node, uri, server, values, nodes), Is.Zero);
+            }
         Assert.That(nodes, Is.All.EqualTo(node));
         if (node.Kind == UaNodeId.OpaqueKind)
         {
@@ -138,26 +138,26 @@ public sealed class ExpandedNodeIdStorageTests
         var node = UaNodeId.Parse(identity);
         var local = new UaExpandedNodeId(node);
         foreach (var uri in new[] { string.Empty, "urn:remote" })
-        foreach (var server in new[] { 0u, uint.MaxValue })
-        {
-            var expected = new UaExpandedNodeId(node, uri, server);
-            var changed = local with { ServerIndex = server, NamespaceUri = uri };
-            var initialized = new UaExpandedNodeId { NamespaceUri = uri, ServerIndex = server, NodeId = node };
-            var independent = new UaExpandedNodeId(UaNodeId.Parse(identity), uri, server);
-            Assert.That(changed, Is.EqualTo(expected));
-            Assert.That(initialized, Is.EqualTo(expected));
-            Assert.That(independent, Is.EqualTo(expected));
-            Assert.That(independent.GetHashCode(), Is.EqualTo(expected.GetHashCode()));
-            Assert.That(changed == expected, Is.True);
-            Assert.That(changed != local, Is.True);
-            var (actualNode, actualUri, actualServer) = changed;
-            Assert.That(actualNode, Is.EqualTo(node));
-            Assert.That(actualUri, Is.EqualTo(uri));
-            Assert.That(actualServer, Is.EqualTo(server));
-            Assert.That(changed with { NamespaceUri = null, ServerIndex = 0 }, Is.EqualTo(local));
-            Assert.That(changed with { NodeId = default }, Is.EqualTo(new UaExpandedNodeId(default, uri, server)));
-            Assert.That(expected.ToString(), Is.EqualTo($"UaExpandedNodeId {{ NodeId = {node}, NamespaceUri = {uri}, ServerIndex = {server} }}"));
-        }
+            foreach (var server in new[] { 0u, uint.MaxValue })
+            {
+                var expected = new UaExpandedNodeId(node, uri, server);
+                var changed = local with { ServerIndex = server, NamespaceUri = uri };
+                var initialized = new UaExpandedNodeId { NamespaceUri = uri, ServerIndex = server, NodeId = node };
+                var independent = new UaExpandedNodeId(UaNodeId.Parse(identity), uri, server);
+                Assert.That(changed, Is.EqualTo(expected));
+                Assert.That(initialized, Is.EqualTo(expected));
+                Assert.That(independent, Is.EqualTo(expected));
+                Assert.That(independent.GetHashCode(), Is.EqualTo(expected.GetHashCode()));
+                Assert.That(changed == expected, Is.True);
+                Assert.That(changed != local, Is.True);
+                var (actualNode, actualUri, actualServer) = changed;
+                Assert.That(actualNode, Is.EqualTo(node));
+                Assert.That(actualUri, Is.EqualTo(uri));
+                Assert.That(actualServer, Is.EqualTo(server));
+                Assert.That(changed with { NamespaceUri = null, ServerIndex = 0 }, Is.EqualTo(local));
+                Assert.That(changed with { NodeId = default }, Is.EqualTo(new UaExpandedNodeId(default, uri, server)));
+                Assert.That(expected.ToString(), Is.EqualTo($"UaExpandedNodeId {{ NodeId = {node}, NamespaceUri = {uri}, ServerIndex = {server} }}"));
+            }
         Assert.That(default(UaExpandedNodeId), Is.EqualTo(new UaExpandedNodeId(default)));
     }
 }

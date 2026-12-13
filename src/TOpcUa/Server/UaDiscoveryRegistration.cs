@@ -247,15 +247,20 @@ internal sealed class UaDiscoveryRegistration
         {
             await using var client = new UaClient
             {
-                ApplicationUri = _server.ServerUri!, Security = _options.Security,
-                TimeProvider = _clock, OperationTimeout = _options.OperationTimeout
+                ApplicationUri = _server.ServerUri!,
+                Security = _options.Security,
+                TimeProvider = _clock,
+                OperationTimeout = _options.OperationTimeout
             };
             await client.ConnectAsync(_options.EndpointUrl, deadline.Token).ConfigureAwait(false);
             var registered = new RegisteredServer
             {
-                ServerUri = _server.ServerUri, ProductUri = _server.ProductUri,
-                ServerNames = _server.ServerNames, ServerType = _server.ServerType,
-                DiscoveryUrls = _server.DiscoveryUrls, IsOnline = online
+                ServerUri = _server.ServerUri,
+                ProductUri = _server.ProductUri,
+                ServerNames = _server.ServerNames,
+                ServerType = _server.ServerType,
+                DiscoveryUrls = _server.DiscoveryUrls,
+                IsOnline = online
             };
             lock (_gate)
                 if (online)
@@ -267,7 +272,8 @@ internal sealed class UaDiscoveryRegistration
                 {
                     response = await client.RegisterServer2Async(new RegisterServer2Request
                     {
-                        Server = registered, DiscoveryConfiguration = _configuration
+                        Server = registered,
+                        DiscoveryConfiguration = _configuration
                     }, deadline.Token).ConfigureAwait(false);
                 }
                 catch (UaException exception) when (exception.StatusCode == UaStatusCodes.BadServiceUnsupported)
@@ -348,8 +354,10 @@ internal sealed class UaDiscoveryRegistration
                 lock (_gate)
                     _status = _status with
                     {
-                        UnregistrationAttempted = true, LastAttemptTime = _clock.GetUtcNow().UtcDateTime,
-                        LastServiceResult = null, LastConfigurationResult = null
+                        UnregistrationAttempted = true,
+                        LastAttemptTime = _clock.GetUtcNow().UtcDateTime,
+                        LastServiceResult = null,
+                        LastConfigurationResult = null
                     };
                 try
                 {

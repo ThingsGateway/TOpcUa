@@ -128,8 +128,12 @@ public sealed class ServerDiagnosticsTests
         var unavailable = await Read(client, UaNodeIds.ServerDiagnosticsSummary, timeout.Token);
         Assert.That(unavailable.StatusCode, Is.EqualTo(UaStatusCodes.BadNotReadable)); Assert.That(unavailable.Value, Is.Null);
         Assert.That((await Read(client, UaNodeIds.SessionDiagnosticsArray, timeout.Token)).StatusCode, Is.EqualTo(UaStatusCodes.BadNotReadable));
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 100,
-            RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 100 }, timeout.Token);
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 100,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 100
+        }, timeout.Token);
         Assert.That(subscription.SubscriptionId, Is.Not.Zero);
         server.Diagnostics.Enabled = true;
         var current = Capture(server, client);
@@ -157,18 +161,30 @@ public sealed class ServerDiagnosticsTests
         await using var client = new UaClient(); await client.ConnectAsync(endpoint, timeout.Token); await client.OpenSessionAsync(timeout.Token);
         var ids = new uint[3];
         for (var index = 0; index < ids.Length; index++)
-            ids[index] = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = index == 2 ? 500 : 250,
-                RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 100 }, timeout.Token)).SubscriptionId;
+            ids[index] = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+            {
+                RequestedPublishingInterval = index == 2 ? 500 : 250,
+                RequestedMaxKeepAliveCount = 10,
+                RequestedLifetimeCount = 100
+            }, timeout.Token)).SubscriptionId;
         Assert.That(server.Diagnostics.Summary.CurrentSubscriptionCount, Is.EqualTo(3));
         Assert.That(server.Diagnostics.Summary.CumulatedSubscriptionCount, Is.EqualTo(3)); Assert.That(server.Diagnostics.Summary.PublishingIntervalCount, Is.EqualTo(2));
-        var monitor = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = ids[0],
+        var monitor = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = ids[0],
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = UaNodeIds.NamespaceArray, AttributeId = UaAttributeIds.Value },
-                MonitoringMode = MonitoringMode.Disabled, RequestedParameters = new() { QueueSize = 1 } } } }, timeout.Token);
+                MonitoringMode = MonitoringMode.Disabled, RequestedParameters = new() { QueueSize = 1 } } }
+        }, timeout.Token);
         Assert.That(monitor.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var current = Capture(server, client); Assert.That(current.CurrentSubscriptionsCount, Is.EqualTo(3)); Assert.That(current.CurrentMonitoredItemsCount, Is.EqualTo(1));
         Assert.That(current.CreateSubscriptionCount.TotalCount, Is.EqualTo(3)); Assert.That(current.CreateMonitoredItemsCount.TotalCount, Is.EqualTo(1));
-        await client.ModifySubscriptionAsync(new ModifySubscriptionRequest { SubscriptionId = ids[2], RequestedPublishingInterval = 250,
-            RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 100 }, timeout.Token);
+        await client.ModifySubscriptionAsync(new ModifySubscriptionRequest
+        {
+            SubscriptionId = ids[2],
+            RequestedPublishingInterval = 250,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 100
+        }, timeout.Token);
         Assert.That(server.Diagnostics.Summary.PublishingIntervalCount, Is.EqualTo(1));
         var deleted = await client.DeleteSubscriptionsAsync(new DeleteSubscriptionsRequest { SubscriptionIds = ids }, timeout.Token);
         Assert.That(deleted.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good, UaStatusCodes.Good }));
@@ -294,17 +310,28 @@ public sealed class ServerDiagnosticsTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
         await using var server = new UaServer(); var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient(); await client.ConnectAsync(endpoint, timeout.Token); await client.OpenSessionAsync(timeout.Token);
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 10,
-            RequestedMaxKeepAliveCount = 100, RequestedLifetimeCount = 1000, PublishingEnabled = true }, timeout.Token);
-        var monitors = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 10,
+            RequestedMaxKeepAliveCount = 100,
+            RequestedLifetimeCount = 1000,
+            PublishingEnabled = true
+        }, timeout.Token);
+        var monitors = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = UaNodeIds.ServerDiagnosticsSummaryCurrentSessionCount, AttributeId = UaAttributeIds.Value },
-                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { SamplingInterval = 5, QueueSize = 4, DiscardOldest = true } } } }, timeout.Token);
+                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { SamplingInterval = 5, QueueSize = 4, DiscardOldest = true } } }
+        }, timeout.Token);
         Assert.That(monitors.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var initial = await client.PublishAsync(new PublishRequest(), timeout.Token);
         Assert.That(initial.NotificationMessage.NotificationData, Is.Not.Empty);
         var transitions = Task.Run(() => { for (var index = 0; index < 8; index++) { server.Diagnostics.Enabled = false; server.Diagnostics.Enabled = true; } }, timeout.Token);
-        var requests = Task.Run(async () => { for (var index = 0; index < 40; index++)
-            Assert.That((await Read(client, UaNodeIds.NamespaceArray, timeout.Token)).StatusCode, Is.EqualTo(UaStatusCodes.Good)); }, timeout.Token);
+        var requests = Task.Run(async () =>
+        {
+            for (var index = 0; index < 40; index++)
+                Assert.That((await Read(client, UaNodeIds.NamespaceArray, timeout.Token)).StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        }, timeout.Token);
         await Task.WhenAll(transitions, requests).WaitAsync(timeout.Token);
         Assert.That(server.Diagnostics.Enabled, Is.True); Assert.That(server.Diagnostics.Summary.CurrentSessionCount, Is.EqualTo(1));
         var current = await Read(client, UaNodeIds.ServerDiagnosticsSummaryCurrentSessionCount, timeout.Token);
@@ -361,8 +388,12 @@ public sealed class ServerDiagnosticsTests
         var before = server.AddressSpace.DurableModelSignature(UaEncodingLimits.Default);
         await using var client = new UaClient(); await client.ConnectAsync(endpoint, timeout.Token); await client.OpenSessionAsync(timeout.Token);
         Assert.That(server.AddressSpace.DurableModelSignature(UaEncodingLimits.Default), Is.EqualTo(before));
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 100,
-            RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 1000 }, timeout.Token);
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 100,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 1000
+        }, timeout.Token);
         Assert.That(subscription.SubscriptionId, Is.Not.Zero);
         Assert.That(server.AddressSpace.DurableModelSignature(UaEncodingLimits.Default), Is.EqualTo(before));
         server.Diagnostics.Enabled = false; Assert.That(server.AddressSpace.DurableModelSignature(UaEncodingLimits.Default), Is.EqualTo(before));
@@ -402,15 +433,25 @@ public sealed class ServerDiagnosticsTests
     {
         foreach (var name in names)
         {
-            var result = server.AddressSpace.Browse(new BrowseDescription { NodeId = parent, BrowseDirection = BrowseDirection.Forward,
-                ReferenceTypeId = UaNodeIds.HasComponent, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All });
+            var result = server.AddressSpace.Browse(new BrowseDescription
+            {
+                NodeId = parent,
+                BrowseDirection = BrowseDirection.Forward,
+                ReferenceTypeId = UaNodeIds.HasComponent,
+                IncludeSubtypes = true,
+                ResultMask = UaBrowseResultMasks.All
+            });
             parent = result.Single(reference => reference.BrowseName == new UaQualifiedName(0, name)).NodeId.NodeId;
         }
         return Node(server, parent);
     }
     /// <summary>启禁写入复用标准Value服务，不直接改变节点元数据。</summary>
-    private static WriteValue Flag(bool enabled) => new() { NodeId = UaNodeIds.ServerDiagnosticsEnabledFlag,
-        AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromBoolean(enabled)) };
+    private static WriteValue Flag(bool enabled) => new()
+    {
+        NodeId = UaNodeIds.ServerDiagnosticsEnabledFlag,
+        AttributeId = UaAttributeIds.Value,
+        Value = new UaDataValue(UaVariant.FromBoolean(enabled))
+    };
     /// <summary>原始TCP夹具分配真实请求序号，响应必须与刚发送的请求身份一致。</summary>
     private static async Task<IUaServiceResponse> Request(UaTcpTestPeer peer, IUaServiceRequest request, CancellationToken cancellation)
     {

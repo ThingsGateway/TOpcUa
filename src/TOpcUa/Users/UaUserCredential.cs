@@ -40,8 +40,15 @@ internal static class UaUserCredential
         try
         {
             var salt = RandomNumberGenerator.GetBytes(SaltLength);
-            return new() { UserName = name, Configuration = (uint)configuration, Description = description, Salt = salt,
-                Hash = Rfc2898DeriveBytes.Pbkdf2(bytes, salt, options.PasswordIterations, HashAlgorithmName.SHA256, HashLength), Iterations = options.PasswordIterations };
+            return new()
+            {
+                UserName = name,
+                Configuration = (uint)configuration,
+                Description = description,
+                Salt = salt,
+                Hash = Rfc2898DeriveBytes.Pbkdf2(bytes, salt, options.PasswordIterations, HashAlgorithmName.SHA256, HashLength),
+                Iterations = options.PasswordIterations
+            };
         }
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }

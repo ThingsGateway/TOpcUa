@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
@@ -59,10 +58,16 @@ public sealed class HttpsServerTlsTests
             Assert.That(discovered.Endpoints!.Single().EndpointUrl, Is.EqualTo(uri.AbsoluteUri));
             await using var client = new UaHttpsTransport(uri, http);
             var created = await client.CreateSessionAsync(new CreateSessionRequest(), budget.Token);
-            await client.ActivateSessionAsync(new ActivateSessionRequest { RequestHeader = new() { AuthenticationToken = created.AuthenticationToken },
-                UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" }) }, budget.Token);
-            var read = await client.ReadAsync(new ReadRequest { RequestHeader = new() { AuthenticationToken = created.AuthenticationToken },
-                NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.NamespaceArray, AttributeId = UaAttributeIds.Value } } }, budget.Token);
+            await client.ActivateSessionAsync(new ActivateSessionRequest
+            {
+                RequestHeader = new() { AuthenticationToken = created.AuthenticationToken },
+                UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" })
+            }, budget.Token);
+            var read = await client.ReadAsync(new ReadRequest
+            {
+                RequestHeader = new() { AuthenticationToken = created.AuthenticationToken },
+                NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.NamespaceArray, AttributeId = UaAttributeIds.Value } }
+            }, budget.Token);
             Assert.That(read.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
             Assert.That(read.Results!.Single().Value!.Value.Type, Is.EqualTo(UaBuiltInType.String));
             await client.CloseSessionAsync(new CloseSessionRequest { RequestHeader = new() { AuthenticationToken = created.AuthenticationToken } }, budget.Token);
@@ -115,10 +120,15 @@ public sealed class HttpsServerTlsTests
     /// <summary>只在本例显式信任精确叶证书，BCL仍校验主机名；每次请求强制新连接以证明逻辑Session归属。</summary>
     private static SocketsHttpHandler CreateHandler(X509Certificate2 certificate) => new()
     {
-        UseProxy = false, AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.Zero,
-        SslOptions = new() { RemoteCertificateValidationCallback = (_, supplied, _, errors) => supplied != null
+        UseProxy = false,
+        AllowAutoRedirect = false,
+        PooledConnectionLifetime = TimeSpan.Zero,
+        SslOptions = new()
+        {
+            RemoteCertificateValidationCallback = (_, supplied, _, errors) => supplied != null
             && (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) == SslPolicyErrors.None
-            && supplied.GetRawCertData().AsSpan().SequenceEqual(certificate.RawDataMemory.Span) }
+            && supplied.GetRawCertData().AsSpan().SequenceEqual(certificate.RawDataMemory.Span)
+        }
     };
 
     /// <summary>默认密钥容器随证书释放，不依赖Schannel不支持的临时私钥，也不安装机器证书绑定。</summary>

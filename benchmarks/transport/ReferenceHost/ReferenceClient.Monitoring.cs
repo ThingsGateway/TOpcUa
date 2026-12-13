@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-
 namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>使用官方真实监控队列验证溢出方向、采样模式和慢消费，操作结束后删除完整订阅。</summary>
@@ -23,9 +21,13 @@ internal sealed partial class ReferenceClient
                 {
                     ItemToMonitor = new ReadValueId { NodeId = _nodes[index], AttributeId = Attributes.Value },
                     MonitoringMode = MonitoringMode.Reporting,
-                    RequestedParameters = new MonitoringParameters { ClientHandle = (uint)index + 1,
-                        SamplingInterval = TransportContract.PublishingInterval, QueueSize = MonitorContract.QueueSize,
-                        DiscardOldest = _workload != "MonitorQueueNewest" }
+                    RequestedParameters = new MonitoringParameters
+                    {
+                        ClientHandle = (uint)index + 1,
+                        SamplingInterval = TransportContract.PublishingInterval,
+                        QueueSize = MonitorContract.QueueSize,
+                        DiscardOldest = _workload != "MonitorQueueNewest"
+                    }
                 };
             var created = (CreateMonitoredItemsResponse)await _discovery!.TransportChannel.SendRequestAsync(new CreateMonitoredItemsRequest { RequestHeader = Header(), SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = items }, cancellationToken);
             Good(created.ResponseHeader.ServiceResult);
@@ -100,7 +102,8 @@ internal sealed partial class ReferenceClient
     {
         var response = (CallResponse)await _discovery!.TransportChannel.SendRequestAsync(new CallRequest
         {
-            RequestHeader = Header(), MethodsToCall = new[] { new CallMethodRequest
+            RequestHeader = Header(),
+            MethodsToCall = new[] { new CallMethodRequest
             {
                 ObjectId = _calculator, MethodId = new NodeId(MonitorContract.SamplingMethod, _calculator.NamespaceIndex),
                 InputArguments = new[] { Variant.From(iteration), Variant.From(write), Variant.From(_nodeOffset), Variant.From(_batchSize) }
@@ -117,8 +120,12 @@ internal sealed partial class ReferenceClient
     {
         var values = new WriteValue[_batchSize];
         for (var index = 0; index < values.Length; index++)
-            values[index] = new WriteValue { NodeId = _nodes[index], AttributeId = Attributes.Value,
-                Value = new DataValue(Variant.From(MonitorContract.Value(iteration, write, index))) };
+            values[index] = new WriteValue
+            {
+                NodeId = _nodes[index],
+                AttributeId = Attributes.Value,
+                Value = new DataValue(Variant.From(MonitorContract.Value(iteration, write, index)))
+            };
         var response = (WriteResponse)await _discovery!.TransportChannel.SendRequestAsync(new WriteRequest { RequestHeader = Header(), NodesToWrite = values }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         RequireStatuses(response.Results, _batchSize);

@@ -95,8 +95,12 @@ public sealed class UaUserManager
     public UserManagementDataType[] GetUsers()
     {
         ThrowIfStopped(); var current = Volatile.Read(ref _users); var result = new UserManagementDataType[current.Count]; var index = 0;
-        foreach (var user in current.Values) result[index++] = new() { UserName = user.Credential.UserName,
-            UserConfiguration = user.Credential.Flags, Description = user.Credential.Description };
+        foreach (var user in current.Values) result[index++] = new()
+        {
+            UserName = user.Credential.UserName,
+            UserConfiguration = user.Credential.Flags,
+            Description = user.Credential.Description
+        };
         Array.Sort(result, static (left, right) => StringComparer.Ordinal.Compare(left.UserName, right.UserName)); return result;
     }
 
@@ -114,14 +118,25 @@ public sealed class UaUserManager
         var now = _server.TimeProvider.GetUtcNow().UtcDateTime; var fields = new List<UaEventField>();
         foreach (var field in UaConditionDeclarations.Fields)
             if (_server.AddressSpace.IsSubtypeOf(UaNodeIds.AuditUpdateMethodEventType, field.Owner))
-                fields.Add(new(field.BrowsePath, field.Path switch {
-                    "ActionTimeStamp" => UaVariant.FromDateTime(now), "Status" => UaVariant.FromBoolean((result.StatusCode & UaStatusCodeMasks.Severity) == 0),
-                    "StatusCodeId" => UaVariant.FromStatusCode(result.StatusCode), "ServerId" => new(UaBuiltInType.String, _server.ApplicationUri),
-                    "ClientAuditEntryId" => new(UaBuiltInType.String, auditEntryId), "ClientUserId" => new(UaBuiltInType.String, user?.Subject),
-                    "ClientApplicationUri" => new(UaBuiltInType.String, user?.ApplicationUri), "MethodId" => new(UaBuiltInType.NodeId, request.MethodId),
-                    "InputArguments" => new(UaBuiltInType.Variant, sanitized, true), "OutputArguments" => new(UaBuiltInType.Variant, Array.Empty<UaVariant>(), true), _ => default }));
-        try { _server.ReportEvent(new UaEvent(UaNodeIds.AuditUpdateMethodEventType, UaUserManagementIds.InstanceId, "UserManagement/" + selected.Name,
-            now, new("User management method " + selected.Name + "."), UaEvent.MinimumSeverity, fields.ToArray())); }
+                fields.Add(new(field.BrowsePath, field.Path switch
+                {
+                    "ActionTimeStamp" => UaVariant.FromDateTime(now),
+                    "Status" => UaVariant.FromBoolean((result.StatusCode & UaStatusCodeMasks.Severity) == 0),
+                    "StatusCodeId" => UaVariant.FromStatusCode(result.StatusCode),
+                    "ServerId" => new(UaBuiltInType.String, _server.ApplicationUri),
+                    "ClientAuditEntryId" => new(UaBuiltInType.String, auditEntryId),
+                    "ClientUserId" => new(UaBuiltInType.String, user?.Subject),
+                    "ClientApplicationUri" => new(UaBuiltInType.String, user?.ApplicationUri),
+                    "MethodId" => new(UaBuiltInType.NodeId, request.MethodId),
+                    "InputArguments" => new(UaBuiltInType.Variant, sanitized, true),
+                    "OutputArguments" => new(UaBuiltInType.Variant, Array.Empty<UaVariant>(), true),
+                    _ => default
+                }));
+        try
+        {
+            _server.ReportEvent(new UaEvent(UaNodeIds.AuditUpdateMethodEventType, UaUserManagementIds.InstanceId, "UserManagement/" + selected.Name,
+            now, new("User management method " + selected.Name + "."), UaEvent.MinimumSeverity, fields.ToArray()));
+        }
         catch (UaException error) when (error.StatusCode is UaStatusCodes.BadSessionClosed or UaStatusCodes.BadNodeIdUnknown) { }
     }
 
@@ -178,8 +193,10 @@ public sealed class UaUserManager
         {
             if (current.ContainsKey(name)) throw new UaException(UaStatusCodes.BadAlreadyExists, "The user name already exists.");
             if (current.Count >= _options.MaximumUsers) throw new UaException(UaStatusCodes.BadResourceUnavailable, "The user directory is full.");
-            var next = new Dictionary<string, UaManagedUser>(current, StringComparer.Ordinal) {
-                [name] = new(UaUserCredential.Create(name, password, configuration, description, _options), new object()) };
+            var next = new Dictionary<string, UaManagedUser>(current, StringComparer.Ordinal)
+            {
+                [name] = new(UaUserCredential.Create(name, password, configuration, description, _options), new object())
+            };
             return (next, null);
         });
     }
@@ -287,7 +304,8 @@ public sealed class UaUserManager
         switch (method.Name)
         {
             case "AddUser": Add((string)inputs[0].Value!, (string?)inputs[1].Value, (UserConfigurationMask)(uint)inputs[2].Value!, (string?)inputs[3].Value, context, token); break;
-            case "ModifyUser": Modify((string)inputs[0].Value!, (bool)inputs[1].Value!, (string?)inputs[2].Value, (bool)inputs[3].Value!,
+            case "ModifyUser":
+                Modify((string)inputs[0].Value!, (bool)inputs[1].Value!, (string?)inputs[2].Value, (bool)inputs[3].Value!,
                 (UserConfigurationMask)(uint)inputs[4].Value!, (bool)inputs[5].Value!, (string?)inputs[6].Value, context, token); break;
             case "RemoveUser": Remove((string)inputs[0].Value!, context, token); break;
             case "ChangePassword": ChangePassword((string?)inputs[0].Value, (string?)inputs[1].Value, context, token); break;
@@ -336,7 +354,8 @@ public sealed class UaUserManager
                 var instance = kind == 2; var id = kind == 0 ? method.TypeId : kind == 1 ? method.DeclarationId : method.InstanceId;
                 var argumentId = kind == 0 ? method.InputTypeId : kind == 1 ? method.InputDeclarationId : method.InputInstanceId;
                 var signature = new UaMethod(method.Inputs, null, instance ? (context, token) => Invoke(method, context, token)
-                    : static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable })) { Executable = instance };
+                    : static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable }))
+                { Executable = instance };
                 var name = method.Name + (kind == 0 ? "MethodType" : string.Empty);
                 nodes.Add(new(id, NodeClass.Method, new(0, name), new(name), method: kind == 0 ? null : signature,
                     options: Access(method.Name != "ChangePassword", instance)));
@@ -350,12 +369,14 @@ public sealed class UaUserManager
     }
 
     /// <summary>公开策略保持准确标准线类型，Users每次仅编码公开元数据。</summary>
-    private UaVariant ReadField(string name) => name switch {
+    private UaVariant ReadField(string name) => name switch
+    {
         "Users" => new(UaBuiltInType.ExtensionObject, EncodeUsers(), true),
         "PasswordLength" => new(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(new Protocol.Range { Low = _options.MinimumPasswordLength, High = _options.MaximumPasswordLength })),
         "PasswordOptions" => UaVariant.FromUInt32((uint)_options.PasswordOptions),
         "PasswordRestrictions" => new(UaBuiltInType.LocalizedText, _options.PasswordRestrictions),
-        _ => throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The user management property is unknown.") };
+        _ => throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The user management property is unknown.")
+    };
 
     /// <summary>结构数组按实际标准编码返回，不暴露内部凭据记录。</summary>
     private UaExtensionObject[] EncodeUsers()
@@ -365,16 +386,22 @@ public sealed class UaUserManager
     }
 
     /// <summary>公开策略可读；管理操作要求SecurityAdmin及加密；改密入口允许受限角色通过后再核对真实用户名。</summary>
-    private static UaNodeOptions Access(bool admin, bool method) => new() { AccessRestrictions = admin || method ? AccessRestrictionType.EncryptionRequired : default,
+    private static UaNodeOptions Access(bool admin, bool method) => new()
+    {
+        AccessRestrictions = admin || method ? AccessRestrictionType.EncryptionRequired : default,
         RolePermissions = admin ? new[] { new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleSecurityAdmin, Permissions = UaRolePermissions.All } }
             : new[] { new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleAnonymous, Permissions = PermissionType.Browse | PermissionType.Read | (method ? PermissionType.Call : default) },
-                new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleAuthenticatedUser, Permissions = PermissionType.Browse | PermissionType.Read | (method ? PermissionType.Call : default) } } };
+                new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleAuthenticatedUser, Permissions = PermissionType.Browse | PermissionType.Read | (method ? PermissionType.Call : default) } }
+    };
 
     /// <summary>标准根的匿名角色仅拥有可见和调用权限，普通用户不能借节点管理服务向管理图增加成员。</summary>
-    private static UaNodeOptions RootAccess() => new() { RolePermissions = new[] {
+    private static UaNodeOptions RootAccess() => new()
+    {
+        RolePermissions = new[] {
         new RolePermissionType { RoleId = UaRoleIds.SecurityAdmin, Permissions = UaRolePermissions.All },
         new RolePermissionType { RoleId = UaRoleIds.Anonymous, Permissions = PermissionType.Browse | PermissionType.Read | PermissionType.Call },
-        new RolePermissionType { RoleId = UaRoleIds.AuthenticatedUser, Permissions = PermissionType.Browse | PermissionType.Read | PermissionType.Call } } };
+        new RolePermissionType { RoleId = UaRoleIds.AuthenticatedUser, Permissions = PermissionType.Browse | PermissionType.Read | PermissionType.Call } }
+    };
 
     /// <summary>所有原成员仍需属于本管理器；图替代后拒绝旧方法闭包继续更新凭据。</summary>
     private void RequireOwned()
@@ -407,8 +434,13 @@ public sealed class UaUserManager
     /// <summary>保留实际引用所有权，删除关系后孤立的方法闭包不能继续写入凭据。</summary>
     private void RequireReference(UaModelReference reference)
     {
-        foreach (var target in _server.AddressSpace.Browse(new() { NodeId = reference.Source, ReferenceTypeId = reference.ReferenceType,
-            BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All }))
+        foreach (var target in _server.AddressSpace.Browse(new()
+        {
+            NodeId = reference.Source,
+            ReferenceTypeId = reference.ReferenceType,
+            BrowseDirection = BrowseDirection.Forward,
+            ResultMask = UaBrowseResultMasks.All
+        }))
             if (target.NodeId == new UaExpandedNodeId(reference.Target)) return;
         throw new UaException(UaStatusCodes.BadNodeIdUnknown, "A required user management reference was removed or replaced.");
     }

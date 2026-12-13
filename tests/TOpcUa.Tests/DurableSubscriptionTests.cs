@@ -114,8 +114,11 @@ public sealed class DurableSubscriptionTests
     {
         var subscription = _manager.Create(new CreateSubscriptionRequest
         {
-            RequestHeader = Header(), RequestedPublishingInterval = TimeSpan.FromHours(1).TotalMilliseconds,
-            RequestedMaxKeepAliveCount = 3, RequestedLifetimeCount = 1, PublishingEnabled = true
+            RequestHeader = Header(),
+            RequestedPublishingInterval = TimeSpan.FromHours(1).TotalMilliseconds,
+            RequestedMaxKeepAliveCount = 3,
+            RequestedLifetimeCount = 1,
+            PublishingEnabled = true
         }, Owner).SubscriptionId;
         Assert.That(_manager.SetDurable(Session, subscription, 1), Is.EqualTo(1));
         await _manager.SaveCheckpointAsync();
@@ -300,7 +303,8 @@ public sealed class DurableSubscriptionTests
         space.AddNode(new UaNode(type, NodeClass.DataType, new UaQualifiedName(1, "DurablePayload"), default,
             dataTypeDefinition: new StructureDefinition
             {
-                BaseDataType = UaNodeIds.Structure, DefaultEncodingId = new UaNodeId("DurablePayload.Binary", 1),
+                BaseDataType = UaNodeIds.Structure,
+                DefaultEncodingId = new UaNodeId("DurablePayload.Binary", 1),
                 Fields = new[] { new StructureField { Name = change == "name" ? "Other" : "Payload",
                     DataType = change == "width" ? UaNodeIds.Int64 : UaNodeIds.Int32,
                     ValueRank = change == "rank" ? UaValueRanks.OneDimension : UaValueRanks.Scalar } }
@@ -349,8 +353,12 @@ public sealed class DurableSubscriptionTests
         Assert.That(Transfer(subscription).StatusCode, Is.EqualTo(UaStatusCodes.BadSubscriptionIdInvalid));
         await Reopen();
         Assert.That(Transfer(subscription).AvailableSequenceNumbers, Is.EqualTo(new[] { message.SequenceNumber }));
-        var replay = _manager.Republish(new RepublishRequest { RequestHeader = Header(Target), SubscriptionId = subscription,
-            RetransmitSequenceNumber = message.SequenceNumber });
+        var replay = _manager.Republish(new RepublishRequest
+        {
+            RequestHeader = Header(Target),
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = message.SequenceNumber
+        });
         Assert.That(replay.NotificationMessage.NotificationData!.Single().Body, Is.EqualTo(message.NotificationData!.Single().Body));
     }
 
@@ -400,7 +408,9 @@ public sealed class DurableSubscriptionTests
         var subscription = Durable();
         var created = _manager.CreateItems(new CreateMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, ItemsToCreate = new[] { new MonitoredItemCreateRequest
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier }, MonitoringMode = MonitoringMode.Reporting,
                 RequestedParameters = new MonitoringParameters { ClientHandle = 23, QueueSize = 4, Filter = UaMessageEncoding.EncodeExtension(new EventFilter
@@ -448,15 +458,18 @@ public sealed class DurableSubscriptionTests
     /// </summary>
     private UaSubscriptionManager Manager(UaAddressSpace space, UaSubscriptionOptions? options = null, uint maximumHours = 24)
         => new(space, _clock, options ?? new UaSubscriptionOptions(), durableOptions: new UaDurableSubscriptionOptions
-            { Store = _store, CheckpointInterval = int.MaxValue, MaximumLifetimeInHours = maximumHours });
+        { Store = _store, CheckpointInterval = int.MaxValue, MaximumLifetimeInHours = maximumHours });
 
     /// <summary>
     /// 标准方法前保持空监控目录，以便明确区分生命周期修订和监控项创建。
     /// </summary>
     private uint Subscribe() => _manager.Create(new CreateSubscriptionRequest
     {
-        RequestHeader = Header(), RequestedPublishingInterval = 20, RequestedLifetimeCount = 30,
-        RequestedMaxKeepAliveCount = 2, PublishingEnabled = true
+        RequestHeader = Header(),
+        RequestedPublishingInterval = 20,
+        RequestedLifetimeCount = 30,
+        RequestedMaxKeepAliveCount = 2,
+        PublishingEnabled = true
     }, Owner).SubscriptionId;
 
     /// <summary>
@@ -476,7 +489,9 @@ public sealed class DurableSubscriptionTests
     {
         var result = _manager.CreateItems(new CreateMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Both,
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = ValueId, AttributeId = attribute }, MonitoringMode = MonitoringMode.Reporting,
@@ -501,7 +516,7 @@ public sealed class DurableSubscriptionTests
     /// 接管使用标准TransferSubscriptions服务，旧会话令牌不会进入恢复存储。
     /// </summary>
     private TransferResult Transfer(uint subscription, UaSubscriptionOwner? owner = null) => _manager.Transfer(new TransferSubscriptionsRequest
-        { RequestHeader = Header(Target), SubscriptionIds = new[] { subscription } }, owner ?? Owner).Results!.Single();
+    { RequestHeader = Header(Target), SubscriptionIds = new[] { subscription } }, owner ?? Owner).Results!.Single();
 
     /// <summary>
     /// 采样和发布由同一个正式调度入口推进，避免墙钟等待造成随机多次采样。

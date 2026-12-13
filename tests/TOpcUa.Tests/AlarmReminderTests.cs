@@ -197,11 +197,15 @@ public sealed class AlarmReminderTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var request = new ReadRequest { TimestampsToReturn = TimestampsToReturn.Both, NodesToRead = new[]
+        var request = new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = new[]
         {
             new ReadValueId { NodeId = Field(condition, "ReAlarmTime").NodeId, AttributeId = UaAttributeIds.Value },
             new ReadValueId { NodeId = Field(condition, "ReAlarmRepeatCount").NodeId, AttributeId = UaAttributeIds.Value }
-        } };
+        }
+        };
         var first = (await client.ReadAsync(request, timeout.Token)).Results!;
         Assert.That(first.Select(value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         Assert.That(first[0].Value!.Value.GetDouble(), Is.EqualTo(1000));
@@ -228,8 +232,13 @@ public sealed class AlarmReminderTests
     [Test]
     public void NonAlarmConditionsCannotConfigureOrExecuteReminders()
     {
-        var options = new UaConditionOptions { NodeId = new("non-alarm-reminder", 1), Name = "non-alarm-reminder",
-            EventType = UaNodeIds.AcknowledgeableConditionType, ReAlarmTime = TimeSpan.FromSeconds(1) };
+        var options = new UaConditionOptions
+        {
+            NodeId = new("non-alarm-reminder", 1),
+            Name = "non-alarm-reminder",
+            EventType = UaNodeIds.AcknowledgeableConditionType,
+            ReAlarmTime = TimeSpan.FromSeconds(1)
+        };
         Assert.That(Assert.Throws<UaException>(() => _server.Conditions.Create(options))!.StatusCode, Is.EqualTo(UaStatusCodes.BadTypeDefinitionInvalid));
         Assert.That(_server.Conditions.Count, Is.Zero);
         var condition = _server.Conditions.Create(options with { ReAlarmTime = TimeSpan.Zero });
@@ -242,8 +251,11 @@ public sealed class AlarmReminderTests
     /// <summary>一个实际告警支持独立确认与复核，间隔只作为宿主策略声明。</summary>
     private UaCondition Alarm(bool audible = true) => _server.Conditions.Create(new UaConditionOptions
     {
-        NodeId = new("reminder-alarm", 1), Name = "reminder-alarm", RequiresConfirmation = true,
-        AudibleEnabled = audible, ReAlarmTime = TimeSpan.FromSeconds(1)
+        NodeId = new("reminder-alarm", 1),
+        Name = "reminder-alarm",
+        RequiresConfirmation = true,
+        AudibleEnabled = audible,
+        ReAlarmTime = TimeSpan.FromSeconds(1)
     });
 
     /// <summary>确认参数使用真实事件身份和准确的标准类型，不通过内部确认位模拟方法结果。</summary>
@@ -262,8 +274,12 @@ public sealed class AlarmReminderTests
     {
         var id = condition.NodeId;
         foreach (var segment in path)
-            id = _server.AddressSpace.Browse(new BrowseDescription { NodeId = id, BrowseDirection = BrowseDirection.Forward,
-                ResultMask = UaBrowseResultMasks.All }).Single(value => value.BrowseName.Name == segment).NodeId.NodeId;
+            id = _server.AddressSpace.Browse(new BrowseDescription
+            {
+                NodeId = id,
+                BrowseDirection = BrowseDirection.Forward,
+                ResultMask = UaBrowseResultMasks.All
+            }).Single(value => value.BrowseName.Name == segment).NodeId.NodeId;
         Assert.That(_server.AddressSpace.TryGetNode(id, out var node), Is.True);
         return node!;
     }

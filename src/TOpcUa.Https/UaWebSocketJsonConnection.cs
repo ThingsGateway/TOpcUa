@@ -168,8 +168,15 @@ internal sealed class UaWebSocketJsonConnection : IAsyncDisposable
             }
             catch (UaException error) when (!token.IsCancellationRequested)
             {
-                var fault = new ServiceFault { ResponseHeader = new() { RequestHandle = _messages.ReadJsonRequestHandle(bytes),
-                    Timestamp = _clock.GetUtcNow().UtcDateTime, ServiceResult = error.StatusCode } };
+                var fault = new ServiceFault
+                {
+                    ResponseHeader = new()
+                    {
+                        RequestHandle = _messages.ReadJsonRequestHandle(bytes),
+                        Timestamp = _clock.GetUtcNow().UtcDateTime,
+                        ServiceResult = error.StatusCode
+                    }
+                };
                 var response = _messages.EncodeResponse(fault, _options.Transport.Limits);
                 try { await SendResponseAsync(socket, response, token).ConfigureAwait(false); }
                 finally { response.AsSpan().Clear(); }

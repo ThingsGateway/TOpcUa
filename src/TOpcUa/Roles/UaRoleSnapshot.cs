@@ -57,9 +57,12 @@ internal sealed class UaRoleSnapshot
     }
 
     /// <summary>宿主和客户端取得独立协议对象，修改返回值不能改变有效授权配置。</summary>
-    internal UaRoleConfiguration Copy() => Configuration with {
+    internal UaRoleConfiguration Copy() => Configuration with
+    {
         Identities = Array.ConvertAll(Configuration.Identities, static rule => new IdentityMappingRuleType { CriteriaType = rule.CriteriaType, Criteria = rule.Criteria }),
-        Applications = Configuration.Applications.AsSpan().ToArray(), Endpoints = Array.ConvertAll(Configuration.Endpoints, static endpoint => Clone(endpoint)) };
+        Applications = Configuration.Applications.AsSpan().ToArray(),
+        Endpoints = Array.ConvertAll(Configuration.Endpoints, static endpoint => Clone(endpoint))
+    };
 
     /// <summary>动态属性保留准确线存储，布尔标量无装箱，复杂正文由响应独占。</summary>
     internal UaVariant Read(string name) => name switch
@@ -144,8 +147,13 @@ internal sealed class UaRoleSnapshot
         => left.CriteriaType == right.CriteriaType && (left.Criteria ?? string.Empty) == (right.Criteria ?? string.Empty);
 
     /// <summary>只复制已知四字段，不将宿主可变EndpointType存入当前目录。</summary>
-    internal static EndpointType Clone(EndpointType endpoint) => new() { EndpointUrl = endpoint.EndpointUrl, SecurityMode = endpoint.SecurityMode,
-        SecurityPolicyUri = endpoint.SecurityPolicyUri, TransportProfileUri = endpoint.TransportProfileUri };
+    internal static EndpointType Clone(EndpointType endpoint) => new()
+    {
+        EndpointUrl = endpoint.EndpointUrl,
+        SecurityMode = endpoint.SecurityMode,
+        SecurityPolicyUri = endpoint.SecurityPolicyUri,
+        TransportProfileUri = endpoint.TransportProfileUri
+    };
 
     /// <summary>规则验证在增删两边共用，移除无效输入不能误删空条件或其它身份类型。</summary>
     internal static IdentityMappingRuleType Rule(IdentityMappingRuleType? rule, UaRoleOptions options)

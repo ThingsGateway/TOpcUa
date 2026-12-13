@@ -1,5 +1,3 @@
-using TOpcUa.Protocol;
-
 namespace TOpcUa;
 
 /// <summary>应用发现元数据独立于服务器构建信息，供宿主保留自己的应用身份。</summary>

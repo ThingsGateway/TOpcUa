@@ -5,9 +5,6 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Bindings;
-
 using OfficialCertificate = Opc.Ua.Security.Certificates.Certificate;
 
 namespace TOpcUa.InteropReference;
@@ -67,16 +64,25 @@ internal sealed class OfficialSubscriptionTransferVerification
     private async Task RunAsync(NodeId source, NodeId nodeId, bool authenticatedUser)
     {
         await ReadAsync(source, nodeId, OriginalValue);
-        var created = await SendAsync<CreateSubscriptionResponse>(source, new CreateSubscriptionRequest {
-            RequestedPublishingInterval = 20, RequestedLifetimeCount = 1000, RequestedMaxKeepAliveCount = 2, PublishingEnabled = true });
+        var created = await SendAsync<CreateSubscriptionResponse>(source, new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 1000,
+            RequestedMaxKeepAliveCount = 2,
+            PublishingEnabled = true
+        });
         var id = created.SubscriptionId;
         if (id == 0 || id == UnknownId)
             throw new InvalidOperationException("The independent transfer fixture returned an invalid subscription identity.");
-        var monitored = await SendAsync<CreateMonitoredItemsResponse>(source, new CreateMonitoredItemsRequest {
-            SubscriptionId = id, TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] { new MonitoredItemCreateRequest {
+        var monitored = await SendAsync<CreateMonitoredItemsResponse>(source, new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = id,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest {
                 ItemToMonitor = new ReadValueId { NodeId = nodeId, AttributeId = Attributes.Value }, MonitoringMode = MonitoringMode.Reporting,
                 RequestedParameters = new MonitoringParameters { ClientHandle = ClientHandle, SamplingInterval = 0, QueueSize = 4, DiscardOldest = true }
-            } } });
+            } }
+        });
         if (monitored.Results.Count != 1 || monitored.Results[0].StatusCode != StatusCodes.Good || monitored.Results[0].MonitoredItemId == 0)
             throw new InvalidOperationException("The independent transfer monitored item was not established.");
         var first = await NextDataAsync(source, id, OriginalValue);
@@ -109,8 +115,11 @@ internal sealed class OfficialSubscriptionTransferVerification
         var changed = await NextDataAsync(target, id, ChangedValue);
         if (changed.SequenceNumber != resent.SequenceNumber + 1)
             throw new InvalidOperationException("The independent transferred subscription did not preserve its next sequence.");
-        var acknowledged = await SendAsync<PublishResponse>(target, new PublishRequest { SubscriptionAcknowledgements = new[] {
-            new SubscriptionAcknowledgement { SubscriptionId = id, SequenceNumber = first.SequenceNumber } } });
+        var acknowledged = await SendAsync<PublishResponse>(target, new PublishRequest
+        {
+            SubscriptionAcknowledgements = new[] {
+            new SubscriptionAcknowledgement { SubscriptionId = id, SequenceNumber = first.SequenceNumber } }
+        });
         if (acknowledged.SubscriptionId != id || acknowledged.Results.Count != 1 || acknowledged.Results[0] != StatusCodes.Good)
             throw new InvalidOperationException("The independent transferred subscription did not acknowledge its original message.");
         await RequireReplayFailureAsync(target, id, first.SequenceNumber, StatusCodes.BadMessageNotAvailable);
@@ -140,10 +149,15 @@ internal sealed class OfficialSubscriptionTransferVerification
     private async Task<NodeId> OpenAsync(bool anonymous = false)
     {
         var nonce = RandomNumberGenerator.GetBytes(SessionNonceLength);
-        var created = await SendAsync<CreateSessionResponse>(default, new CreateSessionRequest {
+        var created = await SendAsync<CreateSessionResponse>(default, new CreateSessionRequest
+        {
             ClientDescription = new ApplicationDescription { ApplicationUri = _applicationUri, ApplicationType = ApplicationType.Client },
-            EndpointUrl = _endpoint.EndpointUrl, SessionName = "OfficialSubscriptionTransfer", ClientNonce = ByteString.Create(nonce),
-            ClientCertificate = ByteString.Create(_clientCertificate.RawData), RequestedSessionTimeout = 60000 });
+            EndpointUrl = _endpoint.EndpointUrl,
+            SessionName = "OfficialSubscriptionTransfer",
+            ClientNonce = ByteString.Create(nonce),
+            ClientCertificate = ByteString.Create(_clientCertificate.RawData),
+            RequestedSessionTimeout = 60000
+        });
         var pss = _endpoint.SecurityPolicyUri == SecurityPolicies.Aes256_Sha256_RsaPss;
         var algorithm = pss ? SecurityAlgorithms.RsaPssSha256 : SecurityAlgorithms.RsaSha256;
         var padding = pss ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1;
@@ -156,14 +170,25 @@ internal sealed class OfficialSubscriptionTransferVerification
             throw new InvalidOperationException("The independent transfer session returned an invalid identity or application signature.");
         using var local = _clientCertificate.AsX509Certificate2();
         using var privateKey = local.GetRSAPrivateKey()!;
-        var signature = new SignatureData { Algorithm = algorithm, Signature = ByteString.Create(privateKey.SignData(
-            created.ServerCertificate.Memory.ToArray().Concat(created.ServerNonce.Memory.ToArray()).ToArray(), HashAlgorithmName.SHA256, padding)) };
+        var signature = new SignatureData
+        {
+            Algorithm = algorithm,
+            Signature = ByteString.Create(privateKey.SignData(
+            created.ServerCertificate.Memory.ToArray().Concat(created.ServerNonce.Memory.ToArray()).ToArray(), HashAlgorithmName.SHA256, padding))
+        };
         var identity = anonymous
-            ? (new ExtensionObject(new AnonymousIdentityToken { PolicyId = _endpoint.UserIdentityTokens.Memory.ToArray()
-                .Single(item => item.TokenType == UserTokenType.Anonymous).PolicyId }), new SignatureData())
+            ? (new ExtensionObject(new AnonymousIdentityToken
+            {
+                PolicyId = _endpoint.UserIdentityTokens.Memory.ToArray()
+                .Single(item => item.TokenType == UserTokenType.Anonymous).PolicyId
+            }), new SignatureData())
             : await _identity(created.ServerNonce, _cancellationToken);
-        var activated = await SendAsync<ActivateSessionResponse>(created.AuthenticationToken, new ActivateSessionRequest {
-            ClientSignature = signature, UserIdentityToken = identity.Item1, UserTokenSignature = identity.Item2 });
+        var activated = await SendAsync<ActivateSessionResponse>(created.AuthenticationToken, new ActivateSessionRequest
+        {
+            ClientSignature = signature,
+            UserIdentityToken = identity.Item1,
+            UserTokenSignature = identity.Item2
+        });
         if (activated.ServerNonce.IsEmpty || activated.ServerNonce.Memory.Span.SequenceEqual(created.ServerNonce.Memory.Span))
             throw new InvalidOperationException("The independent transfer activation did not replace its challenge.");
         return created.AuthenticationToken;
@@ -245,8 +270,11 @@ internal sealed class OfficialSubscriptionTransferVerification
     /// <summary>逐项品质、准确类型和值必须同时成立，正常后继排除整体会话停止造成的假拒绝。</summary>
     private async Task ReadAsync(NodeId token, NodeId nodeId, double expected)
     {
-        var response = await SendAsync<ReadResponse>(token, new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = Attributes.Value } } });
+        var response = await SendAsync<ReadResponse>(token, new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = Attributes.Value } }
+        });
         if (response.Results.Count != 1 || response.Results[0].StatusCode != StatusCodes.Good || response.Results[0].WrappedValue.GetDouble() != expected)
             throw new InvalidOperationException("The independent transfer session did not read the expected business value.");
     }
@@ -254,8 +282,11 @@ internal sealed class OfficialSubscriptionTransferVerification
     /// <summary>写入只提交一次，准确服务及逐项状态还须由后继通知和读取验证副作用。</summary>
     private async Task WriteAsync(NodeId token, NodeId nodeId, double value)
     {
-        var response = await SendAsync<WriteResponse>(token, new WriteRequest { NodesToWrite = new[] {
-            new WriteValue { NodeId = nodeId, AttributeId = Attributes.Value, Value = new DataValue(Variant.From(value)) } } });
+        var response = await SendAsync<WriteResponse>(token, new WriteRequest
+        {
+            NodesToWrite = new[] {
+            new WriteValue { NodeId = nodeId, AttributeId = Attributes.Value, Value = new DataValue(Variant.From(value)) } }
+        });
         if (response.Results.Count != 1 || response.Results[0] != StatusCodes.Good)
             throw new InvalidOperationException("The independent transfer session did not commit its expected write.");
     }
@@ -263,8 +294,13 @@ internal sealed class OfficialSubscriptionTransferVerification
     /// <summary>请求头独占并固定实际认证，官方通道直接收发标准模型，不通过新库适配或反射。</summary>
     private async Task<T> SendAsync<T>(NodeId token, IServiceRequest request) where T : class, IServiceResponse
     {
-        request.RequestHeader = new RequestHeader { AuthenticationToken = token, RequestHandle = ++_handle,
-            Timestamp = DateTimeUtc.Now, TimeoutHint = ServiceTimeoutMilliseconds };
+        request.RequestHeader = new RequestHeader
+        {
+            AuthenticationToken = token,
+            RequestHandle = ++_handle,
+            Timestamp = DateTimeUtc.Now,
+            TimeoutHint = ServiceTimeoutMilliseconds
+        };
         var response = await _channel.SendRequestAsync(request, _cancellationToken);
         if (response.ResponseHeader.ServiceResult != StatusCodes.Good)
             throw new ServiceResultException(response.ResponseHeader.ServiceResult);

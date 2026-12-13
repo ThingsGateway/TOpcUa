@@ -7,8 +7,8 @@ using System.Threading.Tasks;
 
 using NUnit.Framework;
 
-using TOpcUa.Protocol;
 using TOpcUa.Models;
+using TOpcUa.Protocol;
 using TOpcUa.Verification;
 
 namespace TOpcUa.Tests;
@@ -48,29 +48,41 @@ public sealed class DecimalTransportTests
         Assert.That(descriptor.EnumStorage, Is.EqualTo(UaBuiltInType.ExtensionObject));
         Assert.That(descriptor.BaseDataTypeId, Is.EqualTo(UaNodeIds.Number));
         Assert.That(descriptor.Fields, Is.Empty);
-        var encodings = await client.BrowseAsync(new BrowseRequest { NodesToBrowse = new[] { new BrowseDescription
+        var encodings = await client.BrowseAsync(new BrowseRequest
+        {
+            NodesToBrowse = new[] { new BrowseDescription
         {
             NodeId = new UaNodeId(UaDataTypeIds.Decimal), BrowseDirection = BrowseDirection.Forward,
             ReferenceTypeId = UaNodeIds.HasEncoding, ResultMask = (uint)BrowseResultMask.All
-        } } }, timeout.Token);
+        } }
+        }, timeout.Token);
         Assert.That(encodings.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(encodings.Results[0].References ?? Array.Empty<ReferenceDescription>(), Is.Empty);
-        var read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { Read(id), Read(id, UaXmlNames.DefaultXml), Read(numberId) } }, timeout.Token);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { Read(id), Read(id, UaXmlNames.DefaultXml), Read(numberId) }
+        }, timeout.Token);
         Assert.That(read.Results!.Select(item => item.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         foreach (var result in read.Results!)
             Assert.That((UaDecimal)UaMessageEncoding.DecodeExtension((UaExtensionObject)result.Value!.Value.Value!)!, Is.EqualTo(original));
         var update = UaMessageEncoding.EncodeExtension(new UaDecimal(-original.UnscaledValue, short.MinValue));
         var wrong = UaMessageEncoding.EncodeExtension(new DecimalDataType { Scale = 1, Value = new byte[] { 1 } });
         var malformed = new UaExtensionObject(new UaNodeId(UaDataTypeIds.Decimal), (byte)UaExtensionObjectEncodings.Binary, new byte[sizeof(short)]);
-        var write = await client.WriteAsync(new WriteRequest { NodesToWrite = new[]
+        var write = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[]
         {
             Write(id, update), Write(id, wrong), Write(id, malformed), Write(numberId, update), Write(integerId, update)
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadTypeMismatch, UaStatusCodes.BadTypeMismatch,
             UaStatusCodes.Good, UaStatusCodes.BadTypeMismatch }));
-        var verified = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { Read(id), Read(numberId), Read(integerId) } }, timeout.Token);
+        var verified = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { Read(id), Read(numberId), Read(integerId) }
+        }, timeout.Token);
         Assert.That(verified.Results!.Select(item => item.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         Assert.That(((UaExtensionObject)verified.Results![0].Value!.Value.Value!).Body, Is.EqualTo(update.Body));
         Assert.That(((UaExtensionObject)verified.Results[1].Value!.Value.Value!).Body, Is.EqualTo(update.Body));
@@ -92,8 +104,13 @@ public sealed class DecimalTransportTests
         Assert.That(server.AddressSpace.TryGetNode(UaNodeIds.NamespaceArray, out var namespaceNode), Is.True);
         var model = new DecimalModel((string[])namespaceNode!.Read(UaAttributeIds.Value).Value!.Value.Value!);
         var amount = UaMessageEncoding.EncodeExtension(new UaDecimal((BigInteger.One << 170) + 1, 3));
-        var encoded = model.EncodeEnvelope(new DecimalModel.EnvelopeValue { Amount = amount, Aliased = amount,
-            Values = new[] { amount, default }, Grid = new UaMatrix(new[] { amount }, new[] { 1, 1 }) });
+        var encoded = model.EncodeEnvelope(new DecimalModel.EnvelopeValue
+        {
+            Amount = amount,
+            Aliased = amount,
+            Values = new[] { amount, default },
+            Grid = new UaMatrix(new[] { amount }, new[] { 1, 1 })
+        });
         var id = new UaNodeId("DecimalEnvelope", 1);
         server.AddressSpace.AddNode(new UaNode(id, NodeClass.Variable, new UaQualifiedName(1, "DecimalEnvelope"), new UaLocalizedText("DecimalEnvelope"),
             model.EnvelopeDataTypeId, Value(encoded), true));
@@ -129,7 +146,9 @@ public sealed class DecimalTransportTests
     /// </summary>
     private static ReadValueId Read(UaNodeId id, string? encoding = null) => new()
     {
-        NodeId = id, AttributeId = UaAttributeIds.Value, DataEncoding = new UaQualifiedName(0, encoding)
+        NodeId = id,
+        AttributeId = UaAttributeIds.Value,
+        DataEncoding = new UaQualifiedName(0, encoding)
     };
 
     /// <summary>
@@ -137,7 +156,9 @@ public sealed class DecimalTransportTests
     /// </summary>
     private static WriteValue Write(UaNodeId id, UaExtensionObject value) => new()
     {
-        NodeId = id, AttributeId = UaAttributeIds.Value, Value = Value(value)
+        NodeId = id,
+        AttributeId = UaAttributeIds.Value,
+        Value = Value(value)
     };
 
     /// <summary>

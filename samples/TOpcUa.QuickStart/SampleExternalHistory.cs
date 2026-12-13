@@ -27,8 +27,11 @@ internal static class SampleExternalHistory
         await client.ConnectAsync(endpoint, cancellationToken);
         await client.OpenSessionAsync(cancellationToken);
         var origin = SampleExternalHistoryStore.Origin;
-        var request = Request(new ReadAtTimeDetails { UseSimpleBounds = true,
-            ReqTimes = [origin.AddMilliseconds(500), origin.AddSeconds(4)] }, SampleExternalHistoryStore.DataNode);
+        var request = Request(new ReadAtTimeDetails
+        {
+            UseSimpleBounds = true,
+            ReqTimes = [origin.AddMilliseconds(500), origin.AddSeconds(4)]
+        }, SampleExternalHistoryStore.DataNode);
         var first = (await client.HistoryReadAsync(request, cancellationToken)).Results![0];
         if (SingleValue(first).Value!.Value.GetInt32() != 5 || first.ContinuationPoint is not { Length: > 0 })
             throw new InvalidOperationException("The first interpolated history page is invalid.");
@@ -40,22 +43,32 @@ internal static class SampleExternalHistory
             (UaNodeIds.AggregateFunctionMinimum, 20d), (UaNodeIds.AggregateFunctionMaximum, 30d),
             (UaNodeIds.AggregateFunctionAverage, 25d) })
         {
-            var details = new ReadProcessedDetails { StartTime = origin.AddSeconds(2), EndTime = origin.AddSeconds(4),
-                ProcessingInterval = 0, AggregateType = [item.Function],
-                AggregateConfiguration = new() { UseServerCapabilitiesDefaults = true } };
+            var details = new ReadProcessedDetails
+            {
+                StartTime = origin.AddSeconds(2),
+                EndTime = origin.AddSeconds(4),
+                ProcessingInterval = 0,
+                AggregateType = [item.Function],
+                AggregateConfiguration = new() { UseServerCapabilitiesDefaults = true }
+            };
             var value = SingleValue((await client.HistoryReadAsync(Request(details, SampleExternalHistoryStore.DataNode),
                 cancellationToken)).Results![0]);
             if (Convert.ToDouble(value.Value!.Value.Value) != item.Expected)
                 throw new InvalidOperationException("The processed history result is invalid.");
         }
-        var eventRequest = Request(new ReadEventDetails { StartTime = origin, EndTime = origin.AddSeconds(10),
-            Filter = EventFilter() }, SampleExternalHistoryStore.EventNode);
+        var eventRequest = Request(new ReadEventDetails
+        {
+            StartTime = origin,
+            EndTime = origin.AddSeconds(10),
+            Filter = EventFilter()
+        }, SampleExternalHistoryStore.EventNode);
         var eventPage = (await client.HistoryReadAsync(eventRequest, cancellationToken)).Results![0];
         if (SingleSeverity(eventPage) != 600 || eventPage.ContinuationPoint is not { Length: > 0 })
             throw new InvalidOperationException("The first event history page is invalid.");
         var released = await client.HistoryReadAsync(new HistoryReadRequest
         {
-            ReleaseContinuationPoints = true, TimestampsToReturn = TimestampsToReturn.Both,
+            ReleaseContinuationPoints = true,
+            TimestampsToReturn = TimestampsToReturn.Both,
             NodesToRead = [new() { NodeId = SampleExternalHistoryStore.EventNode, ContinuationPoint = eventPage.ContinuationPoint }]
         }, cancellationToken);
         RequireGood(released.Results![0]);
@@ -85,7 +98,8 @@ internal static class SampleExternalHistory
     /// <summary>标准请求把详情交给同一协议编码器，不维护私有续点或过滤状态。</summary>
     private static HistoryReadRequest Request(HistoryReadDetails details, UaNodeId node) => new()
     {
-        HistoryReadDetails = UaExtensionObject.FromModel(details), TimestampsToReturn = TimestampsToReturn.Both,
+        HistoryReadDetails = UaExtensionObject.FromModel(details),
+        TimestampsToReturn = TimestampsToReturn.Both,
         NodesToRead = [new() { NodeId = node }]
     };
 
@@ -120,9 +134,12 @@ internal static class SampleExternalHistory
     {
         SelectClauses = [new() { TypeDefinitionId = UaNodeIds.BaseEventType,
             AttributeId = UaAttributeIds.Value, BrowsePath = [new(0, "Severity")] }],
-        WhereClause = new ContentFilter { Elements = [new() { FilterOperator = FilterOperator.GreaterThan,
+        WhereClause = new ContentFilter
+        {
+            Elements = [new() { FilterOperator = FilterOperator.GreaterThan,
             FilterOperands = [UaExtensionObject.FromModel(new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType,
                 AttributeId = UaAttributeIds.Value, BrowsePath = [new(0, "Severity")] }),
-                UaExtensionObject.FromModel(new LiteralOperand { Value = UaVariant.FromUInt16(500) })] }] }
+                UaExtensionObject.FromModel(new LiteralOperand { Value = UaVariant.FromUInt16(500) })] }]
+        }
     };
 }

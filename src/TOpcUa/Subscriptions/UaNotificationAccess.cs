@@ -59,8 +59,13 @@ internal readonly record struct UaNotificationAccess(UaNode Node, PermissionType
                 | AccessRestrictionType.SessionRequired | AccessRestrictionType.ApplyRestrictionsToBrowse;
             if (restrictions != uint.MaxValue && (restrictions & ~(uint)allowed) != 0) throw UaSubscriptionSnapshot.Invalid();
             node = new UaNode(id, NodeClass.Object, new UaQualifiedName(id.NamespaceIndex, "RemovedEventInstance"), default, typeDefinition: type,
-                options: new UaNodeOptions { ConditionFilteredRetain = filteredRetain, AccessRestrictions = restrictions == uint.MaxValue ? null : (AccessRestrictionType)restrictions,
-                    RolePermissions = ReadPermissions(ref reader), UserRolePermissions = ReadPermissions(ref reader) });
+                options: new UaNodeOptions
+                {
+                    ConditionFilteredRetain = filteredRetain,
+                    AccessRestrictions = restrictions == uint.MaxValue ? null : (AccessRestrictionType)restrictions,
+                    RolePermissions = ReadPermissions(ref reader),
+                    UserRolePermissions = ReadPermissions(ref reader)
+                });
             node.MarkDeleted();
         }
         else if (!space.TryGetNode(id, out node)) throw UaSubscriptionSnapshot.Invalid();

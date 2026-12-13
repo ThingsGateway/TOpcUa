@@ -1,8 +1,6 @@
 using System;
 using System.Buffers.Binary;
 
-using TOpcUa.Protocol;
-
 namespace TOpcUa;
 
 /// <summary>读取百分比死区的当前工程范围，固定Binary正文直接取得数值，其他编码沿用完整解码。</summary>

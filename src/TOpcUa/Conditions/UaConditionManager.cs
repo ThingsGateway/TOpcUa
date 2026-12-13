@@ -278,16 +278,28 @@ public sealed class UaConditionManager
             || transition!.NodeClass != NodeClass.Object || !space.IsSubtypeOf(transition.TypeDefinition, UaNodeIds.TransitionType))
             throw new UaException(UaStatusCodes.BadTypeDefinitionInvalid, "Alarm effects require a state machine instance and a TransitionType object.");
         var belongs = false;
-        foreach (var owner in space.Browse(new BrowseDescription { NodeId = transitionId, BrowseDirection = BrowseDirection.Inverse,
-            ReferenceTypeId = UaNodeIds.HasComponent, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All }))
+        foreach (var owner in space.Browse(new BrowseDescription
+        {
+            NodeId = transitionId,
+            BrowseDirection = BrowseDirection.Inverse,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            IncludeSubtypes = true,
+            ResultMask = UaBrowseResultMasks.All
+        }))
             if (owner.NodeId.ServerIndex == 0 && owner.NodeId.NamespaceUri == null && (owner.NodeId.NodeId == stateMachineId
                 || owner.NodeClass == NodeClass.ObjectType && space.IsSubtypeOf(machine.TypeDefinition, owner.NodeId.NodeId))) { belongs = true; break; }
         if (!belongs) throw new UaException(UaStatusCodes.BadInvalidArgument, "The transition does not belong to this state machine.");
         var plan = new Dictionary<UaCondition, UaAlarmTransitionControl>();
         UaNodeId[]? parents = null;
         var effects = 0;
-        foreach (var reference in space.Browse(new BrowseDescription { NodeId = transitionId, BrowseDirection = BrowseDirection.Forward,
-            ReferenceTypeId = UaNodeIds.HasEffect, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All }))
+        foreach (var reference in space.Browse(new BrowseDescription
+        {
+            NodeId = transitionId,
+            BrowseDirection = BrowseDirection.Forward,
+            ReferenceTypeId = UaNodeIds.HasEffect,
+            IncludeSubtypes = true,
+            ResultMask = UaBrowseResultMasks.All
+        }))
         {
             bool? enabled = null, suppressed = null;
             if (space.IsReferenceSubtype(reference.ReferenceTypeId, UaNodeIds.HasEffectDisable)) enabled = false;
@@ -312,8 +324,14 @@ public sealed class UaConditionManager
                 if (parents == null)
                 {
                     var scopes = new List<UaNodeId>();
-                    foreach (var parent in space.Browse(new BrowseDescription { NodeId = stateMachineId, BrowseDirection = BrowseDirection.Inverse,
-                        ReferenceTypeId = UaNodeIds.HasComponent, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All }))
+                    foreach (var parent in space.Browse(new BrowseDescription
+                    {
+                        NodeId = stateMachineId,
+                        BrowseDirection = BrowseDirection.Inverse,
+                        ReferenceTypeId = UaNodeIds.HasComponent,
+                        IncludeSubtypes = true,
+                        ResultMask = UaBrowseResultMasks.All
+                    }))
                         if (parent.NodeClass == NodeClass.Object && parent.NodeId.ServerIndex == 0 && parent.NodeId.NamespaceUri == null) scopes.Add(parent.NodeId.NodeId);
                     if (scopes.Count == 0) throw new UaException(UaStatusCodes.BadParentNodeIdInvalid, "An alarm type effect requires a containing object for the state machine.");
                     parents = scopes.ToArray();
@@ -388,9 +406,14 @@ public sealed class UaConditionManager
             ReserveBranch(options.MaximumEventIdsPerBranch);
             try
             {
-                var condition = new UaCondition(this, options with { Groups = groups, NodeOptions = UaFileModel.CopyOptions(options.NodeOptions),
-                    CertificateAlarm = options.CertificateAlarm?.Copy(), TrustListAlarm = options.TrustListAlarm?.Copy(),
-                    AudibleSound = options.AudibleSound is { } sound ? sound with { Data = sound.Data.ToArray() } : null });
+                var condition = new UaCondition(this, options with
+                {
+                    Groups = groups,
+                    NodeOptions = UaFileModel.CopyOptions(options.NodeOptions),
+                    CertificateAlarm = options.CertificateAlarm?.Copy(),
+                    TrustListAlarm = options.TrustListAlarm?.Copy(),
+                    AudibleSound = options.AudibleSound is { } sound ? sound with { Data = sound.Data.ToArray() } : null
+                });
                 space.ApplyUpdate(condition.CreateModel());
                 _conditions.Add(condition.NodeId, condition);
                 if (space.IsSubtypeOf(options.EventType, UaNodeIds.AlarmConditionType)) _shelvingOwners.Add(condition.ShelvingStateId, condition);

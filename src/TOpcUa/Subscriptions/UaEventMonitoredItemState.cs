@@ -335,8 +335,13 @@ internal sealed class UaEventMonitoredItemState
     {
         var cursor = new UaEventPublicationCursor
         {
-            Head = _head, Remaining = _count, Position = _readPosition, StartOverflow = _overflowAtStart,
-            Refresh = _refresh, RefreshIndex = _refreshIndex, RefreshPosition = _refreshPosition
+            Head = _head,
+            Remaining = _count,
+            Position = _readPosition,
+            StartOverflow = _overflowAtStart,
+            Refresh = _refresh,
+            RefreshIndex = _refreshIndex,
+            RefreshPosition = _refreshPosition
         };
         if (_overflows != null)
         {

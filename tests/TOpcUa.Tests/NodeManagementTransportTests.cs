@@ -28,15 +28,20 @@ public sealed class NodeManagementTransportTests
         await client.OpenSessionAsync(timeout.Token);
         var folder = new UaNodeId("managed-folder", 1);
         var variable = new UaNodeId("managed-variable", 1);
-        var created = await client.AddNodesAsync(new AddNodesRequest { NodesToAdd = new[]
+        var created = await client.AddNodesAsync(new AddNodesRequest
+        {
+            NodesToAdd = new[]
         {
             NodeManagementTests.Node("managed-folder", NodeClass.Object, UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, new ObjectAttributes()),
             NodeManagementTests.Node("invalid-parent", NodeClass.Object, new UaNodeId("absent", 1), UaNodeIds.Organizes, new ObjectAttributes()),
             NodeManagementTests.Node("managed-variable", NodeClass.Variable, folder, UaNodeIds.HasComponent, Variable(7))
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(created.Results!.Select(item => item.StatusCode), Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadParentNodeIdInvalid, UaStatusCodes.Good }));
         Assert.That(created.Results!.Select(item => item.AddedNodeId), Is.EqualTo(new[] { folder, default(UaNodeId), variable }));
-        var references = await client.AddReferencesAsync(new AddReferencesRequest { ReferencesToAdd = new[]
+        var references = await client.AddReferencesAsync(new AddReferencesRequest
+        {
+            ReferencesToAdd = new[]
         {
             new AddReferencesItem { SourceNodeId = UaNodeIds.ObjectsFolder, ReferenceTypeId = UaNodeIds.Organizes, IsForward = true,
                 TargetNodeId = new UaExpandedNodeId(variable), TargetNodeClass = NodeClass.Variable },
@@ -44,48 +49,69 @@ public sealed class NodeManagementTransportTests
                 TargetNodeId = new UaExpandedNodeId(variable) },
             new AddReferencesItem { SourceNodeId = new UaNodeId("absent", 1), ReferenceTypeId = UaNodeIds.HasComponent, IsForward = true,
                 TargetNodeId = new UaExpandedNodeId(variable) }
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(references.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadDuplicateReferenceNotAllowed, UaStatusCodes.BadSourceNodeIdInvalid }));
-        var written = await client.WriteAsync(new WriteRequest { NodesToWrite = new[]
+        var written = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[]
         {
             new WriteValue { NodeId = variable, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(new UaVariant(UaBuiltInType.String, "wrong")) },
             new WriteValue { NodeId = variable, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromInt32(42)) }
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(written.Results, Is.EqualTo(new[] { UaStatusCodes.BadTypeMismatch, UaStatusCodes.Good }));
-        var read = await client.ReadAsync(new ReadRequest { NodesToRead = new[]
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[]
         {
             new ReadValueId { NodeId = variable, AttributeId = UaAttributeIds.Value },
             new ReadValueId { NodeId = variable, AttributeId = UaAttributeIds.DataType }
-        }, TimestampsToReturn = TimestampsToReturn.Neither }, timeout.Token);
+        },
+            TimestampsToReturn = TimestampsToReturn.Neither
+        }, timeout.Token);
         Assert.That(read.Results!.Select(item => item.StatusCode), Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good }));
         Assert.That(read.Results![0].Value!.Value.GetInt32(), Is.EqualTo(42));
         Assert.That(read.Results[1].Value!.Value.Value, Is.EqualTo(UaNodeIds.Int32));
-        var removed = await client.DeleteReferencesAsync(new DeleteReferencesRequest { ReferencesToDelete = new[]
+        var removed = await client.DeleteReferencesAsync(new DeleteReferencesRequest
+        {
+            ReferencesToDelete = new[]
         {
             new DeleteReferencesItem { SourceNodeId = UaNodeIds.ObjectsFolder, ReferenceTypeId = UaNodeIds.Organizes,
                 IsForward = true, TargetNodeId = new UaExpandedNodeId(variable), DeleteBidirectional = true },
             new DeleteReferencesItem { SourceNodeId = UaNodeIds.ObjectsFolder, ReferenceTypeId = UaNodeIds.Organizes,
                 IsForward = true, TargetNodeId = new UaExpandedNodeId(variable), DeleteBidirectional = true }
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(removed.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.UncertainReferenceNotDeleted }));
-        var browsed = await client.BrowseAsync(new BrowseRequest { NodesToBrowse = new[]
+        var browsed = await client.BrowseAsync(new BrowseRequest
+        {
+            NodesToBrowse = new[]
         {
             new BrowseDescription { NodeId = variable, BrowseDirection = BrowseDirection.Inverse,
                 ReferenceTypeId = UaNodeIds.HierarchicalReferences, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All }
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(browsed.Results![0].References!.Select(item => item.NodeId.NodeId), Is.EqualTo(new[] { folder }));
-        var deleted = await client.DeleteNodesAsync(new DeleteNodesRequest { NodesToDelete = new[]
+        var deleted = await client.DeleteNodesAsync(new DeleteNodesRequest
+        {
+            NodesToDelete = new[]
         {
             new DeleteNodesItem { NodeId = variable, DeleteTargetReferences = true },
             new DeleteNodesItem { NodeId = variable, DeleteTargetReferences = true },
             new DeleteNodesItem { NodeId = UaNodeIds.Server, DeleteTargetReferences = true }
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(deleted.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadNodeIdUnknown, UaStatusCodes.BadNoDeleteRights }));
-        read = await client.ReadAsync(new ReadRequest { NodesToRead = new[]
+        read = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[]
         {
             new ReadValueId { NodeId = variable, AttributeId = UaAttributeIds.Value },
             new ReadValueId { NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value }
-        }, TimestampsToReturn = TimestampsToReturn.Neither }, timeout.Token);
+        },
+            TimestampsToReturn = TimestampsToReturn.Neither
+        }, timeout.Token);
         Assert.That(read.Results!.Select(item => item.StatusCode), Is.EqualTo(new[] { UaStatusCodes.BadNodeIdUnknown, UaStatusCodes.Good }));
         Assert.That(read.Results![1].Value!.Value.GetInt32(), Is.Zero);
     }
@@ -103,18 +129,25 @@ public sealed class NodeManagementTransportTests
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
         var variable = new UaNodeId("reused-variable", 1);
-        var created = await client.AddNodesAsync(new AddNodesRequest { NodesToAdd = new[]
+        var created = await client.AddNodesAsync(new AddNodesRequest
+        {
+            NodesToAdd = new[]
         {
             NodeManagementTests.Node("reused-variable", NodeClass.Variable, UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, Variable(7))
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(created.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var subscription = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
         {
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 300, PublishingEnabled = true
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
         }, timeout.Token)).SubscriptionId;
         var items = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Both,
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = variable, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
@@ -127,14 +160,20 @@ public sealed class NodeManagementTransportTests
         var first = await client.PublishAsync(new PublishRequest(), timeout.Token);
         var initial = (DataChangeNotification)UaMessageEncoding.DecodeExtension(first.NotificationMessage.NotificationData!.Single())!;
         Assert.That(initial.MonitoredItems!.Single().Value.Value!.Value.GetInt32(), Is.EqualTo(7));
-        Assert.That((await client.DeleteNodesAsync(new DeleteNodesRequest { NodesToDelete = new[]
+        Assert.That((await client.DeleteNodesAsync(new DeleteNodesRequest
+        {
+            NodesToDelete = new[]
         {
             new DeleteNodesItem { NodeId = variable, DeleteTargetReferences = true }
-        } }, timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
-        Assert.That((await client.AddNodesAsync(new AddNodesRequest { NodesToAdd = new[]
+        }
+        }, timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Assert.That((await client.AddNodesAsync(new AddNodesRequest
+        {
+            NodesToAdd = new[]
         {
             NodeManagementTests.Node("reused-variable", NodeClass.Variable, UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, Variable(100))
-        } }, timeout.Token)).Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        }
+        }, timeout.Token)).Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         clock.Advance(TimeSpan.FromMilliseconds(20));
         server.Subscriptions.ProcessDueWork();
         var next = await client.PublishAsync(new PublishRequest(), timeout.Token);
@@ -142,10 +181,14 @@ public sealed class NodeManagementTransportTests
         Assert.That(changed.ClientHandle, Is.EqualTo(71));
         Assert.That(changed.Value.StatusCode, Is.EqualTo(UaStatusCodes.BadNodeIdUnknown));
         Assert.That(changed.Value.Value, Is.Null);
-        var read = await client.ReadAsync(new ReadRequest { NodesToRead = new[]
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[]
         {
             new ReadValueId { NodeId = variable, AttributeId = UaAttributeIds.Value }
-        }, TimestampsToReturn = TimestampsToReturn.Neither }, timeout.Token);
+        },
+            TimestampsToReturn = TimestampsToReturn.Neither
+        }, timeout.Token);
         Assert.That(read.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(read.Results[0].Value!.Value.GetInt32(), Is.EqualTo(100));
         Assert.That((await client.DeleteSubscriptionsAsync(new DeleteSubscriptionsRequest { SubscriptionIds = new[] { subscription } }, timeout.Token)).Results,
@@ -155,8 +198,14 @@ public sealed class NodeManagementTransportTests
     /// <summary>协议初值和声明固定为可读写 Int32 标量，后继类型拒绝有独立业务预期。</summary>
     private static VariableAttributes Variable(int value)
     {
-        return new VariableAttributes { SpecifiedAttributes = (uint)(NodeAttributesMask.DataType | NodeAttributesMask.ValueRank
-            | NodeAttributesMask.Value | NodeAttributesMask.AccessLevel), DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar,
-            Value = UaVariant.FromInt32(value), AccessLevel = (byte)(AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite) };
+        return new VariableAttributes
+        {
+            SpecifiedAttributes = (uint)(NodeAttributesMask.DataType | NodeAttributesMask.ValueRank
+            | NodeAttributesMask.Value | NodeAttributesMask.AccessLevel),
+            DataType = UaNodeIds.Int32,
+            ValueRank = UaValueRanks.Scalar,
+            Value = UaVariant.FromInt32(value),
+            AccessLevel = (byte)(AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite)
+        };
     }
 }

@@ -31,7 +31,8 @@ internal static class SampleMachineMembers
         }, addedReferences: new[] { new UaModelReference(UaNodeIds.BaseObjectType, UaNodeIds.HasSubtype, PanelType),
             new(PanelType, UaNodeIds.HasComponent, TargetId), new(ProgramType, UaNodeIds.HasComponent, first), new(ProgramType, UaNodeIds.HasComponent, second) }));
         var signature = new UaMethod(new[] { Argument("Amount"), Argument("Offset") }, new[] { Argument("Total") },
-            static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable }), optionalInputCount: 1) { Executable = false };
+            static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable }), optionalInputCount: 1)
+        { Executable = false };
         server.AddressSpace.AddMethod(PanelType, new UaNode(InspectId, NodeClass.Method, new(1, "Inspect"), new("Inspect"), method: signature),
             new("PanelType/Inspect/Inputs", 1), new("PanelType/Inspect/Outputs", 1), new[] { new UaNodeId("PanelType/Inspect/Offset", 1) });
         var declaration = new UaNode(new UaNodeId("PanelType/Controller", 1), NodeClass.Object, new(1, "Controller"),
@@ -48,28 +49,43 @@ internal static class SampleMachineMembers
         var owner = await Resolve(client, cancellationToken, "First");
         var leftValue = await Resolve(client, cancellationToken, "First", "Target");
         var rightValue = await Resolve(client, cancellationToken, "Second", "Target");
-        var write = await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue { NodeId = leftValue,
-            AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromUInt32(43)) } } }, cancellationToken);
+        var write = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = leftValue,
+            AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromUInt32(43)) } }
+        }, cancellationToken);
         if (write.ResponseHeader.ServiceResult != UaStatusCodes.Good || write.Results is not [UaStatusCodes.Good])
             throw new InvalidOperationException("The component target write failed.");
-        var read = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId { NodeId = leftValue, AttributeId = UaAttributeIds.Value },
-            new ReadValueId { NodeId = rightValue, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId { NodeId = leftValue, AttributeId = UaAttributeIds.Value },
+            new ReadValueId { NodeId = rightValue, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         if (read.ResponseHeader.ServiceResult != UaStatusCodes.Good || read.Results is not { Length: 2 }
             || read.Results.Any(value => value.StatusCode != UaStatusCodes.Good)
             || read.Results[0].Value?.GetUInt32() != 43 || read.Results[1].Value?.GetUInt32() != 42)
             throw new InvalidOperationException("The two component values were not independent.");
-        var response = await client.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest { ObjectId = owner,
-            MethodId = InspectId, InputArguments = new[] { UaVariant.FromUInt32(37) } } } }, cancellationToken);
+        var response = await client.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = owner,
+            MethodId = InspectId, InputArguments = new[] { UaVariant.FromUInt32(37) } } }
+        }, cancellationToken);
         if (response.ResponseHeader.ServiceResult != UaStatusCodes.Good || response.Results is not { Length: 1 } results
             || results[0].StatusCode != UaStatusCodes.Good || results[0].InputArgumentResults is not [UaStatusCodes.Good]
             || results[0].OutputArguments is not { Length: 1 } output || output[0].GetUInt32() != 37)
             throw new InvalidOperationException("The inherited component method did not preserve its optional signature.");
         var controllerId = await Resolve(client, cancellationToken, "First", "Controller");
         var interlock = await Resolve(client, cancellationToken, "First", "Controller", "Interlock");
-        var allowed = await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue { NodeId = interlock,
-            AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromBoolean(true)) } } }, cancellationToken);
-        var started = await client.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest {
-            ObjectId = controllerId, MethodId = SampleStateMachines.MethodId } } }, cancellationToken);
+        var allowed = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = interlock,
+            AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromBoolean(true)) } }
+        }, cancellationToken);
+        var started = await client.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest {
+            ObjectId = controllerId, MethodId = SampleStateMachines.MethodId } }
+        }, cancellationToken);
         if (allowed.ResponseHeader.ServiceResult != UaStatusCodes.Good || allowed.Results is not [UaStatusCodes.Good]
             || started.ResponseHeader.ServiceResult != UaStatusCodes.Good || started.Results is not { Length: 1 } controllerResults
             || controllerResults[0].StatusCode != UaStatusCodes.Good || controller.Current.StateId != SampleStateMachines.RunningId
@@ -86,16 +102,22 @@ internal static class SampleMachineMembers
         if (context.InputArguments.IsEmpty) return new();
         uint total = 0;
         foreach (var value in context.InputArguments.Span) if (value.Type != UaBuiltInType.Null) total += value.GetUInt32();
-        return new() { OutputArguments = new[] { UaVariant.FromUInt32(total) },
-            InputArgumentResults = new uint[context.InputArguments.Span[1].Type == UaBuiltInType.Null ? 1 : 2] };
+        return new()
+        {
+            OutputArguments = new[] { UaVariant.FromUInt32(total) },
+            InputArgumentResults = new uint[context.InputArguments.Span[1].Type == UaBuiltInType.Null ? 1 : 2]
+        };
     }
 
     /// <summary>实际客户端按完整业务限定路径定位成员，不依赖服务端生成身份格式。</summary>
     private static async Task<UaNodeId> Resolve(UaClient client, CancellationToken cancellationToken, params string[] names)
     {
-        var response = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest { BrowsePaths = new[] {
+        var response = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest
+        {
+            BrowsePaths = new[] {
             new BrowsePath { StartingNode = ProgramId, RelativePath = new() { Elements = names.Select(name => new RelativePathElement {
-                TargetName = new UaQualifiedName(1, name), ReferenceTypeId = UaNodeIds.Aggregates, IncludeSubtypes = true }).ToArray() } } } }, cancellationToken);
+                TargetName = new UaQualifiedName(1, name), ReferenceTypeId = UaNodeIds.Aggregates, IncludeSubtypes = true }).ToArray() } } }
+        }, cancellationToken);
         if (response.ResponseHeader.ServiceResult != UaStatusCodes.Good || response.Results is not { Length: 1 } results
             || results[0].StatusCode != UaStatusCodes.Good || results[0].Targets is not { Length: 1 } targets || targets[0].RemainingPathIndex != uint.MaxValue)
             throw new InvalidOperationException("The component browse path was missing or ambiguous.");

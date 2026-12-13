@@ -35,10 +35,13 @@ public sealed class TransportChunkConfigurationTests
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
         Assert.That((await client.ReadAsync(Read(), timeout.Token)).Results![0].Value!.Value.Value, Is.EqualTo(expected));
-        Assert.That((await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue
+        Assert.That((await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue
         {
             NodeId = ValueId, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(new UaVariant(UaBuiltInType.ByteString, expected))
-        } } }, timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        } }
+        }, timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         await using var next = await client.ReconnectAsync(timeout.Token);
         Assert.That(next.MaximumChunkLength, Is.EqualTo(LargeChunk));
         Assert.That((await next.ReadAsync(Read(), timeout.Token)).Results![0].Value!.Value.Value, Is.EqualTo(expected));
@@ -86,11 +89,14 @@ public sealed class TransportChunkConfigurationTests
         var expected = new string('中', 80000);
         Assert.That((await client.ReadAsync(WebSocketFixture.Read(WebSocketFixture.TextId), fixture.Token)).Results![0].Value!.Value.Value,
             Is.EqualTo(expected));
-        Assert.That((await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue
+        Assert.That((await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue
         {
             NodeId = WebSocketFixture.TextId, AttributeId = UaAttributeIds.Value,
             Value = new UaDataValue(new UaVariant(UaBuiltInType.String, expected))
-        } } }, fixture.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        } }
+        }, fixture.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         await using var next = await client.ReconnectAsync(fixture.Token);
         Assert.That(next.MaximumChunkLength, Is.EqualTo(LargeChunk));
         Assert.That((await next.ReadAsync(WebSocketFixture.Read(WebSocketFixture.TextId), fixture.Token)).Results![0].Value!.Value.Value,
@@ -116,6 +122,9 @@ public sealed class TransportChunkConfigurationTests
     }
 
     /// <summary>读固定业务节点并避免动态时间字段影响载荷比较。</summary>
-    private static ReadRequest Read() => new() { TimestampsToReturn = TimestampsToReturn.Neither,
-        NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } } };
+    private static ReadRequest Read() => new()
+    {
+        TimestampsToReturn = TimestampsToReturn.Neither,
+        NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } }
+    };
 }

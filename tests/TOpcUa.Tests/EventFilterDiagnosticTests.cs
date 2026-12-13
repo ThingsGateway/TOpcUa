@@ -21,9 +21,12 @@ public sealed class EventFilterDiagnosticTests
     {
         var clauses = new SimpleAttributeOperand[5];
         for (var index = 0; index < clauses.Length; index++)
-            clauses[index] = new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType,
+            clauses[index] = new SimpleAttributeOperand
+            {
+                TypeDefinitionId = UaNodeIds.BaseEventType,
                 AttributeId = UaAttributeIds.Value,
-                BrowsePath = new[] { new UaQualifiedName(0, index == failureIndex ? "MissingField" : "Severity") } };
+                BrowsePath = new[] { new UaQualifiedName(0, index == failureIndex ? "MissingField" : "Severity") }
+            };
         var plan = new UaEventFilterPlan(new EventFilter { SelectClauses = clauses }, new UaAddressSpace("urn:tests:event-filter-diagnostics"));
         Assert.That(plan.Status, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(plan.Result.SelectClauseResults, Has.Length.EqualTo(clauses.Length));
@@ -49,8 +52,11 @@ public sealed class EventFilterDiagnosticTests
     public void SuccessfulSelectionKeepsEmptyDiagnosticsAndCapturedFields()
     {
         var path = new[] { new UaQualifiedName(0, "Severity") };
-        var plan = new UaEventFilterPlan(new EventFilter { SelectClauses = new[] { new SimpleAttributeOperand
-            { TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value, BrowsePath = path } } }, new UaAddressSpace("urn:tests:event-filter-diagnostics"));
+        var plan = new UaEventFilterPlan(new EventFilter
+        {
+            SelectClauses = new[] { new SimpleAttributeOperand
+            { TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value, BrowsePath = path } }
+        }, new UaAddressSpace("urn:tests:event-filter-diagnostics"));
         path[0] = new UaQualifiedName(0, "MissingField");
         Assert.That(plan.Status, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(plan.Result.SelectClauseResults, Is.Empty);
@@ -124,19 +130,23 @@ public sealed class EventFilterDiagnosticTests
         var literal = UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromInt32(1) });
         var missing = UaMessageEncoding.EncodeExtension(new SimpleAttributeOperand
         {
-            TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value,
+            TypeDefinitionId = UaNodeIds.BaseEventType,
+            AttributeId = UaAttributeIds.Value,
             BrowsePath = new[] { new UaQualifiedName(0, "MissingField") }
         });
         var plan = new UaEventFilterPlan(new EventFilter
         {
             SelectClauses = new[] { new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType,
                 AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, "Severity") } } },
-            WhereClause = new ContentFilter { Elements = new[]
+            WhereClause = new ContentFilter
+            {
+                Elements = new[]
             {
                 new ContentFilterElement { FilterOperator = FilterOperator.IsNull, FilterOperands = new[] { literal } },
                 new ContentFilterElement { FilterOperator = FilterOperator.Not, FilterOperands = Array.Empty<UaExtensionObject>() },
                 new ContentFilterElement { FilterOperator = FilterOperator.Equals, FilterOperands = new[] { literal, missing } }
-            } }
+            }
+            }
         }, new UaAddressSpace("urn:tests:event-filter-diagnostics"));
         Assert.That(plan.Status, Is.EqualTo(UaStatusCodes.BadEventFilterInvalid));
         var results = plan.Result.WhereClauseResult.ElementResults;

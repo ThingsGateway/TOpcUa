@@ -2,10 +2,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Identity;
-using Opc.Ua.Server;
-
 namespace TOpcUa.InteropReference;
 
 /// <summary>

@@ -25,12 +25,15 @@ public sealed class DurablePersistenceTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var store = new ControlledDurableStore { BeforeSave = async (bytes, token) =>
+        var store = new ControlledDurableStore
+        {
+            BeforeSave = async (bytes, token) =>
         {
             if (bytes.Span[0] != 1) return;
             entered.TrySetResult();
             await release.Task.WaitAsync(token);
-        } };
+        }
+        };
         var captures = 0;
         using var persistence = Controller(store, () => new[] { (byte)Interlocked.Increment(ref captures) });
         await persistence.RestoreAsync(timeout.Token);
@@ -58,12 +61,15 @@ public sealed class DurablePersistenceTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var store = new ControlledDurableStore { BeforeSave = async (bytes, token) =>
+        var store = new ControlledDurableStore
+        {
+            BeforeSave = async (bytes, token) =>
         {
             if (bytes.Span[0] != 1) return;
             entered.TrySetResult();
             await release.Task.WaitAsync(token);
-        } };
+        }
+        };
         var captures = 0;
         using var persistence = Controller(store, () => new[] { (byte)Interlocked.Increment(ref captures) });
         await persistence.RestoreAsync(timeout.Token);
@@ -124,11 +130,11 @@ public sealed class DurablePersistenceTests
         var fail = false;
         if (fault == "store") store.BeforeSave = (_, _) => fail ? ValueTask.FromException(new IOException("Write failed.")) : ValueTask.CompletedTask;
         using var persistence = new UaSubscriptionPersistence(new UaDurableSubscriptionOptions
-            { Store = store, MaximumSnapshotBytes = 64, CheckpointInterval = int.MaxValue }, output =>
-            {
-                if (fail && fault == "capture") throw new InvalidOperationException("Capture failed.");
-                output.Write(new byte[fail && fault == "capacity" ? 65 : 8]);
-            }, _ => { }, clock);
+        { Store = store, MaximumSnapshotBytes = 64, CheckpointInterval = int.MaxValue }, output =>
+        {
+            if (fail && fault == "capture") throw new InvalidOperationException("Capture failed.");
+            output.Write(new byte[fail && fault == "capacity" ? 65 : 8]);
+        }, _ => { }, clock);
         await persistence.RestoreAsync(default);
         await persistence.SaveAsync(default);
         var original = persistence.Status.LastCheckpoint;
@@ -223,5 +229,5 @@ public sealed class DurablePersistenceTests
     /// </summary>
     private static UaSubscriptionPersistence Controller(IUaDurableSubscriptionStore store, Func<byte[]> capture,
         Action<ReadOnlyMemory<byte>>? restore = null) => new(new UaDurableSubscriptionOptions
-            { Store = store, CheckpointInterval = int.MaxValue }, output => output.Write(capture()), restore ?? (static _ => { }), new HandshakeClock());
+        { Store = store, CheckpointInterval = int.MaxValue }, output => output.Write(capture()), restore ?? (static _ => { }), new HandshakeClock());
 }

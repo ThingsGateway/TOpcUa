@@ -4,10 +4,6 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Server;
-using Opc.Ua.Server.Historian;
-
 namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>使用官方异步节点管理器实现独立业务图和方法，保持真实标准服务器请求路径。</summary>
@@ -95,16 +91,23 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
             var modelNs = NamespaceIndexes[1];
             for (var clientIndex = 0; clientIndex < FanoutContract.ClientCount; clientIndex++)
             {
-            var name = FanoutContract.OwnedName(ModelContract.RuntimeVariable, clientIndex);
-            var value = new BaseDataVariableState(null)
-            {
-                NodeId = new NodeId(name, modelNs), BrowseName = new QualifiedName(name, modelNs),
-                DisplayName = new LocalizedText(name), TypeDefinitionId = VariableTypeIds.BaseDataVariableType,
-                DataType = DataTypeIds.BaseDataType, ValueRank = ValueRanks.Any, AccessLevel = AccessLevels.CurrentReadOrWrite,
-                UserAccessLevel = AccessLevels.CurrentReadOrWrite, Value = Variant.From(0), StatusCode = StatusCodes.Good, Timestamp = DateTimeUtc.Now
-            };
-            value.AddReference(ReferenceTypeIds.Organizes, true, ObjectIds.ObjectsFolder);
-            await AddPredefinedNodeAsync(SystemContext, value, cancellationToken);
+                var name = FanoutContract.OwnedName(ModelContract.RuntimeVariable, clientIndex);
+                var value = new BaseDataVariableState(null)
+                {
+                    NodeId = new NodeId(name, modelNs),
+                    BrowseName = new QualifiedName(name, modelNs),
+                    DisplayName = new LocalizedText(name),
+                    TypeDefinitionId = VariableTypeIds.BaseDataVariableType,
+                    DataType = DataTypeIds.BaseDataType,
+                    ValueRank = ValueRanks.Any,
+                    AccessLevel = AccessLevels.CurrentReadOrWrite,
+                    UserAccessLevel = AccessLevels.CurrentReadOrWrite,
+                    Value = Variant.From(0),
+                    StatusCode = StatusCodes.Good,
+                    Timestamp = DateTimeUtc.Now
+                };
+                value.AddReference(ReferenceTypeIds.Organizes, true, ObjectIds.ObjectsFolder);
+                await AddPredefinedNodeAsync(SystemContext, value, cancellationToken);
             }
         }
         if (_workload == "RecoveryNotifications" || MonitorContract.IsWorkload(_workload))
@@ -115,8 +118,10 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
         if (PersistenceContract.IsWorkload(_workload)) RecoverySampling.Initialize(preserveValues: true);
         var values = new BaseObjectState(null)
         {
-            NodeId = new NodeId(TransportContract.ValuesName, ns), BrowseName = new QualifiedName(TransportContract.ValuesName, ns),
-            DisplayName = new LocalizedText(TransportContract.ValuesName), TypeDefinitionId = ObjectTypeIds.FolderType
+            NodeId = new NodeId(TransportContract.ValuesName, ns),
+            BrowseName = new QualifiedName(TransportContract.ValuesName, ns),
+            DisplayName = new LocalizedText(TransportContract.ValuesName),
+            TypeDefinitionId = ObjectTypeIds.FolderType
         };
         values.AddReference(ReferenceTypeIds.Organizes, true, ObjectIds.ObjectsFolder);
         await AddPredefinedNodeAsync(SystemContext, values, cancellationToken);
@@ -125,10 +130,17 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
             var name = TransportContract.VariableName(index);
             var variable = new BaseDataVariableState(null)
             {
-                NodeId = new NodeId(name, ns), BrowseName = new QualifiedName(name, ns), DisplayName = new LocalizedText(name),
-                TypeDefinitionId = VariableTypeIds.BaseDataVariableType, DataType = DataTypeIds.Double, ValueRank = ValueRanks.Scalar,
-                AccessLevel = AccessLevels.CurrentReadOrWrite, UserAccessLevel = AccessLevels.CurrentReadOrWrite,
-                Value = Variant.From(TransportContract.Value(0, index)), StatusCode = StatusCodes.Good, Timestamp = DateTimeUtc.Now
+                NodeId = new NodeId(name, ns),
+                BrowseName = new QualifiedName(name, ns),
+                DisplayName = new LocalizedText(name),
+                TypeDefinitionId = VariableTypeIds.BaseDataVariableType,
+                DataType = DataTypeIds.Double,
+                ValueRank = ValueRanks.Scalar,
+                AccessLevel = AccessLevels.CurrentReadOrWrite,
+                UserAccessLevel = AccessLevels.CurrentReadOrWrite,
+                Value = Variant.From(TransportContract.Value(0, index)),
+                StatusCode = StatusCodes.Good,
+                Timestamp = DateTimeUtc.Now
             };
             if (_workload == "SecurityPermissions")
             {
@@ -158,11 +170,16 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
             var signal = new BaseDataVariableState(null)
             {
                 NodeId = new NodeId(LiveAggregateContract.NodeName, ns),
-                BrowseName = new QualifiedName(LiveAggregateContract.NodeName, ns), DisplayName = new LocalizedText(LiveAggregateContract.NodeName),
-                TypeDefinitionId = VariableTypeIds.BaseDataVariableType, DataType = DataTypeIds.Int32, ValueRank = ValueRanks.Scalar,
+                BrowseName = new QualifiedName(LiveAggregateContract.NodeName, ns),
+                DisplayName = new LocalizedText(LiveAggregateContract.NodeName),
+                TypeDefinitionId = VariableTypeIds.BaseDataVariableType,
+                DataType = DataTypeIds.Int32,
+                ValueRank = ValueRanks.Scalar,
                 AccessLevel = AccessLevels.CurrentReadOrWrite | AccessLevels.TimestampWrite,
                 UserAccessLevel = AccessLevels.CurrentReadOrWrite | AccessLevels.TimestampWrite,
-                Value = Variant.From(0), StatusCode = StatusCodes.Good, Timestamp = DateTimeUtc.Now
+                Value = Variant.From(0),
+                StatusCode = StatusCodes.Good,
+                Timestamp = DateTimeUtc.Now
             };
             signal.AddReference(ReferenceTypeIds.Organizes, true, ObjectIds.ObjectsFolder);
             await AddPredefinedNodeAsync(SystemContext, signal, cancellationToken);
@@ -172,11 +189,16 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
                 var annotations = new BaseDataVariableState(signal)
                 {
                     NodeId = new NodeId(LiveAggregateContract.AnnotationNodeName, ns),
-                    BrowseName = new QualifiedName("Annotations"), DisplayName = new LocalizedText("Annotations"),
-                    TypeDefinitionId = VariableTypeIds.PropertyType, DataType = DataTypeIds.Annotation, ValueRank = ValueRanks.OneDimension,
+                    BrowseName = new QualifiedName("Annotations"),
+                    DisplayName = new LocalizedText("Annotations"),
+                    TypeDefinitionId = VariableTypeIds.PropertyType,
+                    DataType = DataTypeIds.Annotation,
+                    ValueRank = ValueRanks.OneDimension,
                     AccessLevel = AccessLevels.CurrentReadOrWrite | AccessLevels.TimestampWrite,
                     UserAccessLevel = AccessLevels.CurrentReadOrWrite | AccessLevels.TimestampWrite,
-                    Value = Variant.From(ArrayOf<ExtensionObject>.Empty), StatusCode = StatusCodes.Good, Timestamp = DateTimeUtc.Now
+                    Value = Variant.From(ArrayOf<ExtensionObject>.Empty),
+                    StatusCode = StatusCodes.Good,
+                    Timestamp = DateTimeUtc.Now
                 };
                 signal.AddChild(annotations);
                 await AddPredefinedNodeAsync(SystemContext, annotations, cancellationToken);
@@ -184,14 +206,20 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
         }
         var calculator = new BaseObjectState(null)
         {
-            NodeId = new NodeId(TransportContract.CalculatorName, ns), BrowseName = new QualifiedName(TransportContract.CalculatorName, ns),
-            DisplayName = new LocalizedText(TransportContract.CalculatorName), TypeDefinitionId = ObjectTypeIds.BaseObjectType
+            NodeId = new NodeId(TransportContract.CalculatorName, ns),
+            BrowseName = new QualifiedName(TransportContract.CalculatorName, ns),
+            DisplayName = new LocalizedText(TransportContract.CalculatorName),
+            TypeDefinitionId = ObjectTypeIds.BaseObjectType
         };
         calculator.AddReference(ReferenceTypeIds.Organizes, true, ObjectIds.ObjectsFolder);
         var method = new MethodState(calculator)
         {
-            NodeId = new NodeId(TransportContract.AddName, ns), BrowseName = new QualifiedName("Add", ns), DisplayName = new LocalizedText("Add"),
-            ReferenceTypeId = ReferenceTypeIds.HasComponent, Executable = true, UserExecutable = true
+            NodeId = new NodeId(TransportContract.AddName, ns),
+            BrowseName = new QualifiedName("Add", ns),
+            DisplayName = new LocalizedText("Add"),
+            ReferenceTypeId = ReferenceTypeIds.HasComponent,
+            Executable = true,
+            UserExecutable = true
         };
         method.InputArguments = Arguments(method, BrowseNames.InputArguments, ns, new[]
         {
@@ -214,9 +242,12 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
                 var name = FanoutContract.OwnedName(ChannelBarrier.MethodName, clientIndex);
                 var heldMethod = new MethodState(calculator)
                 {
-                    NodeId = new NodeId(name, ns), BrowseName = new QualifiedName("ChannelBarrier", ns),
-                    DisplayName = new LocalizedText("ChannelBarrier"), ReferenceTypeId = ReferenceTypeIds.HasComponent,
-                    Executable = true, UserExecutable = true
+                    NodeId = new NodeId(name, ns),
+                    BrowseName = new QualifiedName("ChannelBarrier", ns),
+                    DisplayName = new LocalizedText("ChannelBarrier"),
+                    ReferenceTypeId = ReferenceTypeIds.HasComponent,
+                    Executable = true,
+                    UserExecutable = true
                 };
                 heldMethod.InputArguments = Arguments(heldMethod, BrowseNames.InputArguments, ns, new[]
                 {
@@ -237,9 +268,12 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
         {
             var barrier = new MethodState(calculator)
             {
-                NodeId = new NodeId(RecoverySampling.MethodName, ns), BrowseName = new QualifiedName("AwaitSampling", ns),
-                DisplayName = new LocalizedText("AwaitSampling"), ReferenceTypeId = ReferenceTypeIds.HasComponent,
-                Executable = true, UserExecutable = true
+                NodeId = new NodeId(RecoverySampling.MethodName, ns),
+                BrowseName = new QualifiedName("AwaitSampling", ns),
+                DisplayName = new LocalizedText("AwaitSampling"),
+                ReferenceTypeId = ReferenceTypeIds.HasComponent,
+                Executable = true,
+                UserExecutable = true
             };
             barrier.InputArguments = Arguments(barrier, BrowseNames.InputArguments, ns, new[]
             {
@@ -260,9 +294,12 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
             RecoverySampling.MonitorCommitted = MonitorCommitted;
             var barrier = new MethodState(calculator)
             {
-                NodeId = new NodeId(MonitorContract.SamplingMethod, ns), BrowseName = new QualifiedName("AwaitMonitorSampling", ns),
-                DisplayName = new LocalizedText("AwaitMonitorSampling"), ReferenceTypeId = ReferenceTypeIds.HasComponent,
-                Executable = true, UserExecutable = true
+                NodeId = new NodeId(MonitorContract.SamplingMethod, ns),
+                BrowseName = new QualifiedName("AwaitMonitorSampling", ns),
+                DisplayName = new LocalizedText("AwaitMonitorSampling"),
+                ReferenceTypeId = ReferenceTypeIds.HasComponent,
+                Executable = true,
+                UserExecutable = true
             };
             barrier.InputArguments = Arguments(barrier, BrowseNames.InputArguments, ns, new[]
             {
@@ -307,8 +344,14 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
         var sourceName = FanoutContract.OwnedName(ConditionContract.Source, clientIndex);
         var alarmName = FanoutContract.OwnedName(ConditionContract.Alarm, clientIndex);
         var methodName = FanoutContract.OwnedName(ConditionContract.Change, clientIndex);
-        var source = new BaseObjectState(null) { NodeId = new NodeId(sourceName, ns), BrowseName = new QualifiedName(sourceName, ns),
-            DisplayName = new LocalizedText(sourceName), TypeDefinitionId = ObjectTypeIds.BaseObjectType, EventNotifier = EventNotifiers.SubscribeToEvents };
+        var source = new BaseObjectState(null)
+        {
+            NodeId = new NodeId(sourceName, ns),
+            BrowseName = new QualifiedName(sourceName, ns),
+            DisplayName = new LocalizedText(sourceName),
+            TypeDefinitionId = ObjectTypeIds.BaseObjectType,
+            EventNotifier = EventNotifiers.SubscribeToEvents
+        };
         source.AddReference(ReferenceTypeIds.Organizes, true, ObjectIds.ObjectsFolder);
         var alarm = new ReferenceCondition(new ReferenceTelemetry(), source);
         alarm.Create(SystemContext, new NodeId(alarmName, ns), new QualifiedName(alarmName, ns), new LocalizedText(alarmName), true);
@@ -335,8 +378,15 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
         alarm.SetAcknowledgedState(SystemContext, true);
         alarm.SetConfirmedState(SystemContext, true);
         alarm.SetSeverity(SystemContext, EventSeverity.Medium);
-        var method = new MethodState(source) { NodeId = new NodeId(methodName, ns), BrowseName = new QualifiedName("Change", ns),
-            DisplayName = new LocalizedText("Change"), ReferenceTypeId = ReferenceTypeIds.HasComponent, Executable = true, UserExecutable = true };
+        var method = new MethodState(source)
+        {
+            NodeId = new NodeId(methodName, ns),
+            BrowseName = new QualifiedName("Change", ns),
+            DisplayName = new LocalizedText("Change"),
+            ReferenceTypeId = ReferenceTypeIds.HasComponent,
+            Executable = true,
+            UserExecutable = true
+        };
         method.InputArguments = Arguments(method, BrowseNames.InputArguments, ns, new[]
             { new Argument { Name = "Active", DataType = DataTypeIds.Boolean, ValueRank = ValueRanks.Scalar } });
         method.OutputArguments = Arguments(method, BrowseNames.OutputArguments, ns, Array.Empty<Argument>());
@@ -354,14 +404,18 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
             NodeId = new NodeId(FanoutContract.OwnedName(TransportContract.EventSourceName, clientIndex), ns),
             BrowseName = new QualifiedName(TransportContract.EventSourceName, ns),
             DisplayName = new LocalizedText(TransportContract.EventSourceName),
-            TypeDefinitionId = ObjectTypeIds.BaseObjectType, EventNotifier = EventNotifiers.SubscribeToEvents
+            TypeDefinitionId = ObjectTypeIds.BaseObjectType,
+            EventNotifier = EventNotifiers.SubscribeToEvents
         };
         source.AddReference(ReferenceTypeIds.Organizes, true, ObjectIds.ObjectsFolder);
         var method = new MethodState(source)
         {
-            NodeId = new NodeId(FanoutContract.OwnedName(TransportContract.RaiseEventsName, clientIndex), ns), BrowseName = new QualifiedName("Raise", ns),
-            DisplayName = new LocalizedText("Raise"), ReferenceTypeId = ReferenceTypeIds.HasComponent,
-            Executable = true, UserExecutable = true
+            NodeId = new NodeId(FanoutContract.OwnedName(TransportContract.RaiseEventsName, clientIndex), ns),
+            BrowseName = new QualifiedName("Raise", ns),
+            DisplayName = new LocalizedText("Raise"),
+            ReferenceTypeId = ReferenceTypeIds.HasComponent,
+            Executable = true,
+            UserExecutable = true
         };
         method.InputArguments = Arguments(method, BrowseNames.InputArguments, ns, new[]
         {
@@ -417,10 +471,18 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
         method.NodeId.TryGetValue(out string identity);
         return new PropertyState<ArrayOf<Argument>>.Implementation<StructureBuilder<Argument>>(method)
         {
-            NodeId = new NodeId(identity + "." + name, ns), BrowseName = new QualifiedName(name), DisplayName = new LocalizedText(name),
-            ReferenceTypeId = ReferenceTypeIds.HasProperty, TypeDefinitionId = VariableTypeIds.PropertyType,
-            DataType = DataTypeIds.Argument, ValueRank = ValueRanks.OneDimension, AccessLevel = AccessLevels.CurrentRead,
-            UserAccessLevel = AccessLevels.CurrentRead, Value = arguments, StatusCode = StatusCodes.Good, Timestamp = DateTimeUtc.Now
+            NodeId = new NodeId(identity + "." + name, ns),
+            BrowseName = new QualifiedName(name),
+            DisplayName = new LocalizedText(name),
+            ReferenceTypeId = ReferenceTypeIds.HasProperty,
+            TypeDefinitionId = VariableTypeIds.PropertyType,
+            DataType = DataTypeIds.Argument,
+            ValueRank = ValueRanks.OneDimension,
+            AccessLevel = AccessLevels.CurrentRead,
+            UserAccessLevel = AccessLevels.CurrentRead,
+            Value = arguments,
+            StatusCode = StatusCodes.Good,
+            Timestamp = DateTimeUtc.Now
         };
     }
 }

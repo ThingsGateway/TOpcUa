@@ -3,12 +3,10 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Linq;
 using System.Net.WebSockets;
-using System.Threading;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
 
-using TOpcUa.Https;
 using TOpcUa.Protocol;
 
 using TouchSocket.Http.WebSockets;
@@ -42,8 +40,11 @@ public sealed class WebSocketUacpTests
         var captured = client.CaptureSession();
         var reads = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ => await captured.ReadAsync(WebSocketFixture.Read(), fixture.Token)));
         Assert.That(reads.Select(WebSocketFixture.Value), Is.All.EqualTo(WebSocketFixture.InitialValue));
-        Assert.That((await client.WriteAsync(new() { NodesToWrite = new[] { new WriteValue
-        { NodeId = WebSocketFixture.ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(42)) } } }, fixture.Token)).Results,
+        Assert.That((await client.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue
+        { NodeId = WebSocketFixture.ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(42)) } }
+        }, fixture.Token)).Results,
             Is.EqualTo(new[] { UaStatusCodes.Good }));
         await client.RenewSecureChannelAsync(fixture.Token);
         Assert.That(client.AuthenticationToken, Is.EqualTo(session));
@@ -196,7 +197,7 @@ public sealed class WebSocketUacpTests
     {
         var payload = new ArrayBufferWriter<byte>();
         var writer = new UaBinaryWriter(payload);
-        writer.WriteUInt32(0); writer.WriteUInt32(UaTcpDevice.DefaultMaximumChunkLength); writer.WriteUInt32(UaTcpDevice.DefaultMaximumChunkLength);
+        writer.WriteUInt32(0); writer.WriteUInt32(UaTcpHeader.DefaultMaximumChunkLength); writer.WriteUInt32(UaTcpHeader.DefaultMaximumChunkLength);
         writer.WriteUInt32(0); writer.WriteUInt32(0); writer.WriteString(endpoint.AbsoluteUri);
         var bytes = new byte[8 + payload.WrittenCount];
         new UaTcpHeader(UaTcpMessageType.Hello, (byte)'F', bytes.Length).Write(bytes);

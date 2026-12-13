@@ -350,6 +350,13 @@ def run_case(output, commands, environment, case, operations, repetition, client
     if case["workload"].startswith("Fault."):
         operation_seconds += 30
     case_seconds = max(240, (operations + 64) * operation_seconds + 120)
+    dimensions = case["workload"].removeprefix("Fault.").split(".")
+    client_count = int(dimensions[-2][1:]) if dimensions[0] == "Fanout" else 1
+    # 多客户端组保留全部握手、关闭和 GC 的时间；短测不因固定预算丢失已成功操作的清理证据。
+    if client_count >= 100 and service in {"SessionShared4", "SessionShared16", "HostingLifecycle"}:
+        case_seconds = max(case_seconds, 1800 if client_count >= 500 else 900)
+    elif client_count >= 500:
+        case_seconds = max(case_seconds, 360)
     deadline = min(budget, time.monotonic() + case_seconds)
     server = None
     client = None
@@ -375,8 +382,6 @@ def run_case(output, commands, environment, case, operations, repetition, client
             if key in case:
                 run_environment[variable] = str(case[key])
         # 反向监听使用本轮独占端口，服务端不得猜测或扫描客户端地址。
-        dimensions = case["workload"].removeprefix("Fault.").split(".")
-        client_count = int(dimensions[-2][1:]) if dimensions[0] == "Fanout" else 1
         reverse_endpoints = []
         for _ in range(client_count):
             reverse_port, reverse_lease = reserve_transport_port()

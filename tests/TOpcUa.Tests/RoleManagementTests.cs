@@ -71,8 +71,14 @@ public sealed class RoleManagementTests
                     Assert.That(rules.Single().NodeId.NodeId, Is.EqualTo(descriptor.Optional ? UaNodeIds.ModellingRuleOptional : UaNodeIds.ModellingRuleMandatory));
                 }
             }
-            var methods = space.Browse(new() { NodeId = owner.Id, ReferenceTypeId = UaNodeIds.HasComponent, NodeClassMask = (uint)NodeClass.Method,
-                BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All }).ToArray();
+            var methods = space.Browse(new()
+            {
+                NodeId = owner.Id,
+                ReferenceTypeId = UaNodeIds.HasComponent,
+                NodeClassMask = (uint)NodeClass.Method,
+                BrowseDirection = BrowseDirection.Forward,
+                ResultMask = UaBrowseResultMasks.All
+            }).ToArray();
             Assert.That(methods, Has.Length.EqualTo(6));
             foreach (var method in methods)
             {
@@ -95,11 +101,22 @@ public sealed class RoleManagementTests
         Assert.That(server.Roles.TryGet(id, out var role), Is.True); Assert.That(role!.BrowseName, Is.EqualTo(new UaQualifiedName(ns, "ProductionReader")));
         Assert.That(role.Configuration.ApplicationsExclude, Is.True); Assert.That(role.Configuration.EndpointsExclude, Is.True);
         Assert.That(space.TryGetNode(id, out var root), Is.True);
-        var children = space.Browse(new() { NodeId = id, ReferenceTypeId = UaNodeIds.Aggregates, IncludeSubtypes = true,
-            BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All }).ToArray();
+        var children = space.Browse(new()
+        {
+            NodeId = id,
+            ReferenceTypeId = UaNodeIds.Aggregates,
+            IncludeSubtypes = true,
+            BrowseDirection = BrowseDirection.Forward,
+            ResultMask = UaBrowseResultMasks.All
+        }).ToArray();
         var nodes = children.Select(item => item.NodeId.NodeId).Concat(children.Where(item => item.NodeClass == NodeClass.Method)
-            .SelectMany(item => space.Browse(new() { NodeId = item.NodeId.NodeId, ReferenceTypeId = UaNodeIds.HasProperty,
-                BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All }).Select(argument => argument.NodeId.NodeId))).ToArray();
+            .SelectMany(item => space.Browse(new()
+            {
+                NodeId = item.NodeId.NodeId,
+                ReferenceTypeId = UaNodeIds.HasProperty,
+                BrowseDirection = BrowseDirection.Forward,
+                ResultMask = UaBrowseResultMasks.All
+            }).Select(argument => argument.NodeId.NodeId))).ToArray();
         Assert.That(nodes, Has.Length.EqualTo(18));
         server.Roles.Configure(id, new() { Identities = new[] { Rule("reader") } });
         Assert.That(space.ModelVersion, Is.EqualTo(before + 1)); Assert.That(space.TryGetNode(id, out var stable), Is.True); Assert.That(stable, Is.SameAs(root));

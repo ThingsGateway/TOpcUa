@@ -53,8 +53,12 @@ public sealed class BufferedMessageTests
     public async Task OversizedBodyReturnsFaultAndAllowsNextRequest()
     {
         await using var fixture = new HttpsServerFixture();
-        await fixture.StartAsync(new() { MessageEncoding = UaServiceMessageEncoding.Json, MaximumPendingRequests = 1,
-            Limits = new UaEncodingLimits(maxMessageLength: 4096, maxByteStringLength: 4096) });
+        await fixture.StartAsync(new()
+        {
+            MessageEncoding = UaServiceMessageEncoding.Json,
+            MaximumPendingRequests = 1,
+            Limits = new UaEncodingLimits(maxMessageLength: 4096, maxByteStringLength: 4096)
+        });
         var failure = await Exchange(fixture, new byte[4097], true);
         Assert.That(failure, Is.TypeOf<ServiceFault>());
         Assert.That(failure.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.BadRequestTooLarge));

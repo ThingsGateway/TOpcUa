@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -62,20 +61,31 @@ public sealed class ExternalHistoryTransportTests
         var invalid = Request(new ReadAtTimeDetails { ReqTimes = Enumerable.Repeat(origin, 5).ToArray() }, Data);
         var error = await Assert.ThrowsAsync<UaException>(async () => await client.HistoryReadAsync(invalid, timeout.Token));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadHistoryOperationInvalid));
-        var filter = new EventFilter { SelectClauses = [new() { TypeDefinitionId = UaNodeIds.BaseEventType,
-            AttributeId = UaAttributeIds.Value, BrowsePath = [new(0, "Severity")] }], WhereClause = new ContentFilter { Elements =
+        var filter = new EventFilter
+        {
+            SelectClauses = [new() { TypeDefinitionId = UaNodeIds.BaseEventType,
+            AttributeId = UaAttributeIds.Value, BrowsePath = [new(0, "Severity")] }],
+            WhereClause = new ContentFilter
+            {
+                Elements =
             [new() { FilterOperator = FilterOperator.GreaterThan, FilterOperands =
                 [UaMessageEncoding.EncodeExtension(new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType,
                     AttributeId = UaAttributeIds.Value, BrowsePath = [new(0, "Severity")] }),
-                 UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(500) })] }] } };
+                 UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(500) })] }]
+            }
+        };
         var eventRequest = Request(new ReadEventDetails { StartTime = origin, EndTime = origin.AddSeconds(10), Filter = filter }, Events);
         var eventRead = await client.HistoryReadAsync(eventRequest, timeout.Token);
         var first = (HistoryEvent)UaMessageEncoding.DecodeExtension(eventRead.Results![0].HistoryData)!;
         Assert.That(first.Events!.Single().EventFields!.Single().GetUInt16(), Is.EqualTo(600));
         Assert.That(eventRead.Results[0].ContinuationPoint, Is.Not.Empty);
         var eventSource = provider.LastEvents!;
-        var release = new HistoryReadRequest { ReleaseContinuationPoints = true, TimestampsToReturn = TimestampsToReturn.Both,
-            NodesToRead = [new() { NodeId = Events, ContinuationPoint = eventRead.Results[0].ContinuationPoint }] };
+        var release = new HistoryReadRequest
+        {
+            ReleaseContinuationPoints = true,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = [new() { NodeId = Events, ContinuationPoint = eventRead.Results[0].ContinuationPoint }]
+        };
         Assert.That((await client.HistoryReadAsync(release, timeout.Token)).Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(eventSource.Disposals, Is.EqualTo(1));
         Assert.That(DataValues((await client.HistoryReadAsync(Request(new ReadAtTimeDetails { ReqTimes = [origin] }, Data),
@@ -100,12 +110,16 @@ public sealed class ExternalHistoryTransportTests
         var events = Enumerable.Range(1, 3).Select(index => new UaEvent(typeId, sourceId, "source",
             origin.AddSeconds(index), new("private-event"), 600, eventId: [(byte)index])).ToArray();
         var provider = new ExternalProcessingStore([], events, options);
-        await using var server = new UaServer { HistoryStore = provider, HistoryOptions = options,
-            Authorization = new UaAuthorizationOptions { ResolveRoles = _ => Volatile.Read(ref roles) } };
+        await using var server = new UaServer
+        {
+            HistoryStore = provider,
+            HistoryOptions = options,
+            Authorization = new UaAuthorizationOptions { ResolveRoles = _ => Volatile.Read(ref roles) }
+        };
         server.AddressSpace.AddNode(new UaNode(Events, NodeClass.Object, new(1, "History"), new("History"),
             eventNotifier: EventNotifierType.HistoryRead));
         var source = new UaNode(sourceId, NodeClass.Object, new(1, "Source"), new("Source"), options: new UaNodeOptions
-            { RolePermissions = [new() { RoleId = sourceRole, Permissions = PermissionType.ReceiveEvents }] });
+        { RolePermissions = [new() { RoleId = sourceRole, Permissions = PermissionType.ReceiveEvents }] });
         server.AddressSpace.AddNode(source);
         server.AddressSpace.AddNode(new UaNode(typeId, NodeClass.ObjectType, new(1, "HistoricalAlarmType"), new("HistoricalAlarmType"),
             options: new UaNodeOptions { RolePermissions = [new() { RoleId = typeRole, Permissions = PermissionType.ReceiveEvents }] }));
@@ -118,14 +132,21 @@ public sealed class ExternalHistoryTransportTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var request = Request(new ReadEventDetails { StartTime = origin, EndTime = origin.AddSeconds(4),
-            Filter = new EventFilter { SelectClauses = [new() { TypeDefinitionId = UaNodeIds.BaseEventType,
-                AttributeId = UaAttributeIds.Value, BrowsePath = [new(0, "Message")] }] } }, Events);
+        var request = Request(new ReadEventDetails
+        {
+            StartTime = origin,
+            EndTime = origin.AddSeconds(4),
+            Filter = new EventFilter
+            {
+                SelectClauses = [new() { TypeDefinitionId = UaNodeIds.BaseEventType,
+                AttributeId = UaAttributeIds.Value, BrowsePath = [new(0, "Message")] }]
+            }
+        }, Events);
         var first = (await client.HistoryReadAsync(request, timeout.Token)).Results![0];
         Assert.That(((HistoryEvent)UaMessageEncoding.DecodeExtension(first.HistoryData)!).Events, Has.Length.EqualTo(1));
         Assert.That(first.ContinuationPoint, Is.Not.Empty);
         if (change is "missing" or "missing-type") Assert.That(server.AddressSpace.DeleteNode(new()
-            { NodeId = change == "missing" ? sourceId : typeId, DeleteTargetReferences = true }),
+        { NodeId = change == "missing" ? sourceId : typeId, DeleteTargetReferences = true }),
             Is.EqualTo(UaStatusCodes.Good));
         else Volatile.Write(ref roles, [change == "source" ? typeRole : sourceRole]);
         request.NodesToRead![0].ContinuationPoint = first.ContinuationPoint;
@@ -150,7 +171,8 @@ public sealed class ExternalHistoryTransportTests
     /// <summary>每次请求只让SDK拥有标准详情和节点数组，不传自定义会话状态。</summary>
     private static HistoryReadRequest Request(HistoryReadDetails details, UaNodeId id) => new()
     {
-        HistoryReadDetails = UaMessageEncoding.EncodeExtension(details), TimestampsToReturn = TimestampsToReturn.Both,
+        HistoryReadDetails = UaMessageEncoding.EncodeExtension(details),
+        TimestampsToReturn = TimestampsToReturn.Both,
         NodesToRead = [new() { NodeId = id }]
     };
     /// <summary>输入事件保留固定来源、时间与严重度，where预期由独立常量表达。</summary>

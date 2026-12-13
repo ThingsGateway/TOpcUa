@@ -143,7 +143,7 @@ internal sealed class UaSecureConversation
     /// <summary>
     /// 按双方缓冲协商后的发送块大小。
     /// </summary>
-    internal int SendChunkLength { get; set; } = UaTcpDevice.DefaultMaximumChunkLength;
+    internal int SendChunkLength { get; set; } = UaTcpHeader.DefaultMaximumChunkLength;
 
     /// <summary>
     /// 按对端配额收紧后的最大消息正文。

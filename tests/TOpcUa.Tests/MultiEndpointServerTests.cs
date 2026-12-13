@@ -52,21 +52,36 @@ public sealed class MultiEndpointServerTests
                 Assert.That(servers.Servers!.Single().DiscoveryUrls, Is.EqualTo(expected));
             }
             await using var sessionProbe = new UaClient(); await sessionProbe.ConnectAsync(second, timeout.Token);
-            var createdSession = await sessionProbe.CreateSessionAsync(new() { RequestedSessionTimeout = 60000,
-                ClientDescription = new() { ApplicationUri = "urn:multi-listener:probe", ApplicationType = ApplicationType.Client } }, timeout.Token);
+            var createdSession = await sessionProbe.CreateSessionAsync(new()
+            {
+                RequestedSessionTimeout = 60000,
+                ClientDescription = new() { ApplicationUri = "urn:multi-listener:probe", ApplicationType = ApplicationType.Client }
+            }, timeout.Token);
             Assert.That(createdSession.ServerEndpoints!.Select(static item => item.EndpointUrl), Is.EqualTo(expected));
-            var subscription = await subscriber.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20,
-                RequestedMaxKeepAliveCount = 100, RequestedLifetimeCount = 300, PublishingEnabled = true }, timeout.Token);
-            var monitored = await subscriber.CreateMonitoredItemsAsync(new() { SubscriptionId = subscription.SubscriptionId,
-                TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = new[] { new MonitoredItemCreateRequest {
+            var subscription = await subscriber.CreateSubscriptionAsync(new()
+            {
+                RequestedPublishingInterval = 20,
+                RequestedMaxKeepAliveCount = 100,
+                RequestedLifetimeCount = 300,
+                PublishingEnabled = true
+            }, timeout.Token);
+            var monitored = await subscriber.CreateMonitoredItemsAsync(new()
+            {
+                SubscriptionId = subscription.SubscriptionId,
+                TimestampsToReturn = TimestampsToReturn.Neither,
+                ItemsToCreate = new[] { new MonitoredItemCreateRequest {
                     ItemToMonitor = new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
-                    RequestedParameters = new() { ClientHandle = 1, SamplingInterval = 10, QueueSize = 2, DiscardOldest = true } } } }, timeout.Token);
+                    RequestedParameters = new() { ClientHandle = 1, SamplingInterval = 10, QueueSize = 2, DiscardOldest = true } } }
+            }, timeout.Token);
             Assert.That(monitored.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
             clock.Advance(TimeSpan.FromMilliseconds(20)); server.Subscriptions.ProcessDueWork();
             var initial = await subscriber.PublishAsync(new(), timeout.Token);
             Assert.That(ChangedValue(initial), Is.EqualTo(10));
-            var write = await writer.WriteAsync(new() { NodesToWrite = new[] { new WriteValue {
-                NodeId = ValueId, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromInt32(42)) } } }, timeout.Token);
+            var write = await writer.WriteAsync(new()
+            {
+                NodesToWrite = new[] { new WriteValue {
+                NodeId = ValueId, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromInt32(42)) } }
+            }, timeout.Token);
             Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
             Assert.That(await Read(subscriber, timeout.Token), Is.EqualTo(42));
             Assert.That(await Read(aliasClient, timeout.Token), Is.EqualTo(42));
@@ -78,6 +93,43 @@ public sealed class MultiEndpointServerTests
         }
         finally { await server.DisposeAsync(); }
         AssertReleased(first); AssertReleased(second);
+    }
+
+    /// <summary>各物理端口均按服务器能力协商分块，超过 64 KiB 的业务值可写入并完整读回。</summary>
+    [TestCase(16 * 1024)]
+    [TestCase(128 * 1024)]
+    public async Task LargeWritesUseServerChunkLengthOnEveryListener(int maximumChunkLength)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var first = SecurityHandshakeFixture.AllocateEndpoint();
+        var endpoints = new[] { first, DistinctEndpoint(first) };
+        await using var server = new UaServer { MaximumChunkLength = maximumChunkLength };
+        server.AddressSpace.AddNode(new UaNode(ValueId, NodeClass.Variable, new UaQualifiedName(1, "Value"), default,
+            UaNodeIds.ByteString, new UaDataValue(new UaVariant(UaBuiltInType.ByteString, Array.Empty<byte>())), writable: true));
+        await server.StartAsync(endpoints, timeout.Token);
+        for (var index = 0; index < endpoints.Length; index++)
+        {
+            var expected = Enumerable.Repeat((byte)(index + 1), 100000).ToArray();
+            await using var client = new UaClient { MaximumChunkLength = 128 * 1024 };
+            await Open(client, endpoints[index], timeout.Token);
+            var write = await client.WriteAsync(new WriteRequest
+            {
+                NodesToWrite = new[] { new WriteValue
+            {
+                NodeId = ValueId, AttributeId = UaAttributeIds.Value,
+                Value = new UaDataValue(new UaVariant(UaBuiltInType.ByteString, expected))
+            } }
+            }, timeout.Token);
+            Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+            var read = await client.ReadAsync(new ReadRequest
+            {
+                NodesToRead = new[] { new ReadValueId
+                { NodeId = ValueId, AttributeId = UaAttributeIds.Value } }
+            }, timeout.Token);
+            var actual = read.Results!.Single();
+            Assert.That(actual.StatusCode, Is.EqualTo(UaStatusCodes.Good));
+            Assert.That(actual.Value!.Value.Value, Is.EqualTo(expected));
+        }
     }
 
     /// <summary>后续端口失败时撤销首监听及完整发现快照，解除占用后同一实例可重试。</summary>
@@ -164,19 +216,29 @@ public sealed class MultiEndpointServerTests
         var alias = new UriBuilder(first) { Path = "/restricted" }.Uri.AbsoluteUri;
         await using var server = new UaServer();
         var role = server.Roles.AddRole("EndpointReader");
-        server.Roles.Configure(role, new() { Identities = new[] { new IdentityMappingRuleType {
-            CriteriaType = IdentityCriteriaType.Anonymous } }, EndpointsExclude = false,
-            Endpoints = new[] { new EndpointType { EndpointUrl = second } } });
+        server.Roles.Configure(role, new()
+        {
+            Identities = new[] { new IdentityMappingRuleType {
+            CriteriaType = IdentityCriteriaType.Anonymous } },
+            EndpointsExclude = false,
+            Endpoints = new[] { new EndpointType { EndpointUrl = second } }
+        });
         server.AddressSpace.AddNode(new UaNode(ValueId, NodeClass.Variable, new(1, "Restricted"), new("Restricted"),
-            UaNodeIds.Int32, new(UaVariant.FromInt32(42)), options: new() { RolePermissions = new[] {
-                new RolePermissionType { RoleId = role, Permissions = PermissionType.Read } } }));
+            UaNodeIds.Int32, new(UaVariant.FromInt32(42)), options: new()
+            {
+                RolePermissions = new[] {
+                new RolePermissionType { RoleId = role, Permissions = PermissionType.Read } }
+            }));
         await server.StartAsync(new[] { first, second, alias }, timeout.Token);
         foreach (var endpoint in new[] { first, second, alias })
         {
             await using var client = new UaClient();
             await Open(client, endpoint, timeout.Token);
-            var read = await client.ReadAsync(new() { NodesToRead = new[] { new ReadValueId {
-                NodeId = ValueId, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+            var read = await client.ReadAsync(new()
+            {
+                NodesToRead = new[] { new ReadValueId {
+                NodeId = ValueId, AttributeId = UaAttributeIds.Value } }
+            }, timeout.Token);
             var value = read.Results!.Single();
             Assert.That(value.StatusCode, Is.EqualTo(endpoint == second ? UaStatusCodes.Good : UaStatusCodes.BadUserAccessDenied));
             if (endpoint == second) Assert.That(value.Value!.Value.GetInt32(), Is.EqualTo(42));

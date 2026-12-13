@@ -33,24 +33,39 @@ public sealed class AlarmTransitionProtocolTests
         await using var client = new UaClient { TimeProvider = clock };
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 10,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, timeout.Token);
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 10,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, timeout.Token);
         Assert.That(subscription.ResponseHeader!.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
-        var filter = new EventFilter { SelectClauses = new[] { Field("EnabledState", "Id"), Field("ActiveState", "Id"),
-            Field("SuppressedState", "Id"), Field("Retain"), Field("EventId") } };
-        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId, ItemsToCreate = new[]
+        var filter = new EventFilter
+        {
+            SelectClauses = new[] { Field("EnabledState", "Id"), Field("ActiveState", "Id"),
+            Field("SuppressedState", "Id"), Field("Retain"), Field("EventId") }
+        };
+        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            ItemsToCreate = new[]
         { new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
             MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters { ClientHandle = 1, QueueSize = 16,
-                DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) } } } }, timeout.Token);
+                DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) } } }
+        }, timeout.Token);
         Assert.That(monitored.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var original = alarm.SetActive(true);
         foreach (var pair in machines)
         {
             clock.Advance(TimeSpan.FromMilliseconds(10));
             Assert.That(server.Conditions.ApplyTransitionEffects(pair.Machine.NodeId, pair.Transition.NodeId), Is.EqualTo(1));
-            var state = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
+            var state = await client.ReadAsync(new ReadRequest
+            {
+                NodesToRead = new[] { new ReadValueId
                 { NodeId = AlarmTypeTestModel.Resolve(server, alarm.NodeId, "EnabledState", "Id"), AttributeId = UaAttributeIds.Value },
-                new ReadValueId { NodeId = AlarmTypeTestModel.Resolve(server, alarm.NodeId, "SuppressedState", "Id"), AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+                new ReadValueId { NodeId = AlarmTypeTestModel.Resolve(server, alarm.NodeId, "SuppressedState", "Id"), AttributeId = UaAttributeIds.Value } }
+            }, timeout.Token);
             Assert.That(state.ResponseHeader!.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
             Assert.That(state.Results!.Select(value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
             Assert.That(state.Results![0].Value!.Value.GetBoolean(), Is.EqualTo(alarm.Current.Enabled));
@@ -74,5 +89,5 @@ public sealed class AlarmTransitionProtocolTests
 
     /// <summary>基础条件声明提供继承字段，标准限定名不会与业务命名空间中的同名字段混淆。</summary>
     private static SimpleAttributeOperand Field(params string[] path) => new()
-        { TypeDefinitionId = UaNodeIds.AlarmConditionType, AttributeId = UaAttributeIds.Value, BrowsePath = path.Select(name => new UaQualifiedName(0, name)).ToArray() };
+    { TypeDefinitionId = UaNodeIds.AlarmConditionType, AttributeId = UaAttributeIds.Value, BrowsePath = path.Select(name => new UaQualifiedName(0, name)).ToArray() };
 }

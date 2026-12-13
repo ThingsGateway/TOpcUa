@@ -54,15 +54,22 @@ internal static class SampleNodeAttributes
         await Write(client, Signal, UaAttributeIds.Value, UaVariant.FromInt32(7), cancellationToken, UaStatusCodes.BadTypeMismatch);
         await Write(client, Signal, UaAttributeIds.AccessLevel, UaVariant.FromByte((byte)AccessLevelType.CurrentRead), cancellationToken);
         await Write(client, Signal, UaAttributeIds.Value, UaVariant.FromDouble(99), cancellationToken, UaStatusCodes.BadNotWritable);
-        var actual = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = new[]
+        var actual = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[]
             { new ReadValueId { NodeId = Signal, AttributeId = UaAttributeIds.Value },
-                new ReadValueId { NodeId = Signal, AttributeId = UaAttributeIds.DisplayName } } }, cancellationToken);
+                new ReadValueId { NodeId = Signal, AttributeId = UaAttributeIds.DisplayName } }
+        }, cancellationToken);
         if (actual.Results is not { Length: 2 } || actual.Results.Any(value => value.StatusCode != UaStatusCodes.Good)
             || actual.Results[0].Value!.Value.GetDouble() != 12.5
             || actual.Results[1].Value!.Value.Value is not UaLocalizedText { Text: "测量值", Locale: "zh-CN" })
             throw new InvalidOperationException("Attribute writes did not preserve the value and localized display name.");
-        var paths = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest { BrowsePaths = new[]
-            { Path("Before"), Path("Measurement") } }, cancellationToken);
+        var paths = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest
+        {
+            BrowsePaths = new[]
+            { Path("Before"), Path("Measurement") }
+        }, cancellationToken);
         if (paths.Results is not { Length: 2 } || paths.Results[0].StatusCode != UaStatusCodes.BadNoMatch
             || paths.Results[1].StatusCode != UaStatusCodes.Good || paths.Results[1].Targets!.Single().TargetId.NodeId != Signal)
             throw new InvalidOperationException("Browse name changes did not update the actual relative paths.");
@@ -86,14 +93,22 @@ internal static class SampleNodeAttributes
     /// <summary>
     /// 类型与编码身份分别声明，字段布局和继承使用与线上定义相同的源生成结构。
     /// </summary>
-    private static StructureDefinition Definition(UaNodeId fieldType) => new() { BaseDataType = UaNodeIds.Structure, DefaultEncodingId = Binary,
-        Fields = new[] { new StructureField { Name = "Value", DataType = fieldType, ValueRank = UaValueRanks.Scalar } } };
+    private static StructureDefinition Definition(UaNodeId fieldType) => new()
+    {
+        BaseDataType = UaNodeIds.Structure,
+        DefaultEncodingId = Binary,
+        Fields = new[] { new StructureField { Name = "Value", DataType = fieldType, ValueRank = UaValueRanks.Scalar } }
+    };
 
     /// <summary>
     /// 路径从标准Objects目录出发，改名前后保持同一节点身份及引用。
     /// </summary>
-    private static BrowsePath Path(string name) => new() { StartingNode = UaNodeIds.ObjectsFolder, RelativePath = new RelativePath
-        { Elements = new[] { new RelativePathElement { ReferenceTypeId = UaNodeIds.Organizes, TargetName = new UaQualifiedName(1, name) } } } };
+    private static BrowsePath Path(string name) => new()
+    {
+        StartingNode = UaNodeIds.ObjectsFolder,
+        RelativePath = new RelativePath
+        { Elements = new[] { new RelativePathElement { ReferenceTypeId = UaNodeIds.Organizes, TargetName = new UaQualifiedName(1, name) } } }
+    };
 
     /// <summary>
     /// 每次写入核对准确的逐项状态，拒绝路径也是示例行为的一部分，不能只检查服务响应成功。
@@ -101,8 +116,11 @@ internal static class SampleNodeAttributes
     private static async Task Write(UaClient client, UaNodeId node, uint attribute, UaVariant value, CancellationToken cancellationToken,
         uint expected = UaStatusCodes.Good)
     {
-        var response = await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue
-            { NodeId = node, AttributeId = attribute, Value = new UaDataValue(value) } } }, cancellationToken);
+        var response = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue
+            { NodeId = node, AttributeId = attribute, Value = new UaDataValue(value) } }
+        }, cancellationToken);
         if (response.Results is not { Length: 1 } || response.Results[0] != expected)
             throw new InvalidOperationException("An attribute write did not return the expected per-item status.");
     }

@@ -5,7 +5,9 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
+
 using NUnit.Framework;
+
 using TOpcUa.Protocol;
 using TOpcUa.Verification;
 
@@ -59,7 +61,8 @@ public sealed class NoneEncryptedUserNameTests
         await server.StartAsync(endpoint, budget.Token);
         await using var client = new UaClient
         {
-            TimeProvider = _fixture.Clock, UserIdentity = new() { UserName = "operator", PasswordUtf8 = "password"u8.ToArray() },
+            TimeProvider = _fixture.Clock,
+            UserIdentity = new() { UserName = "operator", PasswordUtf8 = "password"u8.ToArray() },
             AllowUnsecuredUserName = kind == "missing",
             UserNameTokenSecurity = kind == "missing" ? null : new()
             {
@@ -93,8 +96,11 @@ public sealed class NoneEncryptedUserNameTests
         await server.StartAsync(endpoint, budget.Token);
         await using var client = new UaClient { TimeProvider = _fixture.Clock };
         await client.ConnectAsync(endpoint, budget.Token);
-        var created = await client.CreateSessionAsync(new() { RequestedSessionTimeout = 60000,
-            ClientDescription = new() { ApplicationUri = SecurityHandshakeFixture.ClientUri } }, budget.Token);
+        var created = await client.CreateSessionAsync(new()
+        {
+            RequestedSessionTimeout = 60000,
+            ClientDescription = new() { ApplicationUri = SecurityHandshakeFixture.ClientUri }
+        }, budget.Token);
         var plain = new UserNameIdentityToken { PolicyId = "username", UserName = "operator", Password = "password"u8.ToArray() };
         await RejectAsync(client, created.AuthenticationToken, plain, UaStatusCodes.BadIdentityTokenInvalid, budget.Token);
         Assert.That(calls, Is.Zero);
@@ -103,14 +109,14 @@ public sealed class NoneEncryptedUserNameTests
         Assert.That(calls, Is.EqualTo(1));
         var valid = Token(created.ServerNonce!, "password"u8);
         var response = await client.InvokeChannelSessionAsync(new ActivateSessionRequest
-            { UserIdentityToken = UaMessageEncoding.EncodeExtension(valid) }, UaProtocolCodec.ReadActivateSessionResponse,
+        { UserIdentityToken = UaMessageEncoding.EncodeExtension(valid) }, UaProtocolCodec.ReadActivateSessionResponse,
             (IClientChannel)client.Channel!, created.AuthenticationToken, budget.Token);
         Assert.That(response.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(calls, Is.EqualTo(2));
         await RejectAsync(client, created.AuthenticationToken, valid, UaStatusCodes.BadIdentityTokenInvalid, budget.Token);
         Assert.That(calls, Is.EqualTo(2));
         var read = await client.InvokeChannelSessionAsync(new ReadRequest
-            { NodesToRead = [new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value }] }, UaProtocolCodec.ReadReadResponse,
+        { NodesToRead = [new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value }] }, UaProtocolCodec.ReadReadResponse,
             (IClientChannel)client.Channel!, created.AuthenticationToken, budget.Token);
         Assert.That(read.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(read.Results![0].Value!.Value.GetInt32(), Is.EqualTo(37));
@@ -123,15 +129,21 @@ public sealed class NoneEncryptedUserNameTests
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, _fixture.Clock)
         {
-            UserNameTokenSecurity = new() { ApplicationCertificate = _fixture.ServerCertificate,
-                ApplicationCertificateChain = CertificateFixture.EncodeChain(_fixture.ServerCertificate, _fixture.Certificates.Issuer) }
+            UserNameTokenSecurity = new()
+            {
+                ApplicationCertificate = _fixture.ServerCertificate,
+                ApplicationCertificateChain = CertificateFixture.EncodeChain(_fixture.ServerCertificate, _fixture.Certificates.Issuer)
+            }
         };
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, budget.Token);
         await using var client = new UaClient { TimeProvider = _fixture.Clock };
         await client.ConnectAsync(endpoint, budget.Token);
-        var created = await client.CreateSessionAsync(new() { RequestedSessionTimeout = 60000,
-            ClientDescription = new() { ApplicationUri = SecurityHandshakeFixture.ClientUri } }, budget.Token);
+        var created = await client.CreateSessionAsync(new()
+        {
+            RequestedSessionTimeout = 60000,
+            ClientDescription = new() { ApplicationUri = SecurityHandshakeFixture.ClientUri }
+        }, budget.Token);
         await RejectAsync(client, created.AuthenticationToken, Token(created.ServerNonce!, "password"u8),
             UaStatusCodes.BadIdentityTokenInvalid, budget.Token);
     }
@@ -142,8 +154,11 @@ public sealed class NoneEncryptedUserNameTests
         var server = new UaServer(SecurityHandshakeFixture.ServerUri, _fixture.Clock)
         {
             AllowAnonymous = false,
-            UserNameTokenSecurity = new() { ApplicationCertificate = _fixture.ServerCertificate,
-                ApplicationCertificateChain = CertificateFixture.EncodeChain(_fixture.ServerCertificate, _fixture.Certificates.Issuer) },
+            UserNameTokenSecurity = new()
+            {
+                ApplicationCertificate = _fixture.ServerCertificate,
+                ApplicationCertificateChain = CertificateFixture.EncodeChain(_fixture.ServerCertificate, _fixture.Certificates.Issuer)
+            },
             UserNameValidator = validator ?? (static (name, password) => name == "operator" && password.SequenceEqual("password"u8))
         };
         server.AddressSpace.AddNode(new(ValueId, NodeClass.Variable, new(1, "Value"), new("Value"),
@@ -154,9 +169,14 @@ public sealed class NoneEncryptedUserNameTests
     /// <summary>客户端固定受信叶及应用URI，不以广告的证书正文授予信任。</summary>
     private UaClient Client() => new()
     {
-        TimeProvider = _fixture.Clock, UserIdentity = new() { UserName = "operator", PasswordUtf8 = "password"u8.ToArray() },
-        UserNameTokenSecurity = new() { ServerCertificate = CertificateFixture.EncodeChain(_fixture.ServerCertificate, _fixture.Certificates.Issuer),
-            ServerApplicationUri = SecurityHandshakeFixture.ServerUri, CertificateValidator = _fixture.Validator }
+        TimeProvider = _fixture.Clock,
+        UserIdentity = new() { UserName = "operator", PasswordUtf8 = "password"u8.ToArray() },
+        UserNameTokenSecurity = new()
+        {
+            ServerCertificate = CertificateFixture.EncodeChain(_fixture.ServerCertificate, _fixture.Certificates.Issuer),
+            ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
+            CertificateValidator = _fixture.Validator
+        }
     };
 
     /// <summary>独立BCL RSA-OAEP编码正文长度和当前挑战，不借用产品密码编码器。</summary>
@@ -166,8 +186,16 @@ public sealed class NoneEncryptedUserNameTests
         BinaryPrimitives.WriteInt32LittleEndian(plain, password.Length + nonce.Length);
         password.CopyTo(plain.AsSpan(4)); nonce.CopyTo(plain.AsSpan(4 + password.Length));
         using var key = _fixture.ServerCertificate.GetRSAPublicKey()!;
-        try { return new() { PolicyId = "username", UserName = "operator", Password = key.Encrypt(plain, RSAEncryptionPadding.OaepSHA1),
-            EncryptionAlgorithm = "http://www.w3.org/2001/04/xmlenc#rsa-oaep" }; }
+        try
+        {
+            return new()
+            {
+                PolicyId = "username",
+                UserName = "operator",
+                Password = key.Encrypt(plain, RSAEncryptionPadding.OaepSHA1),
+                EncryptionAlgorithm = "http://www.w3.org/2001/04/xmlenc#rsa-oaep"
+            };
+        }
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
 

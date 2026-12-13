@@ -36,37 +36,42 @@ public sealed class InlineProtocolStorageTests
     public void ExpandedAndQualifiedFieldsPreserveCompleteValues(string identity)
     {
         var node = UaNodeId.Parse(identity);
-        var value = new ReferenceDescription { ReferenceTypeId = UaNodeIds.HasComponent,
-            IsForward = true, NodeClass = NodeClass.Variable, DisplayName = new UaLocalizedText("显示", "zh-CN") };
-        foreach (var uri in new string?[] { null, string.Empty, "urn:remote" })
-        foreach (var server in new[] { 0u, uint.MaxValue })
-        foreach (var name in new string?[] { null, string.Empty, "名称😀" })
+        var value = new ReferenceDescription
         {
-            value.NodeId = new UaExpandedNodeId(node, uri, server);
-            value.TypeDefinition = new UaExpandedNodeId(UaNodeIds.BaseDataVariableType, "urn:types", uint.MaxValue);
-            value.BrowseName = new UaQualifiedName(ushort.MaxValue, name);
-            var expected = EncodeFields(value);
-            var writerOutput = new ArrayBufferWriter<byte>();
-            var writer = new UaBinaryWriter(writerOutput);
-            UaProtocolCodec.WriteReferenceDescription(ref writer, value);
-            Assert.That(writerOutput.WrittenSpan.ToArray(), Is.EqualTo(expected));
-            var reader = new UaBinaryReader(expected);
-            var decoded = UaProtocolCodec.ReadReferenceDescription(ref reader);
-            reader.EnsureEnd();
-            Assert.That(decoded.NodeId, Is.EqualTo(new UaExpandedNodeId(uri == null ? node : LocalIdentifier(node), uri, server)));
-            Assert.That(decoded.TypeDefinition, Is.EqualTo(value.TypeDefinition));
-            Assert.That(decoded.BrowseName, Is.EqualTo(value.BrowseName));
-            Assert.That(decoded.DisplayName, Is.EqualTo(value.DisplayName));
-            Array.Clear(expected);
-            Assert.That(decoded.NodeId.NodeId.Kind, Is.EqualTo(node.Kind));
-            Assert.That(decoded.BrowseName.Name, Is.EqualTo(name));
-            value.NodeId = default;
-            value.TypeDefinition = default;
-            value.BrowseName = default;
-            Assert.That(value.NodeId, Is.EqualTo(default(UaExpandedNodeId)));
-            Assert.That(value.TypeDefinition, Is.EqualTo(default(UaExpandedNodeId)));
-            Assert.That(value.BrowseName, Is.EqualTo(default(UaQualifiedName)));
-        }
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            IsForward = true,
+            NodeClass = NodeClass.Variable,
+            DisplayName = new UaLocalizedText("显示", "zh-CN")
+        };
+        foreach (var uri in new string?[] { null, string.Empty, "urn:remote" })
+            foreach (var server in new[] { 0u, uint.MaxValue })
+                foreach (var name in new string?[] { null, string.Empty, "名称😀" })
+                {
+                    value.NodeId = new UaExpandedNodeId(node, uri, server);
+                    value.TypeDefinition = new UaExpandedNodeId(UaNodeIds.BaseDataVariableType, "urn:types", uint.MaxValue);
+                    value.BrowseName = new UaQualifiedName(ushort.MaxValue, name);
+                    var expected = EncodeFields(value);
+                    var writerOutput = new ArrayBufferWriter<byte>();
+                    var writer = new UaBinaryWriter(writerOutput);
+                    UaProtocolCodec.WriteReferenceDescription(ref writer, value);
+                    Assert.That(writerOutput.WrittenSpan.ToArray(), Is.EqualTo(expected));
+                    var reader = new UaBinaryReader(expected);
+                    var decoded = UaProtocolCodec.ReadReferenceDescription(ref reader);
+                    reader.EnsureEnd();
+                    Assert.That(decoded.NodeId, Is.EqualTo(new UaExpandedNodeId(uri == null ? node : LocalIdentifier(node), uri, server)));
+                    Assert.That(decoded.TypeDefinition, Is.EqualTo(value.TypeDefinition));
+                    Assert.That(decoded.BrowseName, Is.EqualTo(value.BrowseName));
+                    Assert.That(decoded.DisplayName, Is.EqualTo(value.DisplayName));
+                    Array.Clear(expected);
+                    Assert.That(decoded.NodeId.NodeId.Kind, Is.EqualTo(node.Kind));
+                    Assert.That(decoded.BrowseName.Name, Is.EqualTo(name));
+                    value.NodeId = default;
+                    value.TypeDefinition = default;
+                    value.BrowseName = default;
+                    Assert.That(value.NodeId, Is.EqualTo(default(UaExpandedNodeId)));
+                    Assert.That(value.TypeDefinition, Is.EqualTo(default(UaExpandedNodeId)));
+                    Assert.That(value.BrowseName, Is.EqualTo(default(UaQualifiedName)));
+                }
     }
 
     /// <summary>直接复制节点值存储应保留其已有不透明数组，不因属性读取重新复制或装箱身份。</summary>
@@ -91,11 +96,16 @@ public sealed class InlineProtocolStorageTests
     [TestCase("Xml")]
     public void AllCodecsPreserveRemoteReferenceFields(string encoding)
     {
-        var source = new ReferenceDescription { ReferenceTypeId = UaNodeIds.HasComponent, IsForward = true,
+        var source = new ReferenceDescription
+        {
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            IsForward = true,
             NodeId = new UaExpandedNodeId(new UaNodeId("远端😀"), "urn:remote", uint.MaxValue),
             TypeDefinition = new UaExpandedNodeId(UaNodeIds.BaseDataVariableType),
-            BrowseName = new UaQualifiedName(1, string.Empty), NodeClass = NodeClass.Variable,
-            DisplayName = new UaLocalizedText("节点", "zh-CN") };
+            BrowseName = new UaQualifiedName(1, string.Empty),
+            NodeClass = NodeClass.Variable,
+            DisplayName = new UaLocalizedText("节点", "zh-CN")
+        };
         var context = new UaTextEncodingContext(new[] { UaBinarySchema.UaNamespaceUri, "urn:local" });
         var decoded = encoding switch
         {

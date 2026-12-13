@@ -20,34 +20,54 @@ public sealed class ProgramProtocolTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var server = new UaServer();
-        var type = ProgramTestModel.Define(server, creatable: true, defaults: new UaProgramOptions { NodeId = new("defaults", 1), Name = "Defaults",
-            TransitionHandler = ProgramTestModel.Results });
+        var type = ProgramTestModel.Define(server, creatable: true, defaults: new UaProgramOptions
+        {
+            NodeId = new("defaults", 1),
+            Name = "Defaults",
+            TransitionHandler = ProgramTestModel.Results
+        });
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         using var peer = new UaTcpTestPeer();
         await peer.ConnectAsync(endpoint, timeout.Token);
         await Request(peer, new CloseSessionRequest(), timeout.Token);
-        var created = (CreateSessionResponse)await Request(peer, new CreateSessionRequest { RequestedSessionTimeout = 60000,
-            ClientDescription = new ApplicationDescription { ApplicationUri = "urn:program-tests", ApplicationName = new("Program diagnostic client"),
-                ApplicationType = ApplicationType.Client } }, timeout.Token);
+        var created = (CreateSessionResponse)await Request(peer, new CreateSessionRequest
+        {
+            RequestedSessionTimeout = 60000,
+            ClientDescription = new ApplicationDescription
+            {
+                ApplicationUri = "urn:program-tests",
+                ApplicationName = new("Program diagnostic client"),
+                ApplicationType = ApplicationType.Client
+            }
+        }, timeout.Token);
         peer.AuthenticationToken = created.AuthenticationToken;
         Assert.That(created.SessionId, Is.Not.EqualTo(created.AuthenticationToken));
         await Request(peer, new ActivateSessionRequest { UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" }) }, timeout.Token);
         var createMethod = ProgramTestModel.Resolve(server, type, new UaQualifiedName(0, "Create"));
         var programId = new UaNodeId("tcp-created-program", 1);
-        var response = (CallResponse)await Request(peer, new CallRequest { MethodsToCall = new[] { new CallMethodRequest { ObjectId = type,
-            MethodId = createMethod.NodeId, InputArguments = new[] { new UaVariant(UaBuiltInType.NodeId, programId), new UaVariant(UaBuiltInType.String, "Created") } } } }, timeout.Token);
+        var response = (CallResponse)await Request(peer, new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = type,
+            MethodId = createMethod.NodeId, InputArguments = new[] { new UaVariant(UaBuiltInType.NodeId, programId), new UaVariant(UaBuiltInType.String, "Created") } } }
+        }, timeout.Token);
         Assert.That(response.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(response.Results!.Single().OutputArguments!.Single().Value, Is.EqualTo(programId));
         var diagnosticNode = ProgramTestModel.Resolve(server, programId, new UaQualifiedName(0, "ProgramDiagnostic"));
         var diagnostic = (ProgramDiagnostic2DataType)UaMessageEncoding.DecodeExtension((UaExtensionObject)diagnosticNode.Read(UaAttributeIds.Value).Value!.Value.Value!)!;
         Assert.That(diagnostic.CreateSessionId, Is.EqualTo(created.SessionId));
         Assert.That(diagnostic.CreateClientName, Is.EqualTo("Program diagnostic client"));
-        var called = (CallResponse)await Request(peer, new CallRequest { MethodsToCall = new[] { new CallMethodRequest { ObjectId = programId,
-            MethodId = UaNodeIds.ProgramStateMachineTypeStart } } }, timeout.Token);
+        var called = (CallResponse)await Request(peer, new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = programId,
+            MethodId = UaNodeIds.ProgramStateMachineTypeStart } }
+        }, timeout.Token);
         Assert.That(called.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
-        var read = (ReadResponse)await Request(peer, new ReadRequest { NodesToRead = new[] { new ReadValueId { NodeId = diagnosticNode.NodeId,
-            AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var read = (ReadResponse)await Request(peer, new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId { NodeId = diagnosticNode.NodeId,
+            AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(read.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var actual = (ProgramDiagnostic2DataType)UaMessageEncoding.DecodeExtension((UaExtensionObject)read.Results!.Single().Value!.Value.Value!)!;
         Assert.That(actual.LastMethodSessionId, Is.EqualTo(created.SessionId));
@@ -64,23 +84,39 @@ public sealed class ProgramProtocolTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var server = new UaServer { Auditing = auditing };
         var type = ProgramTestModel.Define(server);
-        var program = server.Programs.Create(new UaProgramOptions { NodeId = new("tcp-program", 1), Name = "TCP Program", TypeDefinition = type,
-            TransitionHandler = ProgramTestModel.Results });
+        var program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("tcp-program", 1),
+            Name = "TCP Program",
+            TypeDefinition = type,
+            TransitionHandler = ProgramTestModel.Results
+        });
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token); await client.OpenSessionAsync(timeout.Token);
-        var subscription = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 10,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, timeout.Token)).SubscriptionId;
-        var filter = new EventFilter { SelectClauses = new[] { Field(UaNodeIds.BaseEventType, "EventType"), Field(UaNodeIds.BaseEventType, "SourceNode"),
+        var subscription = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 10,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, timeout.Token)).SubscriptionId;
+        var filter = new EventFilter
+        {
+            SelectClauses = new[] { Field(UaNodeIds.BaseEventType, "EventType"), Field(UaNodeIds.BaseEventType, "SourceNode"),
             Field(UaNodeIds.ProgramTransitionEventType, "IntermediateResult"), Field(UaNodeIds.TransitionEventType, "Transition", "Number"),
             Field(UaNodeIds.AuditUpdateStateEventType, "OldStateId"), Field(UaNodeIds.AuditUpdateStateEventType, "NewStateId"),
             Field(UaNodeIds.AuditProgramTransitionEventType, "TransitionNumber"), Field(UaNodeIds.AuditEventType, "Status"),
-            Field(UaNodeIds.BaseEventType, "SourceName"), Field(UaNodeIds.AuditUpdateMethodEventType, "StatusCodeId") } };
-        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription,
+            Field(UaNodeIds.BaseEventType, "SourceName"), Field(UaNodeIds.AuditUpdateMethodEventType, "StatusCodeId") }
+        };
+        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server,
                 AttributeId = UaAttributeIds.EventNotifier }, MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters {
-                    ClientHandle = 27, QueueSize = 32, DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) } } } }, timeout.Token);
+                    ClientHandle = 27, QueueSize = 32, DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) } } }
+        }, timeout.Token);
         Assert.That(monitored.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var controls = new UaProgramClient(client);
         await controls.StartAsync(program.NodeId, cancellationToken: timeout.Token);
@@ -120,27 +156,47 @@ public sealed class ProgramProtocolTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var server = new UaServer();
         var program = server.Programs.Create(new UaProgramOptions { NodeId = new("tcp-delete", 1), Name = "Delete" });
-        var protectedProgram = server.Programs.Create(new UaProgramOptions { NodeId = new("tcp-protected", 1), Name = "Protected", Deletable = false,
-            InitialState = UaNodeIds.ProgramStateMachineTypeHalted });
+        var protectedProgram = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("tcp-protected", 1),
+            Name = "Protected",
+            Deletable = false,
+            InitialState = UaNodeIds.ProgramStateMachineTypeHalted
+        });
         var automatic = server.Programs.Create(new UaProgramOptions { NodeId = new("tcp-automatic", 1), Name = "Automatic", AutoDelete = true });
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient(); await client.ConnectAsync(endpoint, timeout.Token); await client.OpenSessionAsync(timeout.Token);
         var inside = ProgramTestModel.Resolve(server, program.NodeId, new UaQualifiedName(0, "RecycleCount"));
-        var denied = await client.DeleteNodesAsync(new DeleteNodesRequest { NodesToDelete = new[] { new DeleteNodesItem { NodeId = program.NodeId },
-            new DeleteNodesItem { NodeId = protectedProgram.NodeId }, new DeleteNodesItem { NodeId = inside.NodeId } } }, timeout.Token);
+        var denied = await client.DeleteNodesAsync(new DeleteNodesRequest
+        {
+            NodesToDelete = new[] { new DeleteNodesItem { NodeId = program.NodeId },
+            new DeleteNodesItem { NodeId = protectedProgram.NodeId }, new DeleteNodesItem { NodeId = inside.NodeId } }
+        }, timeout.Token);
         Assert.That(denied.Results, Is.EqualTo(new[] { UaStatusCodes.BadInvalidState, UaStatusCodes.BadNoDeleteRights, UaStatusCodes.BadNoDeleteRights }));
         var controls = new UaProgramClient(client); await controls.HaltAsync(program.NodeId, cancellationToken: timeout.Token);
-        var deleted = await client.DeleteNodesAsync(new DeleteNodesRequest { NodesToDelete = new[] { new DeleteNodesItem { NodeId = program.NodeId,
-            DeleteTargetReferences = true } } }, timeout.Token);
+        var deleted = await client.DeleteNodesAsync(new DeleteNodesRequest
+        {
+            NodesToDelete = new[] { new DeleteNodesItem { NodeId = program.NodeId,
+            DeleteTargetReferences = true } }
+        }, timeout.Token);
         Assert.That(deleted.Results!.Single(), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(server.AddressSpace.TryGetNode(inside.NodeId, out _), Is.False);
-        var subscription = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 10,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, timeout.Token)).SubscriptionId;
-        var monitor = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription, ItemsToCreate = new[] {
+        var subscription = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 10,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, timeout.Token)).SubscriptionId;
+        var monitor = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription,
+            ItemsToCreate = new[] {
             new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters { QueueSize = 16, ClientHandle = 31, DiscardOldest = true,
                     Filter = UaMessageEncoding.EncodeExtension(new EventFilter { SelectClauses = new[] { Field(UaNodeIds.BaseEventType, "SourceNode"),
-                        Field(UaNodeIds.TransitionEventType, "Transition", "Number") } }) } } } }, timeout.Token);
+                        Field(UaNodeIds.TransitionEventType, "Transition", "Number") } }) } } }
+        }, timeout.Token);
         Assert.That(monitor.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         await controls.HaltAsync(automatic.NodeId, cancellationToken: timeout.Token);
         Assert.That(server.AddressSpace.TryGetNode(automatic.NodeId, out _), Is.False);
@@ -162,6 +218,10 @@ public sealed class ProgramProtocolTests
     }
 
     /// <summary>事件选择按标准声明的真实字段类型和完整限定路径验证。</summary>
-    private static SimpleAttributeOperand Field(UaNodeId type, params string[] names) => new() { TypeDefinitionId = type,
-        AttributeId = UaAttributeIds.Value, BrowsePath = names.Select(name => new UaQualifiedName(0, name)).ToArray() };
+    private static SimpleAttributeOperand Field(UaNodeId type, params string[] names) => new()
+    {
+        TypeDefinitionId = type,
+        AttributeId = UaAttributeIds.Value,
+        BrowsePath = names.Select(name => new UaQualifiedName(0, name)).ToArray()
+    };
 }

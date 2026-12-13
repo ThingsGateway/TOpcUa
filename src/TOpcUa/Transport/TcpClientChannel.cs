@@ -19,7 +19,7 @@ internal class TcpClientChannel(ChannelOptions options) : TcpClient, IClientChan
     internal ChannelOptions ChannelOptions => options;
 
     /// <summary>协议状态所属设备，反向连接交接时固定到实际客户端。</summary>
-    internal UaTcpDevice? Device { get; set; }
+    internal IUaChannelHandler? Handler { get; set; }
 
     /// <summary>接收回调发起的物理关闭只执行一次，断线通知等待其完成。</summary>
     private TaskCompletionSource<Result>? _receiveClose;
@@ -81,7 +81,7 @@ internal class TcpClientChannel(ChannelOptions options) : TcpClient, IClientChan
     {
         await Transport.CloseAsync(e.Message, CancellationToken.None).ConfigureAwait(false);
         if (Volatile.Read(ref _receiveClose) is { } completion) await completion.Task.ConfigureAwait(false);
-        if (Device != null) await Device.NotifyChannelStoppedAsync(this).ConfigureAwait(false);
+        if (Handler != null) await Handler.ChannelStoppedAsync(this).ConfigureAwait(false);
         await base.OnTcpClosed(e).ConfigureAwait(false);
     }
 
@@ -89,7 +89,7 @@ internal class TcpClientChannel(ChannelOptions options) : TcpClient, IClientChan
     protected override async Task OnTcpReceived(ReceivedDataEventArgs e)
     {
         await base.OnTcpReceived(e).ConfigureAwait(false);
-        if (!e.Handled && Device != null) await ChannelReceived.DispatchAsync(Device, this, e).ConfigureAwait(false);
+        if (!e.Handled && Handler != null) await ChannelReceived.DispatchAsync(Handler, this, e).ConfigureAwait(false);
     }
 
     /// <summary>物理流释放后不再保留响应等待源。</summary>

@@ -30,8 +30,10 @@ internal static class SampleNodeMetadata
         await client.OpenSessionAsync(cancellationToken);
         var subscription = await client.CreateSubscriptionAsync(new()
         {
-            RequestedPublishingInterval = 25, RequestedLifetimeCount = 300,
-            RequestedMaxKeepAliveCount = 10, PublishingEnabled = true
+            RequestedPublishingInterval = 25,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 10,
+            PublishingEnabled = true
         }, cancellationToken);
         var created = await client.CreateMonitoredItemsAsync(new()
         {
@@ -50,8 +52,11 @@ internal static class SampleNodeMetadata
 
         RequireGood(server.AddressSpace.UpdateMetadata(node, new()
         {
-            BrowseName = new(1, "Temperature"), DisplayName = new("温度"), Description = new("设备实时值"),
-            DataType = UaNodeIds.Double, ValueRank = UaValueRanks.Scalar
+            BrowseName = new(1, "Temperature"),
+            DisplayName = new("温度"),
+            Description = new("设备实时值"),
+            DataType = UaNodeIds.Double,
+            ValueRank = UaValueRanks.Scalar
         }, new(UaVariant.FromDouble(12.5)), cancellationToken));
         var scalar = await ReadNotificationAsync(client, cancellationToken);
         if (scalar.Value?.GetDouble() != 12.5)
@@ -60,20 +65,25 @@ internal static class SampleNodeMetadata
         var source = new[] { 2, 3, 4 };
         RequireGood(server.AddressSpace.UpdateMetadata(node, new()
         {
-            DisplayName = new("温度采样组"), DataType = UaNodeIds.Int32,
-            ValueRank = UaValueRanks.OneDimension, ArrayDimensions = new uint[] { 3 }
+            DisplayName = new("温度采样组"),
+            DataType = UaNodeIds.Int32,
+            ValueRank = UaValueRanks.OneDimension,
+            ArrayDimensions = new uint[] { 3 }
         }, new(new UaVariant(UaBuiltInType.Int32, source, true)), cancellationToken));
         source[0] = 99;
         var array = await ReadNotificationAsync(client, cancellationToken);
         if (array.Value is not { Type: UaBuiltInType.Int32, IsArray: true } variant
             || variant.Value is not int[] samples || !samples.SequenceEqual(new[] { 2, 3, 4 }))
             throw new InvalidOperationException("The original monitored item did not receive an owned array.");
-        var metadata = await client.ReadAsync(new() { NodesToRead = new[]
+        var metadata = await client.ReadAsync(new()
+        {
+            NodesToRead = new[]
         {
             new ReadValueId { NodeId = MeasurementId, AttributeId = UaAttributeIds.DataType },
             new ReadValueId { NodeId = MeasurementId, AttributeId = UaAttributeIds.ValueRank },
             new ReadValueId { NodeId = MeasurementId, AttributeId = UaAttributeIds.DisplayName }
-        } }, cancellationToken);
+        }
+        }, cancellationToken);
         if (metadata.Results is not { Length: 3 } values || values.Any(static value => value.StatusCode != UaStatusCodes.Good)
             || !Equals(values[0].Value?.Value, UaNodeIds.Int32) || values[1].Value?.GetInt32() != UaValueRanks.OneDimension
             || !Equals(values[2].Value?.Value, new UaLocalizedText("温度采样组")))

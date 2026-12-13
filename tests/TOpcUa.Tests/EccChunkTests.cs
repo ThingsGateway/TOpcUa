@@ -227,8 +227,11 @@ public sealed class EccChunkTests
     /// </summary>
     private static byte[] Direction(ECDiffieHellman local, byte[] remote, byte[] first, byte[] second, byte[] label, string uri, MessageSecurityMode mode)
     {
-        using var peer = ECDiffieHellman.Create(new ECParameters { Curve = local.ExportParameters(false).Curve,
-            Q = new ECPoint { X = remote[..(remote.Length / 2)], Y = remote[(remote.Length / 2)..] } });
+        using var peer = ECDiffieHellman.Create(new ECParameters
+        {
+            Curve = local.ExportParameters(false).Curve,
+            Q = new ECPoint { X = remote[..(remote.Length / 2)], Y = remote[(remote.Length / 2)..] }
+        });
         using var publicKey = peer.PublicKey;
         var secret = local.DeriveRawSecretAgreement(publicKey);
         var strong = uri is UaSecurityPolicies.ECC_nistP384 or UaSecurityPolicies.ECC_brainpoolP384r1;

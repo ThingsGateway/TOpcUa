@@ -147,10 +147,13 @@ public sealed class UaTemporaryFileTransferClient
     internal static async ValueTask<CallMethodResult> CallAsync(IUaServiceTransport transport, UaNodeId owner, UaNodeId method,
         CancellationToken cancellationToken, params UaVariant[] inputs)
     {
-        var response = await transport.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest
+        var response = await transport.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest
         {
             ObjectId = owner, MethodId = method, InputArguments = inputs
-        } } }, cancellationToken).ConfigureAwait(false);
+        } }
+        }, cancellationToken).ConfigureAwait(false);
         RequireGood(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } || response.Results[0] is not { } result) throw InvalidResponse();
         RequireGood(result.StatusCode);
@@ -195,8 +198,11 @@ public sealed class UaTemporaryFileTransferClient
             RequireGood(path.StatusCode);
             if (path.Targets is not { Length: 1 } || path.Targets[0] is not { } target || target.RemainingPathIndex != uint.MaxValue
                 || target.TargetId.ServerIndex != 0 || target.TargetId.NamespaceUri != null || target.TargetId.NodeId.IsNull) throw InvalidResponse();
-            var request = new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-                NodesToRead = new[] { new ReadValueId { NodeId = target.TargetId.NodeId, AttributeId = UaAttributeIds.Value } } };
+            var request = new ReadRequest
+            {
+                TimestampsToReturn = TimestampsToReturn.Neither,
+                NodesToRead = new[] { new ReadValueId { NodeId = target.TargetId.NodeId, AttributeId = UaAttributeIds.Value } }
+            };
             for (var poll = 0; poll < options.MaximumCompletionPolls; poll++)
             {
                 var read = await transport.ReadAsync(request, deadline.Token).ConfigureAwait(false);

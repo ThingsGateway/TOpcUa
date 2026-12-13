@@ -41,13 +41,22 @@ public sealed class AggregateMonitoringTransportTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 1000, RequestedLifetimeCount = 10000, PublishingEnabled = true }, timeout.Token);
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 1000,
+            RequestedLifetimeCount = 10000,
+            PublishingEnabled = true
+        }, timeout.Token);
         var mean = Parameters(UaNodeIds.AggregateFunctionTimeAverage, origin);
         var total = Parameters(UaNodeIds.AggregateFunctionTotal, origin);
         total.ClientHandle = 78;
-        var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
-            TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] { Item(mean), Item(total) } }, timeout.Token);
+        var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToCreate = new[] { Item(mean), Item(total) }
+        }, timeout.Token);
         Assert.That(created.Results!.Select(item => item.StatusCode), Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good }));
         clock.Advance(TimeSpan.FromSeconds(1));
         node.UpdateValue(new UaDataValue(UaVariant.FromInt32(10), SourceTimestamp: origin.AddSeconds(1)));
@@ -69,8 +78,11 @@ public sealed class AggregateMonitoringTransportTests
             Assert.That(values.Select(value => value.SourceTimestamp), Is.EqualTo(new[] { origin, origin.AddSeconds(2) }));
             Assert.That(values.Select(value => value.ServerTimestamp), Is.EqualTo(new[] { origin.AddSeconds(2), origin.AddSeconds(4) }));
         }
-        var repeated = await client.RepublishAsync(new RepublishRequest { SubscriptionId = subscription.SubscriptionId,
-            RetransmitSequenceNumber = published.NotificationMessage.SequenceNumber }, timeout.Token);
+        var repeated = await client.RepublishAsync(new RepublishRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            RetransmitSequenceNumber = published.NotificationMessage.SequenceNumber
+        }, timeout.Token);
         Assert.That(repeated.NotificationMessage.NotificationData!.Single().Body, Is.EqualTo(published.NotificationMessage.NotificationData!.Single().Body));
         Assert.That((await client.DeleteSubscriptionsAsync(new DeleteSubscriptionsRequest { SubscriptionIds = new[] { subscription.SubscriptionId } }, timeout.Token)).Results,
             Is.EqualTo(new[] { UaStatusCodes.Good }));
@@ -95,17 +107,29 @@ public sealed class AggregateMonitoringTransportTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var updated = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(new UpdateDataDetails
+        var updated = await client.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(new UpdateDataDetails
         {
             NodeId = SignalId, PerformInsertReplace = PerformUpdateType.Insert,
             UpdateValues = Enumerable.Range(0, 5).Select(second => new UaDataValue(UaVariant.FromInt32(second * 10), SourceTimestamp: origin.AddSeconds(second))).ToArray()
-        }) } }, timeout.Token);
+        }) }
+        }, timeout.Token);
         Assert.That(updated.Results!.Single().OperationResults, Is.EqualTo(Enumerable.Repeat(UaStatusCodes.Good, 5)));
         clock.Advance(TimeSpan.FromSeconds(4));
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 1000, RequestedLifetimeCount = 10000, PublishingEnabled = true }, timeout.Token);
-        var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
-            TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] { Item(Parameters(UaNodeIds.AggregateFunctionAverage, origin)) } }, timeout.Token);
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 1000,
+            RequestedLifetimeCount = 10000,
+            PublishingEnabled = true
+        }, timeout.Token);
+        var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToCreate = new[] { Item(Parameters(UaNodeIds.AggregateFunctionAverage, origin)) }
+        }, timeout.Token);
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var filter = (AggregateFilterResult)UaMessageEncoding.DecodeExtension(created.Results![0].FilterResult)!;
         Assert.That(filter.RevisedStartTime, Is.EqualTo(origin));
@@ -121,8 +145,11 @@ public sealed class AggregateMonitoringTransportTests
         Assert.That(values.Select(item => item.Value.StatusCode), Is.All.EqualTo(UaStatusCodeMasks.DataValueInfoType | UaStatusCodeMasks.HistorianCalculated));
         Assert.That(values.Select(item => item.Value.SourceTimestamp), Is.EqualTo(new[] { origin, origin.AddSeconds(2) }));
         Assert.That(values.Select(item => item.Value.ServerTimestamp), Is.EqualTo(new[] { origin.AddSeconds(2), origin.AddSeconds(4) }));
-        var repeated = await client.RepublishAsync(new RepublishRequest { SubscriptionId = subscription.SubscriptionId,
-            RetransmitSequenceNumber = published.NotificationMessage.SequenceNumber }, timeout.Token);
+        var repeated = await client.RepublishAsync(new RepublishRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            RetransmitSequenceNumber = published.NotificationMessage.SequenceNumber
+        }, timeout.Token);
         Assert.That(repeated.NotificationMessage.NotificationData![0].Body, Is.EqualTo(published.NotificationMessage.NotificationData[0].Body));
         Assert.That((await client.DeleteSubscriptionsAsync(new DeleteSubscriptionsRequest { SubscriptionIds = new[] { subscription.SubscriptionId } }, timeout.Token)).Results,
             Is.EqualTo(new[] { UaStatusCodes.Good }));
@@ -146,13 +173,19 @@ public sealed class AggregateMonitoringTransportTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 1000, PublishingEnabled = true }, timeout.Token);
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 1000,
+            PublishingEnabled = true
+        }, timeout.Token);
         var parameters = Parameters(UaNodeIds.AggregateFunctionAverage, origin);
         var invalid = Parameters(new UaNodeId("missing-aggregate", 1), origin);
         var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription.SubscriptionId, TimestampsToReturn = TimestampsToReturn.Both,
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] { Item(parameters), Item(invalid) }
         }, timeout.Token);
         var results = created.Results!;
@@ -165,12 +198,16 @@ public sealed class AggregateMonitoringTransportTests
         Advance(server, clock, node, 20);
         var first = await client.PublishAsync(new PublishRequest(), timeout.Token);
         Check(first, 5, origin, origin.AddSeconds(2), UaBuiltInType.Double);
-        var replay = await client.RepublishAsync(new RepublishRequest { SubscriptionId = subscription.SubscriptionId,
-            RetransmitSequenceNumber = first.NotificationMessage.SequenceNumber }, timeout.Token);
+        var replay = await client.RepublishAsync(new RepublishRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            RetransmitSequenceNumber = first.NotificationMessage.SequenceNumber
+        }, timeout.Token);
         Assert.That(replay.NotificationMessage.NotificationData![0].Body, Is.EqualTo(first.NotificationMessage.NotificationData![0].Body));
         var modified = await client.ModifyMonitoredItemsAsync(new ModifyMonitoredItemsRequest
         {
-            SubscriptionId = subscription.SubscriptionId, TimestampsToReturn = TimestampsToReturn.Both,
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToModify = new[]
             {
                 new MonitoredItemModifyRequest { MonitoredItemId = results[0].MonitoredItemId,
@@ -181,16 +218,22 @@ public sealed class AggregateMonitoringTransportTests
         Assert.That(modified.Results!.Select(value => value.StatusCode), Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadAggregateNotSupported }));
         Advance(server, clock, node, 30);
         Advance(server, clock, node, 40);
-        var second = await client.PublishAsync(new PublishRequest { SubscriptionAcknowledgements = new[]
-            { new SubscriptionAcknowledgement { SubscriptionId = subscription.SubscriptionId, SequenceNumber = first.NotificationMessage.SequenceNumber } } }, timeout.Token);
+        var second = await client.PublishAsync(new PublishRequest
+        {
+            SubscriptionAcknowledgements = new[]
+            { new SubscriptionAcknowledgement { SubscriptionId = subscription.SubscriptionId, SequenceNumber = first.NotificationMessage.SequenceNumber } }
+        }, timeout.Token);
         Check(second, 30, origin.AddSeconds(2), origin.AddSeconds(4), UaBuiltInType.Int32);
         Assert.That(second.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(second.AvailableSequenceNumbers, Is.EqualTo(new[] { second.NotificationMessage.SequenceNumber }));
-        var read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Both,
-            NodesToRead = new[] { new ReadValueId { NodeId = SignalId, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = new[] { new ReadValueId { NodeId = SignalId, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(read.Results!.Single().Value!.Value.GetInt32(), Is.EqualTo(40));
         Assert.That((await client.DeleteSubscriptionsAsync(new DeleteSubscriptionsRequest
-            { SubscriptionIds = new[] { subscription.SubscriptionId } }, timeout.Token)).Results!.Single(), Is.EqualTo(UaStatusCodes.Good));
+        { SubscriptionIds = new[] { subscription.SubscriptionId } }, timeout.Token)).Results!.Single(), Is.EqualTo(UaStatusCodes.Good));
     }
 
     /// <summary>
@@ -198,9 +241,17 @@ public sealed class AggregateMonitoringTransportTests
     /// </summary>
     private static MonitoringParameters Parameters(UaNodeId function, DateTime start) => new()
     {
-        ClientHandle = 77, QueueSize = 4, DiscardOldest = true, SamplingInterval = 1000,
-        Filter = UaMessageEncoding.EncodeExtension(new AggregateFilter { AggregateType = function, StartTime = start, ProcessingInterval = 2000,
-            AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true } })
+        ClientHandle = 77,
+        QueueSize = 4,
+        DiscardOldest = true,
+        SamplingInterval = 1000,
+        Filter = UaMessageEncoding.EncodeExtension(new AggregateFilter
+        {
+            AggregateType = function,
+            StartTime = start,
+            ProcessingInterval = 2000,
+            AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
+        })
     };
 
     /// <summary>
@@ -209,7 +260,8 @@ public sealed class AggregateMonitoringTransportTests
     private static MonitoredItemCreateRequest Item(MonitoringParameters parameters) => new()
     {
         ItemToMonitor = new ReadValueId { NodeId = SignalId, AttributeId = UaAttributeIds.Value },
-        MonitoringMode = MonitoringMode.Reporting, RequestedParameters = parameters
+        MonitoringMode = MonitoringMode.Reporting,
+        RequestedParameters = parameters
     };
 
     /// <summary>

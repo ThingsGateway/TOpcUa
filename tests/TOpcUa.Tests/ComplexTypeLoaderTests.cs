@@ -41,7 +41,8 @@ public sealed class ComplexTypeLoaderTests
             Interlocked.Increment(ref definitionsRead);
             return Definition("Sample", new StructureDefinition
             {
-                DefaultEncodingId = new UaNodeId(101, 1), Fields = Array.Empty<StructureField>()
+                DefaultEncodingId = new UaNodeId(101, 1),
+                Fields = Array.Empty<StructureField>()
             });
         });
         using var loader = new UaComplexTypeLoader(transport);
@@ -86,7 +87,8 @@ public sealed class ComplexTypeLoaderTests
             }
             return Definition("Current", new StructureDefinition
             {
-                DefaultEncodingId = new UaNodeId(101, 1), Fields = Array.Empty<StructureField>()
+                DefaultEncodingId = new UaNodeId(101, 1),
+                Fields = Array.Empty<StructureField>()
             });
         });
         using var loader = new UaComplexTypeLoader(transport);
@@ -126,7 +128,8 @@ public sealed class ComplexTypeLoaderTests
                 });
             return Task.FromResult<IUaServiceResponse>(Definition("Sample", new StructureDefinition
             {
-                DefaultEncodingId = new UaNodeId(101, 1), Fields = Array.Empty<StructureField>()
+                DefaultEncodingId = new UaNodeId(101, 1),
+                Fields = Array.Empty<StructureField>()
             }));
         });
         using var loader = new UaComplexTypeLoader(transport);
@@ -151,7 +154,8 @@ public sealed class ComplexTypeLoaderTests
         {
             [root] = Definition("Root", new StructureDefinition
             {
-                DefaultEncodingId = new UaNodeId(101, 1), StructureType = StructureType.StructureWithOptionalFields,
+                DefaultEncodingId = new UaNodeId(101, 1),
+                StructureType = StructureType.StructureWithOptionalFields,
                 Fields = new[]
                 {
                     new StructureField { Name = "Mode", DataType = mode, ValueRank = UaValueRanks.Scalar },

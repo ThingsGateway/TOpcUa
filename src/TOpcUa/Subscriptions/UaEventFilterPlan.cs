@@ -309,7 +309,10 @@ internal sealed class UaEventFilterPlan
                 throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The event attribute declaration does not match the relative reference path.");
             return CompileField(new SimpleAttributeOperand
             {
-                TypeDefinitionId = field.NodeId, BrowsePath = names, AttributeId = field.AttributeId, IndexRange = field.IndexRange
+                TypeDefinitionId = field.NodeId,
+                BrowsePath = names,
+                AttributeId = field.AttributeId,
+                IndexRange = field.IndexRange
             });
         }
         return new UaEventOperand(Start: field.NodeId, Path: steps, Attribute: field.AttributeId,

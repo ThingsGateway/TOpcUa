@@ -163,8 +163,11 @@ public sealed class NodeVersionTransportTests
         var data = Decode<DataChangeNotification>(response).MonitoredItems!;
         Assert.That(data.Select(item => item.Value.Value!.Value.Value), Is.EqualTo(new[] { "revision-two", "revision-three" }));
         Assert.That(_server.AddressSpace.ModelVersion, Is.EqualTo(before + 3));
-        var replay = await _client.RepublishAsync(new RepublishRequest { SubscriptionId = subscription,
-            RetransmitSequenceNumber = response.NotificationMessage.SequenceNumber }, _timeout.Token);
+        var replay = await _client.RepublishAsync(new RepublishRequest
+        {
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = response.NotificationMessage.SequenceNumber
+        }, _timeout.Token);
         Assert.That(replay.NotificationMessage.NotificationData!.Select(item => item.Body),
             Is.EqualTo(response.NotificationMessage.NotificationData!.Select(item => item.Body)));
     }
@@ -176,20 +179,34 @@ public sealed class NodeVersionTransportTests
     public async Task ManagedReferenceServicesPreserveExactVersionAndPartialResults()
     {
         var initial = await CounterAsync();
-        var reference = new AddReferencesItem { SourceNodeId = Signal, ReferenceTypeId = UaNodeIds.HasComponent,
-            IsForward = true, TargetNodeId = new UaExpandedNodeId(Peer) };
+        var reference = new AddReferencesItem
+        {
+            SourceNodeId = Signal,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            IsForward = true,
+            TargetNodeId = new UaExpandedNodeId(Peer)
+        };
         var added = await _client.AddReferencesAsync(new AddReferencesRequest { ReferencesToAdd = new[] { reference, reference } }, _timeout.Token);
         Assert.That(added.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadDuplicateReferenceNotAllowed }));
         Assert.That(await CounterAsync(), Is.EqualTo(initial + 1));
-        var remove = new DeleteReferencesItem { SourceNodeId = Signal, ReferenceTypeId = UaNodeIds.HasComponent,
-            IsForward = true, TargetNodeId = new UaExpandedNodeId(Peer), DeleteBidirectional = true };
+        var remove = new DeleteReferencesItem
+        {
+            SourceNodeId = Signal,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            IsForward = true,
+            TargetNodeId = new UaExpandedNodeId(Peer),
+            DeleteBidirectional = true
+        };
         var removed = await _client.DeleteReferencesAsync(new DeleteReferencesRequest { ReferencesToDelete = new[] { remove, remove } }, _timeout.Token);
         Assert.That(removed.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.UncertainReferenceNotDeleted }));
         Assert.That(await CounterAsync(), Is.EqualTo(initial + 2));
         added = await _client.AddReferencesAsync(new AddReferencesRequest { ReferencesToAdd = new[] { reference } }, _timeout.Token);
         Assert.That(added.Results!.Single(), Is.EqualTo(UaStatusCodes.Good));
-        var deleted = await _client.DeleteNodesAsync(new DeleteNodesRequest { NodesToDelete = new[]
-            { new DeleteNodesItem { NodeId = Peer, DeleteTargetReferences = true } } }, _timeout.Token);
+        var deleted = await _client.DeleteNodesAsync(new DeleteNodesRequest
+        {
+            NodesToDelete = new[]
+            { new DeleteNodesItem { NodeId = Peer, DeleteTargetReferences = true } }
+        }, _timeout.Token);
         Assert.That(deleted.Results!.Single(), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(await CounterAsync(), Is.EqualTo(initial + 4));
         Assert.That((await ReadAsync(Signal)).Value!.Value.GetInt32(), Is.EqualTo(7));
@@ -225,8 +242,12 @@ public sealed class NodeVersionTransportTests
         var typeId = new UaNodeId("version-structure", 1);
         var encodingId = new UaNodeId("version-structure.binary", 1);
         var versionId = new UaNodeId("version-structure.property", 1);
-        var definition = new StructureDefinition { BaseDataType = UaNodeIds.Structure, DefaultEncodingId = encodingId,
-            Fields = new[] { new StructureField { Name = "Original", DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar } } };
+        var definition = new StructureDefinition
+        {
+            BaseDataType = UaNodeIds.Structure,
+            DefaultEncodingId = encodingId,
+            Fields = new[] { new StructureField { Name = "Original", DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar } }
+        };
         var property = new UaNode(versionId, NodeClass.Variable, new UaQualifiedName(0, "NodeVersion"), default, UaNodeIds.String,
             new UaDataValue(new UaVariant(UaBuiltInType.String, "1")), typeDefinition: UaNodeIds.PropertyType, options: Options());
         _server.AddressSpace.ApplyUpdate(new UaAddressSpaceUpdate(new[]
@@ -264,21 +285,27 @@ public sealed class NodeVersionTransportTests
     [Test]
     public async Task DetachedVersionPropertyWritesDoNotConsumeModelGeneration()
     {
-        var removed = await _client.DeleteReferencesAsync(new DeleteReferencesRequest { ReferencesToDelete = new[]
+        var removed = await _client.DeleteReferencesAsync(new DeleteReferencesRequest
+        {
+            ReferencesToDelete = new[]
         {
             new DeleteReferencesItem { SourceNodeId = Signal, ReferenceTypeId = UaNodeIds.HasProperty,
                 IsForward = true, TargetNodeId = new UaExpandedNodeId(Version), DeleteBidirectional = true }
-        } }, _timeout.Token);
+        }
+        }, _timeout.Token);
         Assert.That(removed.Results!.Single(), Is.EqualTo(UaStatusCodes.Good));
         var before = _server.AddressSpace.ModelVersion;
         Assert.That(await WriteAsync(Version, UaAttributeIds.Value, new UaVariant(UaBuiltInType.String, "detached")), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(_server.AddressSpace.ModelVersion, Is.EqualTo(before));
         Assert.That((await ReadAsync(Version)).Value!.Value.Value, Is.EqualTo("detached"));
-        var attached = await _client.AddReferencesAsync(new AddReferencesRequest { ReferencesToAdd = new[]
+        var attached = await _client.AddReferencesAsync(new AddReferencesRequest
+        {
+            ReferencesToAdd = new[]
         {
             new AddReferencesItem { SourceNodeId = Signal, ReferenceTypeId = UaNodeIds.HasProperty,
                 IsForward = true, TargetNodeId = new UaExpandedNodeId(Version) }
-        } }, _timeout.Token);
+        }
+        }, _timeout.Token);
         Assert.That(attached.Results!.Single(), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(await CounterAsync(), Is.EqualTo(1));
         Assert.That(_server.AddressSpace.ModelVersion, Is.EqualTo(before + 1));
@@ -291,7 +318,8 @@ public sealed class NodeVersionTransportTests
     /// </summary>
     private static UaNodeOptions Options() => new()
     {
-        WriteMask = (uint)Declarations, UserWriteMask = (uint)Declarations,
+        WriteMask = (uint)Declarations,
+        UserWriteMask = (uint)Declarations,
         RolePermissions = new[]
         {
             new RolePermissionType { RoleId = Reader, Permissions = PermissionType.Browse | PermissionType.Read },
@@ -305,8 +333,11 @@ public sealed class NodeVersionTransportTests
     /// </summary>
     private async Task<uint> WriteAsync(UaNodeId id, uint attribute, UaVariant value)
     {
-        var response = await _client.WriteAsync(new WriteRequest { NodesToWrite = new[]
-            { new WriteValue { NodeId = id, AttributeId = attribute, Value = new UaDataValue(value) } } }, _timeout.Token);
+        var response = await _client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[]
+            { new WriteValue { NodeId = id, AttributeId = attribute, Value = new UaDataValue(value) } }
+        }, _timeout.Token);
         Assert.That(response.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         return response.Results!.Single();
     }
@@ -316,8 +347,12 @@ public sealed class NodeVersionTransportTests
     /// </summary>
     private async Task<UaDataValue> ReadAsync(UaNodeId id)
     {
-        var response = await _client.ReadAsync(new ReadRequest { NodesToRead = new[]
-            { new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.Value } }, TimestampsToReturn = TimestampsToReturn.Both }, _timeout.Token);
+        var response = await _client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[]
+            { new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.Value } },
+            TimestampsToReturn = TimestampsToReturn.Both
+        }, _timeout.Token);
         Assert.That(response.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(response.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         return response.Results!.Single();
@@ -335,12 +370,15 @@ public sealed class NodeVersionTransportTests
     {
         var subscription = (await _client.CreateSubscriptionAsync(new CreateSubscriptionRequest
         {
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 100,
-            RequestedLifetimeCount = 300, PublishingEnabled = true
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 100,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
         }, _timeout.Token)).SubscriptionId;
         var response = await _client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription, ItemsToCreate = new[]
+            SubscriptionId = subscription,
+            ItemsToCreate = new[]
             {
                 new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId { NodeId = Version, AttributeId = UaAttributeIds.Value },
                     MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters

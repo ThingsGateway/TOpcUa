@@ -5,24 +5,57 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipelines;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
 using TOpcUa.Protocol;
 
-using TUtility;
-
 using TouchSocket.Core;
-using TouchSocket.Sockets;
+
+using TUtility;
 
 namespace TOpcUa;
 
 /// <summary>
 /// UA 客户端，服务请求通过静态编解码器及连接等待池关联。
 /// </summary>
-public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSource
+public sealed class UaClient : SafetyAsyncDisposableObject, IUaServiceTransport, IUaSessionSource, IUaChannelHandler
 {
+    /// <summary>当前客户端独占的主动、反向接受或外部物理连接。</summary>
+    public IUaChannel? Channel { get; private set; }
+
+    /// <summary>本地接收分块上限，必须在建立连接前固定。</summary>
+    public int MaximumChunkLength
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, UaTcpHeader.MinimumChunkLength);
+            field = value;
+        }
+    } = UaTcpHeader.DefaultMaximumChunkLength;
+
+    /// <summary>本客户端消息的编码与解码限额，配置对象不可变。</summary>
+    public UaEncodingLimits Limits
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = UaEncodingLimits.Default;
+
+    /// <summary>单条消息允许的分块数，包含最后一块，与字节限额分别校验。</summary>
+    public int MaximumMessageChunks
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            field = value;
+        }
+    } = UaChunkReassembler.DefaultMaximumChunks;
+
+    /// <summary>为手工输入建立独立分帧状态，帧须在输入失效前消费。</summary>
+    public DataHandlingAdapter GetDataAdapter() => new UaTcpDataHandleAdapter(MaximumChunkLength);
+
     /// <summary>
     /// 握手接收验证使用生成模型的标准编码身份，不在调用链散落数值标识。
     /// </summary>
@@ -85,7 +118,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     /// <summary>
     /// ACK 中服务器实际承诺的发送上限，按连接独占并在分块处理前校验。
     /// </summary>
-    private int _receiveChunkLength = DefaultMaximumChunkLength;
+    private int _receiveChunkLength = UaTcpHeader.DefaultMaximumChunkLength;
 
     /// <summary>
     /// 在取消等待前保存远端关闭或协议故障，避免丢失真实原因。
@@ -266,18 +299,18 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                 startup.Token.ThrowIfCancellationRequested();
                 _options = new ChannelOptions
                 {
-                    ChannelType = ChannelTypeEnum.TcpClient,
+                    MaximumChunkLength = MaximumChunkLength,
                     RemoteUrl = $"tcp://{endpoint.Host}:{endpoint.Port}",
                     ConnectTimeout = OperationTimeout
                 };
-                var channel = (TcpClientChannel)CreateChannel(_options);
+                var channel = _options.CreateClient(this);
                 var transport = _options.Config.GetTransportOption();
                 transport.BufferOnDemand = false;
                 transport.MaxBufferSize = Math.Min(transport.MaxBufferSize, MaximumChunkLength);
-                transport.MinBufferSize = Math.Min(transport.MaxBufferSize, DefaultMaximumChunkLength);
+                transport.MinBufferSize = Math.Min(transport.MaxBufferSize, UaTcpHeader.DefaultMaximumChunkLength);
                 transport.ReceivePipeOptions = WithInlinePipeReader(transport.ReceivePipeOptions);
                 transport.SendPipeOptions = WithInlinePipeReader(transport.SendPipeOptions);
-                InitChannel(channel);
+                Channel = channel;
                 await channel.SetupAsync(_options.Config).ConfigureAwait(false);
                 Endpoint = endpoint;
                 await channel.ConnectAsync(startup.Token).ConfigureAwait(false);
@@ -368,7 +401,8 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         {
             ObjectDisposedException.ThrowIf(_sessionDisposed, this);
             if (Channel != null) throw new InvalidOperationException("The reverse client already owns a transport.");
-            InitChannel(channel);
+            Channel = channel;
+            if (channel is TcpSessionClientChannel accepted) accepted.Handler = this;
         }
     }
 
@@ -403,7 +437,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                 using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime);
                 ConfigureConnectionSecurity(endpoint);
                 startup.Token.ThrowIfCancellationRequested();
-                InitChannel(channel);
+                Channel = channel;
                 Endpoint = endpoint;
                 await channel.ConnectAsync(startup.Token).ConfigureAwait(false);
                 await EstablishChannelAsync(channel, startup.Token).ConfigureAwait(false);
@@ -433,7 +467,11 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     }
 
     /// <summary>真实外部承载关闭后退役本客户端认证代次，不通过虚假的 TCP 事件模拟断线。</summary>
-    public ValueTask<bool> ExternalChannelStoppedAsync(IClientChannel channel) => ChannelStopped(channel, true);
+    public ValueTask<bool> ExternalChannelStoppedAsync(IClientChannel channel)
+    {
+        ChannelStopped(channel);
+        return new(true);
+    }
 
     /// <summary>
     /// 普通拨号和反向接纳使用相同的显式证书信任、端点主机及生成密码计划。
@@ -463,8 +501,10 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         await ExchangeHelloAsync(channel, cancellationToken).ConfigureAwait(false);
         await this.OpenSecureChannelAsync(new OpenSecureChannelRequest
         {
-            RequestHeader = new RequestHeader(), RequestType = SecurityTokenRequestType.Issue,
-            SecurityMode = Security?.SecurityMode ?? MessageSecurityMode.None, RequestedLifetime = 600000
+            RequestHeader = new RequestHeader(),
+            RequestType = SecurityTokenRequestType.Issue,
+            SecurityMode = Security?.SecurityMode ?? MessageSecurityMode.None,
+            RequestedLifetime = 600000
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -522,7 +562,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
             var bytes = new byte[8 + buffer.WrittenCount];
             new UaTcpHeader(UaTcpMessageType.Hello, (byte)'F', bytes.Length).Write(bytes);
             buffer.WrittenSpan.CopyTo(bytes.AsSpan(8));
-            await SendFrameAsync(channel, bytes, cancellationToken).ConfigureAwait(false);
+            await channel.SendFrameAsync(bytes, cancellationToken).ConfigureAwait(false);
             await wait.WaitAsync(cancellationToken, channel.ClosedToken).ConfigureAwait(false);
             if (wait.TakeCompletedData() == null)
                 throw new UaException(UaStatusCodes.BadSecureChannelClosed, "UA HEL was not acknowledged.");
@@ -606,8 +646,11 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
             clientNonce = RandomNumberGenerator.GetBytes(_identity?.Policy.SessionNonceLength ?? UaBasic256Sha256Parameters.SessionNonceLength);
             var created = await this.CreateSessionAsync(new CreateSessionRequest
             {
-                RequestHeader = new RequestHeader { AdditionalHeader = UserIdentity != null && userPolicyUri != UaSecurityPolicies.None
-                    ? UaSecurityPolicy.Resolve(userPolicyUri).UserNameKeyRequest : default },
+                RequestHeader = new RequestHeader
+                {
+                    AdditionalHeader = UserIdentity != null && userPolicyUri != UaSecurityPolicies.None
+                    ? UaSecurityPolicy.Resolve(userPolicyUri).UserNameKeyRequest : default
+                },
                 ClientDescription = new ApplicationDescription
                 {
                     ApplicationUri = ApplicationUri,
@@ -658,7 +701,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                 try
                 {
                     channel.WaitHandlePool.CancelAll();
-                    await CloseTransportAsync(channel, "UA secure session establishment failed.").ConfigureAwait(false);
+                    await channel.CloseTransportAsync("UA secure session establishment failed.").ConfigureAwait(false);
                 }
                 catch (Exception)
                 {
@@ -838,11 +881,23 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     /// <summary>沿用当前客户端的身份、超时、传输限制和选定的安全策略建立候选实例。</summary>
     private UaClient CreateReplacement() => new()
     {
-        ApplicationUri = ApplicationUri, ApplicationName = ApplicationName, ProductUri = ProductUri,
-        SessionName = SessionName, RequestedSessionTimeout = RequestedSessionTimeout, Security = Security, UserIdentity = UserIdentity,
-        CertificateIdentity = CertificateIdentity, AllowUnsecuredUserName = AllowUnsecuredUserName, UserNameTokenSecurity = UserNameTokenSecurity,
-        OperationTimeout = OperationTimeout, CompleteMessageOnCancellation = CompleteMessageOnCancellation, RequestLimits = RequestLimits,
-        TimeProvider = TimeProvider, Limits = Limits, MaximumChunkLength = MaximumChunkLength, MaximumMessageChunks = MaximumMessageChunks
+        ApplicationUri = ApplicationUri,
+        ApplicationName = ApplicationName,
+        ProductUri = ProductUri,
+        SessionName = SessionName,
+        RequestedSessionTimeout = RequestedSessionTimeout,
+        Security = Security,
+        UserIdentity = UserIdentity,
+        CertificateIdentity = CertificateIdentity,
+        AllowUnsecuredUserName = AllowUnsecuredUserName,
+        UserNameTokenSecurity = UserNameTokenSecurity,
+        OperationTimeout = OperationTimeout,
+        CompleteMessageOnCancellation = CompleteMessageOnCancellation,
+        RequestLimits = RequestLimits,
+        TimeProvider = TimeProvider,
+        Limits = Limits,
+        MaximumChunkLength = MaximumChunkLength,
+        MaximumMessageChunks = MaximumMessageChunks
     };
 
     /// <summary>用原传输入口建立替代通道，反向连接继续使用其专用连接委托。</summary>
@@ -918,8 +973,11 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                 var proof = UaSessionSignatureData.Create(userPolicy, false, true, _secure.ChannelThumbprint,
                     recovery.ClientCertificate, created.ServerCertificate, recovery.ClientNonce, created.ServerNonce);
                 userSignature = userPolicy.SignApplication(CertificateIdentity.Certificate, proof.Prefix.Span, proof.Nonce.Span);
-                identityToken = new X509IdentityToken { PolicyId = selectedToken.PolicyId,
-                    CertificateData = CertificateIdentity.Certificate.RawDataMemory.ToArray() };
+                identityToken = new X509IdentityToken
+                {
+                    PolicyId = selectedToken.PolicyId,
+                    CertificateData = CertificateIdentity.Certificate.RawDataMemory.ToArray()
+                };
             }
             else identityToken = userToken ?? (IUaEncodable)new AnonymousIdentityToken { PolicyId = selectedToken.PolicyId };
             encodedIdentity = UaMessageEncoding.EncodeExtension(identityToken);
@@ -1243,7 +1301,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                     try
                     {
                         channel.WaitHandlePool.CancelAll();
-                        await CloseTransportAsync(channel, "UA secure channel opening did not complete.").ConfigureAwait(false);
+                        await channel.CloseTransportAsync("UA secure channel opening did not complete.").ConfigureAwait(false);
                     }
                     catch (Exception)
                     {
@@ -1318,7 +1376,8 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
             if (fault.ResponseHeader.RequestHandle != requestHandle || (fault.ResponseHeader.ServiceResult & UaStatusCodeMasks.BadSeverity) == 0)
                 throw new UaException(UaStatusCodes.BadDecodingError, "UA ServiceFault has an invalid request handle or status.");
             serviceError = new UaException(fault.ResponseHeader.ServiceResult,
-                $"UA server returned a ServiceFault (0x{fault.ResponseHeader.ServiceResult:X8}).") { IsServiceResponse = true };
+                $"UA server returned a ServiceFault (0x{fault.ResponseHeader.ServiceResult:X8}).")
+            { IsServiceResponse = true };
             return default;
         }
         if (typeId.NumericIdentifier != UaServiceCatalog.ResponseEncodingId(requestEncodingId))
@@ -1378,7 +1437,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                     var frame = reuseBody ? _secure.EncodeSingleChunk(type, requestId, bodyBuffer)
                         : _secure.EncodeBorrowedChunk(type, chunk, requestId, bodyBuffer.Span.Slice(offset, length), frameBuffer);
                     frameConstructed = true;
-                    await SendFrameAsync(channel, frame, sendToken).ConfigureAwait(false);
+                    await channel.SendFrameAsync(frame, sendToken).ConfigureAwait(false);
                     offset += length;
                 }
             }
@@ -1392,7 +1451,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
                     try
                     {
                         channel.WaitHandlePool.CancelAll();
-                        await CloseTransportAsync(channel, "UA message submission did not complete.").ConfigureAwait(false);
+                        await channel.CloseTransportAsync("UA message submission did not complete.").ConfigureAwait(false);
                     }
                     catch (Exception)
                     {
@@ -1454,7 +1513,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     /// <summary>
     /// 普通分块在接收回调内同步解码并交付独立响应；开通通道需要等待密钥安装。
     /// </summary>
-    protected override ValueTask OnFrameAsync(IClientChannel client, UaTcpMessage message)
+    private ValueTask OnFrameAsync(IClientChannel client, UaTcpMessage message)
     {
         if (message.Header.Type == UaTcpMessageType.Acknowledge)
         {
@@ -1465,7 +1524,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
             var maximumMessage = reader.ReadUInt32();
             var maximumChunks = reader.ReadUInt32();
             reader.EnsureEnd();
-            if (_helloSign < 0 || protocolVersion != 0 || receiveSize < MinimumChunkLength || sendSize < MinimumChunkLength
+            if (_helloSign < 0 || protocolVersion != 0 || receiveSize < UaTcpHeader.MinimumChunkLength || sendSize < UaTcpHeader.MinimumChunkLength
                 || receiveSize > _receiveChunkLength || sendSize > _receiveChunkLength)
                 throw new UaException(UaStatusCodes.BadTcpMessageTooLarge, "Invalid or unexpected UA acknowledgement.");
             _secure.SendChunkLength = (int)receiveSize;
@@ -1579,7 +1638,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     /// <summary>
     /// 先发布真实故障，再取消连接上的等待者。
     /// </summary>
-    protected override void OnTransportFault(Exception exception)
+    private void OnTransportFault(Exception exception)
     {
         _transportFault = exception;
     }
@@ -1634,7 +1693,7 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
     /// <summary>
     /// 断开连接后立即取消全部等待，不允许继续使用旧认证状态。
     /// </summary>
-    protected override ValueTask<bool> ChannelStopped(IClientChannel channel, bool last)
+    private void ChannelStopped(IClientChannel channel)
     {
         _transportFault ??= new UaException(UaStatusCodes.BadSecureChannelClosed, "UA transport was closed.");
         PublishSession(null);
@@ -1642,8 +1701,21 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
         if (_channelServerNonce != null)
             CryptographicOperations.ZeroMemory(_channelServerNonce);
         _channelServerNonce = null;
-        return base.ChannelStopped(channel, last);
+        channel.WaitHandlePool.CancelAll();
     }
+
+    /// <inheritdoc/>
+    ValueTask IUaChannelHandler.OnFrameAsync(IClientChannel channel, UaTcpMessage message) => OnFrameAsync(channel, message);
+
+    /// <inheritdoc/>
+    ValueTask IUaChannelHandler.ChannelStoppedAsync(IClientChannel channel)
+    {
+        ChannelStopped(channel);
+        return default;
+    }
+
+    /// <inheritdoc/>
+    void IUaChannelHandler.OnTransportFault(Exception exception) => OnTransportFault(exception);
 
     /// <summary>
     /// 先退役会话并取消初始化，再关闭物理流和排空连接操作，最后释放独占资源。
@@ -1660,7 +1732,8 @@ public sealed class UaClient : UaTcpDevice, IUaServiceTransport, IUaSessionSourc
             _recovery = null;
         }
         connectionCancellation?.Cancel();
-        await base.SafetyDisposeAsync(disposing).ConfigureAwait(false);
+        if (disposing && Channel != null)
+            await Channel.CloseAsync("The UA device is stopping.", CancellationToken.None).ConfigureAwait(false);
         if (connectionCancellation != null)
         {
             await _connectionGate.WaitAsync().ConfigureAwait(false);

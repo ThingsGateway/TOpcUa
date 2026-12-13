@@ -27,8 +27,10 @@ public sealed class ExternalEventHistoryTests
         var rows = values.Select(static value => new HistoryEventFieldList { EventFields = Projection(value) }).ToArray();
         var inserted = await store.UpdateEventsAsync(new UpdateEventDetails
         {
-            NodeId = Source, PerformInsertReplace = PerformUpdateType.Insert,
-            Filter = Fields(), EventData = rows
+            NodeId = Source,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            Filter = Fields(),
+            EventData = rows
         }, new("external-event-test", ExternalHistoryProcessingTests.Origin.AddDays(1)), server.AddressSpace);
         Assert.That(inserted.OperationResults, Is.All.EqualTo(UaStatusCodes.GoodEntryInserted));
         var details = Details(reverse);
@@ -58,7 +60,8 @@ public sealed class ExternalEventHistoryTests
             new("condition"), 600, [new UaEventField([new(0, "ActiveState"), new(0, "Id")], UaVariant.FromBoolean(true))], Condition);
         var detail = new ReadEventDetails
         {
-            StartTime = ExternalHistoryProcessingTests.Origin.AddSeconds(-1), EndTime = ExternalHistoryProcessingTests.Origin.AddSeconds(1),
+            StartTime = ExternalHistoryProcessingTests.Origin.AddSeconds(-1),
+            EndTime = ExternalHistoryProcessingTests.Origin.AddSeconds(1),
             Filter = new EventFilter
             {
                 SelectClauses = [new() { TypeDefinitionId = UaNodeIds.ConditionType, AttributeId = UaAttributeIds.NodeId },
@@ -87,8 +90,10 @@ public sealed class ExternalEventHistoryTests
         var source = new ExternalEventSource([Event(1, 1, 600)]);
         ReadEventDetails details = sorting ? new ReadEventDetailsSorted
         {
-            StartTime = ExternalHistoryProcessingTests.Origin, EndTime = ExternalHistoryProcessingTests.Origin.AddSeconds(10),
-            Filter = Fields(), SortClause = [new() { EventField = Field("Severity"), SortOrder = SortOrderType.Descending }]
+            StartTime = ExternalHistoryProcessingTests.Origin,
+            EndTime = ExternalHistoryProcessingTests.Origin.AddSeconds(10),
+            Filter = Fields(),
+            SortClause = [new() { EventField = Field("Severity"), SortOrder = SortOrderType.Descending }]
         } : Details(false);
         if (!sorting) details.Filter.WhereClause = new ContentFilter
         {
@@ -195,8 +200,12 @@ public sealed class ExternalEventHistoryTests
     /// <summary>输入存储与输出查询使用相同真实声明字段，值投影由SDK完成。</summary>
     private static EventFilter Fields() => new() { SelectClauses = [Field("EventId"), Field("Time"), Field("Severity"), Field("Message"), Field("SourceNode"), Field("EventType")] };
     /// <summary>标准BaseEvent字段保持限定命名空间和Value属性。</summary>
-    private static SimpleAttributeOperand Field(string name) => new() { TypeDefinitionId = UaNodeIds.BaseEventType,
-        BrowsePath = [new(0, name)], AttributeId = UaAttributeIds.Value };
+    private static SimpleAttributeOperand Field(string name) => new()
+    {
+        TypeDefinitionId = UaNodeIds.BaseEventType,
+        BrowsePath = [new(0, name)],
+        AttributeId = UaAttributeIds.Value
+    };
     /// <summary>测试写入前读取同一不可变事件，独立存储再编码捕获它的完整值。</summary>
     private static UaVariant[] Projection(UaEvent value)
     {
@@ -206,11 +215,18 @@ public sealed class ExternalEventHistoryTests
     private static ReadEventDetails Details(bool reverse)
     {
         var filter = Fields();
-        filter.WhereClause = new ContentFilter { Elements = [new() { FilterOperator = FilterOperator.GreaterThanOrEqual,
+        filter.WhereClause = new ContentFilter
+        {
+            Elements = [new() { FilterOperator = FilterOperator.GreaterThanOrEqual,
             FilterOperands = [UaMessageEncoding.EncodeExtension(Field("Severity")),
-                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(500) })] }] };
-        return new() { StartTime = ExternalHistoryProcessingTests.Origin.AddSeconds(reverse ? 10 : 0),
-            EndTime = ExternalHistoryProcessingTests.Origin.AddSeconds(reverse ? 0 : 10), Filter = filter };
+                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(500) })] }]
+        };
+        return new()
+        {
+            StartTime = ExternalHistoryProcessingTests.Origin.AddSeconds(reverse ? 10 : 0),
+            EndTime = ExternalHistoryProcessingTests.Origin.AddSeconds(reverse ? 0 : 10),
+            Filter = filter
+        };
     }
     /// <summary>完整事件流在有限次数内结束，每页都保留事件专用布局。</summary>
     private static async Task<HistoryEventFieldList[]> ReadAll(IUaHistoryReader reader)

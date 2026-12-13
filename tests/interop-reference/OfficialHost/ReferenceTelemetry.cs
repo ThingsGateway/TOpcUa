@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Logging.Abstractions;
-
 namespace TOpcUa.InteropReference;
 
 /// <summary>

@@ -61,10 +61,16 @@ internal static class Program
             using var clientRoot = trustedMode ? X509CertificateLoader.LoadCertificateFromFile(args[3]) : null;
             var validator = clientRoot == null ? null : new UaCertificateValidator(new() { TrustedCertificates = new[] { clientRoot }, CheckRevocation = false });
             await using var server = new UaServer("urn:TOpcUa:HttpsSample")
-            { Security = validator == null ? null : new() { ApplicationCertificate = certificate, CertificateValidator = validator,
-                SecurityPolicyUri = enhanced ? UaSecurityPolicies.RSA_DH_AesGcm : UaSecurityPolicies.Basic256Sha256,
-                SecurityMode = sign ? MessageSecurityMode.Sign : MessageSecurityMode.SignAndEncrypt },
-                UserCertificateAuthentication = certificateUser ? new() { CertificateValidator = validator!, Validator = _ => true } : null };
+            {
+                Security = validator == null ? null : new()
+                {
+                    ApplicationCertificate = certificate,
+                    CertificateValidator = validator,
+                    SecurityPolicyUri = enhanced ? UaSecurityPolicies.RSA_DH_AesGcm : UaSecurityPolicies.Basic256Sha256,
+                    SecurityMode = sign ? MessageSecurityMode.Sign : MessageSecurityMode.SignAndEncrypt
+                },
+                UserCertificateAuthentication = certificateUser ? new() { CertificateValidator = validator!, Validator = _ => true } : null
+            };
             server.AddressSpace.AddNode(new UaNode(ValueId, NodeClass.Variable, new(1, "Value"), new("Value"), UaNodeIds.Int32,
                 new UaDataValue(UaVariant.FromInt32(42)), writable: true));
             using var startup = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -85,12 +91,17 @@ internal static class Program
             else
             {
                 var transport = await server.CreateHttpsTransportAsync(endpoint.AbsoluteUri, new()
-                { MessageEncoding = json ? UaServiceMessageEncoding.Json : UaServiceMessageEncoding.Binary, RequireClientCertificate = mutualTls,
-                    ServiceMapping = webApi ? UaHttpServiceMapping.WebApi : UaHttpServiceMapping.Message, ExposeOpenApiDocument = webApi,
-                    IncludeOpenApiSchemas = webApi && args[0] != "webapi", Sessionless = sessionless ? new() { AllowAnonymous = true } : null,
+                {
+                    MessageEncoding = json ? UaServiceMessageEncoding.Json : UaServiceMessageEncoding.Binary,
+                    RequireClientCertificate = mutualTls,
+                    ServiceMapping = webApi ? UaHttpServiceMapping.WebApi : UaHttpServiceMapping.Message,
+                    ExposeOpenApiDocument = webApi,
+                    IncludeOpenApiSchemas = webApi && args[0] != "webapi",
+                    Sessionless = sessionless ? new() { AllowAnonymous = true } : null,
                     WebApiServiceSet = sessionless ? UaWebApiServiceSet.Sessionless : UaWebApiServiceSet.AllServices,
                     TlsServerCertificate = enhanced ? certificate.RawDataMemory : ReadOnlyMemory<byte>.Empty,
-                    UserCertificateSecurityPolicyUri = certificateUser ? userPolicy : null }, startup.Token);
+                    UserCertificateSecurityPolicyUri = certificateUser ? userPolicy : null
+                }, startup.Token);
                 var entry = new UaHttpsEndpoint(transport);
                 transportOwner = transport; registerPlugin = plugins => plugins.Add(entry);
             }

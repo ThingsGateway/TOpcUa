@@ -147,12 +147,14 @@ public sealed class UaServerConfiguration
                 using var certificate = _store!.Load(_restored);
                 using var checkedIdentity = CreateIdentity(certificate, _restored.Chain, null);
                 if (_restored.TrustList is { } bytes) TrustList.Publish(TrustList.Prepare(TrustList.Decode(bytes), TrustList.Active)
-                    with { UpdatedAt = _server.TimeProvider.GetUtcNow().UtcDateTime });
+                    with
+                { UpdatedAt = _server.TimeProvider.GetUtcNow().UtcDateTime });
                 if (_restored.UserTokenTrustList is { } userBytes)
                 {
                     if (UserTokenTrustList == null) throw new InvalidDataException("The stored user trust list requires its enabled certificate group.");
                     UserTokenTrustList.Publish(UserTokenTrustList.Prepare(UserTokenTrustList.Decode(userBytes), UserTokenTrustList.Active)
-                        with { UpdatedAt = _server.TimeProvider.GetUtcNow().UtcDateTime });
+                        with
+                    { UpdatedAt = _server.TimeProvider.GetUtcNow().UtcDateTime });
                 }
                 if (_restored.HttpsPfx != null || _restored.HttpsChain != null || _restored.HttpsTrustList != null)
                 {
@@ -162,7 +164,8 @@ public sealed class UaServerConfiguration
                     var restoredHttps = new UaTlsCertificateIdentity(tlsCertificate, _restored.HttpsChain, server.TimeProvider);
                     _https?.Dispose(); _https = restoredHttps;
                     HttpsTrustList.Publish(HttpsTrustList.Prepare(HttpsTrustList.Decode(_restored.HttpsTrustList), HttpsTrustList.Active)
-                        with { UpdatedAt = _server.TimeProvider.GetUtcNow().UtcDateTime });
+                        with
+                    { UpdatedAt = _server.TimeProvider.GetUtcNow().UtcDateTime });
                 }
             }
             Alarms = new(server, options, HttpsTrustList != null, UserTokenTrustList != null, AdminAccess(false), RequireAlarmOwnership);
@@ -319,8 +322,12 @@ public sealed class UaServerConfiguration
             var errors = new TransactionErrorType[snapshot.Errors.Length];
             for (var index = 0; index < errors.Length; index++)
                 errors[index] = new() { TargetId = snapshot.Errors[index].TargetId, Error = snapshot.Errors[index].Error, Message = snapshot.Errors[index].Message };
-            return snapshot with { AffectedTrustLists = snapshot.AffectedTrustLists.AsSpan().ToArray(),
-                AffectedCertificateGroups = snapshot.AffectedCertificateGroups.AsSpan().ToArray(), Errors = errors };
+            return snapshot with
+            {
+                AffectedTrustLists = snapshot.AffectedTrustLists.AsSpan().ToArray(),
+                AffectedCertificateGroups = snapshot.AffectedCertificateGroups.AsSpan().ToArray(),
+                Errors = errors
+            };
         }
     }
 
@@ -447,9 +454,14 @@ public sealed class UaServerConfiguration
                     crls = retainedCrls.ToArray();
                     values.RemoveAt(index);
                 }
-                var value = new TrustListDataType { SpecifiedLists = (uint)(trusted ? TrustListMasks.TrustedCertificates | TrustListMasks.TrustedCrls : TrustListMasks.IssuerCertificates | TrustListMasks.IssuerCrls),
-                    TrustedCertificates = trusted ? values.ToArray() : null, IssuerCertificates = trusted ? null : values.ToArray(),
-                    TrustedCrls = trusted ? crls : null, IssuerCrls = trusted ? null : crls };
+                var value = new TrustListDataType
+                {
+                    SpecifiedLists = (uint)(trusted ? TrustListMasks.TrustedCertificates | TrustListMasks.TrustedCrls : TrustListMasks.IssuerCertificates | TrustListMasks.IssuerCrls),
+                    TrustedCertificates = trusted ? values.ToArray() : null,
+                    IssuerCertificates = trusted ? null : values.ToArray(),
+                    TrustedCrls = trusted ? crls : null,
+                    IssuerCrls = trusted ? null : crls
+                };
                 UaTrustListState state;
                 try { state = directory.Prepare(value, baseline, token); }
                 catch (UaException error) when (!adding && error.InnerException is UaException { StatusCode: UaStatusCodes.BadCertificateChainIncomplete })
@@ -505,19 +517,30 @@ public sealed class UaServerConfiguration
         var now = _server.TimeProvider.GetUtcNow().UtcDateTime; var fields = new List<UaEventField>();
         foreach (var field in UaConditionDeclarations.Fields)
             if (_server.AddressSpace.IsSubtypeOf(type, field.Owner))
-                fields.Add(new(field.BrowsePath, field.Path switch {
-                    "ActionTimeStamp" => UaVariant.FromDateTime(now), "Status" => UaVariant.FromBoolean((result.StatusCode & UaStatusCodeMasks.Severity) == 0),
-                    "StatusCodeId" => UaVariant.FromStatusCode(result.StatusCode), "ServerId" => new(UaBuiltInType.String, _server.ApplicationUri),
-                    "ClientAuditEntryId" => new(UaBuiltInType.String, auditEntryId), "ClientUserId" => new(UaBuiltInType.String, user?.Subject),
-                    "ClientApplicationUri" => new(UaBuiltInType.String, user?.ApplicationUri), "MethodId" => new(UaBuiltInType.NodeId, request.MethodId),
-                    "InputArguments" => new(UaBuiltInType.Variant, sanitized, true), "OutputArguments" => new(UaBuiltInType.Variant, Array.Empty<UaVariant>(), true),
+                fields.Add(new(field.BrowsePath, field.Path switch
+                {
+                    "ActionTimeStamp" => UaVariant.FromDateTime(now),
+                    "Status" => UaVariant.FromBoolean((result.StatusCode & UaStatusCodeMasks.Severity) == 0),
+                    "StatusCodeId" => UaVariant.FromStatusCode(result.StatusCode),
+                    "ServerId" => new(UaBuiltInType.String, _server.ApplicationUri),
+                    "ClientAuditEntryId" => new(UaBuiltInType.String, auditEntryId),
+                    "ClientUserId" => new(UaBuiltInType.String, user?.Subject),
+                    "ClientApplicationUri" => new(UaBuiltInType.String, user?.ApplicationUri),
+                    "MethodId" => new(UaBuiltInType.NodeId, request.MethodId),
+                    "InputArguments" => new(UaBuiltInType.Variant, sanitized, true),
+                    "OutputArguments" => new(UaBuiltInType.Variant, Array.Empty<UaVariant>(), true),
                     "CertificateGroup" => new(UaBuiltInType.NodeId, groupId),
                     "CertificateType" => new(UaBuiltInType.NodeId, certificateType),
                     "TrustListId" => new(UaBuiltInType.NodeId, trustId),
                     "OldVersion" => oldVersion.HasValue ? UaVariant.FromUInt32(oldVersion.Value) : default,
-                    "NewVersion" => newVersion.HasValue ? UaVariant.FromUInt32(newVersion.Value) : default, _ => default }));
-        try { _server.ReportEvent(new UaEvent(type, request.ObjectId, "ServerConfiguration/" + name,
-            now, new("Server configuration method " + name + "."), UaEvent.MinimumSeverity, fields.ToArray())); }
+                    "NewVersion" => newVersion.HasValue ? UaVariant.FromUInt32(newVersion.Value) : default,
+                    _ => default
+                }));
+        try
+        {
+            _server.ReportEvent(new UaEvent(type, request.ObjectId, "ServerConfiguration/" + name,
+            now, new("Server configuration method " + name + "."), UaEvent.MinimumSeverity, fields.ToArray()));
+        }
         catch (UaException error) when (error.StatusCode is UaStatusCodes.BadSessionClosed or UaStatusCodes.BadNodeIdUnknown) { }
     }
 
@@ -525,8 +548,12 @@ public sealed class UaServerConfiguration
     internal void AuditConfigurationFile(UaMethodContext? context, uint status, uint oldVersion, uint newVersion)
     {
         if (!_server.Auditing || Volatile.Read(ref _stopped)) return;
-        ReportAudit(UaNodeIds.ConfigurationUpdatedAuditEventType, new() { ObjectId = UaConfigurationFileIds.Instance,
-            MethodId = context?.MethodId ?? default, InputArguments = context?.InputArguments.ToArray() }, new() { StatusCode = status },
+        ReportAudit(UaNodeIds.ConfigurationUpdatedAuditEventType, new()
+        {
+            ObjectId = UaConfigurationFileIds.Instance,
+            MethodId = context?.MethodId ?? default,
+            InputArguments = context?.InputArguments.ToArray()
+        }, new() { StatusCode = status },
             context?.User, context?.AuditEntryId, "ConfigurationFile", UaConfigurationFileDeclarations.Layouts[^1].Methods[^2].Inputs, oldVersion, newVersion);
     }
 
@@ -774,10 +801,14 @@ public sealed class UaServerConfiguration
             finally { characters.AsSpan().Clear(); }
         }
         using var rsa = current.GetRSAPrivateKey(); using var ec = current.GetECDsaPrivateKey();
-        return signingKey switch { RSA key when key.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(leaf.PublicKey.ExportSubjectPublicKeyInfo()) => leaf.CopyWithPrivateKey(key),
+        return signingKey switch
+        {
+            RSA key when key.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(leaf.PublicKey.ExportSubjectPublicKeyInfo()) => leaf.CopyWithPrivateKey(key),
             ECDsa key when key.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(leaf.PublicKey.ExportSubjectPublicKeyInfo()) => leaf.CopyWithPrivateKey(key),
-            _ when rsa != null => leaf.CopyWithPrivateKey(rsa), _ when ec != null => leaf.CopyWithPrivateKey(ec),
-            _ => throw new UaException(UaStatusCodes.BadSecurityChecksFailed, "No matching private key is available for the application certificate.") };
+            _ when rsa != null => leaf.CopyWithPrivateKey(rsa),
+            _ when ec != null => leaf.CopyWithPrivateKey(ec),
+            _ => throw new UaException(UaStatusCodes.BadSecurityChecksFailed, "No matching private key is available for the application certificate.")
+        };
     }
 
     /// <summary>慢文件准备只占配置门；最终原子替换和身份发布共用服务器生命周期门。</summary>
@@ -816,7 +847,8 @@ public sealed class UaServerConfiguration
                 }
                 temporary = _store?.Prepare(candidate, (trust ?? TrustList.Active).Encoded, (userTrust ?? UserTokenTrustList?.Active)?.Encoded,
                     _pendingHttps ?? _https, (httpsTrust ?? HttpsTrustList?.Active)?.Encoded, token);
-                _server.CommitConfiguration(ref _pending, () => {
+                _server.CommitConfiguration(ref _pending, () =>
+                {
                     RequireCurrent(context, token);
                     if (temporary != null) { _store!.Commit(temporary); temporary = null; }
                     if (trust != null) TrustList.Publish(trust);
@@ -848,8 +880,11 @@ public sealed class UaServerConfiguration
         if (reconfigureHttps) HttpsChanged?.Invoke();
         if (certificateChanged || trustChanged || userTrustChanged || httpsCertificateChanged || httpsTrustChanged)
         {
-            var request = new CallMethodRequest { ObjectId = UaServerConfigurationIds.InstanceId,
-                MethodId = context?.MethodId ?? UaServerConfigurationIds.ApplyChangesInstanceId };
+            var request = new CallMethodRequest
+            {
+                ObjectId = UaServerConfigurationIds.InstanceId,
+                MethodId = context?.MethodId ?? UaServerConfigurationIds.ApplyChangesInstanceId
+            };
             var result = new CallMethodResult();
             if (certificateChanged) ReportAudit(UaNodeIds.CertificateUpdatedAuditEventType, request, result, context?.User, context?.AuditEntryId, "ApplyChanges", Array.Empty<Argument>());
             if (trustChanged) ReportAudit(UaNodeIds.TrustListUpdatedAuditEventType, request, result, context?.User, context?.AuditEntryId, "ApplyChanges", Array.Empty<Argument>());
@@ -869,17 +904,25 @@ public sealed class UaServerConfiguration
         var args = context.InputArguments.Span; UaVariant[] output;
         switch (method.Name)
         {
-            case "UpdateCertificate": output = new[] { UaVariant.FromBoolean(Update((UaNodeId)args[0].Value!, (UaNodeId)args[1].Value!, (byte[]?)args[2].Value,
+            case "UpdateCertificate":
+                output = new[] { UaVariant.FromBoolean(Update((UaNodeId)args[0].Value!, (UaNodeId)args[1].Value!, (byte[]?)args[2].Value,
                 (byte[][]?)args[3].Value, (string?)args[4].Value, (byte[]?)args[5].Value, context, token)) }; break;
-            case "CreateSigningRequest": output = new[] { new UaVariant(UaBuiltInType.ByteString, SigningRequest((UaNodeId)args[0].Value!, (UaNodeId)args[1].Value!,
+            case "CreateSigningRequest":
+                output = new[] { new UaVariant(UaBuiltInType.ByteString, SigningRequest((UaNodeId)args[0].Value!, (UaNodeId)args[1].Value!,
                 (string?)args[2].Value, args[3].GetBoolean(), (byte[]?)args[4].Value, context, token)) }; break;
             case "ApplyChanges": Apply(context, token); output = Array.Empty<UaVariant>(); break;
             case "GetRejectedList": lock (_gate) { RequireReadContext(context, token); output = new[] { new UaVariant(UaBuiltInType.ByteString, GetRejectedList(), true) }; } break;
-            case "GetCertificates": lock (_gate) { RequireReadContext(context, token); var certificates = GetCertificates((UaNodeId)args[0].Value!);
-                output = new[] { new UaVariant(UaBuiltInType.NodeId, certificates.CertificateTypeIds, true), new UaVariant(UaBuiltInType.ByteString, certificates.Certificates, true) }; } break;
+            case "GetCertificates":
+                lock (_gate)
+                {
+                    RequireReadContext(context, token); var certificates = GetCertificates((UaNodeId)args[0].Value!);
+                    output = new[] { new UaVariant(UaBuiltInType.NodeId, certificates.CertificateTypeIds, true), new UaVariant(UaBuiltInType.ByteString, certificates.Certificates, true) };
+                }
+                break;
             case "CancelChanges": Cancel(context, token); output = Array.Empty<UaVariant>(); break;
             case "ResetToServerDefaults": return Reset(context, token);
-            case "CreateSelfSignedCertificate": output = new[] { new UaVariant(UaBuiltInType.ByteString, SelfSigned((UaNodeId)args[0].Value!, (UaNodeId)args[1].Value!,
+            case "CreateSelfSignedCertificate":
+                output = new[] { new UaVariant(UaBuiltInType.ByteString, SelfSigned((UaNodeId)args[0].Value!, (UaNodeId)args[1].Value!,
                 (string?)args[2].Value, (string[]?)args[3].Value, (string[]?)args[4].Value, (ushort)args[5].Value!, (ushort)args[6].Value!, context, token)) }; break;
             case "DeleteCertificate": Delete((UaNodeId)args[0].Value!, (UaNodeId)args[1].Value!, context, token); output = Array.Empty<UaVariant>(); break;
             default: throw new UaException(UaStatusCodes.BadMethodInvalid, "The configuration method is unknown.");
@@ -982,7 +1025,8 @@ public sealed class UaServerConfiguration
                 var id = level == "Type" ? method.TypeId : declaration ? method.DeclarationId : method.InstanceId;
                 if (id.IsNull) continue;
                 var signature = new UaMethod(method.Inputs, method.Outputs, declaration
-                    ? static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable }) : (context, token) => Invoke(method, context, token)) { Executable = !declaration };
+                    ? static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable }) : (context, token) => Invoke(method, context, token))
+                { Executable = !declaration };
                 var name = level == "Type" ? method.Name + "MethodType" : method.Name;
                 var node = new UaNode(id, NodeClass.Method, new(0, name), new(name), method: level == "Type" ? null : signature, options: AdminAccess(method.Encrypted));
                 nodes.Add(node); all.Add(node);
@@ -1013,9 +1057,12 @@ public sealed class UaServerConfiguration
             (UaServerConfigurationIds.EccBrainpoolP384r1ApplicationCertificateType, "EccBrainpoolP384r1ApplicationCertificateType", UaServerConfigurationIds.EccApplicationCertificateType) };
         foreach (var (id, name, parent) in types)
         {
-            var node = new UaNode(id, NodeClass.ObjectType, new(0, name), new(name), options: new() { IsAbstract = id == UaServerConfigurationIds.CertificateType
+            var node = new UaNode(id, NodeClass.ObjectType, new(0, name), new(name), options: new()
+            {
+                IsAbstract = id == UaServerConfigurationIds.CertificateType
                 || id == UaServerConfigurationIds.ApplicationCertificateType || id == UaServerConfigurationIds.EccApplicationCertificateType
-                || id == UaServerConfigurationIds.UserCertificateType }); nodes.Add(node); all.Add(node);
+                || id == UaServerConfigurationIds.UserCertificateType
+            }); nodes.Add(node); all.Add(node);
             references.Add(new(parent, UaNodeIds.HasSubtype, id));
         }
         foreach (var declaration in new[] { true, false })
@@ -1091,7 +1138,8 @@ public sealed class UaServerConfiguration
             if (method.Name == "HttpsInstance" && HttpsTrustList == null) continue;
             var instance = method.Name is "Instance" or "UserInstance" or "HttpsInstance";
             var signature = new UaMethod(Array.Empty<Argument>(), method.Outputs, instance ? (context, token) => InvokeGroupRejected(method, context, token)
-                : static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable })) { Executable = instance };
+                : static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable }))
+            { Executable = instance };
             var node = new UaNode(method.MethodId, NodeClass.Method, new(0, "GetRejectedList"), new("GetRejectedList"), method: signature, options: AdminAccess(false));
             var arguments = signature.CreateArgumentsNode(method.OutputId, false); nodes.Add(node); all.Add(node); nodes.Add(arguments); all.Add(arguments);
             references.Add(new(method.Owner, UaNodeIds.HasComponent, method.MethodId)); references.Add(new(method.MethodId, UaNodeIds.HasProperty, method.OutputId));
@@ -1147,12 +1195,16 @@ public sealed class UaServerConfiguration
             DiscardClosedTransaction();
             var value = _transactionDiagnostics;
             var status = !value.HasStarted ? UaStatusCodes.BadOutOfService : value.IsActive && name == "Result" ? UaStatusCodes.BadInvalidState : UaStatusCodes.Good;
-            var variant = name switch {
-                "StartTime" => UaVariant.FromDateTime(value.StartTime), "EndTime" => UaVariant.FromDateTime(value.EndTime), "Result" => UaVariant.FromStatusCode(value.Result),
+            var variant = name switch
+            {
+                "StartTime" => UaVariant.FromDateTime(value.StartTime),
+                "EndTime" => UaVariant.FromDateTime(value.EndTime),
+                "Result" => UaVariant.FromStatusCode(value.Result),
                 "AffectedTrustLists" => new(UaBuiltInType.NodeId, value.AffectedTrustLists.AsSpan().ToArray(), true),
                 "AffectedCertificateGroups" => new(UaBuiltInType.NodeId, value.AffectedCertificateGroups.AsSpan().ToArray(), true),
                 "Errors" => new(UaBuiltInType.ExtensionObject, Array.ConvertAll(value.Errors, static error => UaMessageEncoding.EncodeExtension(error)), true),
-                _ => throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The transaction diagnostic field is unknown.") };
+                _ => throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The transaction diagnostic field is unknown.")
+            };
             return new(variant, status);
         }
     }
@@ -1160,8 +1212,11 @@ public sealed class UaServerConfiguration
     /// <summary>证书组类型及各级声明共同公布真实可配置类型，不能退回无类型的BaseDataType数组。</summary>
     private UaNode CreateCertificateTypes(UaNodeId id, bool userToken = false, bool https = false) => new(id, NodeClass.Variable, new(0, "CertificateTypes"), new("CertificateTypes"),
         UaNodeIds.NodeId, valueRank: UaValueRanks.OneDimension, typeDefinition: UaNodeIds.PropertyType,
-        options: new() { ValueReader = () => new(new UaVariant(UaBuiltInType.NodeId, userToken ? Array.Empty<UaNodeId>()
-            : new[] { https ? UaServerConfigurationIds.HttpsCertificateType : _certificateType }, true)) });
+        options: new()
+        {
+            ValueReader = () => new(new UaVariant(UaBuiltInType.NodeId, userToken ? Array.Empty<UaNodeId>()
+            : new[] { https ? UaServerConfigurationIds.HttpsCertificateType : _certificateType }, true))
+        });
 
     /// <summary>只复用原标准配置根，根校验由安装与每次提交执行。</summary>
     private void AddRoot(bool type, List<UaNode> nodes, List<UaNode> all, List<UaModelReference> references)
@@ -1180,20 +1235,29 @@ public sealed class UaServerConfiguration
     }
 
     /// <summary>配置能力仅公布已经实现的密钥格式，mDNS按当前独立服务器实际状态返回false。</summary>
-    private UaVariant ReadField(string name) => name switch {
+    private UaVariant ReadField(string name) => name switch
+    {
         "ServerCapabilities" => new(UaBuiltInType.String, new[] { "DA" }, true),
         "SupportedPrivateKeyFormats" => new(UaBuiltInType.String, new[] { "PEM", "PFX" }, true),
-        "MaxTrustListSize" => UaVariant.FromUInt32((uint)_options.MaximumTrustListBytes), "MulticastDnsEnabled" => UaVariant.FromBoolean(false),
-        "ApplicationUri" => new(UaBuiltInType.String, _server.ApplicationUri), "ProductUri" => new(UaBuiltInType.String, _server.Information.ProductUri),
+        "MaxTrustListSize" => UaVariant.FromUInt32((uint)_options.MaximumTrustListBytes),
+        "MulticastDnsEnabled" => UaVariant.FromBoolean(false),
+        "ApplicationUri" => new(UaBuiltInType.String, _server.ApplicationUri),
+        "ProductUri" => new(UaBuiltInType.String, _server.Information.ProductUri),
         "ApplicationType" => new(UaBuiltInType.Int32, (int)ApplicationType.Server),
         "ApplicationNames" => new(UaBuiltInType.LocalizedText, new[] { new UaLocalizedText(_server.Information.ProductName) }, true),
         "HasSecureElement" => UaVariant.FromBoolean(false),
-        "SupportsTransactions" => UaVariant.FromBoolean(true), "InApplicationSetup" => UaVariant.FromBoolean(_options.InApplicationSetup ?? false),
-        _ => throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The configuration property is unknown.") };
+        "SupportsTransactions" => UaVariant.FromBoolean(true),
+        "InApplicationSetup" => UaVariant.FromBoolean(_options.InApplicationSetup ?? false),
+        _ => throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The configuration property is unknown.")
+    };
 
-    private static UaNodeOptions AdminAccess(bool encrypted) => new() { AccessRestrictions = AccessRestrictionType.SessionRequired
-        | (encrypted ? AccessRestrictionType.EncryptionRequired : AccessRestrictionType.SigningRequired), RolePermissions = new[] {
-            new RolePermissionType { RoleId = UaRoleIds.SecurityAdmin, Permissions = UaRolePermissions.All } } };
+    private static UaNodeOptions AdminAccess(bool encrypted) => new()
+    {
+        AccessRestrictions = AccessRestrictionType.SessionRequired
+        | (encrypted ? AccessRestrictionType.EncryptionRequired : AccessRestrictionType.SigningRequired),
+        RolePermissions = new[] {
+            new RolePermissionType { RoleId = UaRoleIds.SecurityAdmin, Permissions = UaRolePermissions.All } }
+    };
 
     /// <summary>准备和提交使用同一套本地证书规则，应用URI、用途、时间、主机和私钥不能被配置接口绕过。</summary>
     private UaApplicationIdentity CreateIdentity(X509Certificate2 certificate, ReadOnlyMemory<byte> chain, string? host)
@@ -1262,18 +1326,31 @@ public sealed class UaServerConfiguration
         if (!_transactionOwner.HasValue)
             _transactionDiagnostics = new(start, DateTime.MinValue, UaStatusCodes.Good, Array.Empty<UaNodeId>(), Array.Empty<UaNodeId>(), Array.Empty<TransactionErrorType>());
         _transactionOwner ??= context?.User?.SessionToken ?? default(UaNodeId);
-        _transactionDiagnostics = _transactionDiagnostics with { EndTime = DateTime.MinValue, Result = UaStatusCodes.Good, HasStarted = true, IsActive = true, Errors = Array.Empty<TransactionErrorType>(),
+        _transactionDiagnostics = _transactionDiagnostics with
+        {
+            EndTime = DateTime.MinValue,
+            Result = UaStatusCodes.Good,
+            HasStarted = true,
+            IsActive = true,
+            Errors = Array.Empty<TransactionErrorType>(),
             AffectedTrustLists = trust == null || Array.IndexOf(_transactionDiagnostics.AffectedTrustLists, trust.NodeId) >= 0 ? _transactionDiagnostics.AffectedTrustLists
                 : new List<UaNodeId>(_transactionDiagnostics.AffectedTrustLists) { trust.NodeId }.ToArray(),
             AffectedCertificateGroups = certificateGroup.IsNull || Array.IndexOf(_transactionDiagnostics.AffectedCertificateGroups, certificateGroup) >= 0
-                ? _transactionDiagnostics.AffectedCertificateGroups : new List<UaNodeId>(_transactionDiagnostics.AffectedCertificateGroups) { certificateGroup }.ToArray() };
+                ? _transactionDiagnostics.AffectedCertificateGroups : new List<UaNodeId>(_transactionDiagnostics.AffectedCertificateGroups) { certificateGroup }.ToArray()
+        };
     }
     /// <summary>提交失败丢弃整批候选并报告准确状态及标准目标，已生效身份和目录保持原值。</summary>
     private void RecordTransactionFailure(uint status, DateTime attemptedAt)
     {
         if (!_transactionOwner.HasValue) return;
-        _transactionDiagnostics = _transactionDiagnostics with { EndTime = attemptedAt, Result = status, IsActive = false, Errors = new[] {
-            new TransactionErrorType { TargetId = UaServerConfigurationIds.InstanceId, Error = status, Message = new("The configuration transaction could not be committed.") } } };
+        _transactionDiagnostics = _transactionDiagnostics with
+        {
+            EndTime = attemptedAt,
+            Result = status,
+            IsActive = false,
+            Errors = new[] {
+            new TransactionErrorType { TargetId = UaServerConfigurationIds.InstanceId, Error = status, Message = new("The configuration transaction could not be committed.") } }
+        };
         DiscardPending();
     }
 
@@ -1296,8 +1373,13 @@ public sealed class UaServerConfiguration
     private void DiscardClosedTransaction()
     {
         if (_transactionOwner is not { IsNull: false } owner || _server.HasSession(owner)) return;
-        _transactionDiagnostics = _transactionDiagnostics with { EndTime = _server.TimeProvider.GetUtcNow().UtcDateTime,
-            Result = UaStatusCodes.BadRequestCancelledByRequest, IsActive = false, Errors = Array.Empty<TransactionErrorType>() };
+        _transactionDiagnostics = _transactionDiagnostics with
+        {
+            EndTime = _server.TimeProvider.GetUtcNow().UtcDateTime,
+            Result = UaStatusCodes.BadRequestCancelledByRequest,
+            IsActive = false,
+            Errors = Array.Empty<TransactionErrorType>()
+        };
         DiscardPending();
     }
     /// <summary>在配置门内归还所有未发布资源，不更改当前身份、信任目录或原子文件。</summary>
@@ -1347,8 +1429,13 @@ public sealed class UaServerConfiguration
     /// <summary>共享根之间的新关系也参与安装与原图复核，已存在的关系不被重复添加或遗漏所有权。</summary>
     private bool ContainsReference(UaModelReference reference)
     {
-        foreach (var value in _server.AddressSpace.Browse(new() { NodeId = reference.Source, ReferenceTypeId = reference.ReferenceType,
-            BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All }))
+        foreach (var value in _server.AddressSpace.Browse(new()
+        {
+            NodeId = reference.Source,
+            ReferenceTypeId = reference.ReferenceType,
+            BrowseDirection = BrowseDirection.Forward,
+            ResultMask = UaBrowseResultMasks.All
+        }))
             if (value.NodeId == new UaExpandedNodeId(reference.Target)) return true;
         return false;
     }

@@ -29,8 +29,11 @@ internal sealed class HttpsWireConnection : IAsyncDisposable
         Stream = new(_socket.GetStream(), false, (_, supplied, _, errors) => supplied != null
             && (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) == SslPolicyErrors.None
             && supplied.GetRawCertData().AsSpan().SequenceEqual(server.RawDataMemory.Span));
-        await Stream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = endpoint.Host,
-            ClientCertificates = client == null ? null : new X509CertificateCollection { client } }, token);
+        await Stream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+        {
+            TargetHost = endpoint.Host,
+            ClientCertificates = client == null ? null : new X509CertificateCollection { client }
+        }, token);
     }
 
     /// <summary>请求字节完全由该例提供，允许构造不完整正文和重复或冲突HTTP头。</summary>

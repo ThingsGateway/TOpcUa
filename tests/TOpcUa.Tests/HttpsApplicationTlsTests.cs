@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
@@ -73,21 +72,32 @@ public sealed class HttpsApplicationTlsTests
             await using var client = new UaHttpsClient(uri, http, new()
             {
                 ApplicationUri = SecurityHandshakeFixture.ClientUri,
-                Security = new() { ApplicationCertificate = clientCertificate, ServerCertificate = serverCertificate.RawDataMemory, SecurityMode = mode,
+                Security = new()
+                {
+                    ApplicationCertificate = clientCertificate,
+                    ServerCertificate = serverCertificate.RawDataMemory,
+                    SecurityMode = mode,
                     ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
-                    CertificateValidator = new(new() { TrustedCertificates = new[] { serverCertificate }, CheckRevocation = false }) },
+                    CertificateValidator = new(new() { TrustedCertificates = new[] { serverCertificate }, CheckRevocation = false })
+                },
                 UserIdentity = new() { UserName = "tls-operator", PasswordUtf8 = "tls-password"u8.ToArray() }
             });
             await client.OpenSessionAsync(budget.Token);
             var read = new ReadRequest { NodesToRead = new[] { new ReadValueId { NodeId = valueId, AttributeId = UaAttributeIds.Value } } };
             Assert.That(HttpsClientTests.Value(await client.ReadAsync(read, budget.Token)), Is.EqualTo(73));
             using var otherHttp = new HttpsTestClient(Handler(uri, nativeClient, serverCertificate, otherCertificate));
-            await using var stolen = new UaHttpsTransport(uri, otherHttp, new() { SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256,
-                AuthenticationToken = client.AuthenticationToken });
+            await using var stolen = new UaHttpsTransport(uri, otherHttp, new()
+            {
+                SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256,
+                AuthenticationToken = client.AuthenticationToken
+            });
             var theft = await Assert.ThrowsAsync<UaException>(async () => await stolen.ReadAsync(read, budget.Token));
             Assert.That(theft!.StatusCode, Is.EqualTo(UaStatusCodes.BadCertificateInvalid));
-            var write = await client.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = valueId,
-                AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(74)) } } }, budget.Token);
+            var write = await client.WriteAsync(new()
+            {
+                NodesToWrite = new[] { new WriteValue { NodeId = valueId,
+                AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(74)) } }
+            }, budget.Token);
             Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
             Assert.That(HttpsClientTests.Value(await client.ReadAsync(read, budget.Token)), Is.EqualTo(74));
             var token = client.AuthenticationToken;
@@ -112,13 +122,18 @@ public sealed class HttpsApplicationTlsTests
     /// <summary>两种真实网络实现分别验证池复用与新连接，均精确信任服务器叶且保留平台主机名检查。</summary>
     private static HttpMessageHandler Handler(Uri endpoint, bool nativeClient, X509Certificate2 server, X509Certificate2? client = null)
         => nativeClient ? new HttpsPoolMessageHandler(new UaHttpsConnectionPool(endpoint, new() { TrustedRoot = server, ClientCertificate = client, MaximumConnections = 1 })) : new SocketsHttpHandler
-    {
-        UseProxy = false, AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.Zero,
-        SslOptions = new() { ClientCertificates = client == null ? null : new X509CertificateCollection { client },
-            RemoteCertificateValidationCallback = (_, supplied, _, errors) => supplied != null
-                && (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) == SslPolicyErrors.None
-                && supplied.GetRawCertData().AsSpan().SequenceEqual(server.RawDataMemory.Span) }
-    };
+        {
+            UseProxy = false,
+            AllowAutoRedirect = false,
+            PooledConnectionLifetime = TimeSpan.Zero,
+            SslOptions = new()
+            {
+                ClientCertificates = client == null ? null : new X509CertificateCollection { client },
+                RemoteCertificateValidationCallback = (_, supplied, _, errors) => supplied != null
+                    && (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) == SslPolicyErrors.None
+                    && supplied.GetRawCertData().AsSpan().SequenceEqual(server.RawDataMemory.Span)
+            }
+        };
 
     /// <summary>当前短窗口自签叶使用默认可释放密钥容器，Schannel能使用私钥且不会安装到系统信任。</summary>
     private static X509Certificate2 CreateCertificate(CertificateFixture fixture, string uri, string? host = null)

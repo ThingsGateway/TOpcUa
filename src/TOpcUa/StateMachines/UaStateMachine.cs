@@ -288,8 +288,11 @@ public sealed class UaStateMachine
             if (_manager.Server.AddressSpace.IsSubtypeOf(guard.TypeDefinition, UaNodeIds.ExpressionGuardVariableType))
             {
                 if (!_expressions.TryGetValue(guard.NodeId, out var expression)
-                    || expression.Read(UaAttributeIds.Value) is not { StatusCode: UaStatusCodes.Good,
-                        Value: { Type: UaBuiltInType.ExtensionObject, IsArray: false, Value: UaExtensionObject encoded } })
+                    || expression.Read(UaAttributeIds.Value) is not
+                    {
+                        StatusCode: UaStatusCodes.Good,
+                        Value: { Type: UaBuiltInType.ExtensionObject, IsArray: false, Value: UaExtensionObject encoded }
+                    })
                     throw Invalid("The expression guard requires a good ContentFilter value on its instance.");
                 if (!_guards.TryGetValue(guard.NodeId, out var cached) || cached.Encoded.EncodingId != encoded.EncodingId
                     || cached.Encoded.Encoding != encoded.Encoding
@@ -601,8 +604,11 @@ public sealed class UaStateMachine
             node = new UaNode(FieldId(path), declaration.NodeClass, declaration.BrowseName, declaration.DisplayName, declaration.DataType,
                 declaration.NodeClass == NodeClass.Variable ? UaValueOperations.Clone(declaration.Read(UaAttributeIds.Value)) : default,
                 declaration.Writable, declaration.ValueRank, declaration.TypeDefinition,
-                options: (_options.NodeOptions ?? new UaNodeOptions()) with { ArrayDimensions = declaration.DimensionLimits?.AsSpan().ToArray(),
-                    ValueReader = Behavior?.CreateReader(this, declaration, standardPath) });
+                options: (_options.NodeOptions ?? new UaNodeOptions()) with
+                {
+                    ArrayDimensions = declaration.DimensionLimits?.AsSpan().ToArray(),
+                    ValueReader = Behavior?.CreateReader(this, declaration, standardPath)
+                });
             _nodes.Add(node); _references.Add(new(parent.NodeId, reference, node.NodeId));
         }
         declarations ??= new[] { declaration };
@@ -646,8 +652,14 @@ public sealed class UaStateMachine
         var names = new HashSet<UaQualifiedName>();
         var space = _manager.Server.AddressSpace;
         foreach (var reference in new[] { UaNodeIds.HasProperty, UaNodeIds.HasComponent })
-            foreach (var item in space.Browse(new BrowseDescription { NodeId = owner, BrowseDirection = BrowseDirection.Forward,
-                ReferenceTypeId = reference, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All }))
+            foreach (var item in space.Browse(new BrowseDescription
+            {
+                NodeId = owner,
+                BrowseDirection = BrowseDirection.Forward,
+                ReferenceTypeId = reference,
+                IncludeSubtypes = true,
+                ResultMask = UaBrowseResultMasks.All
+            }))
             {
                 if (item.NodeId.ServerIndex != 0 || item.NodeId.NamespaceUri != null)
                     throw new UaException(UaStatusCodes.BadNotSupported, "A state machine instance member cannot reference a remote declaration.");

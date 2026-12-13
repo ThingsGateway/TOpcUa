@@ -47,8 +47,12 @@ public sealed class ConditionRefreshTests
         var first = condition.SetActive(true);
         var second = condition.SetActive(true, severity: 750);
         var item = new UaEventMonitoredItemState(_server.AddressSpace, UaNodeIds.Server, _clock);
-        item.Configure(new MonitoringParameters { QueueSize = capacity, DiscardOldest = discardOldest,
-            Filter = UaMessageEncoding.EncodeExtension(Filter()) }, new UaSubscriptionOptions { UseEventQueueForConditionRefresh = true });
+        item.Configure(new MonitoringParameters
+        {
+            QueueSize = capacity,
+            DiscardOldest = discardOldest,
+            Filter = UaMessageEncoding.EncodeExtension(Filter())
+        }, new UaSubscriptionOptions { UseEventQueueForConditionRefresh = true });
         Assert.That(item.Enqueue(first.Event), Is.True);
         var prepared = item.PrepareRefresh(new[] { second.Event }, 10);
         item.BeginRefresh(prepared);
@@ -74,11 +78,19 @@ public sealed class ConditionRefreshTests
         var state = Alarm().SetActive(true);
         using var manager = new UaSubscriptionManager(_server.AddressSpace, _clock,
             new UaSubscriptionOptions { UseEventQueueForConditionRefresh = true });
-        var subscription = manager.Create(new CreateSubscriptionRequest { RequestHeader = Header(), RequestedPublishingInterval = 20,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 10, PublishingEnabled = true }).SubscriptionId;
+        var subscription = manager.Create(new CreateSubscriptionRequest
+        {
+            RequestHeader = Header(),
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 10,
+            PublishingEnabled = true
+        }).SubscriptionId;
         var created = manager.CreateItems(new CreateMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Both,
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
@@ -194,10 +206,21 @@ public sealed class ConditionRefreshTests
     public async Task GlobalBudgetFailureLeavesEveryTargetUnmodified()
     {
         using var manager = new UaSubscriptionManager(_server.AddressSpace, _clock, new UaSubscriptionOptions { MaximumConditionRefreshEvents = 3 });
-        var subscription = manager.Create(new CreateSubscriptionRequest { RequestHeader = Header(), RequestedPublishingInterval = 20,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 10, PublishingEnabled = true }).SubscriptionId;
-        var created = manager.CreateItems(new CreateMonitoredItemsRequest { RequestHeader = Header(), SubscriptionId = subscription,
-            TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] { RequestItem(51, Filter()), RequestItem(52, Filter()) } });
+        var subscription = manager.Create(new CreateSubscriptionRequest
+        {
+            RequestHeader = Header(),
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 10,
+            PublishingEnabled = true
+        }).SubscriptionId;
+        var created = manager.CreateItems(new CreateMonitoredItemsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToCreate = new[] { RequestItem(51, Filter()), RequestItem(52, Filter()) }
+        });
         Assert.That(created.Results!.Select(result => result.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         Assert.That(Assert.Throws<UaException>(() => manager.RefreshConditions(Session, subscription, null, Array.Empty<UaEvent>()))!.StatusCode,
             Is.EqualTo(UaStatusCodes.BadResourceUnavailable));
@@ -240,26 +263,41 @@ public sealed class ConditionRefreshTests
     /// <summary>创建前先激活的条件不会向尚未创建的监控项补发，只有显式刷新会取保留快照。</summary>
     private UaCondition Alarm() => _server.Conditions.Create(new UaConditionOptions { NodeId = new("alarm", 1), Name = "alarm" });
     /// <summary>订阅使用精确可推进的20毫秒周期，保证回归不依赖真实定时器相位。</summary>
-    private uint Subscribe() => _manager.Create(new CreateSubscriptionRequest { RequestHeader = Header(), RequestedPublishingInterval = 20,
-        RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 10, PublishingEnabled = true }).SubscriptionId;
+    private uint Subscribe() => _manager.Create(new CreateSubscriptionRequest
+    {
+        RequestHeader = Header(),
+        RequestedPublishingInterval = 20,
+        RequestedLifetimeCount = 300,
+        RequestedMaxKeepAliveCount = 10,
+        PublishingEnabled = true
+    }).SubscriptionId;
     /// <summary>真实创建结果先验证成功，失败项不能参与后续刷新身份断言。</summary>
     private uint CreateItem(uint subscription, uint handle, EventFilter filter)
     {
-        var item = _manager.CreateItems(new CreateMonitoredItemsRequest { RequestHeader = Header(), SubscriptionId = subscription,
-            TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] { RequestItem(handle, filter) } }).Results!.Single();
+        var item = _manager.CreateItems(new CreateMonitoredItemsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToCreate = new[] { RequestItem(handle, filter) }
+        }).Results!.Single();
         Assert.That(item.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         return item.MonitoredItemId;
     }
     /// <summary>固定使用容量一的最小事件环，独立刷新预算必须保证标记与保留正文完整。</summary>
     private static MonitoredItemCreateRequest RequestItem(uint handle, EventFilter filter) => new()
     {
-        ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier }, MonitoringMode = MonitoringMode.Reporting,
+        ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
+        MonitoringMode = MonitoringMode.Reporting,
         RequestedParameters = new MonitoringParameters { ClientHandle = handle, QueueSize = 1, DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) }
     };
     /// <summary>只订阅条件正文，模型变更等普通事件不能挤占容量一的条件队列；刷新标记仍绕过where。</summary>
     private static EventFilter Filter(ushort minimum = 1) => new()
     {
-        SelectClauses = new[] { Field("EventType"), Field("EventId") }, WhereClause = new ContentFilter { Elements = new[]
+        SelectClauses = new[] { Field("EventType"), Field("EventId") },
+        WhereClause = new ContentFilter
+        {
+            Elements = new[]
         {
             new ContentFilterElement { FilterOperator = FilterOperator.And, FilterOperands = new[]
             {
@@ -274,7 +312,8 @@ public sealed class ConditionRefreshTests
             {
                 UaMessageEncoding.EncodeExtension(Field("Severity")), UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(minimum) })
             } }
-        } }
+        }
+        }
     };
     /// <summary>使用标准BaseEventType选择所有事件，不能因只选ConditionType而丢失刷新标记字段。</summary>
     private static SimpleAttributeOperand Field(string name) => new() { TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, name) } };

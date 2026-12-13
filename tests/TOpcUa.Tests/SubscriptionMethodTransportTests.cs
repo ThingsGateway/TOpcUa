@@ -105,13 +105,16 @@ public sealed class SubscriptionMethodTransportTests
     [Test]
     public async Task StandardSignaturesAndMixedCallResultsRoundTripWithoutLosingTheSession()
     {
-        var browse = await _client.BrowseAsync(new BrowseRequest { NodesToBrowse = new[]
+        var browse = await _client.BrowseAsync(new BrowseRequest
+        {
+            NodesToBrowse = new[]
         {
             new BrowseDescription { NodeId = UaNodeIds.Server, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent,
                 IncludeSubtypes = true, NodeClassMask = (uint)NodeClass.Method, ResultMask = UaBrowseResultMasks.All },
             new BrowseDescription { NodeId = UaNodeIds.ServerType, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent,
                 IncludeSubtypes = true, NodeClassMask = (uint)NodeClass.Method, ResultMask = UaBrowseResultMasks.All }
-        } }, _timeout.Token);
+        }
+        }, _timeout.Token);
         Assert.That(browse.Results!.Select(item => item.StatusCode), Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good }));
         Assert.That(browse.Results![0].References!.Select(item => item.NodeId.NodeId), Does.Contain(UaNodeIds.ServerGetMonitoredItems).And.Contain(UaNodeIds.ServerResendData));
         Assert.That(browse.Results![1].References!.Select(item => item.NodeId.NodeId), Does.Contain(UaNodeIds.ServerTypeGetMonitoredItems).And.Contain(UaNodeIds.ServerTypeResendData));
@@ -131,7 +134,9 @@ public sealed class SubscriptionMethodTransportTests
         var empty = await _methods.GetMonitoredItemsAsync(subscription, _timeout.Token);
         Assert.That(empty.ServerHandles.IsEmpty, Is.True);
         Assert.That(empty.ClientHandles.IsEmpty, Is.True);
-        var calls = await _client.CallAsync(new CallRequest { MethodsToCall = new[]
+        var calls = await _client.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[]
         {
             Call(UaNodeIds.ServerGetMonitoredItems), Call(UaNodeIds.ServerResendData, UaVariant.FromInt32(1)),
             Call(UaNodeIds.ServerGetMonitoredItems, UaVariant.FromUInt32(0)),
@@ -140,7 +145,8 @@ public sealed class SubscriptionMethodTransportTests
             Call(UaNodeIds.ServerResendData, UaVariant.FromUInt32(subscription)),
             new CallMethodRequest { ObjectId = UaNodeIds.ServerType, MethodId = UaNodeIds.ServerTypeResendData,
                 InputArguments = new[] { UaVariant.FromUInt32(subscription) } }
-        } }, _timeout.Token);
+        }
+        }, _timeout.Token);
         Assert.That(calls.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(calls.Results!.Select(item => item.StatusCode), Is.EqualTo(new[]
         {
@@ -186,20 +192,25 @@ public sealed class SubscriptionMethodTransportTests
         Assert.That(resent.NotificationMessage.NotificationData!.Single().Body, Is.EqualTo(initial.NotificationMessage.NotificationData!.Single().Body));
         var replay = await _client.RepublishAsync(new RepublishRequest
         {
-            SubscriptionId = subscription, RetransmitSequenceNumber = resent.NotificationMessage.SequenceNumber
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = resent.NotificationMessage.SequenceNumber
         }, _timeout.Token);
         Assert.That(replay.NotificationMessage.NotificationData!.Single().Body, Is.EqualTo(resent.NotificationMessage.NotificationData!.Single().Body));
         var removed = await _client.DeleteMonitoredItemsAsync(new DeleteMonitoredItemsRequest
         {
-            SubscriptionId = subscription, MonitoredItemIds = new[] { created.MonitoredItemId }
+            SubscriptionId = subscription,
+            MonitoredItemIds = new[] { created.MonitoredItemId }
         }, _timeout.Token);
         Assert.That(removed.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That((await _methods.GetMonitoredItemsAsync(subscription, _timeout.Token)).ServerHandles.IsEmpty, Is.True);
-        var acknowledge = _client.PublishAsync(new PublishRequest { SubscriptionAcknowledgements = new[]
+        var acknowledge = _client.PublishAsync(new PublishRequest
+        {
+            SubscriptionAcknowledgements = new[]
         {
             new SubscriptionAcknowledgement { SubscriptionId = subscription, SequenceNumber = initial.NotificationMessage.SequenceNumber },
             new SubscriptionAcknowledgement { SubscriptionId = subscription, SequenceNumber = resent.NotificationMessage.SequenceNumber }
-        } }, _timeout.Token).AsTask();
+        }
+        }, _timeout.Token).AsTask();
         Tick(40);
         var empty = await acknowledge;
         Assert.That(empty.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good }));
@@ -225,7 +236,8 @@ public sealed class SubscriptionMethodTransportTests
         Assert.That(Change(denied).Value.Value, Is.Null);
         var old = await Assert.ThrowsAsync<UaException>(async () => await _client.RepublishAsync(new RepublishRequest
         {
-            SubscriptionId = subscription, RetransmitSequenceNumber = initial.NotificationMessage.SequenceNumber
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = initial.NotificationMessage.SequenceNumber
         }, _timeout.Token));
         Assert.That(old!.StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         Volatile.Write(ref _roles, new[] { Reader });
@@ -242,15 +254,18 @@ public sealed class SubscriptionMethodTransportTests
     /// 标准方法请求始终指定Server对象，类型方法身份由服务器解析到实际实例实现。
     /// </summary>
     private static CallMethodRequest Call(UaNodeId method, params UaVariant[] arguments) => new()
-        { ObjectId = UaNodeIds.Server, MethodId = method, InputArguments = arguments };
+    { ObjectId = UaNodeIds.Server, MethodId = method, InputArguments = arguments };
 
     /// <summary>
     /// 元数据从线上Argument数组独立解码，不能用本地生成表作为预期结果来源。
     /// </summary>
     private async Task<Argument[]> Arguments(UaNodeId id)
     {
-        var response = await _client.ReadAsync(new ReadRequest { NodesToRead = new[]
-            { new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.Value } } }, _timeout.Token);
+        var response = await _client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[]
+            { new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.Value } }
+        }, _timeout.Token);
         Assert.That(response.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var value = response.Results!.Single().Value!.Value;
         Assert.That(value.Type, Is.EqualTo(UaBuiltInType.ExtensionObject));
@@ -263,7 +278,10 @@ public sealed class SubscriptionMethodTransportTests
     /// </summary>
     private async Task<uint> Subscribe() => (await _client.CreateSubscriptionAsync(new CreateSubscriptionRequest
     {
-        RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 2, RequestedLifetimeCount = 1000, PublishingEnabled = true
+        RequestedPublishingInterval = 20,
+        RequestedMaxKeepAliveCount = 2,
+        RequestedLifetimeCount = 1000,
+        PublishingEnabled = true
     }, _timeout.Token)).SubscriptionId;
 
     /// <summary>
@@ -273,7 +291,9 @@ public sealed class SubscriptionMethodTransportTests
     {
         var response = await _client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[]
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToCreate = new[]
             {
                 new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value },
                     MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters
@@ -288,8 +308,11 @@ public sealed class SubscriptionMethodTransportTests
     /// <summary>
     /// 后继读取既是实际业务结果，也证明会话未因前一方法拒绝而整体停止。
     /// </summary>
-    private async Task<UaDataValue> Read() => (await _client.ReadAsync(new ReadRequest { NodesToRead = new[]
-        { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } } }, _timeout.Token)).Results!.Single();
+    private async Task<UaDataValue> Read() => (await _client.ReadAsync(new ReadRequest
+    {
+        NodesToRead = new[]
+        { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } }
+    }, _timeout.Token)).Results!.Single();
 
     /// <summary>
     /// 时间只在测试显式推进，背景TimerX无法以墙钟制造额外采样。

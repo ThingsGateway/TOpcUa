@@ -54,10 +54,15 @@ internal static class SharedChannelSessions
         var nonce = RandomNumberGenerator.GetBytes(SessionNonceLength);
         var certificate = security == null ? null : security.ApplicationCertificateChain.IsEmpty
             ? security.ApplicationCertificate.RawData : security.ApplicationCertificateChain.ToArray();
-        var response = await client.CreateSessionTransport().CreateSessionAsync(new() {
+        var response = await client.CreateSessionTransport().CreateSessionAsync(new()
+        {
             ClientDescription = new() { ApplicationUri = client.ApplicationUri, ApplicationType = ApplicationType.Client },
-            EndpointUrl = client.Endpoint!.AbsoluteUri, SessionName = "SharedChannelSessions", ClientNonce = nonce,
-            ClientCertificate = certificate, RequestedSessionTimeout = TimeSpan.FromMinutes(1).TotalMilliseconds }, cancellationToken);
+            EndpointUrl = client.Endpoint!.AbsoluteUri,
+            SessionName = "SharedChannelSessions",
+            ClientNonce = nonce,
+            ClientCertificate = certificate,
+            RequestedSessionTimeout = TimeSpan.FromMinutes(1).TotalMilliseconds
+        }, cancellationToken);
         RequireGood(response.ResponseHeader.ServiceResult);
         if (response.SessionId.IsNull || response.AuthenticationToken.IsNull)
             throw new InvalidOperationException("The official server returned an empty session identity.");
@@ -84,24 +89,33 @@ internal static class SharedChannelSessions
         {
             var (algorithm, padding) = SignatureAlgorithm(security);
             using var key = security.ApplicationCertificate.GetRSAPrivateKey()!;
-            signature = new() { Algorithm = algorithm, Signature = key.SignData(created.ServerCertificate!.Concat(created.ServerNonce!).ToArray(),
-                HashAlgorithmName.SHA256, padding) };
+            signature = new()
+            {
+                Algorithm = algorithm,
+                Signature = key.SignData(created.ServerCertificate!.Concat(created.ServerNonce!).ToArray(),
+                HashAlgorithmName.SHA256, padding)
+            };
         }
         var endpoint = created.ServerEndpoints!.Single(item => item.SecurityMode == (security?.SecurityMode ?? MessageSecurityMode.None)
             && item.SecurityPolicyUri == (security?.SecurityPolicyUri ?? UaSecurityPolicies.None));
         var anonymous = endpoint.UserIdentityTokens!.Single(item => item.TokenType == UserTokenType.Anonymous);
-        var activated = await transport.ActivateSessionAsync(new() { ClientSignature = signature,
-            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = anonymous.PolicyId }) }, cancellationToken);
+        var activated = await transport.ActivateSessionAsync(new()
+        {
+            ClientSignature = signature,
+            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = anonymous.PolicyId })
+        }, cancellationToken);
         RequireGood(activated.ResponseHeader.ServiceResult);
     }
 
     /// <summary>互操作矩阵的三个RSA/SHA256策略分别固定规范算法URI及PSS或PKCS1填充。</summary>
     private static (string Algorithm, RSASignaturePadding Padding) SignatureAlgorithm(UaClientSecurityOptions security)
-        => security.SecurityPolicyUri switch {
+        => security.SecurityPolicyUri switch
+        {
             UaSecurityPolicies.Basic256Sha256 or UaSecurityPolicies.Aes128_Sha256_RsaOaep
                 => (RsaSha256SignatureUri, RSASignaturePadding.Pkcs1),
             UaSecurityPolicies.Aes256_Sha256_RsaPss => (RsaPssSha256SignatureUri, RSASignaturePadding.Pss),
-            _ => throw new InvalidOperationException("The shared-channel verification requires a declared RSA/SHA256 policy.") };
+            _ => throw new InvalidOperationException("The shared-channel verification requires a declared RSA/SHA256 policy.")
+        };
 
     /// <summary>关闭后的固定传输必须精确拒绝，不能把任意异常或其它会话的业务成功当作正确关闭。</summary>
     private static async Task RequireClosedAsync(IUaServiceTransport transport, UaNodeId valueId, CancellationToken cancellationToken)
@@ -114,8 +128,11 @@ internal static class SharedChannelSessions
     /// <summary>逐项状态及准确Double共同证明该Session继续读取真实共享业务节点。</summary>
     private static async Task RequireValueAsync(IUaServiceTransport transport, UaNodeId valueId, CancellationToken cancellationToken)
     {
-        var response = await transport.ReadAsync(new() { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = valueId, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var response = await transport.ReadAsync(new()
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = valueId, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         RequireGood(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } || response.Results[0].StatusCode != UaStatusCodes.Good || response.Results[0].Value?.GetDouble() != 44.5)
             throw new InvalidOperationException("The shared-channel session did not read Double 44.5.");

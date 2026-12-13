@@ -36,13 +36,18 @@ internal static class SampleSubscriptionMethods
         await client.OpenSessionAsync(cancellationToken);
         var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
         {
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 100, RequestedLifetimeCount = 300, PublishingEnabled = true
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 100,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
         }, cancellationToken);
         try
         {
             var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
             {
-                SubscriptionId = subscription.SubscriptionId, TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[]
+                SubscriptionId = subscription.SubscriptionId,
+                TimestampsToReturn = TimestampsToReturn.Both,
+                ItemsToCreate = new[]
                 {
                     new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId { NodeId = SourceId, AttributeId = UaAttributeIds.Value },
                         MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters
@@ -65,7 +70,8 @@ internal static class SampleSubscriptionMethods
                 throw new InvalidOperationException("The resent value or notification sequence differs from the expected contract.");
             var replay = await client.RepublishAsync(new RepublishRequest
             {
-                SubscriptionId = subscription.SubscriptionId, RetransmitSequenceNumber = resent.NotificationMessage.SequenceNumber
+                SubscriptionId = subscription.SubscriptionId,
+                RetransmitSequenceNumber = resent.NotificationMessage.SequenceNumber
             }, cancellationToken);
             if (!replay.NotificationMessage.NotificationData!.Single().Body!.AsSpan().SequenceEqual(resent.NotificationMessage.NotificationData!.Single().Body))
                 throw new InvalidOperationException("The resent notification could not be republished exactly.");
@@ -75,7 +81,7 @@ internal static class SampleSubscriptionMethods
         {
             using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             var removed = await client.DeleteSubscriptionsAsync(new DeleteSubscriptionsRequest
-                { SubscriptionIds = new[] { subscription.SubscriptionId } }, cleanup.Token);
+            { SubscriptionIds = new[] { subscription.SubscriptionId } }, cleanup.Token);
             if (removed.Results?.Single() != UaStatusCodes.Good)
                 throw new InvalidOperationException("The sample subscription could not be deleted.");
         }

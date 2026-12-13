@@ -85,8 +85,12 @@ public sealed class UserManagementStoreTests
             if (++checks != 3) return;
             prepared = Directory.EnumerateFiles(_directory, "*.tmp").Any(); cancellation.Cancel();
         });
-        var request = new CallMethodRequest { ObjectId = UaUserManagementIds.InstanceId, MethodId = UaUserManagementIds.AddUserInstanceId,
-            InputArguments = new[] { UserManagementTests.S("created"), UserManagementTests.S(UserManagementTests.InitialPassword), UaVariant.FromUInt32(0), UserManagementTests.S(null) } };
+        var request = new CallMethodRequest
+        {
+            ObjectId = UaUserManagementIds.InstanceId,
+            MethodId = UaUserManagementIds.AddUserInstanceId,
+            InputArguments = new[] { UserManagementTests.S("created"), UserManagementTests.S(UserManagementTests.InitialPassword), UaVariant.FromUInt32(0), UserManagementTests.S(null) }
+        };
         await Assert.ThrowsAsync<OperationCanceledException>(async () => await server.AddressSpace.CallAuthorizedAsync(request, context, cancellation.Token));
         Assert.That(prepared, Is.True); Assert.That(File.ReadAllBytes(_path), Is.EqualTo(original)); Assert.That(users.GetUsers().Select(item => item.UserName), Is.EqualTo(new[] { "admin" }));
         Assert.That(Directory.EnumerateFiles(_directory, "*.tmp"), Is.Empty);
@@ -147,6 +151,10 @@ public sealed class UserManagementStoreTests
     }
 
     /// <summary>文件选项只指向本例显式路径，迭代数仍经过正式预算验证。</summary>
-    private UaUserManagementOptions Options(int maximumBytes = 1024 * 1024) => new() { CredentialFile = _path,
-        PasswordIterations = UaUserCredential.MinimumIterations, MaximumStoredBytes = maximumBytes };
+    private UaUserManagementOptions Options(int maximumBytes = 1024 * 1024) => new()
+    {
+        CredentialFile = _path,
+        PasswordIterations = UaUserCredential.MinimumIterations,
+        MaximumStoredBytes = maximumBytes
+    };
 }

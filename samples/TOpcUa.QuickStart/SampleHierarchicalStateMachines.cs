@@ -36,8 +36,12 @@ internal static class SampleHierarchicalStateMachines
         references.Add(new(finish, UaNodeIds.HasCause, finishMethod));
         Number(nodes, references, finish, "TransitionNumber", FinishNumber);
         server.AddressSpace.ApplyUpdate(new UaAddressSpaceUpdate(nodes, addedReferences: references));
-        var root = server.StateMachines.Create(new UaStateMachineOptions { NodeId = Id("EquipmentInstance"), Name = "Equipment",
-            TypeDefinition = parent.Type });
+        var root = server.StateMachines.Create(new UaStateMachineOptions
+        {
+            NodeId = Id("EquipmentInstance"),
+            Name = "Equipment",
+            TypeDefinition = parent.Type
+        });
         root.Activate();
         await server.StartAsync(endpoint, cancellationToken);
         await using var client = new UaClient();
@@ -46,10 +50,13 @@ internal static class SampleHierarchicalStateMachines
         var cycle = root.GetSubmachine(CycleName);
         await CallAsync(client, cycle.NodeId, child.Method, cancellationToken);
         if (cycle.Current.StateId != child.Active) throw new InvalidOperationException("The child method did not reach its declared active state.");
-        var translated = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest { BrowsePaths = new[] {
+        var translated = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest
+        {
+            BrowsePaths = new[] {
             new BrowsePath { StartingNode = root.NodeId, RelativePath = new RelativePath { Elements = new[] { CycleName,
                 new UaQualifiedName(0, "CurrentState"), new UaQualifiedName(0, "Id") }.Select(name => new RelativePathElement {
-                    ReferenceTypeId = UaNodeIds.HierarchicalReferences, IncludeSubtypes = true, TargetName = name }).ToArray() } } } }, cancellationToken);
+                    ReferenceTypeId = UaNodeIds.HierarchicalReferences, IncludeSubtypes = true, TargetName = name }).ToArray() } } }
+        }, cancellationToken);
         var path = translated.Results!.Single();
         if (path.StatusCode != UaStatusCodes.Good || path.Targets is not { Length: 1 })
             throw new InvalidOperationException("The hierarchical CurrentState path is missing or ambiguous.");

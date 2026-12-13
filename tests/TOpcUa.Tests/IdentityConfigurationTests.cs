@@ -104,7 +104,8 @@ public sealed class IdentityConfigurationTests
         {
             await using var certificate = new UaClient
             {
-                ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = _fixture.Clock,
+                ApplicationUri = SecurityHandshakeFixture.ClientUri,
+                TimeProvider = _fixture.Clock,
                 Security = secure ? _fixture.ClientOptions(MessageSecurityMode.SignAndEncrypt) : null,
                 AllowUnsecuredUserName = true,
                 CertificateIdentity = new() { Certificate = _fixture.ClientCertificate }
@@ -134,7 +135,8 @@ public sealed class IdentityConfigurationTests
         var calls = 0;
         await using var server = new UaServer
         {
-            AllowAnonymous = false, AllowUnsecuredUserName = serverAllows,
+            AllowAnonymous = false,
+            AllowUnsecuredUserName = serverAllows,
             UserNameValidator = (name, password) => { calls++; return name == "operator" && password.SequenceEqual("password"u8); }
         };
         AddValue(server);
@@ -180,7 +182,8 @@ public sealed class IdentityConfigurationTests
         var calls = 0;
         await using var server = new UaServer
         {
-            AllowAnonymous = false, AllowUnsecuredUserName = true,
+            AllowAnonymous = false,
+            AllowUnsecuredUserName = true,
             UserNameValidator = (name, password) => { calls++; return name == "operator" && password.SequenceEqual("密码\0🔑"u8); }
         };
         AddValue(server);
@@ -210,8 +213,11 @@ public sealed class IdentityConfigurationTests
             "anonymous" => UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" }),
             "anonymous-wrong-policy" => UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "username" }),
             "anonymous-empty-policy" => UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "" }),
-            "certificate" => UaMessageEncoding.EncodeExtension(new X509IdentityToken { PolicyId = "certificate",
-                CertificateData = _fixture.ClientCertificate.RawDataMemory.ToArray() }),
+            "certificate" => UaMessageEncoding.EncodeExtension(new X509IdentityToken
+            {
+                PolicyId = "certificate",
+                CertificateData = _fixture.ClientCertificate.RawDataMemory.ToArray()
+            }),
             _ => UaMessageEncoding.EncodeExtension(token)
         };
         var rejected = await Assert.ThrowsAsync<UaException>(async () => await session.ActivateSessionAsync(new() { UserIdentityToken = encoded }, timeout.Token));
@@ -220,7 +226,7 @@ public sealed class IdentityConfigurationTests
         var accepted = await session.ActivateSessionAsync(new()
         {
             UserIdentityToken = UaMessageEncoding.EncodeExtension(new UserNameIdentityToken
-                { PolicyId = "username", UserName = "operator", Password = "密码\0🔑"u8.ToArray() })
+            { PolicyId = "username", UserName = "operator", Password = "密码\0🔑"u8.ToArray() })
         }, timeout.Token);
         Assert.That(accepted.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         await RequireValueAsync(session, timeout.Token);
@@ -234,7 +240,9 @@ public sealed class IdentityConfigurationTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await using var configured = new UaServer
         {
-            AllowAnonymous = false, AllowUnsecuredUserName = true, UserNameValidator = static (_, _) => true
+            AllowAnonymous = false,
+            AllowUnsecuredUserName = true,
+            UserNameValidator = static (_, _) => true
         };
         await using var defaults = new UaServer { UserNameValidator = static (_, _) => true };
         var configuredUrl = SecurityHandshakeFixture.AllocateEndpoint();
@@ -270,7 +278,7 @@ public sealed class IdentityConfigurationTests
         var rejected = await Assert.ThrowsAsync<UaException>(async () => await session.ActivateSessionAsync(new()
         {
             UserIdentityToken = UaMessageEncoding.EncodeExtension(new UserNameIdentityToken
-                { PolicyId = "username", UserName = "operator", Password = "password"u8.ToArray() })
+            { PolicyId = "username", UserName = "operator", Password = "password"u8.ToArray() })
         }, timeout.Token));
         Assert.That(rejected!.StatusCode, Is.EqualTo(UaStatusCodes.BadIdentityTokenInvalid));
         await session.CloseSessionAsync(new(), timeout.Token);
@@ -285,7 +293,8 @@ public sealed class IdentityConfigurationTests
         var calls = 0;
         await using var server = new UaServer
         {
-            AllowAnonymous = false, AllowUnsecuredUserName = true,
+            AllowAnonymous = false,
+            AllowUnsecuredUserName = true,
             UserNameValidator = (name, password) => { calls++; return (name is "operator" or "other") && password.SequenceEqual("恢复密码"u8); }
         };
         AddValue(server);
@@ -296,8 +305,13 @@ public sealed class IdentityConfigurationTests
         await original.ConnectAsync(endpoint, timeout.Token);
         await original.OpenSessionAsync(timeout.Token);
         var originalToken = original.AuthenticationToken;
-        var subscription = await original.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 10,
-            RequestedLifetimeCount = 1000, RequestedMaxKeepAliveCount = 10, PublishingEnabled = true }, timeout.Token);
+        var subscription = await original.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 10,
+            RequestedLifetimeCount = 1000,
+            RequestedMaxKeepAliveCount = 10,
+            PublishingEnabled = true
+        }, timeout.Token);
         var monitored = await original.CreateMonitoredItemsAsync(new()
         {
             SubscriptionId = subscription.SubscriptionId,
@@ -314,8 +328,11 @@ public sealed class IdentityConfigurationTests
         Assert.That(missingOptIn!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecurityPolicyRejected));
         Assert.That(denied.AuthenticationToken.IsNull, Is.True);
         Assert.That(calls, Is.EqualTo(1));
-        await using var wrongUser = new UaClient { AllowUnsecuredUserName = true,
-            UserIdentity = new() { UserName = "other", PasswordUtf8 = user.PasswordUtf8 } };
+        await using var wrongUser = new UaClient
+        {
+            AllowUnsecuredUserName = true,
+            UserIdentity = new() { UserName = "other", PasswordUtf8 = user.PasswordUtf8 }
+        };
         await wrongUser.ConnectAsync(endpoint, timeout.Token);
         var identityChange = await Assert.ThrowsAsync<UaException>(async () => await wrongUser.RecoverSessionAsync(recovery, timeout.Token));
         Assert.That(identityChange!.StatusCode, Is.EqualTo(UaStatusCodes.BadIdentityChangeNotSupported));
@@ -335,8 +352,11 @@ public sealed class IdentityConfigurationTests
             Assert.That(next.AllowUnsecuredUserName, Is.True);
             Assert.That(next.AuthenticationToken, Is.EqualTo(originalToken));
             await RequireValueAsync(next, timeout.Token);
-            var replay = await next.RepublishAsync(new() { SubscriptionId = subscription.SubscriptionId,
-                RetransmitSequenceNumber = published.NotificationMessage.SequenceNumber }, timeout.Token);
+            var replay = await next.RepublishAsync(new()
+            {
+                SubscriptionId = subscription.SubscriptionId,
+                RetransmitSequenceNumber = published.NotificationMessage.SequenceNumber
+            }, timeout.Token);
             Assert.That(replay.NotificationMessage.NotificationData!.Single().Body, Is.EqualTo(originalBody));
         }
         Assert.That(calls, Is.EqualTo(3));
@@ -354,15 +374,19 @@ public sealed class IdentityConfigurationTests
         const string endpointUrl = "opc.tcp://127.0.0.1:4840/configured";
         var endpoint = new EndpointDescription
         {
-            EndpointUrl = endpointUrl, SecurityMode = MessageSecurityMode.None, SecurityPolicyUri = UaSecurityPolicies.None,
+            EndpointUrl = endpointUrl,
+            SecurityMode = MessageSecurityMode.None,
+            SecurityPolicyUri = UaSecurityPolicies.None,
             TransportProfileUri = UaEndpointSelector.TcpBinaryTransportProfile,
             Server = new() { ApplicationType = ApplicationType.Server, ApplicationUri = "urn:configured:server" },
             UserIdentityTokens = new[] { new UserTokenPolicy { PolicyId = "selected", TokenType = tokenType, SecurityPolicyUri = userPolicy } }
         };
         var selected = UaEndpointSelector.Select(endpointUrl, new[] { endpoint }, new()
         {
-            SecurityModes = new[] { MessageSecurityMode.None }, SecurityPolicies = new[] { UaSecurityPolicies.None },
-            UserTokenType = tokenType, AllowUnsecuredUserName = allow
+            SecurityModes = new[] { MessageSecurityMode.None },
+            SecurityPolicies = new[] { UaSecurityPolicies.None },
+            UserTokenType = tokenType,
+            AllowUnsecuredUserName = allow
         });
         Assert.That(selected != null, Is.EqualTo(accepted));
         if (accepted) Assert.That(selected!.UserTokenPolicy.PolicyId, Is.EqualTo("selected"));
@@ -373,18 +397,27 @@ public sealed class IdentityConfigurationTests
     public async Task DiscoveryKeepsUnsecuredChoiceThroughItsOptionsSnapshot()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        await using var server = new UaServer { AllowAnonymous = false, AllowUnsecuredUserName = true,
-            UserNameValidator = static (name, password) => name == "operator" && password.IsEmpty };
+        await using var server = new UaServer
+        {
+            AllowAnonymous = false,
+            AllowUnsecuredUserName = true,
+            UserNameValidator = static (name, password) => name == "operator" && password.IsEmpty
+        };
         AddValue(server);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         var selected = await UaEndpointSelector.DiscoverAsync(new[] { endpoint }, new()
         {
-            SecurityPolicies = new[] { UaSecurityPolicies.None }, SecurityModes = new[] { MessageSecurityMode.None },
-            UserTokenType = UserTokenType.UserName, AllowUnsecuredUserName = true
+            SecurityPolicies = new[] { UaSecurityPolicies.None },
+            SecurityModes = new[] { MessageSecurityMode.None },
+            UserTokenType = UserTokenType.UserName,
+            AllowUnsecuredUserName = true
         }, timeout.Token);
-        await using var client = new UaClient { AllowUnsecuredUserName = true,
-            UserIdentity = new() { UserName = "operator", PasswordUtf8 = ReadOnlyMemory<byte>.Empty } };
+        await using var client = new UaClient
+        {
+            AllowUnsecuredUserName = true,
+            UserIdentity = new() { UserName = "operator", PasswordUtf8 = ReadOnlyMemory<byte>.Empty }
+        };
         await client.ConnectAsync(selected.ConnectUrl.AbsoluteUri, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
         await RequireValueAsync(client, timeout.Token);
@@ -401,8 +434,12 @@ public sealed class IdentityConfigurationTests
         AddValue(server);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
-        await using var client = new UaClient { AllowUnsecuredUserName = true, UserIdentity = new()
-            { UserName = "operator", PasswordUtf8 = Encoding.UTF8.GetBytes(UserManagementTests.InitialPassword) } };
+        await using var client = new UaClient
+        {
+            AllowUnsecuredUserName = true,
+            UserIdentity = new()
+            { UserName = "operator", PasswordUtf8 = Encoding.UTF8.GetBytes(UserManagementTests.InitialPassword) }
+        };
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
         Assert.That(client.SessionActivationStatus, Is.EqualTo(UaStatusCodes.Good));
@@ -499,12 +536,13 @@ public sealed class IdentityConfigurationTests
     {
         await using var fixture = new HttpsServerFixture(new()
         {
-            AllowAnonymous = false, AllowUnsecuredUserName = false,
+            AllowAnonymous = false,
+            AllowUnsecuredUserName = false,
             UserNameValidator = static (name, password) => name == "operator" && password.SequenceEqual("https-password"u8)
         });
         await fixture.StartAsync(new() { AllowAnonymous = false });
         var session = await fixture.OpenAsync(new UserNameIdentityToken
-            { PolicyId = "username", UserName = "operator", Password = "https-password"u8.ToArray() });
+        { PolicyId = "username", UserName = "operator", Password = "https-password"u8.ToArray() });
         var read = (ReadResponse)await fixture.ExchangeAsync(HttpsServerFixture.ReadValue(), session);
         Assert.That(read.Results![0].Value!.Value.GetInt32(), Is.EqualTo(10));
     }
@@ -512,9 +550,11 @@ public sealed class IdentityConfigurationTests
     /// <summary>每条连接单独复制安全配置，保持实际通道身份与创建会话声明一致。</summary>
     private UaClient CreateClient(bool secure, bool allowUnsecured = false, UaUserNameIdentity? user = null) => new()
     {
-        ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = _fixture.Clock,
+        ApplicationUri = SecurityHandshakeFixture.ClientUri,
+        TimeProvider = _fixture.Clock,
         Security = secure ? _fixture.ClientOptions(MessageSecurityMode.SignAndEncrypt) : null,
-        AllowUnsecuredUserName = allowUnsecured, UserIdentity = user
+        AllowUnsecuredUserName = allowUnsecured,
+        UserIdentity = user
     };
 
     /// <summary>建立可读业务值供会话测试使用，不依赖服务器内部会话字段。</summary>

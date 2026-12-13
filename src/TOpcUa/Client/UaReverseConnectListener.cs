@@ -12,8 +12,22 @@ namespace TOpcUa;
 /// <summary>
 /// 反向监听器只将匹配的RHE交给显式等待者；TCP或外部原生WSS须存活至所接纳客户端全部结束。
 /// </summary>
-public sealed class UaReverseConnectListener : UaTcpDevice
+public sealed class UaReverseConnectListener : SafetyDestructionAsyncDisposableObject, IUaChannelHandler
 {
+    /// <summary>当前监听器拥有的 TCP 入口，已交接客户端仍借用其接受连接。</summary>
+    public IUaChannel? Channel { get; private set; }
+
+    /// <summary>接受流的本地分块上限，交接后仍按此物理能力协商。</summary>
+    public int MaximumChunkLength
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, UaTcpHeader.MinimumChunkLength);
+            field = value;
+        }
+    } = UaTcpHeader.DefaultMaximumChunkLength;
+
     /// <summary>
     /// 等待者、尚未发送RHE的连接和停止接纳共用冷路径锁，不在锁内等待网络。
     /// </summary>
@@ -113,10 +127,14 @@ public sealed class UaReverseConnectListener : UaTcpDevice
             try
             {
                 using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdown.Token);
-                _options = new ChannelOptions { ChannelType = ChannelTypeEnum.TcpService,
-                    BindUrl = $"tcp://{endpoint.Host}:{endpoint.Port}", MaxClientCount = MaximumConnections };
-                _listener = (TcpServiceChannel<TcpSessionClientChannel>)CreateChannel(_options);
-                InitChannel(_listener);
+                _options = new ChannelOptions
+                {
+                    MaximumChunkLength = MaximumChunkLength,
+                    BindUrl = $"tcp://{endpoint.Host}:{endpoint.Port}",
+                    MaxClientCount = MaximumConnections
+                };
+                _listener = _options.CreateListener(this);
+                Channel = _listener;
                 await _listener.SetupAsync(_options.Config).ConfigureAwait(false);
                 await _listener.StartAsync(startup.Token).ConfigureAwait(false);
                 lock (_gate)
@@ -176,7 +194,7 @@ public sealed class UaReverseConnectListener : UaTcpDevice
     public async ValueTask ExternalChannelStoppedAsync(IClientChannel channel)
     {
         if (_clients.TryGetValue(channel, out var client)) await client.ExternalChannelStoppedAsync(channel).ConfigureAwait(false);
-        await ChannelStopped(channel, false).ConfigureAwait(false);
+        ChannelStopped(channel);
     }
 
     /// <summary>
@@ -204,17 +222,17 @@ public sealed class UaReverseConnectListener : UaTcpDevice
     /// <summary>
     /// 首次TCP接入只记录期限，不将未验证RHE的连接交给业务客户端。
     /// </summary>
-    protected override ValueTask<bool> ChannelStarted(IClientChannel channel, bool last)
+    ValueTask IUaChannelHandler.ChannelStartedAsync(IClientChannel channel)
     {
         lock (_gate)
             if (!_stopping) _pending[channel] = TimeProvider.GetTimestamp();
-        return base.ChannelStarted(channel, last);
+        return default;
     }
 
     /// <summary>
     /// RHE只按精确配置配对；后续证书、HEL/OPN和Session均由原客户端生产路径完成。
     /// </summary>
-    protected override async ValueTask OnFrameAsync(IClientChannel channel, UaTcpMessage message)
+    private async ValueTask OnFrameAsync(IClientChannel channel, UaTcpMessage message)
     {
         if (_clients.TryGetValue(channel, out var owner))
         {
@@ -256,14 +274,14 @@ public sealed class UaReverseConnectListener : UaTcpDevice
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(Math.Min(HandshakeTimeout, 1000)));
-            await SendFrameAsync(channel, UaReverseHelloMessage.Error(code, reason), timeout.Token).ConfigureAwait(false);
+            await channel.SendFrameAsync(UaReverseHelloMessage.Error(code, reason), timeout.Token).ConfigureAwait(false);
             if (channel is TcpSessionClientChannel accepted)
                 await accepted.CompleteSendAsync(timeout.Token).ConfigureAwait(false);
             else if (channel is IUaExternalChannel external)
                 await external.CompleteSendAsync(timeout.Token).ConfigureAwait(false);
         }
         catch (Exception) when (channel.ClosedToken.IsCancellationRequested || _shutdown.IsCancellationRequested) { }
-        finally { await CloseTransportAsync(channel, "UA reverse connection was rejected.").ConfigureAwait(false); }
+        finally { await channel.CloseTransportAsync("UA reverse connection was rejected.").ConfigureAwait(false); }
     }
 
     /// <summary>
@@ -292,14 +310,24 @@ public sealed class UaReverseConnectListener : UaTcpDevice
     /// <summary>
     /// 正常断线移除尚未完成握手的记录，已交接客户端自行处理其认证退役。
     /// </summary>
-    protected override ValueTask<bool> ChannelStopped(IClientChannel channel, bool last)
+    private void ChannelStopped(IClientChannel channel)
     {
         lock (_gate)
         {
             _pending.Remove(channel);
             _clients.TryRemove(channel, out _);
         }
-        return base.ChannelStopped(channel, last);
+        channel.WaitHandlePool.CancelAll();
+    }
+
+    /// <inheritdoc/>
+    ValueTask IUaChannelHandler.OnFrameAsync(IClientChannel channel, UaTcpMessage message) => OnFrameAsync(channel, message);
+
+    /// <inheritdoc/>
+    ValueTask IUaChannelHandler.ChannelStoppedAsync(IClientChannel channel)
+    {
+        ChannelStopped(channel);
+        return default;
     }
 
     /// <summary>
@@ -321,7 +349,8 @@ public sealed class UaReverseConnectListener : UaTcpDevice
         try
         {
             if (_external != null) await _external.DisposeAsync().ConfigureAwait(false);
-            await base.SafetyDisposeAsync(disposing).ConfigureAwait(false);
+            if (disposing && _listener != null)
+                await _listener.CloseAsync("The UA device is stopping.", CancellationToken.None).ConfigureAwait(false);
             _listener?.Dispose();
             _options?.Dispose();
             Endpoint = null;

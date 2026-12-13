@@ -154,8 +154,11 @@ public sealed class NodeValueBindingTests
         var registry = new UaComplexTypeRegistry(); registry.Register(model.Descriptors);
         node.UpdateValue((JsonNode?)json, UaJsonNodeValueBinding.Structure(registry, model.BoundPacketDataTypeId, server.AddressSpace.TextEncodingContext));
         Assert.That(loader.Registry.Decode(await ReadAsync(client, timeout.Token))!["Sequence"], Is.EqualTo(42UL));
-        var write = await client.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = Variable, AttributeId = UaAttributeIds.Value,
-            Value = new(new(UaBuiltInType.ExtensionObject, before)) } } }, timeout.Token);
+        var write = await client.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = Variable, AttributeId = UaAttributeIds.Value,
+            Value = new(new(UaBuiltInType.ExtensionObject, before)) } }
+        }, timeout.Token);
         Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(loader.Registry.Decode(await ReadAsync(client, timeout.Token))!["Sequence"], Is.EqualTo(ulong.MaxValue));
     }
@@ -207,13 +210,26 @@ public sealed class NodeValueBindingTests
     }
 
     /// <summary>代表输入覆盖嵌套、矩阵、可选和数值上界，源对象与协议Value为不同真实类型。</summary>
-    private static BoundPacket Packet() => new() { Sequence = ulong.MaxValue, Samples = new[] { 1.5, -2.5 }, HasNote = true,
-        Reading = new() { Measurement = 3.5 }, Readings = new[] { new BoundReading { Measurement = 4.5 } }, Grid = new double[,] { { 1, 2 }, { 3, 4 } } };
+    private static BoundPacket Packet() => new()
+    {
+        Sequence = ulong.MaxValue,
+        Samples = new[] { 1.5, -2.5 },
+        HasNote = true,
+        Reading = new() { Measurement = 3.5 },
+        Readings = new[] { new BoundReading { Measurement = 4.5 } },
+        Grid = new double[,] { { 1, 2 }, { 3, 4 } }
+    };
 
     /// <summary>JSON整数保留实际完整UInt64，矩阵与嵌套对象使用明确声明的字段。</summary>
-    private static JsonObject Json() => new() { ["Sequence"] = ulong.MaxValue, ["Samples"] = new JsonArray(1.5, -2.5), ["Note"] = null,
-        ["Reading"] = new JsonObject { ["Value"] = 3.5 }, ["Readings"] = new JsonArray(new JsonObject { ["Value"] = 4.5 }),
-        ["Grid"] = new JsonObject { ["Array"] = new JsonArray(1.0, 2.0, 3.0, 4.0), ["Dimensions"] = new JsonArray(2, 2) } };
+    private static JsonObject Json() => new()
+    {
+        ["Sequence"] = ulong.MaxValue,
+        ["Samples"] = new JsonArray(1.5, -2.5),
+        ["Note"] = null,
+        ["Reading"] = new JsonObject { ["Value"] = 3.5 },
+        ["Readings"] = new JsonArray(new JsonObject { ["Value"] = 4.5 }),
+        ["Grid"] = new JsonObject { ["Array"] = new JsonArray(1.0, 2.0, 3.0, 4.0), ["Dimensions"] = new JsonArray(2, 2) }
+    };
 
     /// <summary>本地读取也核对实际UA类型和品质，不能以ToString比较掩盖String降级。</summary>
     private static UaExtensionObject Body(UaNode node)

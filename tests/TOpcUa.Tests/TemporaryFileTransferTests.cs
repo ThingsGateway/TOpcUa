@@ -67,11 +67,14 @@ public sealed class TemporaryFileTransferTests
             UaVariant.FromUInt32(first.FileHandle), new UaVariant(UaBuiltInType.ByteString, new byte[] { 99 }));
         Assert.That(wrongFile.StatusCode, Is.EqualTo(UaStatusCodes.BadInvalidState));
         await using var outsider = await fixture.ConnectAsync(timeout.Token);
-        var wrongSession = await outsider.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest
+        var wrongSession = await outsider.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest
         {
             ObjectId = transfer.RootId, MethodId = UaNodeIds.TemporaryFileTransferTypeCloseAndCommit,
             InputArguments = new[] { UaVariant.FromUInt32(first.FileHandle) }
-        } } }, timeout.Token);
+        } }
+        }, timeout.Token);
         Assert.That(wrongSession.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.BadInvalidState));
         Assert.That(provider.Commits, Is.Zero);
         await first.WriteAsync(new byte[] { 1, 3 }, timeout.Token);
@@ -128,7 +131,10 @@ public sealed class TemporaryFileTransferTests
         var provider = new TemporaryFileProvider();
         var transfer = fixture.Server.CreateTemporaryFileTransfer(provider, new UaTemporaryFileTransferOptions
         {
-            MaximumOpenFiles = 2, MaximumOpenFilesPerSession = 1, MaximumByteStringLength = 2, MaximumFileSize = 4
+            MaximumOpenFiles = 2,
+            MaximumOpenFilesPerSession = 1,
+            MaximumByteStringLength = 2,
+            MaximumFileSize = 4
         });
         var client = new UaTemporaryFileTransferClient(fixture.Client, transfer.RootId, new UaTemporaryFileClientOptions { BlockSize = 2 });
         await using var first = await client.GenerateForWriteAsync(cancellationToken: timeout.Token);

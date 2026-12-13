@@ -64,12 +64,16 @@ public sealed class AuthorizationContextTests
     public void DefaultsAreScopedAndEmptyDeclarationsFallBack(string declaration)
     {
         var space = new UaAddressSpace("urn:authorization-defaults");
-        var options = new UaNodeOptions { RolePermissions = declaration == "missing" ? null : declaration == "empty"
-            ? Array.Empty<RolePermissionType>() : new[] { Grant(Reader, PermissionType.Read) } };
+        var options = new UaNodeOptions
+        {
+            RolePermissions = declaration == "missing" ? null : declaration == "empty"
+            ? Array.Empty<RolePermissionType>() : new[] { Grant(Reader, PermissionType.Read) }
+        };
         var node = Variable(space, options);
         var context = Context(space, new UaAuthorizationOptions
         {
-            ResolveRoles = _ => new[] { Reader }, DefaultRolePermissions = new[] { Grant(Writer, PermissionType.Read) }
+            ResolveRoles = _ => new[] { Reader },
+            DefaultRolePermissions = new[] { Grant(Writer, PermissionType.Read) }
         });
         Assert.That(context.Check(node, PermissionType.Read), Is.EqualTo(declaration == "override" ? UaStatusCodes.Good : UaStatusCodes.BadUserAccessDenied));
         var standard = new UaNode(new UaNodeId("standard-namespace"), NodeClass.Variable, new UaQualifiedName(0, "Standard"), default,
@@ -103,11 +107,16 @@ public sealed class AuthorizationContextTests
         var space = new UaAddressSpace("urn:dynamic-roles");
         var node = Variable(space, new UaNodeOptions { RolePermissions = new[] { Grant(Reader, PermissionType.Read) } });
         var allowed = true;
-        var context = Context(space, new UaAuthorizationOptions { ResolveRoles = _ => allowed ? new[] { Reader } : failure switch
+        var context = Context(space, new UaAuthorizationOptions
         {
-            "empty" => Array.Empty<UaNodeId>(), "exception" => throw new InvalidOperationException("The role source is unavailable."),
-            "null-role" => new[] { default(UaNodeId) }, _ => Enumerable.Repeat(Reader, UaRolePermissions.MaximumRoles + 1).ToArray()
-        } });
+            ResolveRoles = _ => allowed ? new[] { Reader } : failure switch
+            {
+                "empty" => Array.Empty<UaNodeId>(),
+                "exception" => throw new InvalidOperationException("The role source is unavailable."),
+                "null-role" => new[] { default(UaNodeId) },
+                _ => Enumerable.Repeat(Reader, UaRolePermissions.MaximumRoles + 1).ToArray()
+            }
+        });
         Assert.That(node.ReadAuthorized(UaAttributeIds.Value, context).Value!.Value.GetInt32(), Is.EqualTo(42));
         allowed = false;
         var denied = node.ReadAuthorized(UaAttributeIds.Value, context);
@@ -201,8 +210,11 @@ public sealed class AuthorizationContextTests
     {
         var space = new UaAddressSpace("urn:type-visibility");
         var node = new UaNode(new UaNodeId("RestrictedType", 1), nodeClass, new UaQualifiedName(1, "RestrictedType"), default,
-            options: new UaNodeOptions { RolePermissions = new[] { Grant(Writer, UaRolePermissions.All) },
-                AccessRestrictions = AccessRestrictionType.EncryptionRequired | AccessRestrictionType.SessionRequired | AccessRestrictionType.ApplyRestrictionsToBrowse });
+            options: new UaNodeOptions
+            {
+                RolePermissions = new[] { Grant(Writer, UaRolePermissions.All) },
+                AccessRestrictions = AccessRestrictionType.EncryptionRequired | AccessRestrictionType.SessionRequired | AccessRestrictionType.ApplyRestrictionsToBrowse
+            });
         space.AddNode(node);
         var noSession = new UaAuthorizationContext(space, new UaAuthorizationPolicy(new UaAuthorizationOptions()),
             new UaAuthenticatedUser(UserTokenType.Anonymous, "urn:client", "urn:client", default), MessageSecurityMode.None, TimeProvider.System);
@@ -229,7 +241,8 @@ public sealed class AuthorizationContextTests
         {
             RolePermissions = new[] { Grant(Reader, PermissionType.Browse | PermissionType.Read | PermissionType.ReadHistory | PermissionType.WriteRolePermissions) },
             AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite,
-            WriteMask = (uint)writeMask, UserWriteMask = (uint)writeMask
+            WriteMask = (uint)writeMask,
+            UserWriteMask = (uint)writeMask
         });
         var context = Context(space, new UaAuthorizationOptions { ResolveRoles = _ => new[] { Reader } });
         Assert.That(node.ReadAuthorized(UaAttributeIds.UserAccessLevel, context).Value!.Value.GetByte(),
@@ -269,8 +282,11 @@ public sealed class AuthorizationContextTests
     public void InvalidPermissionDeclarationsAreRejected(string partition)
     {
         var options = partition == "restriction-bits" ? new UaNodeOptions { AccessRestrictions = (AccessRestrictionType)ushort.MaxValue }
-            : new UaNodeOptions { RolePermissions = new[] { Grant(partition == "null-role" ? default : Reader,
-                partition == "permission-bits" ? (PermissionType)uint.MaxValue : PermissionType.Read) } };
+            : new UaNodeOptions
+            {
+                RolePermissions = new[] { Grant(partition == "null-role" ? default : Reader,
+                partition == "permission-bits" ? (PermissionType)uint.MaxValue : PermissionType.Read) }
+            };
         var failure = Assert.Throws<UaException>(() => Variable(new UaAddressSpace("urn:invalid-permissions"), options));
         Assert.That(failure!.StatusCode, Is.EqualTo(UaStatusCodes.BadNodeAttributesInvalid));
     }

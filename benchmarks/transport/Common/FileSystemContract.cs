@@ -13,6 +13,9 @@ internal static class FileSystemContract
     /// <summary>单次传输固定六十四KiB，多块正文不能通过整文件缓存替代。</summary>
     internal const int BlockSize = 65536;
 
+    /// <summary>两端文件挂载都能容纳整组并发会话持有的句柄，默认规模至少保留一千零二十四个。</summary>
+    internal static int OpenHandleCapacity => Math.Max(1024, checked(FanoutContract.ClientCount * FanoutContract.RequestsPerClient));
+
     /// <summary>仅文件合同创建物理目录，普通服务负载不携带存储成本。</summary>
     internal static bool IsWorkload(string workload) => workload is "FileStream" or "FileEmpty" or "FileDirectoryLifecycle";
 

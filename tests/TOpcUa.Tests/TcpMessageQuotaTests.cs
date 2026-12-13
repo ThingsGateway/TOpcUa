@@ -131,7 +131,8 @@ public sealed class TcpMessageQuotaTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var server = new UaServer
         {
-            Limits = new UaEncodingLimits(128000, 128000), MaximumChunkLength = UaTcpTestServer.ChunkLength,
+            Limits = new UaEncodingLimits(128000, 128000),
+            MaximumChunkLength = UaTcpTestServer.ChunkLength,
             MaximumMessageChunks = 2
         };
         var expected = new byte[] { 2, 4, 6 };
@@ -165,7 +166,9 @@ public sealed class TcpMessageQuotaTests
         var payload = Enumerable.Range(0, 100000).Select(static index => (byte)index).ToArray();
         await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, certificates.Clock)
         {
-            Limits = limits, MaximumChunkLength = 32768, MaximumMessageChunks = 13000,
+            Limits = limits,
+            MaximumChunkLength = 32768,
+            MaximumMessageChunks = 13000,
             Security = secure ? certificates.ServerOptions(MessageSecurityMode.SignAndEncrypt) : null
         };
         server.AddressSpace.AddNode(new UaNode(ValueId, NodeClass.Variable, new UaQualifiedName(1, "Value"), new UaLocalizedText("Value"),
@@ -174,8 +177,12 @@ public sealed class TcpMessageQuotaTests
         await server.StartAsync(endpoint, timeout.Token);
         await using var first = new UaClient
         {
-            ApplicationUri = SecurityHandshakeFixture.ClientUri, Limits = limits, MaximumChunkLength = 16384,
-            MaximumMessageChunks = 26000, OperationTimeout = 6000000, TimeProvider = certificates.Clock,
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            Limits = limits,
+            MaximumChunkLength = 16384,
+            MaximumMessageChunks = 26000,
+            OperationTimeout = 6000000,
+            TimeProvider = certificates.Clock,
             Security = secure ? certificates.ClientOptions(MessageSecurityMode.SignAndEncrypt) : null
         };
         await first.ConnectAsync(endpoint, timeout.Token);
@@ -193,8 +200,11 @@ public sealed class TcpMessageQuotaTests
     /// <summary>固定最终线上包络大小，值长度单独扣除响应头和 DataValue 标记。</summary>
     private static ReadResponse ResponseWithLength(uint handle, int totalLength)
     {
-        var response = new ReadResponse { ResponseHeader = new() { RequestHandle = handle },
-            Results = new[] { new UaDataValue(new UaVariant(UaBuiltInType.ByteString, Array.Empty<byte>())) } };
+        var response = new ReadResponse
+        {
+            ResponseHeader = new() { RequestHandle = handle },
+            Results = new[] { new UaDataValue(new UaVariant(UaBuiltInType.ByteString, Array.Empty<byte>())) }
+        };
         var payload = new byte[totalLength - UaMessageEncoding.EncodeMessage(response).Length];
         for (var index = 0; index < payload.Length; index++) payload[index] = (byte)index;
         response.Results = new[] { new UaDataValue(new UaVariant(UaBuiltInType.ByteString, payload)) };
@@ -203,8 +213,11 @@ public sealed class TcpMessageQuotaTests
     }
 
     /// <summary>固定返回无时标的业务值，防止时间字段改变精确消息边界。</summary>
-    private static ReadRequest Read() => new() { TimestampsToReturn = TimestampsToReturn.Neither,
-        NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } } };
+    private static ReadRequest Read() => new()
+    {
+        TimestampsToReturn = TimestampsToReturn.Neither,
+        NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } }
+    };
 
     /// <summary>用随后实际成功的请求证明正常边界和拒绝前发送状态没有被污染。</summary>
     private static async Task VerifyFollowupAsync(UaClient client, UaTcpTestServer peer, CancellationToken token)

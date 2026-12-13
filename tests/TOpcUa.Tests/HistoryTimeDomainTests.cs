@@ -101,10 +101,10 @@ public sealed class HistoryTimeDomainTests
         using var point = await store.OpenReaderAsync(HistoryStoreTests.NodeId, HistoryStoreTests.Range(5, 5, modified: modified));
         Assert.That(Values(await point.ReadAsync(10)), Is.EqualTo(new[] { 5 }));
         using var forward = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadRawModifiedDetails
-            { StartTime = HistoryStoreTests.Origin.AddSeconds(15), NumValuesPerNode = 2, IsReadModified = modified });
+        { StartTime = HistoryStoreTests.Origin.AddSeconds(15), NumValuesPerNode = 2, IsReadModified = modified });
         Assert.That(Values(await forward.ReadAsync(10)), Is.EqualTo(new[] { 15, 20 }));
         using var reverse = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadRawModifiedDetails
-            { EndTime = HistoryStoreTests.Origin.AddSeconds(5), NumValuesPerNode = 2, IsReadModified = modified });
+        { EndTime = HistoryStoreTests.Origin.AddSeconds(5), NumValuesPerNode = 2, IsReadModified = modified });
         Assert.That(Values(await reverse.ReadAsync(10)), Is.EqualTo(new[] { 5, 0 }));
         using var missing = await store.OpenReaderAsync(HistoryStoreTests.NodeId, HistoryStoreTests.Range(6, 6, modified: modified));
         var empty = await missing.ReadAsync(1);
@@ -155,12 +155,23 @@ public sealed class HistoryTimeDomainTests
         var late = new UaHistoryUpdateContext("late", HistoryStoreTests.Context.ModificationTime.AddSeconds(30));
         var early = new UaHistoryUpdateContext("early", HistoryStoreTests.Context.ModificationTime.AddSeconds(10));
         var middle = new UaHistoryUpdateContext("middle", HistoryStoreTests.Context.ModificationTime.AddSeconds(20));
-        var first = await store.UpdateAsync(new UpdateDataDetails { NodeId = HistoryStoreTests.NodeId, PerformInsertReplace = PerformUpdateType.Replace,
-            UpdateValues = new[] { HistoryStoreTests.Value(5, 11) } }, late);
-        var second = await store.UpdateAsync(new UpdateDataDetails { NodeId = HistoryStoreTests.NodeId, PerformInsertReplace = PerformUpdateType.Replace,
-            UpdateValues = new[] { HistoryStoreTests.Value(5, 12) } }, early);
-        var deleted = await store.UpdateAsync(new DeleteAtTimeDetails { NodeId = HistoryStoreTests.NodeId,
-            ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5) } }, middle);
+        var first = await store.UpdateAsync(new UpdateDataDetails
+        {
+            NodeId = HistoryStoreTests.NodeId,
+            PerformInsertReplace = PerformUpdateType.Replace,
+            UpdateValues = new[] { HistoryStoreTests.Value(5, 11) }
+        }, late);
+        var second = await store.UpdateAsync(new UpdateDataDetails
+        {
+            NodeId = HistoryStoreTests.NodeId,
+            PerformInsertReplace = PerformUpdateType.Replace,
+            UpdateValues = new[] { HistoryStoreTests.Value(5, 12) }
+        }, early);
+        var deleted = await store.UpdateAsync(new DeleteAtTimeDetails
+        {
+            NodeId = HistoryStoreTests.NodeId,
+            ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5) }
+        }, middle);
         Assert.That(first.OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(second.OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(deleted.OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good }));
@@ -238,8 +249,13 @@ public sealed class HistoryTimeDomainTests
         Assert.That((await Delete(store, 10, 10, modified)).StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That((await Delete(store, 10, 10, modified)).StatusCode, Is.EqualTo(UaStatusCodes.BadNoData));
         Assert.That((await Delete(store, 11, 14, modified)).StatusCode, Is.EqualTo(UaStatusCodes.BadNoData));
-        Assert.That((await store.UpdateAsync(new DeleteRawModifiedDetails { NodeId = new UaNodeId("MissingHistory", 1),
-            StartTime = HistoryStoreTests.Origin, EndTime = HistoryStoreTests.Origin.AddSeconds(10), IsDeleteModified = modified }, HistoryStoreTests.Context)).StatusCode,
+        Assert.That((await store.UpdateAsync(new DeleteRawModifiedDetails
+        {
+            NodeId = new UaNodeId("MissingHistory", 1),
+            StartTime = HistoryStoreTests.Origin,
+            EndTime = HistoryStoreTests.Origin.AddSeconds(10),
+            IsDeleteModified = modified
+        }, HistoryStoreTests.Context)).StatusCode,
             Is.EqualTo(UaStatusCodes.BadNoData));
         using var final = await store.OpenReaderAsync(HistoryStoreTests.NodeId, HistoryStoreTests.Range(-1, 21, modified: modified));
         Assert.That(Values(await final.ReadAsync(10)), Is.EqualTo(new[] { 15, 20 }));
@@ -321,7 +337,7 @@ public sealed class HistoryTimeDomainTests
     /// 事件读取的原始和修改合同只切换标准ReadModified位，保持同一明确字段顺序。
     /// </summary>
     private static ReadEventDetails EventRange(int start, int end, bool modified) => new ReadEventDetails2
-        { StartTime = HistoryStoreTests.Origin.AddSeconds(start), EndTime = HistoryStoreTests.Origin.AddSeconds(end), ReadModified = modified, Filter = HistoryEventTests.Filter() };
+    { StartTime = HistoryStoreTests.Origin.AddSeconds(start), EndTime = HistoryStoreTests.Origin.AddSeconds(end), ReadModified = modified, Filter = HistoryEventTests.Filter() };
 
     /// <summary>
     /// 从公开返回值提取数值，不接触存储索引或借助生产查询重算期望。
@@ -332,6 +348,11 @@ public sealed class HistoryTimeDomainTests
     /// 经正式历史更新入口提交范围删除，同时适用于内存与文件存储。
     /// </summary>
     private static ValueTask<HistoryUpdateResult> Delete(IUaHistoryStore store, int start, int end, bool modified) => store.UpdateAsync(
-        new DeleteRawModifiedDetails { NodeId = HistoryStoreTests.NodeId, StartTime = HistoryStoreTests.Origin.AddSeconds(start),
-            EndTime = HistoryStoreTests.Origin.AddSeconds(end), IsDeleteModified = modified }, HistoryStoreTests.Context);
+        new DeleteRawModifiedDetails
+        {
+            NodeId = HistoryStoreTests.NodeId,
+            StartTime = HistoryStoreTests.Origin.AddSeconds(start),
+            EndTime = HistoryStoreTests.Origin.AddSeconds(end),
+            IsDeleteModified = modified
+        }, HistoryStoreTests.Context);
 }

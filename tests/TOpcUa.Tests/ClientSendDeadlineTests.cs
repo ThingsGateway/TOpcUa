@@ -71,8 +71,12 @@ public sealed class ClientSendDeadlineTests
         var receiving = peer.ServeEndpointsUntilAsync("after-snapshot", timeout.Token);
         var first = Task.Run(async () => await client.GetEndpointsAsync(new() { EndpointUrl = "snapshot-blocker" }, timeout.Token));
         Task<GetEndpointsResponse>? queued = null;
-        var request = new GetEndpointsRequest { EndpointUrl = "original-snapshot", LocaleIds = new[] { "en-US" },
-            RequestHeader = new RequestHeader { AuditEntryId = "original-audit" } };
+        var request = new GetEndpointsRequest
+        {
+            EndpointUrl = "original-snapshot",
+            LocaleIds = new[] { "en-US" },
+            RequestHeader = new RequestHeader { AuditEntryId = "original-audit" }
+        };
         try
         {
             await adapter.Entered.Task.WaitAsync(timeout.Token);

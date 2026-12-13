@@ -32,12 +32,21 @@ public sealed class CertificateGroupAlarmProtocolTests
         Assert.That(denied.Results, Is.EqualTo(new[] { UaStatusCodes.BadUserAccessDenied }));
         var deniedRead = await reader.ReadAsync(new() { NodesToRead = new[] { new ReadValueId { NodeId = window, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
         Assert.That(deniedRead.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
-        var subscription = (await admin.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20, RequestedLifetimeCount = 300,
-            RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, timeout.Token)).SubscriptionId;
-        var created = await admin.CreateMonitoredItemsAsync(new() { SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+        var subscription = (await admin.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, timeout.Token)).SubscriptionId;
+        var created = await admin.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters { ClientHandle = 17, QueueSize = 16, DiscardOldest = true,
-                    Filter = UaMessageEncoding.EncodeExtension(UaConditionCache.CreateFilter()) } } } }, timeout.Token);
+                    Filter = UaMessageEncoding.EncodeExtension(UaConditionCache.CreateFilter()) } } }
+        }, timeout.Token);
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That((await admin.WriteAsync(Write(window, double.MaxValue), timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         var active = UaConditionEvent.Decode((await Events(admin, server, clock, timeout.Token)).Single());
@@ -55,9 +64,12 @@ public sealed class CertificateGroupAlarmProtocolTests
         Assert.That(refreshed.Select(item => item.EventFields![UaConditionEventLayout.EventType].Value),
             Is.EqualTo(new[] { UaNodeIds.RefreshStartEventType, UaNodeIds.CertificateExpirationAlarmType, UaNodeIds.RefreshEndEventType }));
         Assert.That(UaConditionEvent.Decode(refreshed[1]).EventId.ToArray(), Is.EqualTo(active.EventId.ToArray()));
-        var acknowledgement = await admin.CallAsync(new() { MethodsToCall = new[] { new CallMethodRequest { ObjectId = active.ConditionId,
+        var acknowledgement = await admin.CallAsync(new()
+        {
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = active.ConditionId,
             MethodId = UaCertificateGroupAlarmIds.ApplicationCertificateExpiredAcknowledge,
-            InputArguments = new[] { new UaVariant(UaBuiltInType.ByteString, active.EventId.ToArray()), new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("observed")) } } } }, timeout.Token);
+            InputArguments = new[] { new UaVariant(UaBuiltInType.ByteString, active.EventId.ToArray()), new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("observed")) } } }
+        }, timeout.Token);
         Assert.That(acknowledgement.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(UaConditionEvent.Decode((await Events(admin, server, clock, timeout.Token)).Single()).Acked, Is.True);
         await methods.TimedShelveAsync(UaCertificateGroupAlarmIds.ApplicationCertificateExpiredShelvingState, 1000, timeout.Token);
@@ -111,8 +123,11 @@ public sealed class CertificateGroupAlarmProtocolTests
     }
 
     /// <summary>写入请求使用标准Value属性和Double标量，权限与类型错误由真实服务处理。</summary>
-    private static WriteRequest Write(UaNodeId id, double duration) => new() { NodesToWrite = new[] { new WriteValue {
-        NodeId = id, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromDouble(duration)) } } };
+    private static WriteRequest Write(UaNodeId id, double duration) => new()
+    {
+        NodesToWrite = new[] { new WriteValue {
+        NodeId = id, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromDouble(duration)) } }
+    };
     /// <summary>推进真实生产订阅时间并解码线上事件包，不从本地条件读取代替网络通知。</summary>
     private static async Task<EventFieldList[]> Events(UaClient client, UaServer server, HandshakeClock clock, CancellationToken token)
     {

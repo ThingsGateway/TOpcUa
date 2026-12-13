@@ -227,8 +227,11 @@ public sealed class LegacyRsaSecurityTests
         Assert.That(repeated!.StatusCode, Is.EqualTo(UaStatusCodes.BadNonceInvalid));
         foreach (var mutation in new[] { "algorithm", "nonce", "certificate", "hash" })
         {
-            var proof = new SignatureData { Algorithm = mutation == "algorithm" ? UaBasic256Sha256Parameters.AsymmetricSignatureUri : signature.Algorithm,
-                Signature = mutation == "hash" ? key.SignData(certificate.Concat(nonce).ToArray(), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1) : signature.Signature };
+            var proof = new SignatureData
+            {
+                Algorithm = mutation == "algorithm" ? UaBasic256Sha256Parameters.AsymmetricSignatureUri : signature.Algorithm,
+                Signature = mutation == "hash" ? key.SignData(certificate.Concat(nonce).ToArray(), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1) : signature.Signature
+            };
             var alteredNonce = nonce.AsSpan().ToArray();
             if (mutation == "nonce") alteredNonce[0] ^= 1;
             var rejected = Assert.Throws<UaException>(() => UaApplicationSignature.Verify(key, proof,

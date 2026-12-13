@@ -33,15 +33,27 @@ public sealed class NodeMetadataUpdateTests
         });
         Assert.That(space.UpdateMetadata(node, new() { DisplayName = new("Owner") }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(node.Read(UaAttributeIds.Description).Value!.Value.Value, Is.EqualTo(new UaLocalizedText("Owner")));
-        Assert.That(space.WriteAttribute(new() { NodeId = Signal, AttributeId = UaAttributeIds.Description,
-            Value = new(new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("Explicit"))) }, DateTime.UtcNow, null),
+        Assert.That(space.WriteAttribute(new()
+        {
+            NodeId = Signal,
+            AttributeId = UaAttributeIds.Description,
+            Value = new(new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("Explicit")))
+        }, DateTime.UtcNow, null),
             Is.EqualTo(UaStatusCodes.Good));
-        Assert.That(space.UpdateMetadata(node, new() { BrowseName = new(1, "Browsed"), DisplayName = new("Next"),
-            AccessLevel = AccessLevelType.CurrentRead }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.UpdateMetadata(node, new()
+        {
+            BrowseName = new(1, "Browsed"),
+            DisplayName = new("Next"),
+            AccessLevel = AccessLevelType.CurrentRead
+        }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(node.BrowseName, Is.EqualTo(new UaQualifiedName(1, "Browsed")));
         Assert.That(node.Read(UaAttributeIds.Description).Value!.Value.Value, Is.EqualTo(new UaLocalizedText("Explicit")));
-        Assert.That(space.WriteAttribute(new() { NodeId = Signal, AttributeId = UaAttributeIds.DisplayName,
-            Value = new(new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("Client"))) }, DateTime.UtcNow, null),
+        Assert.That(space.WriteAttribute(new()
+        {
+            NodeId = Signal,
+            AttributeId = UaAttributeIds.DisplayName,
+            Value = new(new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("Client")))
+        }, DateTime.UtcNow, null),
             Is.EqualTo(UaStatusCodes.Good));
         Assert.That(node.DisplayName, Is.EqualTo(new UaLocalizedText("Client")));
         Assert.That(node.BrowseName, Is.EqualTo(new UaQualifiedName(1, "Browsed")));
@@ -73,8 +85,11 @@ public sealed class NodeMetadataUpdateTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var request = new WriteRequest { NodesToWrite = new[] { new WriteValue { NodeId = Signal,
-            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(8)) } } };
+        var request = new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = Signal,
+            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(8)) } }
+        };
         var pending = client.WriteAsync(request, timeout.Token).AsTask();
         try
         {
@@ -99,10 +114,17 @@ public sealed class NodeMetadataUpdateTests
         var node = AddVariable(space, new(default(UaVariant)), UaNodeIds.BaseDataType, UaValueRanks.Any);
         var dimensions = new uint[] { 3 };
         var values = new[] { 2, 4, 6 };
-        var update = new UaNodeMetadataUpdate { BrowseName = new(1, "Configured"), DisplayName = new("新显示名", "zh-CN"),
-            Description = new("新说明", "zh-CN"), DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.OneDimension,
-            ArrayDimensions = dimensions, AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite,
-            UserAccessLevel = AccessLevelType.CurrentRead };
+        var update = new UaNodeMetadataUpdate
+        {
+            BrowseName = new(1, "Configured"),
+            DisplayName = new("新显示名", "zh-CN"),
+            Description = new("新说明", "zh-CN"),
+            DataType = UaNodeIds.Int32,
+            ValueRank = UaValueRanks.OneDimension,
+            ArrayDimensions = dimensions,
+            AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite,
+            UserAccessLevel = AccessLevelType.CurrentRead
+        };
         var expected = new UaDataValue(new UaVariant(UaBuiltInType.Int32, values, true), UaStatusCodes.Uncertain,
             CertificateFixture.Now.UtcDateTime, CertificateFixture.Now.UtcDateTime, 3, 4);
         Assert.That(space.UpdateMetadata(node, update, expected), Is.EqualTo(UaStatusCodes.Good));
@@ -293,11 +315,14 @@ public sealed class NodeMetadataUpdateTests
     {
         var space = CreateSpace();
         var calls = 0;
-        var node = AddVariable(space, new(UaVariant.FromInt32(7)), options: new() { ValueReader = () =>
+        var node = AddVariable(space, new(UaVariant.FromInt32(7)), options: new()
+        {
+            ValueReader = () =>
         {
             calls++;
             return new(UaVariant.FromInt32(8));
-        } });
+        }
+        });
         Assert.That(space.UpdateMetadata(node, new() { DataType = UaNodeIds.String, DisplayName = new("Wrong") },
             new(new UaVariant(UaBuiltInType.String, "Wrong"))), Is.EqualTo(UaStatusCodes.BadNotSupported));
         Assert.That(node.DataType, Is.EqualTo(UaNodeIds.Int32));
@@ -352,25 +377,45 @@ public sealed class NodeMetadataUpdateTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var subscription = (await client.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 10,
-            RequestedMaxKeepAliveCount = 1, RequestedLifetimeCount = 300, PublishingEnabled = true }, timeout.Token)).SubscriptionId;
-        var monitored = await client.CreateMonitoredItemsAsync(new() { SubscriptionId = subscription,
-            TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] {
+        var subscription = (await client.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 10,
+            RequestedMaxKeepAliveCount = 1,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
+        }, timeout.Token)).SubscriptionId;
+        var monitored = await client.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToCreate = new[] {
                 Monitor(UaAttributeIds.Value, ValueHandle), Monitor(UaAttributeIds.DataType, TypeHandle),
-                Monitor(UaAttributeIds.DisplayName, NameHandle) } }, timeout.Token);
+                Monitor(UaAttributeIds.DisplayName, NameHandle) }
+        }, timeout.Token);
         Assert.That(monitored.Results!.Select(static item => item.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         var ids = monitored.Results!.Select(static item => item.MonitoredItemId).ToArray();
         _ = await Publish(client, server, clock, subscription, timeout.Token);
-        Assert.That(server.AddressSpace.UpdateMetadata(node, new() { DataType = UaNodeIds.Double, ValueRank = UaValueRanks.Scalar,
-            BrowseName = new(1, "Measured"), DisplayName = new("Measurement"), Description = new("First valid value") },
+        Assert.That(server.AddressSpace.UpdateMetadata(node, new()
+        {
+            DataType = UaNodeIds.Double,
+            ValueRank = UaValueRanks.Scalar,
+            BrowseName = new(1, "Measured"),
+            DisplayName = new("Measurement"),
+            Description = new("First valid value")
+        },
             new(UaVariant.FromDouble(12.5))), Is.EqualTo(UaStatusCodes.Good));
         var scalar = await Publish(client, server, clock, subscription, timeout.Token);
         Assert.That(scalar[ValueHandle].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(scalar[ValueHandle].Value!.Value.GetDouble(), Is.EqualTo(12.5));
         Assert.That(scalar[TypeHandle].Value!.Value.Value, Is.EqualTo(UaNodeIds.Double));
         Assert.That(scalar[NameHandle].Value!.Value.Value, Is.EqualTo(new UaLocalizedText("Measurement")));
-        Assert.That(server.AddressSpace.UpdateMetadata(node, new() { DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.OneDimension,
-            ArrayDimensions = new uint[] { 4 }, DisplayName = new("Array") },
+        Assert.That(server.AddressSpace.UpdateMetadata(node, new()
+        {
+            DataType = UaNodeIds.Int32,
+            ValueRank = UaValueRanks.OneDimension,
+            ArrayDimensions = new uint[] { 4 },
+            DisplayName = new("Array")
+        },
             new(new UaVariant(UaBuiltInType.Int32, new[] { 2, 3, 4 }, true))), Is.EqualTo(UaStatusCodes.Good));
         var array = await Publish(client, server, clock, subscription, timeout.Token);
         Assert.That(array[ValueHandle].StatusCode, Is.EqualTo(UaStatusCodes.Good));
@@ -378,24 +423,37 @@ public sealed class NodeMetadataUpdateTests
         Assert.That(array[ValueHandle].Value!.Value.Value, Is.EqualTo(new[] { 2, 3, 4 }));
         Assert.That(array[TypeHandle].Value!.Value.Value, Is.EqualTo(UaNodeIds.Int32));
         Assert.That(array[NameHandle].Value!.Value.Value, Is.EqualTo(new UaLocalizedText("Array")));
-        var result = await client.ReadAsync(new() { NodesToRead = new[] {
+        var result = await client.ReadAsync(new()
+        {
+            NodesToRead = new[] {
             new ReadValueId { NodeId = Signal, AttributeId = UaAttributeIds.Description },
             new ReadValueId { NodeId = Signal, AttributeId = UaAttributeIds.ArrayDimensions },
-            new ReadValueId { NodeId = Signal, AttributeId = UaAttributeIds.WriteMask } } }, timeout.Token);
+            new ReadValueId { NodeId = Signal, AttributeId = UaAttributeIds.WriteMask } }
+        }, timeout.Token);
         Assert.That(result.Results!.Select(static item => item.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         Assert.That(result.Results![0].Value!.Value.Value, Is.EqualTo(new UaLocalizedText("First valid value")));
         Assert.That(result.Results[1].Value!.Value.Value, Is.EqualTo(new uint[] { 4 }));
         Assert.That(result.Results[2].Value!.Value.GetUInt32(), Is.Zero);
-        var write = await client.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = Signal,
-            AttributeId = UaAttributeIds.DisplayName, Value = new(new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("Client"))) } } }, timeout.Token);
+        var write = await client.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = Signal,
+            AttributeId = UaAttributeIds.DisplayName, Value = new(new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("Client"))) } }
+        }, timeout.Token);
         Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.BadNotWritable }));
         Assert.That(node.DisplayName, Is.EqualTo(new UaLocalizedText("Array")));
-        var mode = await client.SetMonitoringModeAsync(new() { SubscriptionId = subscription,
-            MonitoredItemIds = ids, MonitoringMode = MonitoringMode.Reporting }, timeout.Token);
+        var mode = await client.SetMonitoringModeAsync(new()
+        {
+            SubscriptionId = subscription,
+            MonitoredItemIds = ids,
+            MonitoringMode = MonitoringMode.Reporting
+        }, timeout.Token);
         Assert.That(mode.Results, Is.All.EqualTo(UaStatusCodes.Good));
-        var browse = await client.BrowseAsync(new() { NodesToBrowse = new[] { new BrowseDescription {
+        var browse = await client.BrowseAsync(new()
+        {
+            NodesToBrowse = new[] { new BrowseDescription {
             NodeId = UaNodeIds.ObjectsFolder, ReferenceTypeId = UaNodeIds.Organizes, BrowseDirection = BrowseDirection.Forward,
-            ResultMask = UaBrowseResultMasks.All } } }, timeout.Token);
+            ResultMask = UaBrowseResultMasks.All } }
+        }, timeout.Token);
         Assert.That(browse.Results!.Single().References!.Single(item => item.NodeId.NodeId == Signal).BrowseName,
             Is.EqualTo(new UaQualifiedName(1, "Measured")));
     }
@@ -409,21 +467,26 @@ public sealed class NodeMetadataUpdateTests
         var release = new TaskCompletionSource<uint>(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = 0;
         await using var server = new UaServer();
-        var node = AddVariable(server.AddressSpace, new(UaVariant.FromInt32(7)), options: new() {
+        var node = AddVariable(server.AddressSpace, new(UaVariant.FromInt32(7)), options: new()
+        {
             AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite,
             ValueWriterAsync = async (_, token) =>
             {
                 Interlocked.Increment(ref calls);
                 entered.TrySetResult();
                 return await release.Task.WaitAsync(token);
-            } });
+            }
+        });
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var pending = client.WriteAsync(new() { NodesToWrite = new[] { new WriteValue {
-            NodeId = Signal, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(8)) } } }, timeout.Token).AsTask();
+        var pending = client.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue {
+            NodeId = Signal, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(8)) } }
+        }, timeout.Token).AsTask();
         try
         {
             await entered.Task.WaitAsync(timeout.Token);
@@ -431,8 +494,11 @@ public sealed class NodeMetadataUpdateTests
                 new(new UaVariant(UaBuiltInType.String, "New declaration"))), Is.EqualTo(UaStatusCodes.Good));
             release.TrySetResult(UaStatusCodes.Good);
             Assert.That((await pending).Results, Is.EqualTo(new[] { UaStatusCodes.BadInvalidState }));
-            var read = await client.ReadAsync(new() { NodesToRead = new[] { new ReadValueId {
-                NodeId = Signal, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+            var read = await client.ReadAsync(new()
+            {
+                NodesToRead = new[] { new ReadValueId {
+                NodeId = Signal, AttributeId = UaAttributeIds.Value } }
+            }, timeout.Token);
             Assert.That(read.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
             Assert.That(read.Results!.Single().Value!.Value.Value, Is.EqualTo("New declaration"));
             Assert.That(node.DataType, Is.EqualTo(UaNodeIds.String));
@@ -464,9 +530,22 @@ public sealed class NodeMetadataUpdateTests
         node.Read(UaAttributeIds.Value) };
 
     /// <summary>每个监控项沿用默认状态和值过滤，并保留足够队列检查连续更新。</summary>
-    private static MonitoredItemCreateRequest Monitor(uint attribute, uint handle) => new() { ItemToMonitor = new() {
-        NodeId = Signal, AttributeId = attribute }, MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() {
-        ClientHandle = handle, QueueSize = 4, SamplingInterval = 10, DiscardOldest = true } };
+    private static MonitoredItemCreateRequest Monitor(uint attribute, uint handle) => new()
+    {
+        ItemToMonitor = new()
+        {
+            NodeId = Signal,
+            AttributeId = attribute
+        },
+        MonitoringMode = MonitoringMode.Reporting,
+        RequestedParameters = new()
+        {
+            ClientHandle = handle,
+            QueueSize = 4,
+            SamplingInterval = 10,
+            DiscardOldest = true
+        }
+    };
 
     /// <summary>通过实例时钟触发真实服务采样，再从线上Publish响应提取各原监控句柄。</summary>
     private static async Task<Dictionary<uint, UaDataValue>> Publish(UaClient client, UaServer server, HandshakeClock clock,

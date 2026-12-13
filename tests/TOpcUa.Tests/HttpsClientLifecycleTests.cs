@@ -26,7 +26,9 @@ public sealed class HttpsClientLifecycleTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var first = true;
-        var probe = new HttpsSessionProbe(fixture) { Before = async (request, _) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Before = async (request, _) =>
         {
             if (request is GetEndpointsRequest && first)
             {
@@ -34,10 +36,17 @@ public sealed class HttpsClientLifecycleTests
                 entered.TrySetResult();
                 await release.Task.WaitAsync(fixture.Budget.Token);
             }
-        } };
+        }
+        };
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
-        await using var client = new UaHttpsClient(Endpoint, http, new() { Transport = new() {
-            MaximumPendingRequests = 2, OperationTimeout = deadline ? TimeSpan.FromMilliseconds(500) : TimeSpan.FromSeconds(10) } });
+        await using var client = new UaHttpsClient(Endpoint, http, new()
+        {
+            Transport = new()
+            {
+                MaximumPendingRequests = 2,
+                OperationTimeout = deadline ? TimeSpan.FromMilliseconds(500) : TimeSpan.FromSeconds(10)
+            }
+        });
         using var caller = new CancellationTokenSource();
         var opening = client.OpenSessionAsync(fixture.Budget.Token).AsTask();
         try
@@ -82,13 +91,16 @@ public sealed class HttpsClientLifecycleTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var probe = new HttpsSessionProbe(fixture) { Before = async (request, token) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Before = async (request, token) =>
         {
             if (request is not ReadRequest) return;
             entered.TrySetResult();
             try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
             catch (OperationCanceledException) { canceled.TrySetResult(); await release.Task.WaitAsync(fixture.Budget.Token); throw; }
-        } };
+        }
+        };
         using var handler = new HttpsBinaryHandler(probe.SendAsync);
         using var http = new HttpsTestClient(handler);
         await using var client = new UaHttpsClient(Endpoint, http);
@@ -127,13 +139,16 @@ public sealed class HttpsClientLifecycleTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var probe = new HttpsSessionProbe(fixture) { Before = async (request, token) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Before = async (request, token) =>
         {
             if (request is not ReadRequest || request.RequestHeader.AuditEntryId != "original") return;
             entered.TrySetResult();
             try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
             catch (OperationCanceledException) { canceled.TrySetResult(); await release.Task.WaitAsync(fixture.Budget.Token); throw; }
-        } };
+        }
+        };
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http);
         await client.OpenSessionAsync(fixture.Budget.Token);
@@ -172,7 +187,9 @@ public sealed class HttpsClientLifecycleTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var retired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var probe = new HttpsSessionProbe(fixture) { Before = async (request, token) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Before = async (request, token) =>
         {
             if (request is ReadRequest && request.RequestHeader.AuditEntryId == "blocked")
             {
@@ -180,8 +197,10 @@ public sealed class HttpsClientLifecycleTests
                 try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
                 catch (OperationCanceledException) { await release.Task.WaitAsync(fixture.Budget.Token); throw; }
             }
-        }, Rewrite = (request, response) => request is ReadRequest && request.RequestHeader.AuditEntryId == "invalid"
-            ? new ServiceFault { ResponseHeader = new() { RequestHandle = request.RequestHeader.RequestHandle, ServiceResult = status } } : response };
+        },
+            Rewrite = (request, response) => request is ReadRequest && request.RequestHeader.AuditEntryId == "invalid"
+            ? new ServiceFault { ResponseHeader = new() { RequestHandle = request.RequestHeader.RequestHandle, ServiceResult = status } } : response
+        };
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http);
         await client.OpenSessionAsync(fixture.Budget.Token);
@@ -223,12 +242,15 @@ public sealed class HttpsClientLifecycleTests
         await using var fixture = new HttpsServerFixture(new() { MaximumSessions = 1 });
         await fixture.StartAsync();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var probe = new HttpsSessionProbe(fixture) { Before = async (request, token) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Before = async (request, token) =>
         {
             if (request is not ActivateSessionRequest) return;
             entered.TrySetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, token);
-        } };
+        }
+        };
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http);
         using var cancellation = new CancellationTokenSource();
@@ -259,11 +281,14 @@ public sealed class HttpsClientLifecycleTests
         var failCleanup = true;
         await using var fixture = new HttpsServerFixture(new() { MaximumSessions = 1, UserNameValidator = (_, _) => accept });
         await fixture.StartAsync(new() { AllowAnonymous = false });
-        var probe = new HttpsSessionProbe(fixture) { Before = (request, _) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Before = (request, _) =>
         {
             if (request is CloseSessionRequest && failCleanup) throw new HttpRequestException(HttpRequestError.ConnectionError, "Injected cleanup failure.");
             return Task.CompletedTask;
-        } };
+        }
+        };
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http, new() { UserIdentity = new() { UserName = "operator", PasswordUtf8 = "secret"u8.ToArray() } });
         var rejected = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(fixture.Budget.Token));
@@ -308,13 +333,16 @@ public sealed class HttpsClientLifecycleTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var probe = new HttpsSessionProbe(fixture) { Before = async (request, token) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Before = async (request, token) =>
         {
             if (!(activation ? request is ActivateSessionRequest : request is GetEndpointsRequest)) return;
             entered.TrySetResult();
             try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
             catch (OperationCanceledException) { canceled.TrySetResult(); await release.Task.WaitAsync(fixture.Budget.Token); throw; }
-        } };
+        }
+        };
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http);
         var opening = client.OpenSessionAsync(fixture.Budget.Token).AsTask();
@@ -351,12 +379,15 @@ public sealed class HttpsClientLifecycleTests
         await using var fixture = new HttpsServerFixture(new() { MaximumSessions = 1 });
         await fixture.StartAsync();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var probe = new HttpsSessionProbe(fixture) { Before = async (request, token) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Before = async (request, token) =>
         {
             if (request is not CloseSessionRequest) return;
             entered.TrySetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, token);
-        } };
+        }
+        };
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http);
         await client.OpenSessionAsync(fixture.Budget.Token);
@@ -385,12 +416,15 @@ public sealed class HttpsClientLifecycleTests
         await using var fixture = new HttpsServerFixture();
         await fixture.StartAsync();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var probe = new HttpsSessionProbe(fixture) { Before = async (request, token) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Before = async (request, token) =>
         {
             if (request is not ReadRequest) return;
             entered.TrySetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, token);
-        } };
+        }
+        };
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http);
         await client.OpenSessionAsync(fixture.Budget.Token);

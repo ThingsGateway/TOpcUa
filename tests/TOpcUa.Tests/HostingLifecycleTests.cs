@@ -17,7 +17,8 @@ public sealed class HostingLifecycleTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var resource = new HostingProbe();
-        var owner = new UaHostedInstance<HostingProbe>("probe", resource, async (value, token) => {
+        var owner = new UaHostedInstance<HostingProbe>("probe", resource, async (value, token) =>
+        {
             Interlocked.Increment(ref value.Starts); value.Entered.TrySetResult(); await value.Resume.Task.WaitAsync(token);
         }, (value, token) => { Interlocked.Increment(ref value.Closes); return ValueTask.CompletedTask; }, 1000);
         try
@@ -40,7 +41,8 @@ public sealed class HostingLifecycleTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var resource = new HostingProbe();
-        var owner = new UaHostedInstance<HostingProbe>("probe", resource, async (value, token) => {
+        var owner = new UaHostedInstance<HostingProbe>("probe", resource, async (value, token) =>
+        {
             Interlocked.Increment(ref value.Starts); using var registration = token.Register(() => value.Cancelled.TrySetResult());
             value.Entered.TrySetResult(); await value.Resume.Task.WaitAsync(timeout.Token); token.ThrowIfCancellationRequested();
         }, (value, token) => { Interlocked.Increment(ref value.Closes); return ValueTask.CompletedTask; }, 1000);
@@ -65,7 +67,8 @@ public sealed class HostingLifecycleTests
     public async Task StopBeforeStartReleasesTheConstructedResourceWithoutCallingProtocols()
     {
         var resource = new HostingProbe();
-        await using var owner = new UaHostedInstance<HostingProbe>("probe", resource, (value, token) => {
+        await using var owner = new UaHostedInstance<HostingProbe>("probe", resource, (value, token) =>
+        {
             Interlocked.Increment(ref value.Starts); return ValueTask.CompletedTask;
         }, (value, token) => { Interlocked.Increment(ref value.Closes); return ValueTask.CompletedTask; }, 1000);
         await owner.StopAsync(CancellationToken.None);
@@ -78,7 +81,8 @@ public sealed class HostingLifecycleTests
     public async Task FailedStartupCleansUpAndPreservesTheOriginalResult()
     {
         var resource = new HostingProbe(); var failure = new InvalidOperationException("Startup failed.");
-        await using var owner = new UaHostedInstance<HostingProbe>("probe", resource, (value, token) => {
+        await using var owner = new UaHostedInstance<HostingProbe>("probe", resource, (value, token) =>
+        {
             Interlocked.Increment(ref value.Starts); return ValueTask.FromException(failure);
         }, null, 1000);
         var starting = owner.StartAsync(CancellationToken.None);
@@ -130,7 +134,8 @@ public sealed class HostingLifecycleTests
     public async Task PreCancelledStartupDoesNotInvokeTheProtocolAndStillReleases()
     {
         using var cancelled = new CancellationTokenSource(); cancelled.Cancel(); var resource = new HostingProbe();
-        await using var owner = new UaHostedInstance<HostingProbe>("probe", resource, (value, token) => {
+        await using var owner = new UaHostedInstance<HostingProbe>("probe", resource, (value, token) =>
+        {
             Interlocked.Increment(ref value.Starts); return ValueTask.CompletedTask;
         }, null, 1000);
         await Assert.ThrowsAsync<TaskCanceledException>(async () => await owner.StartAsync(cancelled.Token));

@@ -80,8 +80,12 @@ public sealed class ServerConfigurationTests
             configuration.ApplyChanges(timeout.Token);
             Assert.That(configuration.GetCertificates().Certificates.Single(), Is.EqualTo(fixture.ServerCertificate.RawData));
             Assert.That(server.CertificateValidator.ExportTrustList().IssuerCertificates, Is.EqualTo(new[] { fixture.Certificates.Issuer.RawData }));
-            configuration.TrustList.Update(new() { SpecifiedLists = (uint)(TrustListMasks.IssuerCertificates | TrustListMasks.IssuerCrls),
-                IssuerCertificates = new[] { fixture.Certificates.Issuer.RawData, issuer.RawData }, IssuerCrls = new[] { issuerCrl } }, timeout.Token);
+            configuration.TrustList.Update(new()
+            {
+                SpecifiedLists = (uint)(TrustListMasks.IssuerCertificates | TrustListMasks.IssuerCrls),
+                IssuerCertificates = new[] { fixture.Certificates.Issuer.RawData, issuer.RawData },
+                IssuerCrls = new[] { issuerCrl }
+            }, timeout.Token);
             Assert.That(configuration.UpdateCertificate(default, UaServerConfigurationIds.RsaSha256ApplicationCertificateType,
                 next.RawData, ignored, "PFX", pfx, timeout.Token), Is.True);
             Assert.That(server.CertificateValidator.ExportTrustList().IssuerCertificates, Has.Length.EqualTo(1));
@@ -89,12 +93,27 @@ public sealed class ServerConfigurationTests
             Assert.That(configuration.GetCertificates().Certificates.Single(), Is.EqualTo(next.RawData));
             Assert.That(server.CertificateValidator.ExportTrustList().IssuerCertificates, Is.EqualTo(new[] { fixture.Certificates.Issuer.RawData, issuer.RawData }));
             Assert.That(configuration.TrustList.Read().IssuerCrls, Is.EqualTo(new[] { issuerCrl }));
-            var validator = new UaCertificateValidator(new() { TrustedCertificates = new[] { fixture.Certificates.Root }, TimeProvider = fixture.Clock,
-                RevocationLists = new ReadOnlyMemory<byte>[] { CertificateFixture.CreateCrl(fixture.Certificates.Root), issuerCrl } });
-            await using var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock, Security = new() {
-                ApplicationCertificate = fixture.ClientCertificate, ApplicationCertificateChain = CertificateFixture.EncodeChain(fixture.ClientCertificate, fixture.Certificates.Issuer),
-                ServerCertificate = CertificateFixture.EncodeChain(next, issuer), ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
-                CertificateValidator = validator, SecurityMode = MessageSecurityMode.SignAndEncrypt, SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256 } };
+            var validator = new UaCertificateValidator(new()
+            {
+                TrustedCertificates = new[] { fixture.Certificates.Root },
+                TimeProvider = fixture.Clock,
+                RevocationLists = new ReadOnlyMemory<byte>[] { CertificateFixture.CreateCrl(fixture.Certificates.Root), issuerCrl }
+            });
+            await using var client = new UaClient
+            {
+                ApplicationUri = SecurityHandshakeFixture.ClientUri,
+                TimeProvider = fixture.Clock,
+                Security = new()
+                {
+                    ApplicationCertificate = fixture.ClientCertificate,
+                    ApplicationCertificateChain = CertificateFixture.EncodeChain(fixture.ClientCertificate, fixture.Certificates.Issuer),
+                    ServerCertificate = CertificateFixture.EncodeChain(next, issuer),
+                    ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
+                    CertificateValidator = validator,
+                    SecurityMode = MessageSecurityMode.SignAndEncrypt,
+                    SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256
+                }
+            };
             await Open(client, endpoint, timeout.Token);
             var read = await client.ReadAsync(new() { NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
             Assert.That(read.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
@@ -209,9 +228,17 @@ public sealed class ServerConfigurationTests
             : fixture.Certificates.CreateEllipticApplication(ecc.Curve, SecurityHandshakeFixture.ServerUri);
         using var clientCertificate = ecc == null ? new X509Certificate2(fixture.ClientCertificate)
             : fixture.Certificates.CreateEllipticApplication(ecc.Curve, SecurityHandshakeFixture.ClientUri);
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock) { Security = new() {
-            ApplicationCertificate = certificate, ApplicationCertificateChain = CertificateFixture.EncodeChain(certificate, fixture.Certificates.Issuer),
-            CertificateValidator = fixture.Validator, SecurityPolicyUri = policyUri, SecurityMode = MessageSecurityMode.SignAndEncrypt } };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock)
+        {
+            Security = new()
+            {
+                ApplicationCertificate = certificate,
+                ApplicationCertificateChain = CertificateFixture.EncodeChain(certificate, fixture.Certificates.Issuer),
+                CertificateValidator = fixture.Validator,
+                SecurityPolicyUri = policyUri,
+                SecurityMode = MessageSecurityMode.SignAndEncrypt
+            }
+        };
         var configuration = server.EnableServerConfiguration(); var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         var type = configuration.GetCertificates().CertificateTypeIds.Single(); var nonce = RandomNumberGenerator.GetBytes(32); var originalNonce = nonce.ToArray();
         var csr = configuration.CreateSigningRequest(default, type, regeneratePrivateKey: true, nonce: nonce, cancellationToken: timeout.Token);
@@ -223,10 +250,21 @@ public sealed class ServerConfigurationTests
         using var signed = request.Create(fixture.Certificates.Issuer.SubjectName, X509SignatureGenerator.CreateForRSA(issuerKey!, RSASignaturePadding.Pkcs1),
             CertificateFixture.Now.AddHours(-1), CertificateFixture.Now.AddHours(1), RandomNumberGenerator.GetBytes(16));
         Assert.That(configuration.UpdateCertificate(default, type, signed.RawData), Is.True); configuration.ApplyChanges();
-        await using var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock, Security = new() {
-            ApplicationCertificate = clientCertificate, ApplicationCertificateChain = CertificateFixture.EncodeChain(clientCertificate, fixture.Certificates.Issuer),
-            ServerCertificate = CertificateFixture.EncodeChain(signed, fixture.Certificates.Issuer), ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
-            CertificateValidator = fixture.Validator, SecurityPolicyUri = policyUri, SecurityMode = MessageSecurityMode.SignAndEncrypt } };
+        await using var client = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
+            Security = new()
+            {
+                ApplicationCertificate = clientCertificate,
+                ApplicationCertificateChain = CertificateFixture.EncodeChain(clientCertificate, fixture.Certificates.Issuer),
+                ServerCertificate = CertificateFixture.EncodeChain(signed, fixture.Certificates.Issuer),
+                ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
+                CertificateValidator = fixture.Validator,
+                SecurityPolicyUri = policyUri,
+                SecurityMode = MessageSecurityMode.SignAndEncrypt
+            }
+        };
         await Open(client, endpoint, timeout.Token);
         var read = await client.ReadAsync(new() { NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
         Assert.That(read.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
@@ -357,12 +395,22 @@ public sealed class ServerConfigurationTests
     /// <summary>新证书连接保留客户端独立身份及同一CA信任，管理身份由服务器另行明确授予。</summary>
     internal static UaClient Client(SecurityHandshakeFixture fixture, X509Certificate2? serverCertificate = null,
         MessageSecurityMode mode = MessageSecurityMode.SignAndEncrypt, string policy = UaSecurityPolicies.Basic256Sha256, string? name = "admin")
-        => new() { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock,
-            Security = serverCertificate == null ? fixture.ClientOptions(mode, policy) : new() {
-                SecurityMode = mode, SecurityPolicyUri = policy, ApplicationCertificate = fixture.ClientCertificate,
+        => new()
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
+            Security = serverCertificate == null ? fixture.ClientOptions(mode, policy) : new()
+            {
+                SecurityMode = mode,
+                SecurityPolicyUri = policy,
+                ApplicationCertificate = fixture.ClientCertificate,
                 ApplicationCertificateChain = CertificateFixture.EncodeChain(fixture.ClientCertificate, fixture.Certificates.Issuer),
-                ServerCertificate = CertificateFixture.EncodeChain(serverCertificate, fixture.Certificates.Issuer), ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
-                CertificateValidator = fixture.Validator }, UserIdentity = name == null ? null : new() { UserName = name, PasswordUtf8 = UaUserCredential.Utf8.GetBytes(UserManagementTests.InitialPassword) } };
+                ServerCertificate = CertificateFixture.EncodeChain(serverCertificate, fixture.Certificates.Issuer),
+                ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
+                CertificateValidator = fixture.Validator
+            },
+            UserIdentity = name == null ? null : new() { UserName = name, PasswordUtf8 = UaUserCredential.Utf8.GetBytes(UserManagementTests.InitialPassword) }
+        };
 
     /// <summary>激活后才进入管理方法，不能把TCP成功误记为权限正确。</summary>
     internal static async Task Open(UaClient client, string endpoint, CancellationToken token) { await client.ConnectAsync(endpoint, token); await client.OpenSessionAsync(token); }
@@ -371,12 +419,18 @@ public sealed class ServerConfigurationTests
     internal static IUaServiceTransport Local(UaServer server, Func<IUaServiceResponse, IUaServiceResponse>? transform = null)
         => new UaTypeDiscoveryTransport(async (request, token) =>
         {
-            IUaServiceResponse response = request switch {
+            IUaServiceResponse response = request switch
+            {
                 TranslateBrowsePathsToNodeIdsRequest paths => new TranslateBrowsePathsToNodeIdsResponse { ResponseHeader = new(), Results = paths.BrowsePaths!.Select(server.AddressSpace.Translate).ToArray() },
-                ReadRequest read => new ReadResponse { ResponseHeader = new(), Results = read.NodesToRead!.Select(item => server.AddressSpace.TryGetNode(item.NodeId, out var node)
-                    ? node!.Read(item.AttributeId) : new UaDataValue(default, UaStatusCodes.BadNodeIdUnknown)).ToArray() },
+                ReadRequest read => new ReadResponse
+                {
+                    ResponseHeader = new(),
+                    Results = read.NodesToRead!.Select(item => server.AddressSpace.TryGetNode(item.NodeId, out var node)
+                    ? node!.Read(item.AttributeId) : new UaDataValue(default, UaStatusCodes.BadNodeIdUnknown)).ToArray()
+                },
                 CallRequest call => new CallResponse { ResponseHeader = new(), Results = new[] { await server.AddressSpace.CallAsync(call.MethodsToCall![0], token) } },
-                _ => throw new InvalidOperationException("Unexpected server configuration request.") };
+                _ => throw new InvalidOperationException("Unexpected server configuration request.")
+            };
             return transform?.Invoke(response) ?? response;
         });
 }

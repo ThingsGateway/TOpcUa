@@ -67,11 +67,21 @@ internal static class SampleServerConfiguration
             throw new InvalidOperationException("The certificate changed before ApplyChanges.");
         await remote.ApplyChangesAsync(token);
         var security = client.Security!;
-        await using var successor = new UaClient { ApplicationUri = SampleSecurity.ClientApplicationUri, UserIdentity = administrator.ClientIdentity,
-            Security = new() { SecurityMode = security.SecurityMode, SecurityPolicyUri = security.SecurityPolicyUri,
-                ApplicationCertificate = security.ApplicationCertificate, ApplicationCertificateChain = security.ApplicationCertificateChain,
-                ServerCertificate = certificate.RawData, ServerApplicationUri = SampleSecurity.ServerApplicationUri,
-                CertificateValidator = new(new() { TrustedCertificates = new[] { certificate } }) } };
+        await using var successor = new UaClient
+        {
+            ApplicationUri = SampleSecurity.ClientApplicationUri,
+            UserIdentity = administrator.ClientIdentity,
+            Security = new()
+            {
+                SecurityMode = security.SecurityMode,
+                SecurityPolicyUri = security.SecurityPolicyUri,
+                ApplicationCertificate = security.ApplicationCertificate,
+                ApplicationCertificateChain = security.ApplicationCertificateChain,
+                ServerCertificate = certificate.RawData,
+                ServerApplicationUri = SampleSecurity.ServerApplicationUri,
+                CertificateValidator = new(new() { TrustedCertificates = new[] { certificate } })
+            }
+        };
         await Open(successor, endpoint, token);
         var read = await successor.ReadAsync(new() { NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } } }, token);
         if (read.Results?.Single().StatusCode != UaStatusCodes.Good || !configuration.GetCertificates().Certificates.Single().AsSpan().SequenceEqual(certificate.RawData))
@@ -89,10 +99,20 @@ internal static class SampleServerConfiguration
     private static async Task RejectUntrustedAsync(UaServer server, UaClient client, string endpoint, CancellationToken token)
     {
         var peerSecurity = client.Security!;
-        await using var rejected = new UaClient { ApplicationUri = SampleSecurity.ServerApplicationUri, Security = new() {
-            ApplicationCertificate = server.Security!.ApplicationCertificate, ApplicationCertificateChain = server.Security.ApplicationCertificateChain,
-            ServerCertificate = peerSecurity.ServerCertificate, ServerApplicationUri = SampleSecurity.ServerApplicationUri,
-            CertificateValidator = peerSecurity.CertificateValidator, SecurityMode = peerSecurity.SecurityMode, SecurityPolicyUri = peerSecurity.SecurityPolicyUri } };
+        await using var rejected = new UaClient
+        {
+            ApplicationUri = SampleSecurity.ServerApplicationUri,
+            Security = new()
+            {
+                ApplicationCertificate = server.Security!.ApplicationCertificate,
+                ApplicationCertificateChain = server.Security.ApplicationCertificateChain,
+                ServerCertificate = peerSecurity.ServerCertificate,
+                ServerApplicationUri = SampleSecurity.ServerApplicationUri,
+                CertificateValidator = peerSecurity.CertificateValidator,
+                SecurityMode = peerSecurity.SecurityMode,
+                SecurityPolicyUri = peerSecurity.SecurityPolicyUri
+            }
+        };
         try { await rejected.ConnectAsync(endpoint, token); throw new InvalidOperationException("An untrusted application certificate was accepted."); }
         catch (UaException error) when (error.StatusCode == UaStatusCodes.BadSecureChannelClosed) { }
     }

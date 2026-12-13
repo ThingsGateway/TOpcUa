@@ -58,12 +58,16 @@ public sealed class UaServerDiagnostics
         }
         nodes.Add(new UaNode(UaNodeIds.ServerDiagnosticsEnabledFlag, NodeClass.Variable, new(0, "EnabledFlag"), new("EnabledFlag"), UaNodeIds.Boolean,
             new UaDataValue(UaVariant.FromBoolean(true)), writable: true, typeDefinition: UaNodeIds.PropertyType,
-            options: new UaNodeOptions { ValueReader = () => new UaDataValue(UaVariant.FromBoolean(Enabled)),
-                ValueWriter = value => { Enabled = value.GetBoolean(); return UaStatusCodes.Good; }, RolePermissions = new[] {
+            options: new UaNodeOptions
+            {
+                ValueReader = () => new UaDataValue(UaVariant.FromBoolean(Enabled)),
+                ValueWriter = value => { Enabled = value.GetBoolean(); return UaStatusCodes.Good; },
+                RolePermissions = new[] {
                     new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleAnonymous, Permissions = PermissionType.Browse | PermissionType.Read },
                     new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleAuthenticatedUser, Permissions = PermissionType.Browse | PermissionType.Read },
                     new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleSecurityAdmin, Permissions = PermissionType.Browse | PermissionType.Read | PermissionType.Write },
-                    new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleConfigureAdmin, Permissions = PermissionType.Browse | PermissionType.Read | PermissionType.Write } } }));
+                    new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleConfigureAdmin, Permissions = PermissionType.Browse | PermissionType.Read | PermissionType.Write } }
+            }));
         references.Add(new(UaNodeIds.ServerDiagnostics, UaNodeIds.HasProperty, UaNodeIds.ServerDiagnosticsEnabledFlag));
         foreach (var type in new (UaNodeId Id, string Name)[] { (UaNodeIds.SessionsDiagnosticsSummaryType, "SessionsDiagnosticsSummaryType"),
             (UaNodeIds.SessionDiagnosticsObjectType, "SessionDiagnosticsObjectType") })
@@ -156,13 +160,21 @@ public sealed class UaServerDiagnostics
             lock (_gate)
             {
                 RequireEnabled();
-                return new ServerDiagnosticsSummaryDataType {
-                    ServerViewCount = views, CurrentSessionCount = _currentSessions, CumulatedSessionCount = _cumulatedSessions,
-                    SecurityRejectedSessionCount = _securityRejectedSessions, RejectedSessionCount = _rejectedSessions,
-                    SessionTimeoutCount = _timeouts, SessionAbortCount = _aborts,
-                    CurrentSubscriptionCount = subscriptions.Current, CumulatedSubscriptionCount = subscriptions.Cumulated,
+                return new ServerDiagnosticsSummaryDataType
+                {
+                    ServerViewCount = views,
+                    CurrentSessionCount = _currentSessions,
+                    CumulatedSessionCount = _cumulatedSessions,
+                    SecurityRejectedSessionCount = _securityRejectedSessions,
+                    RejectedSessionCount = _rejectedSessions,
+                    SessionTimeoutCount = _timeouts,
+                    SessionAbortCount = _aborts,
+                    CurrentSubscriptionCount = subscriptions.Current,
+                    CumulatedSubscriptionCount = subscriptions.Cumulated,
                     PublishingIntervalCount = subscriptions.Intervals,
-                    SecurityRejectedRequestsCount = _securityRejectedRequests, RejectedRequestsCount = _rejectedRequests };
+                    SecurityRejectedRequestsCount = _securityRejectedRequests,
+                    RejectedRequestsCount = _rejectedRequests
+                };
             }
         }
     }
@@ -339,9 +351,12 @@ public sealed class UaServerDiagnostics
         var nodes = new List<UaNode>(UaDiagnosticProjection.SubscriptionFieldCount + 1);
         var prefix = "Diagnostics/Subscription/" + subscription.Id.ToString(CultureInfo.InvariantCulture);
         var id = new UaNodeId(prefix, 1);
-        var options = new UaNodeOptions { VolatileDiagnostics = true,
+        var options = new UaNodeOptions
+        {
+            VolatileDiagnostics = true,
             ContextAccess = (context, _) => !Enabled ? UaStatusCodes.BadNotReadable : manager.CheckDiagnosticAccess(subscription, context),
-            ContextValueReader = (context, name) => ReadSubscription(manager, subscription, context, name == rootName ? null : name) };
+            ContextValueReader = (context, name) => ReadSubscription(manager, subscription, context, name == rootName ? null : name)
+        };
         nodes.Add(new UaNode(id, NodeClass.Variable, new(0, rootName), new(rootName), UaNodeIds.SubscriptionDiagnosticsDataType,
             typeDefinition: UaNodeIds.SubscriptionDiagnosticsType, options: options));
         foreach (var field in UaConditionDeclarations.Fields)
@@ -382,10 +397,13 @@ public sealed class UaServerDiagnostics
     {
         nodes.Add(new UaNode(id, NodeClass.Variable, new(0, "SubscriptionDiagnosticsArray"), new("SubscriptionDiagnosticsArray"),
             UaNodeIds.SubscriptionDiagnosticsDataType, valueRank: UaValueRanks.OneDimension, typeDefinition: UaNodeIds.SubscriptionDiagnosticsArrayType,
-            options: new UaNodeOptions { VolatileDiagnostics = session.HasValue,
+            options: new UaNodeOptions
+            {
+                VolatileDiagnostics = session.HasValue,
                 ContextAccess = (context, permission) => permission == PermissionType.Read && !Enabled ? UaStatusCodes.BadNotReadable
                     : session.HasValue ? context.CheckDiagnostics(session.Value, false) : UaStatusCodes.Good,
-                ContextValueReader = (context, _) => ReadSubscriptions(context, session) }));
+                ContextValueReader = (context, _) => ReadSubscriptions(context, session)
+            }));
         references.Add(new(parent, UaNodeIds.HasComponent, id));
     }
 
@@ -421,10 +439,12 @@ public sealed class UaServerDiagnostics
             lock (_gate)
             {
                 RequireEnabled();
-                return new(UaVariant.FromUInt32(name switch {
+                return new(UaVariant.FromUInt32(name switch
+                {
                     nameof(ServerDiagnosticsSummaryDataType.CurrentSubscriptionCount) => subscriptions.Current,
                     nameof(ServerDiagnosticsSummaryDataType.CumulatedSubscriptionCount) => subscriptions.Cumulated,
-                    _ => subscriptions.Intervals }));
+                    _ => subscriptions.Intervals
+                }));
             }
         }
         if (name == nameof(ServerDiagnosticsSummaryDataType.ServerViewCount))
@@ -439,7 +459,8 @@ public sealed class UaServerDiagnostics
         lock (_gate)
         {
             RequireEnabled();
-            return new(UaVariant.FromUInt32(name switch {
+            return new(UaVariant.FromUInt32(name switch
+            {
                 nameof(ServerDiagnosticsSummaryDataType.CurrentSessionCount) => _currentSessions,
                 nameof(ServerDiagnosticsSummaryDataType.CumulatedSessionCount) => _cumulatedSessions,
                 nameof(ServerDiagnosticsSummaryDataType.SecurityRejectedSessionCount) => _securityRejectedSessions,
@@ -448,7 +469,8 @@ public sealed class UaServerDiagnostics
                 nameof(ServerDiagnosticsSummaryDataType.SessionAbortCount) => _aborts,
                 nameof(ServerDiagnosticsSummaryDataType.SecurityRejectedRequestsCount) => _securityRejectedRequests,
                 nameof(ServerDiagnosticsSummaryDataType.RejectedRequestsCount) => _rejectedRequests,
-                _ => throw new UaException(UaStatusCodes.BadAttributeIdInvalid, "Unknown diagnostic field.") }));
+                _ => throw new UaException(UaStatusCodes.BadAttributeIdInvalid, "Unknown diagnostic field.")
+            }));
         }
     }
     /// <summary>禁用的静态诊断变量保留其标准身份，但不继续提供采集值。</summary>
@@ -465,9 +487,12 @@ public sealed class UaServerDiagnostics
         nodes.Add(new UaNode(id, NodeClass.Variable, new(0, name), new(name),
             security ? UaNodeIds.SessionSecurityDiagnosticsDataType : UaNodeIds.SessionDiagnosticsDataType,
             valueRank: UaValueRanks.OneDimension, typeDefinition: security ? UaNodeIds.SessionSecurityDiagnosticsArrayType : UaNodeIds.SessionDiagnosticsArrayType,
-            options: new UaNodeOptions { ContextValueReader = (context, _) => ReadSessions(context, security),
+            options: new UaNodeOptions
+            {
+                ContextValueReader = (context, _) => ReadSessions(context, security),
                 ContextAccess = (context, permission) => permission == PermissionType.Read && !Enabled ? UaStatusCodes.BadNotReadable : UaStatusCodes.Good,
-                AccessRestrictions = security ? AccessRestrictionType.EncryptionRequired : null }));
+                AccessRestrictions = security ? AccessRestrictionType.EncryptionRequired : null
+            }));
         references.Add(new(UaNodeIds.SessionsDiagnosticsSummary, UaNodeIds.HasComponent, id));
     }
 
@@ -498,8 +523,11 @@ public sealed class UaServerDiagnostics
     private void PrepareSession(UaSessionDiagnostics session, List<UaNode> nodes, List<UaModelReference> references)
     {
         var root = new UaNode(session.SessionId, NodeClass.Object, new(1, session.SessionId.ToString()), new("SessionDiagnostics"),
-            typeDefinition: UaNodeIds.SessionDiagnosticsObjectType, options: new UaNodeOptions {
-                VolatileDiagnostics = true, ContextAccess = (context, _) => !Enabled ? UaStatusCodes.BadNotReadable : context.CheckDiagnostics(session.Token, false) });
+            typeDefinition: UaNodeIds.SessionDiagnosticsObjectType, options: new UaNodeOptions
+            {
+                VolatileDiagnostics = true,
+                ContextAccess = (context, _) => !Enabled ? UaStatusCodes.BadNotReadable : context.CheckDiagnostics(session.Token, false)
+            });
         nodes.Add(root); references.Add(new(UaNodeIds.SessionsDiagnosticsSummary, UaNodeIds.HasComponent, root.NodeId));
         AddSubscriptionArray(nodes, references, new UaNodeId(session.NodePrefix + "/SubscriptionDiagnosticsArray", 1), root.NodeId, session.Token);
         foreach (var security in new[] { false, true })
@@ -507,9 +535,13 @@ public sealed class UaServerDiagnostics
             var name = security ? "SessionSecurityDiagnostics" : "SessionDiagnostics";
             var id = new UaNodeId(session.NodePrefix + "/" + name, 1);
             var type = security ? UaNodeIds.SessionSecurityDiagnosticsType : UaNodeIds.SessionDiagnosticsVariableType;
-            var metadata = new UaNodeOptions { VolatileDiagnostics = true, ContextAccess = (context, _) => !Enabled ? UaStatusCodes.BadNotReadable : context.CheckDiagnostics(session.Token, security),
+            var metadata = new UaNodeOptions
+            {
+                VolatileDiagnostics = true,
+                ContextAccess = (context, _) => !Enabled ? UaStatusCodes.BadNotReadable : context.CheckDiagnostics(session.Token, security),
                 AccessRestrictions = security ? AccessRestrictionType.EncryptionRequired : null,
-                ValueReader = () => ReadSessionValue(session, security, null) };
+                ValueReader = () => ReadSessionValue(session, security, null)
+            };
             nodes.Add(new UaNode(id, NodeClass.Variable, new(0, name), new(name),
                 security ? UaNodeIds.SessionSecurityDiagnosticsDataType : UaNodeIds.SessionDiagnosticsDataType, typeDefinition: type, options: metadata));
             references.Add(new(root.NodeId, UaNodeIds.HasComponent, id));

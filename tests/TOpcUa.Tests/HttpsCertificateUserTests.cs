@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net.Http;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
@@ -78,8 +77,11 @@ public sealed class HttpsCertificateUserTests
         Assert.That(fixture.UserCalls, Is.EqualTo(3)); Assert.That(proofCount, Is.EqualTo(3));
         Assert.That(probe.Requests.OfType<CreateSessionRequest>().Single().ClientCertificate, Is.Null.Or.Empty);
         Assert.That(probe.Requests.OfType<ActivateSessionRequest>().All(item => item.ClientSignature.Signature is not { Length: > 0 }), Is.True);
-        Assert.That((await client.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = HttpsServerFixture.ValueId,
-            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(83)) } } }, fixture.Server.Budget.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Assert.That((await client.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = HttpsServerFixture.ValueId,
+            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(83)) } }
+        }, fixture.Server.Budget.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(HttpsClientTests.Value(await captured.ReadAsync(HttpsServerFixture.ReadValue(), fixture.Server.Budget.Token)), Is.EqualTo(83));
         await client.CloseSessionAsync(fixture.Server.Budget.Token);
         Assert.That((await Assert.ThrowsAsync<UaException>(async () => await captured.ReadAsync(HttpsServerFixture.ReadValue(), fixture.Server.Budget.Token)))!.StatusCode,
@@ -122,9 +124,13 @@ public sealed class HttpsCertificateUserTests
         var original = client.AuthenticationToken;
         probe.Before = null;
         var data = Proof(fixture, clientNonce!, serverNonce!);
-        var request = new ActivateSessionRequest { UserIdentityToken = UaMessageEncoding.EncodeExtension(new X509IdentityToken
-            { PolicyId = "certificate", CertificateData = fixture.User.RawData }), UserTokenSignature = Sign(fixture.User,
-                CertificateFixture.EncodeChain(fixture.Pki.ServerCertificate, fixture.Pki.Certificates.Issuer).Concat(serverNonce!).ToArray(), policy) };
+        var request = new ActivateSessionRequest
+        {
+            UserIdentityToken = UaMessageEncoding.EncodeExtension(new X509IdentityToken
+            { PolicyId = "certificate", CertificateData = fixture.User.RawData }),
+            UserTokenSignature = Sign(fixture.User,
+                CertificateFixture.EncodeChain(fixture.Pki.ServerCertificate, fixture.Pki.Certificates.Issuer).Concat(serverNonce!).ToArray(), policy)
+        };
         var wrong = await Assert.ThrowsAsync<UaException>(async () => await client.ActivateSessionAsync(request, fixture.Server.Budget.Token));
         Assert.That(wrong!.StatusCode, Is.EqualTo(UaStatusCodes.BadUserSignatureInvalid)); Assert.That(fixture.UserCalls, Is.EqualTo(1));
         request.UserTokenSignature = Sign(fixture.User, data, policy);
@@ -166,7 +172,9 @@ public sealed class HttpsCertificateUserTests
     {
         await using var fixture = new HttpsCertificateUserFixture(UaSecurityPolicies.RSA_DH_AesGcm);
         await fixture.StartAsync();
-        var probe = new HttpsSessionProbe(fixture.Server) { Rewrite = (_, response) =>
+        var probe = new HttpsSessionProbe(fixture.Server)
+        {
+            Rewrite = (_, response) =>
         {
             if (response is not GetEndpointsResponse discovery) return response;
             var endpoint = discovery.Endpoints!.Single();
@@ -176,7 +184,8 @@ public sealed class HttpsCertificateUserTests
             if (invalid == "server-uri") endpoint.Server.ApplicationUri = SecurityHandshakeFixture.ClientUri;
             if (invalid == "mode") endpoint.SecurityMode = MessageSecurityMode.SignAndEncrypt;
             return new GetEndpointsResponse { ResponseHeader = discovery.ResponseHeader, Endpoints = discovery.Endpoints };
-        } };
+        }
+        };
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(HttpsCertificateUserFixture.Endpoint, http, fixture.Options());
         var rejected = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(fixture.Server.Budget.Token));
@@ -200,8 +209,11 @@ public sealed class HttpsCertificateUserTests
     internal static SignatureData Sign(X509Certificate2 certificate, byte[] data, string policy)
     {
         using var rsa = certificate.GetRSAPrivateKey();
-        if (rsa != null) return new() { Algorithm = UaSecurityPolicy.Resolve(policy).SignatureUri,
-            Signature = rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1) };
+        if (rsa != null) return new()
+        {
+            Algorithm = UaSecurityPolicy.Resolve(policy).SignatureUri,
+            Signature = rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+        };
         using var ecc = certificate.GetECDsaPrivateKey();
         return new() { Signature = ecc!.SignData(data, HashAlgorithmName.SHA384, DSASignatureFormat.IeeeP1363FixedFieldConcatenation) };
     }

@@ -36,11 +36,15 @@ public sealed partial class UaRoleClient
             RequireGood(response.Results[position].StatusCode);
             if (response.Results[position].Value is not { } value) throw InvalidResponse(); values[indices[position]] = value;
         }
-        var configuration = new UaRoleConfiguration {
-            Identities = Structures<IdentityMappingRuleType>(values[0]), ApplicationsExclude = identities[1].IsNull || Boolean(values[1]),
-            Applications = identities[2].IsNull ? Array.Empty<string>() : Strings(values[2]), EndpointsExclude = identities[3].IsNull || Boolean(values[3]),
+        var configuration = new UaRoleConfiguration
+        {
+            Identities = Structures<IdentityMappingRuleType>(values[0]),
+            ApplicationsExclude = identities[1].IsNull || Boolean(values[1]),
+            Applications = identities[2].IsNull ? Array.Empty<string>() : Strings(values[2]),
+            EndpointsExclude = identities[3].IsNull || Boolean(values[3]),
             Endpoints = identities[4].IsNull ? Array.Empty<EndpointType>() : Structures<EndpointType>(values[4]),
-            CustomConfiguration = !identities[5].IsNull && Boolean(values[5]) };
+            CustomConfiguration = !identities[5].IsNull && Boolean(values[5])
+        };
         try { return new UaRoleSnapshot(configuration, new UaRoleOptions()).Copy(); }
         catch (UaException exception) { throw new UaException(UaStatusCodes.BadDecodingError, "The role configuration response is invalid.", exception); }
     }
@@ -72,8 +76,14 @@ public sealed partial class UaRoleClient
     {
         if (roleId.IsNull) throw new ArgumentException("A role identifier is required.", nameof(roleId)); token.ThrowIfCancellationRequested();
         var fields = UaRoleDeclarations.Fields; var paths = new BrowsePath[fields.Length];
-        for (var index = 0; index < paths.Length; index++) paths[index] = new() { StartingNode = roleId, RelativePath = new() {
-            Elements = new[] { new RelativePathElement { ReferenceTypeId = UaNodeIds.HasProperty, IncludeSubtypes = false, TargetName = new(0, fields[index].Name) } } } };
+        for (var index = 0; index < paths.Length; index++) paths[index] = new()
+        {
+            StartingNode = roleId,
+            RelativePath = new()
+            {
+                Elements = new[] { new RelativePathElement { ReferenceTypeId = UaNodeIds.HasProperty, IncludeSubtypes = false, TargetName = new(0, fields[index].Name) } }
+            }
+        };
         var response = await _transport.TranslateBrowsePathsToNodeIdsAsync(new() { BrowsePaths = paths }, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (response.ResponseHeader == null) throw InvalidResponse(); RequireGood(response.ResponseHeader.ServiceResult);
@@ -98,8 +108,11 @@ public sealed partial class UaRoleClient
         var ids = await ResolveFieldsAsync(id, token).ConfigureAwait(false); var position = -1;
         for (var index = 0; index < UaRoleDeclarations.Fields.Length; index++) if (UaRoleDeclarations.Fields[index].Name == field) { position = index; break; }
         if (position < 0 || ids[position].IsNull) throw new UaException(UaStatusCodes.BadNotSupported, "The server does not expose the requested role flag.");
-        var response = await _transport.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = ids[position], AttributeId = UaAttributeIds.Value,
-            Value = new(UaVariant.FromBoolean(value)) } } }, token).ConfigureAwait(false);
+        var response = await _transport.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = ids[position], AttributeId = UaAttributeIds.Value,
+            Value = new(UaVariant.FromBoolean(value)) } }
+        }, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (response.ResponseHeader == null) throw InvalidResponse(); RequireGood(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } results) throw InvalidResponse(); RequireGood(results[0]);

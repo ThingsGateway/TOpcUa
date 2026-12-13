@@ -34,8 +34,12 @@ public sealed class ConditionFilteredRetainTests
         var condition = Alarm();
         Assert.That(_server.AddressSpace.TryGetNode(UaNodeIds.ConditionTypeSupportsFilteredRetain, out var capability), Is.True);
         Assert.That(capability!.Read(UaAttributeIds.Value).Value!.Value.GetBoolean(), Is.True);
-        Assert.That(_server.AddressSpace.Browse(new BrowseDescription { NodeId = condition.NodeId, BrowseDirection = BrowseDirection.Forward,
-            ResultMask = UaBrowseResultMasks.All }).Select(value => value.BrowseName.Name), Does.Not.Contain("SupportsFilteredRetain"));
+        Assert.That(_server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = condition.NodeId,
+            BrowseDirection = BrowseDirection.Forward,
+            ResultMask = UaBrowseResultMasks.All
+        }).Select(value => value.BrowseName.Name), Does.Not.Contain("SupportsFilteredRetain"));
     }
 
     /// <summary>离开范围的最后一条保留原EventId，后继范围外状态不重复清除；其他客户端及共享快照始终使用真实Retain。</summary>
@@ -104,7 +108,8 @@ public sealed class ConditionFilteredRetainTests
         var oldBranch = (UaNodeId)history.Read(UaEvent.FieldKey(new[] { new UaQualifiedName(0, "BranchId") }, UaAttributeIds.Value)).Value!;
         condition.Execute(UaNodeIds.AcknowledgeableConditionTypeAcknowledge, new UaMethodContext
         {
-            ObjectId = condition.NodeId, MethodId = UaNodeIds.AcknowledgeableConditionTypeAcknowledge,
+            ObjectId = condition.NodeId,
+            MethodId = UaNodeIds.AcknowledgeableConditionTypeAcknowledge,
             InputArguments = new[] { new UaVariant(UaBuiltInType.ByteString, first.EventId.ToArray()), new UaVariant(UaBuiltInType.LocalizedText, default(UaLocalizedText)) }
         });
         var acknowledged = _server.Conditions.RetainedEvents().Single(value => (UaNodeId)value.Read(UaEvent.FieldKey(new[] { new UaQualifiedName(0, "BranchId") }, UaAttributeIds.Value)).Value! == oldBranch);
@@ -116,7 +121,8 @@ public sealed class ConditionFilteredRetainTests
         Assert.That(condition.Current.Acked, Is.False);
         condition.Execute(UaNodeIds.AcknowledgeableConditionTypeAcknowledge, new UaMethodContext
         {
-            ObjectId = condition.NodeId, MethodId = UaNodeIds.AcknowledgeableConditionTypeAcknowledge,
+            ObjectId = condition.NodeId,
+            MethodId = UaNodeIds.AcknowledgeableConditionTypeAcknowledge,
             InputArguments = new[] { new UaVariant(UaBuiltInType.ByteString, condition.Current.EventId.ToArray()), new UaVariant(UaBuiltInType.LocalizedText, default(UaLocalizedText)) }
         });
         Assert.That(state.Enqueue(condition.Current.Event), Is.True);
@@ -198,7 +204,7 @@ public sealed class ConditionFilteredRetainTests
 
     /// <summary>所有实例使用真实目录和独立业务身份，开关只影响过滤保留而不改变服务器激活和确认合同。</summary>
     private UaCondition Alarm(bool enabled = true, bool confirm = false) => _server.Conditions.Create(new UaConditionOptions
-        { NodeId = new("filtered-alarm", 1), Name = "filtered-alarm", SupportsFilteredRetain = enabled, RequiresConfirmation = confirm });
+    { NodeId = new("filtered-alarm", 1), Name = "filtered-alarm", SupportsFilteredRetain = enabled, RequiresConfirmation = confirm });
 
     /// <summary>事件项使用正式where和选择计划，正文取自实际条件报告。</summary>
     private UaEventMonitoredItemState State(EventFilter filter)
@@ -213,7 +219,9 @@ public sealed class ConditionFilteredRetainTests
     {
         var result = UaConditionCache.CreateFilter();
         var path = acknowledgement ? new[] { new UaQualifiedName(0, "AckedState"), new UaQualifiedName(0, "Id") } : new[] { new UaQualifiedName(0, "Severity") };
-        result.WhereClause = new ContentFilter { Elements = new[] { new ContentFilterElement
+        result.WhereClause = new ContentFilter
+        {
+            Elements = new[] { new ContentFilterElement
         {
             FilterOperator = acknowledgement ? FilterOperator.Equals : FilterOperator.GreaterThanOrEqual,
             FilterOperands = new[]
@@ -222,13 +230,14 @@ public sealed class ConditionFilteredRetainTests
                     AttributeId = UaAttributeIds.Value, BrowsePath = path }),
                 UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = acknowledgement ? UaVariant.FromBoolean(false) : UaVariant.FromUInt16(minimum) })
             }
-        } } };
+        } }
+        };
         return result;
     }
 
     /// <summary>固定足够保存本例完整事件序列的普通环，刷新预算仍独立核对。</summary>
     private static MonitoringParameters Parameters(EventFilter filter) => new()
-        { QueueSize = 16, DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) };
+    { QueueSize = 16, DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) };
 
     /// <summary>直接消费实际投影，不在夹具中伪造Retain或事件身份。</summary>
     private static EventFieldList[] Drain(UaEventMonitoredItemState state)

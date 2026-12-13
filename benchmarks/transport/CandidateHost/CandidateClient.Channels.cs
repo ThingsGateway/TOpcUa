@@ -2,8 +2,8 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-using TOpcUa.Protocol;
 using TOpcUa.Https;
+using TOpcUa.Protocol;
 
 namespace TOpcUa.TransportBenchmarks;
 
@@ -128,12 +128,15 @@ internal sealed partial class CandidateClient
     /// <summary>控制消息也通过产品 Call 服务，不能绕过通道发送进程内信号。</summary>
     private async ValueTask ChannelBarrierAsync(int operation, int iteration, CancellationToken cancellationToken)
     {
-        var response = await _client.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest
+        var response = await _client.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest
         {
             ObjectId = _calculator,
             MethodId = new UaNodeId(FanoutContract.OwnedName(ChannelBarrier.MethodName, _clientIndex), _calculator.NamespaceIndex),
             InputArguments = new[] { UaVariant.FromInt32(operation), UaVariant.FromInt32(iteration) }
-        } } }, cancellationToken);
+        } }
+        }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 })
             throw new InvalidOperationException("The channel barrier response is incomplete.");

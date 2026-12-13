@@ -79,8 +79,13 @@ public sealed class ProgramLifecycleTests
     public async Task AutomaticDeletionWaitsForARealTerminalTransitionAndReleasesTheWholeTree()
     {
         await using var server = new UaServer();
-        var program = server.Programs.Create(new UaProgramOptions { NodeId = new("auto-program", 1), Name = "Auto", AutoDelete = true,
-            InitialState = UaNodeIds.ProgramStateMachineTypeHalted });
+        var program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("auto-program", 1),
+            Name = "Auto",
+            AutoDelete = true,
+            InitialState = UaNodeIds.ProgramStateMachineTypeHalted
+        });
         Assert.That(server.Programs.Count, Is.EqualTo(1));
         Assert.That((await ProgramTestModel.Call(server, program, UaNodeIds.ProgramStateMachineTypeReset)).StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var result = await ProgramTestModel.Call(server, program, UaNodeIds.ProgramStateMachineTypeHalt);
@@ -98,8 +103,13 @@ public sealed class ProgramLifecycleTests
         await using var server = new UaServer();
         var type = ProgramTestModel.Define(server, array: true);
         var body = new uint[] { 4, 9 }; var dimensions = new int[] { 2 };
-        var program = server.Programs.Create(new UaProgramOptions { NodeId = new("array-program", 1), Name = "Array", TypeDefinition = type,
-            TransitionHandler = _ => new() { FinalResults = new[] { new UaVariant(UaBuiltInType.UInt32, body, true, dimensions) } } });
+        var program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("array-program", 1),
+            Name = "Array",
+            TypeDefinition = type,
+            TransitionHandler = _ => new() { FinalResults = new[] { new UaVariant(UaBuiltInType.UInt32, body, true, dimensions) } }
+        });
         Assert.That((await ProgramTestModel.Call(server, program, UaNodeIds.ProgramStateMachineTypeHalt)).StatusCode, Is.EqualTo(UaStatusCodes.Good));
         body[0] = 99; dimensions[0] = 3;
         var first = program.GetFinalResults().Single();
@@ -132,8 +142,11 @@ public sealed class ProgramLifecycleTests
         await using var server = new UaServer();
         var invalid = new UaProgramOptions { NodeId = new("invalid-initial", 1), Name = "Invalid", InitialState = UaNodeIds.ProgramStateMachineTypeRunning };
         ProgramTestModel.Reject(() => server.Programs.Create(invalid), UaStatusCodes.BadInvalidState);
-        Assert.Throws<ArgumentException>(() => server.Programs.Create(invalid with { InitialState = UaNodeIds.ProgramStateMachineTypeReady,
-            ControlMethods = new[] { UaNodeIds.ProgramStateMachineTypeStart, UaNodeIds.ProgramStateMachineTypeStart } }));
+        Assert.Throws<ArgumentException>(() => server.Programs.Create(invalid with
+        {
+            InitialState = UaNodeIds.ProgramStateMachineTypeReady,
+            ControlMethods = new[] { UaNodeIds.ProgramStateMachineTypeStart, UaNodeIds.ProgramStateMachineTypeStart }
+        }));
         Assert.That(server.AddressSpace.TryGetNode(invalid.NodeId, out _), Is.False);
         Assert.That(server.Programs.Count, Is.Zero);
         var created = server.Programs.Create(invalid with { InitialState = UaNodeIds.ProgramStateMachineTypeReady });

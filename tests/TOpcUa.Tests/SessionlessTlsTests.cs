@@ -37,21 +37,40 @@ public sealed class SessionlessTlsTests
             }
         });
         using var http = fixture.CreateClient(mapping: mapping);
-        await using var client = new UaHttpsTransport(fixture.Endpoint, http, new() { MessageEncoding = encoding, ServiceMapping = mapping,
-            JsonContext = fixture.Server.AddressSpace.TextEncodingContext, AuthenticationToken = new(AccessToken) });
-        var read = new ReadRequest { NodesToRead = new[] { new ReadValueId { NodeId = HttpsTouchSocketClientFixture.ValueId,
-            AttributeId = UaAttributeIds.Value } } };
+        await using var client = new UaHttpsTransport(fixture.Endpoint, http, new()
+        {
+            MessageEncoding = encoding,
+            ServiceMapping = mapping,
+            JsonContext = fixture.Server.AddressSpace.TextEncodingContext,
+            AuthenticationToken = new(AccessToken)
+        });
+        var read = new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId { NodeId = HttpsTouchSocketClientFixture.ValueId,
+            AttributeId = UaAttributeIds.Value } }
+        };
         Assert.That(HttpsClientTests.Value(await client.ReadAsync(read, budget.Token)), Is.EqualTo(19));
-        var changed = await client.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = HttpsTouchSocketClientFixture.ValueId,
-            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(81)) } } }, budget.Token);
+        var changed = await client.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = HttpsTouchSocketClientFixture.ValueId,
+            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(81)) } }
+        }, budget.Token);
         Assert.That(changed.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(HttpsClientTests.Value(await client.ReadAsync(read, budget.Token)), Is.EqualTo(81));
         Assert.That(validations, Is.EqualTo(3));
         Assert.That(read.RequestHeader?.AuthenticationToken.IsNull ?? true, Is.True);
-        await using var denied = new UaHttpsTransport(fixture.Endpoint, http, new() { MessageEncoding = encoding, ServiceMapping = mapping,
-            JsonContext = fixture.Server.AddressSpace.TextEncodingContext, AuthenticationToken = new("rejected-token") });
-        var error = await Assert.ThrowsAsync<UaException>(async () => await denied.WriteAsync(new() { NodesToWrite = new[] { new WriteValue
-            { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(999)) } } }, budget.Token));
+        await using var denied = new UaHttpsTransport(fixture.Endpoint, http, new()
+        {
+            MessageEncoding = encoding,
+            ServiceMapping = mapping,
+            JsonContext = fixture.Server.AddressSpace.TextEncodingContext,
+            AuthenticationToken = new("rejected-token")
+        });
+        var error = await Assert.ThrowsAsync<UaException>(async () => await denied.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue
+            { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(999)) } }
+        }, budget.Token));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadIdentityTokenRejected));
         Assert.That(HttpsClientTests.Value(await client.ReadAsync(read, budget.Token)), Is.EqualTo(81));
         Assert.That(fixture.Posts, Is.EqualTo(5));
@@ -64,14 +83,20 @@ public sealed class SessionlessTlsTests
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         UaAuthenticatedUser? observed = null;
-        await using var fixture = new HttpsTouchSocketClientFixture(server: new() { Authorization = new()
+        await using var fixture = new HttpsTouchSocketClientFixture(server: new()
         {
-            ResolveRoles = user => { observed = user; return Array.Empty<UaNodeId>(); }
-        } });
+            Authorization = new()
+            {
+                ResolveRoles = user => { observed = user; return Array.Empty<UaNodeId>(); }
+            }
+        });
         var securedValue = new UaNodeId("UpstreamIdentityValue", 1);
         fixture.Server.AddressSpace.AddNode(new(securedValue, NodeClass.Variable, new(1, "UpstreamValue"), default, UaNodeIds.Int32,
-            new(UaVariant.FromInt32(19)), options: new() { RolePermissions = new[] { new RolePermissionType
-                { RoleId = UaNodeIds.WellKnownRoleAuthenticatedUser, Permissions = PermissionType.Read } } }));
+            new(UaVariant.FromInt32(19)), options: new()
+            {
+                RolePermissions = new[] { new RolePermissionType
+                { RoleId = UaNodeIds.WellKnownRoleAuthenticatedUser, Permissions = PermissionType.Read } }
+            }));
         var validations = 0;
         await fixture.StartAsync(UaServiceMessageEncoding.Json, budget.Token, mapping: UaHttpServiceMapping.WebApi,
             allowAnonymous: false, sessionless: new() { AllowAnonymous = true }, identityProvider: (session, context, token) =>
@@ -87,10 +112,17 @@ public sealed class SessionlessTlsTests
         if (bearer) headers.Add("Authorization", new AuthenticationHeaderValue("Bearer", AccessToken).ToString());
         using var http = fixture.CreateClient(mapping: UaHttpServiceMapping.WebApi, requestHeaders: headers);
         headers["Authorization"] = "Bearer changed-after-pool-creation";
-        await using var client = new UaHttpsTransport(fixture.Endpoint, http, new() { MessageEncoding = UaServiceMessageEncoding.Json,
-            ServiceMapping = UaHttpServiceMapping.WebApi, JsonContext = fixture.Server.AddressSpace.TextEncodingContext });
-        var request = new ReadRequest { NodesToRead = new[] { new ReadValueId { NodeId = securedValue,
-            AttributeId = UaAttributeIds.Value } } };
+        await using var client = new UaHttpsTransport(fixture.Endpoint, http, new()
+        {
+            MessageEncoding = UaServiceMessageEncoding.Json,
+            ServiceMapping = UaHttpServiceMapping.WebApi,
+            JsonContext = fixture.Server.AddressSpace.TextEncodingContext
+        });
+        var request = new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId { NodeId = securedValue,
+            AttributeId = UaAttributeIds.Value } }
+        };
         if (bearer)
         {
             Assert.That(HttpsClientTests.Value(await client.ReadAsync(request, budget.Token)), Is.EqualTo(19));
@@ -151,9 +183,16 @@ public sealed class SessionlessTlsTests
             Assert.That(await wire.Stream.ReadAsync(new byte[1], budget.Token), Is.Zero);
         }
         using var http = fixture.CreateClient(mapping: UaHttpServiceMapping.WebApi);
-        await using var client = new UaHttpsTransport(fixture.Endpoint, http, new() { MessageEncoding = UaServiceMessageEncoding.Json,
-            ServiceMapping = UaHttpServiceMapping.WebApi, JsonContext = fixture.Server.AddressSpace.TextEncodingContext });
-        Assert.That(HttpsClientTests.Value(await client.ReadAsync(new() { NodesToRead = new[] { new ReadValueId
-            { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value } } }, budget.Token)), Is.EqualTo(19));
+        await using var client = new UaHttpsTransport(fixture.Endpoint, http, new()
+        {
+            MessageEncoding = UaServiceMessageEncoding.Json,
+            ServiceMapping = UaHttpServiceMapping.WebApi,
+            JsonContext = fixture.Server.AddressSpace.TextEncodingContext
+        });
+        Assert.That(HttpsClientTests.Value(await client.ReadAsync(new()
+        {
+            NodesToRead = new[] { new ReadValueId
+            { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value } }
+        }, budget.Token)), Is.EqualTo(19));
     }
 }

@@ -93,8 +93,12 @@ public sealed class BinaryExtensionObjectReservationTests
     [Test]
     public void GeneratedNotificationPreservesArrayAndFollowingData()
     {
-        var model = new NotificationMessage { SequenceNumber = 17, PublishTime = DateTime.MinValue,
-            NotificationData = CreateValues(64) };
+        var model = new NotificationMessage
+        {
+            SequenceNumber = 17,
+            PublishTime = DateTime.MinValue,
+            NotificationData = CreateValues(64)
+        };
         var output = new ArrayBufferWriter<byte>();
         var writer = new UaBinaryWriter(output);
         model.Encode(ref writer);

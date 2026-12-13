@@ -131,8 +131,11 @@ internal static class Program
         {
             var decoded = new GCCondemnedReasons
             {
-                EncodedReasons = new EncodedCondemnedReasons { Reasons = history.CondemnReasons0,
-                    ReasonsEx = history.HasCondemnReasons1 ? history.CondemnReasons1 : 0 },
+                EncodedReasons = new EncodedCondemnedReasons
+                {
+                    Reasons = history.CondemnReasons0,
+                    ReasonsEx = history.HasCondemnReasons1 ? history.CondemnReasons1 : 0
+                },
                 CondemnedReasonGroups = new byte[(int)CondemnedReasonGroup.Max]
             };
             decoded.Decode(history.Version);

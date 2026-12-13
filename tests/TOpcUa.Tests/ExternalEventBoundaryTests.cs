@@ -1,5 +1,3 @@
-using System;
-using System.Linq;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -23,8 +21,13 @@ public sealed class ExternalEventBoundaryTests
             ModificationTime = ExternalHistoryProcessingTests.Origin.AddDays(1) }, new ModificationInfo { UserName = "two",
             UpdateType = HistoryUpdateType.Replace, ModificationTime = ExternalHistoryProcessingTests.Origin.AddDays(2) } };
         var source = new ExternalEventSource([Event(1), Event(2)]) { Modifications = changes };
-        var request = new ReadEventDetails2 { ReadModified = true, StartTime = ExternalHistoryProcessingTests.Origin,
-            EndTime = ExternalHistoryProcessingTests.Origin.AddSeconds(10), Filter = Filter() };
+        var request = new ReadEventDetails2
+        {
+            ReadModified = true,
+            StartTime = ExternalHistoryProcessingTests.Origin,
+            EndTime = ExternalHistoryProcessingTests.Origin.AddSeconds(10),
+            Filter = Filter()
+        };
         using var reader = UaHistoryProcessing.OpenEvents(source, request, server.AddressSpace, new UaHistoryOptions { PageSize = 1 });
         var first = await reader.ReadAsync(100);
         Assert.That(first.Events, Has.Length.EqualTo(1));
@@ -54,8 +57,11 @@ public sealed class ExternalEventBoundaryTests
                 "size" => page with { Events = [Event(1), Event(2)] },
                 "modified" => page with { ModificationInfos = [new()] },
                 "range" => page with { Events = [Event(20)] },
-                _ => page with { Events = [new UaEvent(UaNodeIds.Int32, UaNodeIds.Server, "source",
-                    ExternalHistoryProcessingTests.Origin.AddSeconds(1), new("event"), 500)] }
+                _ => page with
+                {
+                    Events = [new UaEvent(UaNodeIds.Int32, UaNodeIds.Server, "source",
+                    ExternalHistoryProcessingTests.Origin.AddSeconds(1), new("event"), 500)]
+                }
             }
         };
         using var reader = UaHistoryProcessing.OpenEvents(source, Request(), server.AddressSpace, new UaHistoryOptions { PageSize = 1 });
@@ -71,9 +77,12 @@ public sealed class ExternalEventBoundaryTests
     {
         await using var server = new UaServer();
         var filter = Filter();
-        filter.WhereClause = new ContentFilter { Elements = [new ContentFilterElement { FilterOperator = FilterOperator.Equals,
+        filter.WhereClause = new ContentFilter
+        {
+            Elements = [new ContentFilterElement { FilterOperator = FilterOperator.Equals,
             FilterOperands = [UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(false) }),
-                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(true) })] }] };
+                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(true) })] }]
+        };
         var request = Request();
         request.Filter = filter;
         var source = new ExternalEventSource([Event(1), Event(2), Event(3)], 1);
@@ -101,8 +110,11 @@ public sealed class ExternalEventBoundaryTests
         }
         server.AddressSpace.AddReference(View, UaNodeIds.Organizes, Instance);
         var request = Request();
-        request.Filter.WhereClause = new ContentFilter { Elements = [new() { FilterOperator = FilterOperator.InView,
-            FilterOperands = [UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new(UaBuiltInType.NodeId, View) })] }] };
+        request.Filter.WhereClause = new ContentFilter
+        {
+            Elements = [new() { FilterOperator = FilterOperator.InView,
+            FilterOperands = [UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new(UaBuiltInType.NodeId, View) })] }]
+        };
         var source = new ExternalEventSource([Event(1, Instance)]) { RetainedBytes = 256 };
         using var reader = UaHistoryProcessing.OpenEvents(source, request, server.AddressSpace,
             new UaHistoryOptions { MaximumRetainedBytesPerSession = 4096 });
@@ -150,11 +162,18 @@ public sealed class ExternalEventBoundaryTests
     }
 
     /// <summary>每个固定字段都进入真实标准模型，事件自身提供不可变载荷。</summary>
-    private static EventFilter Filter() => new() { SelectClauses = [new() { TypeDefinitionId = UaNodeIds.BaseEventType,
-        AttributeId = UaAttributeIds.Value, BrowsePath = [new(0, "Severity")] }] };
+    private static EventFilter Filter() => new()
+    {
+        SelectClauses = [new() { TypeDefinitionId = UaNodeIds.BaseEventType,
+        AttributeId = UaAttributeIds.Value, BrowsePath = [new(0, "Severity")] }]
+    };
     /// <summary>标准半开时间范围用于检查源页是否遵守已固定请求。</summary>
-    private static ReadEventDetails Request() => new() { Filter = Filter(), StartTime = ExternalHistoryProcessingTests.Origin,
-        EndTime = ExternalHistoryProcessingTests.Origin.AddSeconds(10) };
+    private static ReadEventDetails Request() => new()
+    {
+        Filter = Filter(),
+        StartTime = ExternalHistoryProcessingTests.Origin,
+        EndTime = ExternalHistoryProcessingTests.Origin.AddSeconds(10)
+    };
     /// <summary>事件ID和时间稳定，使图实例身份与来源节点分开验证。</summary>
     private static UaEvent Event(int seconds, UaNodeId instance = default) => new(UaNodeIds.BaseEventType, UaNodeIds.Server,
         "source", ExternalHistoryProcessingTests.Origin.AddSeconds(seconds), new("event"), 500, instanceId: instance,

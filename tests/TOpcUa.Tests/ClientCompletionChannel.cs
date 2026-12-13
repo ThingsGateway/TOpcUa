@@ -2,10 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-using TUtility;
-
 using TouchSocket.Core;
-using TouchSocket.Sockets;
 
 namespace TOpcUa.Tests;
 
@@ -39,7 +36,6 @@ internal sealed class ClientCompletionChannel : TcpClientChannel, IUaExternalCha
     /// <summary>复用 UA TCP 连接和分块解析器，屏障只控制真实发送的完成时机。</summary>
     internal ClientCompletionChannel(string endpoint) : base(new ChannelOptions
     {
-        ChannelType = ChannelTypeEnum.TcpClient,
         RemoteUrl = "tcp://" + new Uri(endpoint).Authority,
         ConnectTimeout = 5000
     })
@@ -57,7 +53,7 @@ internal sealed class ClientCompletionChannel : TcpClientChannel, IUaExternalCha
     /// <summary>原帧仍在调用租期内，等待可由实际发送令牌中止，再原样写入 TCP。</summary>
     async ValueTask IUaExternalChannel.SendFrameAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken)
     {
-        var type = UaTcpHeader.Read(frame.Span, UaTcpDevice.DefaultMaximumChunkLength).Type;
+        var type = UaTcpHeader.Read(frame.Span, UaTcpHeader.DefaultMaximumChunkLength).Type;
         if (PauseEnabled && type == TargetType && ++_chunks == TargetChunk)
         {
             ActiveSendToken = cancellationToken;

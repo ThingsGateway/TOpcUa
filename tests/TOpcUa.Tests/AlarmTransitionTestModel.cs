@@ -30,6 +30,11 @@ internal static class AlarmTransitionTestModel
 
     /// <summary>不同来源的告警使用独立业务身份，默认来源仍为真实Server对象。</summary>
     internal static UaCondition Alarm(UaServer server, string name, UaNodeId source = default, UaNodeId type = default)
-        => server.Conditions.Create(new UaConditionOptions { NodeId = new(name, 1), Name = name,
-            SourceNode = source.IsNull ? UaNodeIds.Server : source, EventType = type.IsNull ? UaNodeIds.OffNormalAlarmType : type });
+        => server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new(name, 1),
+            Name = name,
+            SourceNode = source.IsNull ? UaNodeIds.Server : source,
+            EventType = type.IsNull ? UaNodeIds.OffNormalAlarmType : type
+        });
 }

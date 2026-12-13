@@ -45,20 +45,29 @@ internal static class SampleAnnotationMonitoring
     internal static async Task VerifyAsync(UaClient client, CancellationToken cancellationToken)
     {
         var start = DateTime.UtcNow.AddSeconds(-4);
-        var data = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(new UpdateDataDetails
+        var data = await client.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(new UpdateDataDetails
         {
             NodeId = SignalId, PerformInsertReplace = PerformUpdateType.Insert,
             UpdateValues = Enumerable.Range(0, 5).Select(second => new UaDataValue(UaVariant.FromInt32(second * 10), SourceTimestamp: start.AddSeconds(second))).ToArray()
-        }) } }, cancellationToken);
+        }) }
+        }, cancellationToken);
         if (data.Results is not { Length: 1 } raw || raw[0].OperationResults is not { Length: 5 } states || states.Any(state => state != UaStatusCodes.Good))
             throw new InvalidOperationException("The annotation example could not archive its ordinary data timeline.");
         await Update(client, PerformUpdateType.Insert, cancellationToken, Annotation(start, 0, 100), Annotation(start, 0, 200),
             Annotation(start, 1, 100), Annotation(start, 3, 100));
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 100,
-            RequestedMaxKeepAliveCount = 2, RequestedLifetimeCount = 100, PublishingEnabled = true }, cancellationToken);
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 100,
+            RequestedMaxKeepAliveCount = 2,
+            RequestedLifetimeCount = 100,
+            PublishingEnabled = true
+        }, cancellationToken);
         var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription.SubscriptionId, TimestampsToReturn = TimestampsToReturn.Both,
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = SignalId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
@@ -82,12 +91,18 @@ internal static class SampleAnnotationMonitoring
         var live = ((DataChangeNotification)UaMessageEncoding.DecodeExtension(next.NotificationMessage.NotificationData!.Single())!).MonitoredItems!;
         if (live.Length != 1) throw new InvalidOperationException("Annotation live monitoring must publish exactly one completed interval.");
         Check(live[0], 1, start.AddSeconds(4), start.AddSeconds(6));
-        var repeated = await client.RepublishAsync(new RepublishRequest { SubscriptionId = subscription.SubscriptionId,
-            RetransmitSequenceNumber = first.NotificationMessage.SequenceNumber }, cancellationToken);
+        var repeated = await client.RepublishAsync(new RepublishRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            RetransmitSequenceNumber = first.NotificationMessage.SequenceNumber
+        }, cancellationToken);
         if (!repeated.NotificationMessage.NotificationData!.Single().Body!.AsSpan().SequenceEqual(first.NotificationMessage.NotificationData!.Single().Body))
             throw new InvalidOperationException("Annotation count republishing changed the original notification body.");
-        var read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = SignalId, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = SignalId, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         if (read.Results is not { Length: 1 } current || current[0].Value?.GetInt32() != 40)
             throw new InvalidOperationException("Annotation history changed the ordinary parent value.");
         var deleted = await client.DeleteSubscriptionsAsync(new DeleteSubscriptionsRequest { SubscriptionIds = new[] { subscription.SubscriptionId } }, cancellationToken);
@@ -107,8 +122,11 @@ internal static class SampleAnnotationMonitoring
     /// </summary>
     private static async Task Update(UaClient client, PerformUpdateType mode, CancellationToken cancellationToken, params UaDataValue[] values)
     {
-        var response = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[]
-            { UaMessageEncoding.EncodeExtension(new UpdateStructureDataDetails { NodeId = AnnotationId, PerformInsertReplace = mode, UpdateValues = values }) } }, cancellationToken);
+        var response = await client.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[]
+            { UaMessageEncoding.EncodeExtension(new UpdateStructureDataDetails { NodeId = AnnotationId, PerformInsertReplace = mode, UpdateValues = values }) }
+        }, cancellationToken);
         if (response.Results is not { Length: 1 } results || results[0].StatusCode != UaStatusCodes.Good
             || results[0].OperationResults is not { } states || states.Length != values.Length || states.Any(state => state != UaStatusCodes.Good))
             throw new InvalidOperationException("The annotation example did not commit every requested annotation identity.");

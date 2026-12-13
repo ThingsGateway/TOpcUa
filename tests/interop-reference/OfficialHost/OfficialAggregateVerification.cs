@@ -2,9 +2,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Bindings;
-
 namespace TOpcUa.InteropReference;
 
 /// <summary>官方Client使用自己的线上模型核对新Server全部37个聚合的独立六点手算向量。</summary>
@@ -69,9 +66,12 @@ internal static class OfficialAggregateVerification
         var inputs = new DataValue[6];
         for (var index = 0; index < inputs.Length; index++)
             inputs[index] = new DataValue(Variant.From(index * 2), StatusCodes.Good, Origin.AddSeconds(index * 2), Origin);
-        var updated = (HistoryUpdateResponse)await channel.SendRequestAsync(new HistoryUpdateRequest { RequestHeader = Header(token, 1),
+        var updated = (HistoryUpdateResponse)await channel.SendRequestAsync(new HistoryUpdateRequest
+        {
+            RequestHeader = Header(token, 1),
             HistoryUpdateDetails = new[] { new ExtensionObject(new UpdateDataDetails { NodeId = nodeId,
-                PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = inputs }) } }, cancellationToken);
+                PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = inputs }) }
+        }, cancellationToken);
         if (updated.ResponseHeader.ServiceResult != StatusCodes.Good || updated.Results.Count != 1
             || updated.Results[0].StatusCode != StatusCodes.Good || updated.Results[0].OperationResults.Count != inputs.Length)
             throw new InvalidOperationException("The independent aggregate fixture did not insert its complete six-point input.");
@@ -84,12 +84,26 @@ internal static class OfficialAggregateVerification
             functions[index] = index < Cases.Length ? Cases[index].Function : DataTypeIds.Int32;
             nodes[index] = new HistoryReadValueId { NodeId = nodeId };
         }
-        var response = (HistoryReadResponse)await channel.SendRequestAsync(new HistoryReadRequest { RequestHeader = Header(token, 2),
-            TimestampsToReturn = TimestampsToReturn.Both, NodesToRead = nodes,
-            HistoryReadDetails = new ExtensionObject(new ReadProcessedDetails { StartTime = Origin,
-                EndTime = Origin.AddSeconds(10), ProcessingInterval = 10000, AggregateType = functions,
-                AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = false,
-                    TreatUncertainAsBad = true, PercentDataBad = 100, PercentDataGood = 100 } }) }, cancellationToken);
+        var response = (HistoryReadResponse)await channel.SendRequestAsync(new HistoryReadRequest
+        {
+            RequestHeader = Header(token, 2),
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = nodes,
+            HistoryReadDetails = new ExtensionObject(new ReadProcessedDetails
+            {
+                StartTime = Origin,
+                EndTime = Origin.AddSeconds(10),
+                ProcessingInterval = 10000,
+                AggregateType = functions,
+                AggregateConfiguration = new AggregateConfiguration
+                {
+                    UseServerCapabilitiesDefaults = false,
+                    TreatUncertainAsBad = true,
+                    PercentDataBad = 100,
+                    PercentDataGood = 100
+                }
+            })
+        }, cancellationToken);
         if (response.ResponseHeader.ServiceResult != StatusCodes.Good || response.Results.Count != functions.Length
             || response.Results[^1].StatusCode != StatusCodes.BadAggregateNotSupported)
             throw new InvalidOperationException("The independent aggregate service did not preserve the complete mixed function list.");
@@ -105,8 +119,13 @@ internal static class OfficialAggregateVerification
             if (item.SourceTimestamp != Origin.AddMilliseconds(expected.Milliseconds) || item.StatusCode != expected.Status
                 || value.TypeInfo.BuiltInType != expected.Type || value.TypeInfo.ValueRank != ValueRanks.Scalar)
                 throw new InvalidOperationException($"The independent aggregate lost its exact type, quality or timestamp: {expected.Function}.");
-            var actual = expected.Type switch { BuiltInType.Int32 => value.GetInt32(), BuiltInType.Double => value.GetDouble(),
-                BuiltInType.StatusCode => value.GetStatusCode().Code, _ => throw new InvalidOperationException("The aggregate vector has an unsupported output type.") };
+            var actual = expected.Type switch
+            {
+                BuiltInType.Int32 => value.GetInt32(),
+                BuiltInType.Double => value.GetDouble(),
+                BuiltInType.StatusCode => value.GetStatusCode().Code,
+                _ => throw new InvalidOperationException("The aggregate vector has an unsupported output type.")
+            };
             if (!double.IsFinite(actual) || Math.Abs(actual - expected.Value) > 1e-12)
                 throw new InvalidOperationException($"The independent aggregate returned an incorrect value: {expected.Function}; actual={actual}; expected={expected.Value}.");
         }
@@ -114,6 +133,11 @@ internal static class OfficialAggregateVerification
     }
 
     /// <summary>已激活的原始Session拥有全部请求，句柄只在当前串行场景中使用。</summary>
-    private static RequestHeader Header(NodeId token, uint handle) => new() { AuthenticationToken = token, RequestHandle = handle,
-        Timestamp = DateTimeUtc.Now, TimeoutHint = ServiceTimeoutMilliseconds };
+    private static RequestHeader Header(NodeId token, uint handle) => new()
+    {
+        AuthenticationToken = token,
+        RequestHandle = handle,
+        Timestamp = DateTimeUtc.Now,
+        TimeoutHint = ServiceTimeoutMilliseconds
+    };
 }

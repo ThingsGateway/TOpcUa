@@ -38,7 +38,8 @@ public sealed class PooledReadTransportTests
                 TimestampsToReturn = TimestampsToReturn.Neither,
                 NodesToRead = Enumerable.Range(0, count).Select(index => new ReadValueId
                 {
-                    NodeId = nodes[(index + lane) % count].NodeId, AttributeId = UaAttributeIds.Value
+                    NodeId = nodes[(index + lane) % count].NodeId,
+                    AttributeId = UaAttributeIds.Value
                 }).ToArray()
             }, timeout.Token).AsTask()).ToArray();
             var responses = await Task.WhenAll(tasks);
@@ -90,7 +91,8 @@ public sealed class PooledReadTransportTests
                 TimestampsToReturn = TimestampsToReturn.Neither,
                 NodesToRead = Enumerable.Range(0, round + 1).Select(_ => new ReadValueId
                 {
-                    NodeId = valueId, AttributeId = UaAttributeIds.Value
+                    NodeId = valueId,
+                    AttributeId = UaAttributeIds.Value
                 }).ToArray()
             }, (uint)(round * 2 + 11), timeout.Token);
             var accepted = await peer.ReadResponseAsync(timeout.Token);

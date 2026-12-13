@@ -16,11 +16,14 @@ internal static class HistoryVerification
     internal static async Task VerifyAsync(UaClient client, ushort namespaceIndex, CancellationToken cancellationToken)
     {
         var nodeId = new UaNodeId("History", namespaceIndex);
-        var inserted = await client.HistoryUpdateAsync(new() { HistoryUpdateDetails = new[] {
+        var inserted = await client.HistoryUpdateAsync(new()
+        {
+            HistoryUpdateDetails = new[] {
             UaMessageEncoding.EncodeExtension(new UpdateDataDetails { NodeId = nodeId, PerformInsertReplace = PerformUpdateType.Insert,
                 UpdateValues = new[] { Value(0, -10.25), Value(10, 17.5), Value(20, 25) } }),
             UaMessageEncoding.EncodeExtension(new UpdateDataDetails { NodeId = new UaNodeId("Unknown", namespaceIndex),
-                PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = new[] { Value(0, 999) } }) } }, cancellationToken);
+                PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = new[] { Value(0, 999) } }) }
+        }, cancellationToken);
         RequireGood(inserted.ResponseHeader.ServiceResult);
         if (inserted.Results is not { Length: 2 } || inserted.Results[0].StatusCode != UaStatusCodes.Good
             || inserted.Results[1].StatusCode != UaStatusCodes.BadNodeIdUnknown)
@@ -50,22 +53,36 @@ internal static class HistoryVerification
             throw new InvalidOperationException("The official reverse history did not retain its remaining page.");
         await ReadAsync(client, nodeId, reverseRange, cancellationToken, reversePoint, release: true);
         await ReadAsync(client, nodeId, reverseRange, cancellationToken, reversePoint, expected: UaStatusCodes.BadContinuationPointInvalid);
-        var duplicate = await UpdateAsync(client, new UpdateDataDetails { NodeId = nodeId, PerformInsertReplace = PerformUpdateType.Insert,
-            UpdateValues = new[] { Value(10, 999) } }, cancellationToken, expected: UaStatusCodes.BadEntryExists);
+        var duplicate = await UpdateAsync(client, new UpdateDataDetails
+        {
+            NodeId = nodeId,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            UpdateValues = new[] { Value(10, 999) }
+        }, cancellationToken, expected: UaStatusCodes.BadEntryExists);
         RequireOperations(duplicate, UaStatusCodes.BadEntryExists);
-        var changed = await UpdateAsync(client, new UpdateDataDetails { NodeId = nodeId, PerformInsertReplace = PerformUpdateType.Replace,
-            UpdateValues = new[] { Value(10, 18.5), Value(30, 999) } }, cancellationToken);
+        var changed = await UpdateAsync(client, new UpdateDataDetails
+        {
+            NodeId = nodeId,
+            PerformInsertReplace = PerformUpdateType.Replace,
+            UpdateValues = new[] { Value(10, 18.5), Value(30, 999) }
+        }, cancellationToken);
         RequireOperations(changed, UaStatusCodes.GoodEntryReplaced, UaStatusCodes.BadNoEntryExists);
         await RequireModifiedAsync(client, nodeId, cancellationToken);
-        var deleted = await UpdateAsync(client, new DeleteAtTimeDetails { NodeId = nodeId,
-            ReqTimes = new[] { Origin, Origin.AddSeconds(30) } }, cancellationToken);
+        var deleted = await UpdateAsync(client, new DeleteAtTimeDetails
+        {
+            NodeId = nodeId,
+            ReqTimes = new[] { Origin, Origin.AddSeconds(30) }
+        }, cancellationToken);
         RequireOperations(deleted, UaStatusCodes.Good, UaStatusCodes.BadNoEntryExists);
         var remaining = await ReadAsync(client, nodeId, Range(0, 30), cancellationToken);
         RequireValues(remaining, (10, 18.5), (20, 25));
         if (remaining.ContinuationPoint is { Length: > 0 })
             throw new InvalidOperationException("The official deleted history retained an unexpected extra page.");
-        var current = await client.ReadAsync(new() { NodesToRead = new[] { new ReadValueId {
-            NodeId = nodeId, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var current = await client.ReadAsync(new()
+        {
+            NodesToRead = new[] { new ReadValueId {
+            NodeId = nodeId, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         RequireGood(current.ResponseHeader.ServiceResult);
         if (current.Results is not { Length: 1 } || current.Results[0].StatusCode != UaStatusCodes.Good
             || current.Results[0].Value is not { Type: UaBuiltInType.Double, IsArray: false } value || value.GetDouble() != 0)
@@ -80,9 +97,13 @@ internal static class HistoryVerification
         TimestampsToReturn timestamps = TimestampsToReturn.Both)
     {
         var node = new HistoryReadValueId { NodeId = nodeId, ContinuationPoint = point };
-        var response = await client.HistoryReadAsync(new() { HistoryReadDetails = UaMessageEncoding.EncodeExtension(details),
-            TimestampsToReturn = timestamps, ReleaseContinuationPoints = release,
-            NodesToRead = includeUnknown ? new[] { node, new HistoryReadValueId { NodeId = new UaNodeId("Unknown", nodeId.NamespaceIndex) } } : new[] { node } }, cancellationToken);
+        var response = await client.HistoryReadAsync(new()
+        {
+            HistoryReadDetails = UaMessageEncoding.EncodeExtension(details),
+            TimestampsToReturn = timestamps,
+            ReleaseContinuationPoints = release,
+            NodesToRead = includeUnknown ? new[] { node, new HistoryReadValueId { NodeId = new UaNodeId("Unknown", nodeId.NamespaceIndex) } } : new[] { node }
+        }, cancellationToken);
         RequireGood(response.ResponseHeader.ServiceResult);
         if (response.Results == null || response.Results.Length != (includeUnknown ? 2 : 1) || response.Results[0].StatusCode != expected
             || (includeUnknown && response.Results[1].StatusCode != UaStatusCodes.BadNodeIdUnknown))
@@ -93,18 +114,30 @@ internal static class HistoryVerification
     /// <summary>指定时刻保留乱序及重复，处理历史独立核对两个区间的算术平均和时间加权平均。</summary>
     private static async Task VerifyCalculatedAsync(UaClient client, UaNodeId nodeId, CancellationToken cancellationToken)
     {
-        var atTime = await ReadAsync(client, nodeId, new ReadAtTimeDetails { UseSimpleBounds = true,
-            ReqTimes = new[] { Origin.AddSeconds(10), Origin.AddSeconds(5), Origin.AddSeconds(10) } }, cancellationToken);
+        var atTime = await ReadAsync(client, nodeId, new ReadAtTimeDetails
+        {
+            UseSimpleBounds = true,
+            ReqTimes = new[] { Origin.AddSeconds(10), Origin.AddSeconds(5), Origin.AddSeconds(10) }
+        }, cancellationToken);
         var interpolated = UaStatusCodeMasks.DataValueInfoType | UaStatusCodeMasks.HistorianInterpolated;
         var raw = UaStatusCodeMasks.DataValueInfoType;
         RequireCalculated(atTime, (10, 17.5, raw), (5, 3.625, interpolated), (10, 17.5, raw));
         foreach (var timeAverage in new[] { false, true })
         {
-            var result = await ReadAsync(client, nodeId, new ReadProcessedDetails { StartTime = Origin,
-                EndTime = Origin.AddSeconds(20), ProcessingInterval = 10000,
+            var result = await ReadAsync(client, nodeId, new ReadProcessedDetails
+            {
+                StartTime = Origin,
+                EndTime = Origin.AddSeconds(20),
+                ProcessingInterval = 10000,
                 AggregateType = new[] { timeAverage ? UaNodeIds.AggregateFunctionTimeAverage : UaNodeIds.AggregateFunctionAverage },
-                AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = false,
-                    TreatUncertainAsBad = true, PercentDataBad = 100, PercentDataGood = 100 } }, cancellationToken);
+                AggregateConfiguration = new AggregateConfiguration
+                {
+                    UseServerCapabilitiesDefaults = false,
+                    TreatUncertainAsBad = true,
+                    PercentDataBad = 100,
+                    PercentDataGood = 100
+                }
+            }, cancellationToken);
             var calculated = UaStatusCodeMasks.DataValueInfoType | UaStatusCodeMasks.HistorianCalculated;
             RequireCalculated(result, (0, timeAverage ? 3.625 : -10.25, calculated), (10, timeAverage ? 21.25 : 17.5, calculated));
         }
@@ -114,8 +147,10 @@ internal static class HistoryVerification
     /// <summary>计算值、来源时间、精确计算品质及终页共同核对，禁止将任意非Bad品质视为正确。</summary>
     private static void RequireCalculated(HistoryReadResult result, params (int Second, double Value, uint Status)[] expected)
     {
-        if (result.ContinuationPoint is { Length: > 0 } || UaMessageEncoding.DecodeExtension(result.HistoryData) is not HistoryData {
-                DataValues: { } values } || values.Length != expected.Length)
+        if (result.ContinuationPoint is { Length: > 0 } || UaMessageEncoding.DecodeExtension(result.HistoryData) is not HistoryData
+            {
+                DataValues: { } values
+            } || values.Length != expected.Length)
             throw new InvalidOperationException("The official calculated history returned an unexpected page or body.");
         for (var index = 0; index < values.Length; index++)
         {
@@ -136,19 +171,32 @@ internal static class HistoryVerification
         var thirdId = Guid.NewGuid().ToByteArray();
         var unknownId = Guid.NewGuid().ToByteArray();
         var filter = EventFields();
-        var inserted = await UpdateAsync(client, new UpdateEventDetails { NodeId = notifier, Filter = filter,
-            PerformInsertReplace = PerformUpdateType.Insert, EventData = new[] {
+        var inserted = await UpdateAsync(client, new UpdateEventDetails
+        {
+            NodeId = notifier,
+            Filter = filter,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            EventData = new[] {
                 EventRow(notifier, firstId, 0, 500, "first"), EventRow(notifier, secondId, 10, 800, "second"),
-                EventRow(notifier, thirdId, 20, 900, "third") } }, cancellationToken);
+                EventRow(notifier, thirdId, 20, 900, "third") }
+        }, cancellationToken);
         RequireOperations(inserted, UaStatusCodes.GoodEntryInserted, UaStatusCodes.GoodEntryInserted, UaStatusCodes.GoodEntryInserted);
-        var duplicate = await UpdateAsync(client, new UpdateEventDetails { NodeId = notifier, Filter = filter,
-            PerformInsertReplace = PerformUpdateType.Insert, EventData = new[] { EventRow(notifier, firstId, 0, 999, "wrong") } }, cancellationToken,
+        var duplicate = await UpdateAsync(client, new UpdateEventDetails
+        {
+            NodeId = notifier,
+            Filter = filter,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            EventData = new[] { EventRow(notifier, firstId, 0, 999, "wrong") }
+        }, cancellationToken,
             expected: UaStatusCodes.BadEntryExists);
         RequireOperations(duplicate, UaStatusCodes.BadEntryExists);
         var selected = EventFields();
-        selected.WhereClause = new ContentFilter { Elements = new[] { new ContentFilterElement {
+        selected.WhereClause = new ContentFilter
+        {
+            Elements = new[] { new ContentFilterElement {
             FilterOperator = FilterOperator.GreaterThanOrEqual, FilterOperands = new[] { UaMessageEncoding.EncodeExtension(EventField("Severity")),
-                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(700) }) } } } };
+                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(700) }) } } }
+        };
         var details = new ReadEventDetails { StartTime = Origin, EndTime = Origin.AddSeconds(30), NumValuesPerNode = 1, Filter = selected };
         var first = await ReadEventPageAsync(client, notifier, details, cancellationToken);
         RequireEvent(first, notifier, secondId, 10, 800, "second");
@@ -160,12 +208,17 @@ internal static class HistoryVerification
             throw new InvalidOperationException("The official historical event filter returned an unexpected tail page.");
         await ReadAsync(client, notifier, details, cancellationToken, point, expected: UaStatusCodes.BadContinuationPointInvalid,
             timestamps: TimestampsToReturn.Neither);
-        var replace = await UpdateAsync(client, new UpdateEventDetails { NodeId = notifier, PerformInsertReplace = PerformUpdateType.Replace,
-            Filter = new EventFilter { SelectClauses = new[] { EventField("EventId"), EventField("Message") } }, EventData = new[] {
+        var replace = await UpdateAsync(client, new UpdateEventDetails
+        {
+            NodeId = notifier,
+            PerformInsertReplace = PerformUpdateType.Replace,
+            Filter = new EventFilter { SelectClauses = new[] { EventField("EventId"), EventField("Message") } },
+            EventData = new[] {
                 new HistoryEventFieldList { EventFields = new[] { new UaVariant(UaBuiltInType.ByteString, secondId),
                     new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("corrected")) } },
                 new HistoryEventFieldList { EventFields = new[] { new UaVariant(UaBuiltInType.ByteString, unknownId),
-                    new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("missing")) } } } }, cancellationToken);
+                    new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("missing")) } } }
+        }, cancellationToken);
         RequireOperations(replace, UaStatusCodes.GoodEntryReplaced, UaStatusCodes.BadNoEntryExists);
         var changed = await ReadEventPageAsync(client, notifier, details, cancellationToken);
         RequireEvent(changed, notifier, secondId, 10, 800, "corrected");
@@ -204,18 +257,27 @@ internal static class HistoryVerification
     }
 
     /// <summary>事件投影顺序同时定义历史更新的线上字段合同，标量不转换为字符串。</summary>
-    private static EventFilter EventFields() => new() { SelectClauses = new[] { EventField("EventId"), EventField("EventType"),
-        EventField("SourceNode"), EventField("Time"), EventField("Message"), EventField("Severity") } };
+    private static EventFilter EventFields() => new()
+    {
+        SelectClauses = new[] { EventField("EventId"), EventField("EventType"),
+        EventField("SourceNode"), EventField("Time"), EventField("Message"), EventField("Severity") }
+    };
 
     /// <summary>标准事件字段属于BaseEventType，使用具名节点与属性常量。</summary>
-    private static SimpleAttributeOperand EventField(string name) => new() { TypeDefinitionId = UaNodeIds.BaseEventType,
-        AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, name) } };
+    private static SimpleAttributeOperand EventField(string name) => new()
+    {
+        TypeDefinitionId = UaNodeIds.BaseEventType,
+        AttributeId = UaAttributeIds.Value,
+        BrowsePath = new[] { new UaQualifiedName(0, name) }
+    };
 
     /// <summary>事件身份独立于时间，类型与来源均为真实线上NodeId。</summary>
-    private static HistoryEventFieldList EventRow(UaNodeId notifier, byte[] id, int second, ushort severity, string text) => new() {
+    private static HistoryEventFieldList EventRow(UaNodeId notifier, byte[] id, int second, ushort severity, string text) => new()
+    {
         EventFields = new[] { new UaVariant(UaBuiltInType.ByteString, id), new UaVariant(UaBuiltInType.NodeId, UaNodeIds.BaseEventType),
             new UaVariant(UaBuiltInType.NodeId, notifier), UaVariant.FromDateTime(Origin.AddSeconds(second)),
-            new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText(text)), UaVariant.FromUInt16(severity) } };
+            new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText(text)), UaVariant.FromUInt16(severity) }
+    };
 
     /// <summary>历史事件必须逐字段保留原身份、类型、来源、时间、文本与严重度，不能接受普通数据历史正文。</summary>
     private static void RequireEvent(HistoryReadResult result, UaNodeId notifier, byte[] id, int second, ushort severity, string text)
@@ -258,16 +320,20 @@ internal static class HistoryVerification
         for (var page = 0; page < 8; page++)
         {
             var result = await ReadAsync(client, nodeId, details, cancellationToken, point);
-            if (UaMessageEncoding.DecodeExtension(result.HistoryData) is not HistoryModifiedData {
-                DataValues: { } values, ModificationInfos: { } infos } || values.Length != infos.Length)
+            if (UaMessageEncoding.DecodeExtension(result.HistoryData) is not HistoryModifiedData
+                {
+                    DataValues: { } values, ModificationInfos: { } infos
+                } || values.Length != infos.Length)
                 throw new InvalidOperationException("The official modified history lost its paired modification metadata.");
             for (var index = 0; index < values.Length; index++)
             {
                 if (infos[index].ModificationTime == default || infos[index].UpdateType is not (HistoryUpdateType.Insert or HistoryUpdateType.Replace))
                     throw new InvalidOperationException("The official modified history returned an unexpected modification.");
                 if (infos[index].UpdateType != HistoryUpdateType.Replace) continue;
-                if (values[index].SourceTimestamp != Origin.AddSeconds(10) || values[index].Value is not {
-                    Type: UaBuiltInType.Double, IsArray: false } prior || prior.GetDouble() != 17.5)
+                if (values[index].SourceTimestamp != Origin.AddSeconds(10) || values[index].Value is not
+                    {
+                        Type: UaBuiltInType.Double, IsArray: false
+                    } prior || prior.GetDouble() != 17.5)
                     throw new InvalidOperationException("The official modified history did not preserve the exact replaced value.");
                 replacements++;
             }
@@ -302,8 +368,12 @@ internal static class HistoryVerification
     }
 
     /// <summary>请求两端均明确、每页两个值，正反顺序由真实时间范围决定。</summary>
-    private static ReadRawModifiedDetails Range(int start, int end) => new() { StartTime = Origin.AddSeconds(start),
-        EndTime = Origin.AddSeconds(end), NumValuesPerNode = 2 };
+    private static ReadRawModifiedDetails Range(int start, int end) => new()
+    {
+        StartTime = Origin.AddSeconds(start),
+        EndTime = Origin.AddSeconds(end),
+        NumValuesPerNode = 2
+    };
 
     /// <summary>双时标显式输入，来源时刻是归档身份，服务器时标不与当前墙钟混用。</summary>
     private static UaDataValue Value(int second, double value) => new(UaVariant.FromDouble(value), SourceTimestamp: Origin.AddSeconds(second),

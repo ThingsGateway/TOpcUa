@@ -198,7 +198,8 @@ public sealed class EngineeringRangeCacheTests
         _item = new UaMonitoredItemState(1, _source, space, new MonitoredItemCreateRequest
         {
             ItemToMonitor = new ReadValueId { NodeId = _source.NodeId, AttributeId = UaAttributeIds.Value },
-            MonitoringMode = MonitoringMode.Reporting, RequestedParameters = Parameters(DeadbandType.Percent)
+            MonitoringMode = MonitoringMode.Reporting,
+            RequestedParameters = Parameters(DeadbandType.Percent)
         }, TimestampsToReturn.Both, 1, new UaSubscriptionOptions { MinimumInterval = 1 }, _clock);
         AssertSampleValue(10);
     }
@@ -206,10 +207,12 @@ public sealed class EngineeringRangeCacheTests
     /// <summary>过滤器明确使用数值触发，避免状态触发掩盖死区内容变化。</summary>
     private static MonitoringParameters Parameters(DeadbandType deadband) => new()
     {
-        SamplingInterval = 1, QueueSize = 1,
+        SamplingInterval = 1,
+        QueueSize = 1,
         Filter = UaMessageEncoding.EncodeExtension(new DataChangeFilter
         {
-            Trigger = DataChangeTrigger.StatusValue, DeadbandType = (uint)deadband,
+            Trigger = DataChangeTrigger.StatusValue,
+            DeadbandType = (uint)deadband,
             DeadbandValue = deadband == DeadbandType.None ? 0 : 10
         })
     };

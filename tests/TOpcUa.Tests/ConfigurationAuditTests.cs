@@ -83,9 +83,12 @@ public sealed class ConfigurationAuditTests
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var admin = ServerConfigurationTests.Client(fixture); await ServerConfigurationTests.Open(admin, endpoint, timeout.Token);
         await using var denied = ServerConfigurationTests.Client(fixture, name: "operator"); await ServerConfigurationTests.Open(denied, endpoint, timeout.Token);
-        var remote = new UaTrustListClient(admin); var method = operation switch {
-            "AddCertificate" => UaTrustListIds.InstanceAddCertificate, "RemoveCertificate" => UaTrustListIds.InstanceRemoveCertificate,
-            _ => UaTrustListIds.InstanceCloseAndUpdate };
+        var remote = new UaTrustListClient(admin); var method = operation switch
+        {
+            "AddCertificate" => UaTrustListIds.InstanceAddCertificate,
+            "RemoveCertificate" => UaTrustListIds.InstanceRemoveCertificate,
+            _ => UaTrustListIds.InstanceCloseAndUpdate
+        };
         if (operation == "RemoveCertificate") { await remote.AddCertificateAsync(extra.RawData, true, timeout.Token); await new UaServerConfigurationClient(admin).ApplyChangesAsync(timeout.Token); }
         var before = server.CertificateValidator.ExportTrustList().TrustedCertificates;
         await Subscribe(admin, timeout.Token);
@@ -100,8 +103,11 @@ public sealed class ConfigurationAuditTests
         if (operation == "CloseAndUpdate")
         {
             var handle = await remote.Files.OpenFileAsync(remote.NodeId, UaFileOpenMode.Write | UaFileOpenMode.EraseExisting, timeout.Token);
-            var bytes = UaMessageEncoding.EncodeExtension(new TrustListDataType { SpecifiedLists = (uint)TrustListMasks.TrustedCertificates,
-                TrustedCertificates = new[] { fixture.Certificates.Root.RawData, extra.RawData } }).Body!;
+            var bytes = UaMessageEncoding.EncodeExtension(new TrustListDataType
+            {
+                SpecifiedLists = (uint)TrustListMasks.TrustedCertificates,
+                TrustedCertificates = new[] { fixture.Certificates.Root.RawData, extra.RawData }
+            }).Body!;
             await remote.Files.WriteFileAsync(remote.NodeId, handle, bytes, timeout.Token); inputs[0] = UaVariant.FromUInt32(handle);
         }
         Assert.That((await Call(admin, remote.NodeId, method, inputs, "accepted", timeout.Token)).StatusCode, Is.EqualTo(UaStatusCodes.Good));
@@ -236,8 +242,15 @@ public sealed class ConfigurationAuditTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40)); using var fixture = new SecurityHandshakeFixture();
         using var extra = CertificateFixture.CreateAuthority(null, "CN=Audited User Trust Root");
-        await using var server = Server(fixture, userCertificates: new() { CertificateValidator = new(new() {
-            TrustedCertificates = new[] { fixture.Certificates.Root }, TimeProvider = fixture.Clock }), Validator = _ => true });
+        await using var server = Server(fixture, userCertificates: new()
+        {
+            CertificateValidator = new(new()
+            {
+                TrustedCertificates = new[] { fixture.Certificates.Root },
+                TimeProvider = fixture.Clock
+            }),
+            Validator = _ => true
+        });
         var configuration = server.EnableServerConfiguration(new() { EnableUserTokenGroup = true });
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var admin = ServerConfigurationTests.Client(fixture); await ServerConfigurationTests.Open(admin, endpoint, timeout.Token);
@@ -331,8 +344,12 @@ public sealed class ConfigurationAuditTests
     /// <summary>显式初始化两个真实账号，只授予其中一个SecurityAdmin，不依赖默认凭据或隐式权限。</summary>
     private static UaServer Server(SecurityHandshakeFixture fixture, bool auditing = true, UaUserCertificateAuthentication? userCertificates = null)
     {
-        var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock) { Security = fixture.ServerOptions(MessageSecurityMode.SignAndEncrypt),
-            Auditing = auditing, UserCertificateAuthentication = userCertificates };
+        var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock)
+        {
+            Security = fixture.ServerOptions(MessageSecurityMode.SignAndEncrypt),
+            Auditing = auditing,
+            UserCertificateAuthentication = userCertificates
+        };
         var users = server.EnableUserManagement(UserManagementTests.Options());
         users.AddUser("admin", UserManagementTests.InitialPassword); users.AddUser("operator", UserManagementTests.InitialPassword);
         server.Roles.AddIdentity(UaRoleIds.SecurityAdmin, RoleManagementTests.Rule("admin")); return server;
@@ -346,26 +363,39 @@ public sealed class ConfigurationAuditTests
 
     /// <summary>不经过方便客户端吞掉逐项失败，保留精确输入及RequestHeader关联来核对实际审计。</summary>
     private static async Task<CallMethodResult> Call(UaClient client, UaNodeId source, UaNodeId method, UaVariant[] inputs, string entry, CancellationToken token)
-        => (await client.CallAsync(new() { RequestHeader = new() { AuditEntryId = entry }, MethodsToCall = new[] {
-            new CallMethodRequest { ObjectId = source, MethodId = method, InputArguments = inputs } } }, token)).Results!.Single();
+        => (await client.CallAsync(new()
+        {
+            RequestHeader = new() { AuditEntryId = entry },
+            MethodsToCall = new[] {
+            new CallMethodRequest { ObjectId = source, MethodId = method, InputArguments = inputs } }
+        }, token)).Results!.Single();
 
     /// <summary>从Server订阅继承的审计字段和三个专用字段，筛选类型必须走真实AddressSpace继承关系。</summary>
     private static async Task Subscribe(UaClient client, CancellationToken token, bool includeControl = false)
     {
-        var subscription = (await client.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20, RequestedLifetimeCount = 300,
-            RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, token)).SubscriptionId;
+        var subscription = (await client.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, token)).SubscriptionId;
         var selected = new[] { Field(UaNodeIds.BaseEventType, "EventType"), Field(UaNodeIds.BaseEventType, "SourceNode"),
             Field(UaNodeIds.AuditUpdateMethodEventType, "MethodId"), Field(UaNodeIds.AuditEventType, "Status"),
             Field(UaNodeIds.AuditUpdateMethodEventType, "StatusCodeId"), Field(UaNodeIds.AuditEventType, "ClientAuditEntryId"),
             Field(UaNodeIds.AuditEventType, "ClientUserId"), Field(UaNodeIds.AuditEventType, "ClientApplicationUri"),
             Field(UaNodeIds.AuditUpdateMethodEventType, "InputArguments"), Field(UaNodeIds.CertificateUpdatedAuditEventType, "CertificateGroup"),
             Field(UaNodeIds.CertificateUpdatedAuditEventType, "CertificateType"), Field(UaNodeIds.TrustListUpdatedAuditEventType, "TrustListId") };
-        var result = await client.CreateMonitoredItemsAsync(new() { SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+        var result = await client.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { QueueSize = 64, ClientHandle = 1, DiscardOldest = true,
                     Filter = UaMessageEncoding.EncodeExtension(new EventFilter { SelectClauses = selected, WhereClause = new() { Elements = new[] {
                         new ContentFilterElement { FilterOperator = FilterOperator.OfType, FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand {
-                            Value = new(UaBuiltInType.NodeId, includeControl ? UaNodeIds.BaseEventType : UaNodeIds.AuditUpdateMethodEventType) }) } } } } }) } } } }, token);
+                            Value = new(UaBuiltInType.NodeId, includeControl ? UaNodeIds.BaseEventType : UaNodeIds.AuditUpdateMethodEventType) }) } } } } }) } } }
+        }, token);
         Assert.That(result.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
     }
 
@@ -411,8 +441,12 @@ public sealed class ConfigurationAuditTests
     }
 
     /// <summary>字段声明类型限制路径解释，不能仅按同名额外字段断言专用事件合同。</summary>
-    private static SimpleAttributeOperand Field(UaNodeId owner, string name) => new() { TypeDefinitionId = owner,
-        AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, name) } };
+    private static SimpleAttributeOperand Field(UaNodeId owner, string name) => new()
+    {
+        TypeDefinitionId = owner,
+        AttributeId = UaAttributeIds.Value,
+        BrowsePath = new[] { new UaQualifiedName(0, name) }
+    };
 
     /// <summary>从 Publish 通知读出的配置审计字段，包含会话主体、输入参数和操作结果。</summary>
     private sealed record AuditObservation(UaNodeId Type, UaNodeId Source, UaNodeId Method, bool Status, uint StatusCode,

@@ -146,8 +146,10 @@ public sealed class HistoryPersistenceTests
             Assert.That((await current.ReadAsync(10)).Events!.Select(HistoryEventTests.Message), Is.EqualTo(exists ? new[] { "original" } : Array.Empty<string>()));
         var modified = new ReadEventDetails2
         {
-            StartTime = HistoryStoreTests.Origin, EndTime = HistoryStoreTests.Origin.AddSeconds(20),
-            ReadModified = true, Filter = HistoryEventTests.Filter()
+            StartTime = HistoryStoreTests.Origin,
+            EndTime = HistoryStoreTests.Origin.AddSeconds(20),
+            ReadModified = true,
+            Filter = HistoryEventTests.Filter()
         };
         using (var history = await store.OpenEventReaderAsync(HistoryEventTests.NotifierId, modified, server.AddressSpace))
             Assert.That((await history.ReadAsync(10)).Events, Is.Empty);
@@ -195,7 +197,8 @@ public sealed class HistoryPersistenceTests
         var names = new[] { "EventId", "EventType", "SourceNode", "SourceName", "Time", "ReceiveTime", "Message", "Severity" };
         var update = new UpdateEventDetails
         {
-            NodeId = UaNodeIds.Server, PerformInsertReplace = PerformUpdateType.Insert,
+            NodeId = UaNodeIds.Server,
+            PerformInsertReplace = PerformUpdateType.Insert,
             Filter = new EventFilter { SelectClauses = names.Select(HistoryEventTests.Field).ToArray() },
             EventData = new[] { new HistoryEventFieldList { EventFields = new[]
             {
@@ -216,7 +219,8 @@ public sealed class HistoryPersistenceTests
     /// <summary>已有事件只提交两个变更字段，使持久化测试实际覆盖旧值合并和默认字段补全。</summary>
     private static UpdateEventDetails Update(PerformUpdateType mode, bool exists) => new()
     {
-        NodeId = HistoryEventTests.NotifierId, PerformInsertReplace = mode,
+        NodeId = HistoryEventTests.NotifierId,
+        PerformInsertReplace = mode,
         Filter = exists && mode == PerformUpdateType.Replace ? new EventFilter { SelectClauses = new[] { HistoryEventTests.Field("EventId"), HistoryEventTests.Field("Message") } } : HistoryEventTests.Filter(),
         EventData = new[] { exists && mode == PerformUpdateType.Replace ? new HistoryEventFieldList { EventFields = new[]
         {

@@ -54,7 +54,8 @@ internal sealed class HierarchicalStateMachineTestModel
             StateMachineTestModel.AddTransition(nodes, references, Outer.TypeId, SwapId, new(1, "Swap"), SwapNumber, Left.InitialId, Right.ReadyId);
             if (!shared) StateMachineTestModel.AddTransition(nodes, references, Outer.TypeId, DeepId, new(1, "EnterDeep"), DeepNumber, Outer.InitialId, Deep.ReadyId);
             nodes.Add(new(JumpId, NodeClass.Method, JumpName, new("Jump"), method: new UaMethod(null, null,
-                static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable })) { Executable = false }));
+                static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable }))
+            { Executable = false }));
             references.Add(new(Outer.TypeId, UaNodeIds.HasComponent, JumpId));
             references.Add(new(LeaveId, UaNodeIds.HasCause, JumpId));
         }
@@ -63,8 +64,15 @@ internal sealed class HierarchicalStateMachineTestModel
 
     /// <summary>默认使用一个具体TransitionEventType，Guard回调同时接收所属子机的真实实例身份。</summary>
     internal UaStateMachine Create(Func<UaStateMachineGuardContext, bool>? guard = null, Func<UaMethodContext, CallMethodResult>? handler = null)
-        => Server.StateMachines.Create(new UaStateMachineOptions { NodeId = Outer.Id("Instance"), Name = "Instance", TypeDefinition = Outer.TypeId,
-            EventType = Outer.EventId, GuardEvaluator = guard, MethodHandler = handler });
+        => Server.StateMachines.Create(new UaStateMachineOptions
+        {
+            NodeId = Outer.Id("Instance"),
+            Name = "Instance",
+            TypeDefinition = Outer.TypeId,
+            EventType = Outer.EventId,
+            GuardEvaluator = guard,
+            MethodHandler = handler
+        });
 
     /// <summary>真实对象声明同时被类型HasComponent和父状态HasSubStateMachine引用，不在实例上伪造State对象。</summary>
     internal static void AddChild(List<UaNode> nodes, List<UaModelReference> references, StateMachineTestModel owner,

@@ -144,8 +144,11 @@ public sealed class ClientRequestReuseTests
             var faulted = await peer.ReadRequestAsync(timeout.Token);
             await peer.SendResponseAsync(UaTcpMessageType.Message, faulted.RequestId, new ServiceFault
             {
-                ResponseHeader = new() { RequestHandle = faulted.Request.RequestHeader.RequestHandle,
-                    ServiceResult = UaStatusCodes.BadNotSupported }
+                ResponseHeader = new()
+                {
+                    RequestHandle = faulted.Request.RequestHeader.RequestHandle,
+                    ServiceResult = UaStatusCodes.BadNotSupported
+                }
             }, timeout.Token);
             var fault = await Assert.ThrowsAsync<UaException>(async () => await pending);
             Assert.That(fault!.StatusCode, Is.EqualTo(UaStatusCodes.BadNotSupported));

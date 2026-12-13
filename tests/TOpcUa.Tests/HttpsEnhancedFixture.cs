@@ -63,14 +63,28 @@ internal sealed class HttpsEnhancedFixture : IAsyncDisposable
             Server = new(new(SecurityHandshakeFixture.ServerUri, _pki.Clock)
             {
                 MaximumSessions = 1,
-                Security = new() { ApplicationCertificate = ServerApplication,
+                Security = new()
+                {
+                    ApplicationCertificate = ServerApplication,
                     ApplicationCertificateChain = CertificateFixture.EncodeChain(ServerApplication, _pki.Certificates.Issuer),
-                    SecurityPolicyUri = Policy.Uri, SecurityMode = mode, CertificateValidator = _pki.Validator },
+                    SecurityPolicyUri = Policy.Uri,
+                    SecurityMode = mode,
+                    CertificateValidator = _pki.Validator
+                },
                 UserNameValidator = (name, password) => name == "operator" && password.SequenceEqual("enhanced-password"u8),
-                UserCertificateAuthentication = new() { CertificateValidator = new(new() { TrustedCertificates = new[] { _pki.Certificates.Root },
-                    IssuerCertificates = new[] { _pki.Certificates.Issuer }, CheckRevocation = false, TimeProvider = _pki.Clock }),
-                    Validator = certificate => certificate.RawDataMemory.Span.SequenceEqual(UserCertificate.RawDataMemory.Span) }
-            }) { TlsClientCertificate = TlsClient };
+                UserCertificateAuthentication = new()
+                {
+                    CertificateValidator = new(new()
+                    {
+                        TrustedCertificates = new[] { _pki.Certificates.Root },
+                        IssuerCertificates = new[] { _pki.Certificates.Issuer },
+                        CheckRevocation = false,
+                        TimeProvider = _pki.Clock
+                    }),
+                    Validator = certificate => certificate.RawDataMemory.Span.SequenceEqual(UserCertificate.RawDataMemory.Span)
+                }
+            })
+            { TlsClientCertificate = TlsClient };
         }
         catch { foreach (var certificate in _certificates) certificate.Dispose(); _pki.Dispose(); throw; }
     }
@@ -85,8 +99,11 @@ internal sealed class HttpsEnhancedFixture : IAsyncDisposable
     }
 
     /// <summary>固定宿主的真实TLS服务器单叶，调用方可另持原数组检验复制所有权。</summary>
-    internal Task StartAsync(ReadOnlyMemory<byte>? serverTls = null) => Server.StartAsync(new() {
-        RequireClientCertificate = true, TlsServerCertificate = serverTls ?? TlsServer.RawDataMemory }, Endpoint.AbsoluteUri);
+    internal Task StartAsync(ReadOnlyMemory<byte>? serverTls = null) => Server.StartAsync(new()
+    {
+        RequireClientCertificate = true,
+        TlsServerCertificate = serverTls ?? TlsServer.RawDataMemory
+    }, Endpoint.AbsoluteUri);
 
     /// <summary>协议测试显式模拟宿主已完成平台TLS校验；真实回调来源另由网络测试核对。</summary>
     internal bool ValidateTls(X509Certificate2? supplied = null, SslPolicyErrors errors = SslPolicyErrors.None)
@@ -98,11 +115,19 @@ internal sealed class HttpsEnhancedFixture : IAsyncDisposable
     /// <summary>应用固定完整链和离线信任，身份策略只选择本例实际启用的用户类型。</summary>
     internal UaHttpsClientOptions Options(UserTokenType type = UserTokenType.Anonymous, MessageSecurityMode? mode = null) => new()
     {
-        ApplicationUri = SecurityHandshakeFixture.ClientUri, TlsBinding = Binding, Transport = new() { TimeProvider = _pki.Clock },
-        Security = new() { ApplicationCertificate = ClientApplication, SecurityMode = mode ?? _mode,
+        ApplicationUri = SecurityHandshakeFixture.ClientUri,
+        TlsBinding = Binding,
+        Transport = new() { TimeProvider = _pki.Clock },
+        Security = new()
+        {
+            ApplicationCertificate = ClientApplication,
+            SecurityMode = mode ?? _mode,
             ApplicationCertificateChain = CertificateFixture.EncodeChain(ClientApplication, _pki.Certificates.Issuer),
             ServerCertificate = CertificateFixture.EncodeChain(ServerApplication, _pki.Certificates.Issuer),
-            ServerApplicationUri = SecurityHandshakeFixture.ServerUri, SecurityPolicyUri = Policy.Uri, CertificateValidator = _pki.Validator },
+            ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
+            SecurityPolicyUri = Policy.Uri,
+            CertificateValidator = _pki.Validator
+        },
         UserIdentity = type == UserTokenType.UserName ? new() { UserName = "operator", PasswordUtf8 = "enhanced-password"u8.ToArray() } : null,
         CertificateIdentity = type == UserTokenType.Certificate ? new() { Certificate = UserCertificate } : null
     };

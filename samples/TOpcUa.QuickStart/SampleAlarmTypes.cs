@@ -20,19 +20,43 @@ internal static class SampleAlarmTypes
         server.AddressSpace.AddNode(new UaNode(targetId, NodeClass.Variable, new UaQualifiedName(1, "ActuatorTarget"), new UaLocalizedText("Actuator target"),
             UaNodeIds.Double, new UaDataValue(UaVariant.FromDouble(targetValue)), typeDefinition: UaNodeIds.BaseDataVariableType));
         server.AddressSpace.AddReference(UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, targetId);
-        var certificate = server.Conditions.Create(new UaConditionOptions { NodeId = new("CertificateExpiry", 1), Name = "CertificateExpiry",
-            EventType = UaNodeIds.CertificateExpirationAlarmType, ConditionClassId = UaNodeIds.SystemConditionClassType,
-            CertificateAlarm = new UaCertificateAlarmOptions { ExpirationDate = now.AddDays(1), ExpirationLimit = TimeSpan.FromDays(2),
-                Certificate = new byte[] { 1, 2, 3 } },
+        var certificate = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("CertificateExpiry", 1),
+            Name = "CertificateExpiry",
+            EventType = UaNodeIds.CertificateExpirationAlarmType,
+            ConditionClassId = UaNodeIds.SystemConditionClassType,
+            CertificateAlarm = new UaCertificateAlarmOptions
+            {
+                ExpirationDate = now.AddDays(1),
+                ExpirationLimit = TimeSpan.FromDays(2),
+                Certificate = new byte[] { 1, 2, 3 }
+            },
             AudibleSound = new UaAlarmSound { Data = new byte[] { 5, 7, 9 }, ListId = "system", AgencyId = "host", VersionId = "v1" },
-            OnDelay = TimeSpan.FromMilliseconds(500), OffDelay = TimeSpan.FromMilliseconds(250) });
-        var discrepancy = server.Conditions.Create(new UaConditionOptions { NodeId = new("ActuatorDiscrepancy", 1), Name = "ActuatorDiscrepancy",
-            EventType = UaNodeIds.DiscrepancyAlarmType, ConditionClassId = UaNodeIds.MaintenanceConditionClassType,
-            DiscrepancyAlarm = new UaDiscrepancyAlarmOptions { TargetValueNode = targetId, ExpectedTime = TimeSpan.Zero, Tolerance = 0.25 } });
-        var trustListMetadata = new UaTrustListAlarmOptions { TrustListId = new UaNodeId("ApplicationTrustList", 1),
-            LastUpdateTime = now.AddMinutes(-2), UpdateFrequency = TimeSpan.FromMinutes(1) };
-        var trustList = server.Conditions.Create(new UaConditionOptions { NodeId = new("TrustListOutOfDate", 1), Name = "TrustListOutOfDate",
-            EventType = UaNodeIds.TrustListOutOfDateAlarmType, TrustListAlarm = trustListMetadata });
+            OnDelay = TimeSpan.FromMilliseconds(500),
+            OffDelay = TimeSpan.FromMilliseconds(250)
+        });
+        var discrepancy = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("ActuatorDiscrepancy", 1),
+            Name = "ActuatorDiscrepancy",
+            EventType = UaNodeIds.DiscrepancyAlarmType,
+            ConditionClassId = UaNodeIds.MaintenanceConditionClassType,
+            DiscrepancyAlarm = new UaDiscrepancyAlarmOptions { TargetValueNode = targetId, ExpectedTime = TimeSpan.Zero, Tolerance = 0.25 }
+        });
+        var trustListMetadata = new UaTrustListAlarmOptions
+        {
+            TrustListId = new UaNodeId("ApplicationTrustList", 1),
+            LastUpdateTime = now.AddMinutes(-2),
+            UpdateFrequency = TimeSpan.FromMinutes(1)
+        };
+        var trustList = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("TrustListOutOfDate", 1),
+            Name = "TrustListOutOfDate",
+            EventType = UaNodeIds.TrustListOutOfDateAlarmType,
+            TrustListAlarm = trustListMetadata
+        });
         if (!certificate.EvaluateCertificate().Active || !discrepancy.EvaluateDiscrepancy(0, targetValue).Active || !trustList.EvaluateTrustList().Active)
             throw new InvalidOperationException("The host evaluations did not activate the expected alarm types.");
         await server.StartAsync(endpoint, cancellationToken);
@@ -68,19 +92,25 @@ internal static class SampleAlarmTypes
     /// <summary>标准限定路径通过Translate服务解析，例子不依赖服务器内部节点编号或本地地址空间读取。</summary>
     private static async Task<UaVariant> ReadAsync(UaClient client, UaNodeId root, CancellationToken cancellationToken, params string[] path)
     {
-        var translated = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest { BrowsePaths = new[] { new BrowsePath
+        var translated = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest
+        {
+            BrowsePaths = new[] { new BrowsePath
         {
             StartingNode = root, RelativePath = new RelativePath { Elements = path.Select(name => new RelativePathElement
             {
                 ReferenceTypeId = UaNodeIds.HierarchicalReferences, IncludeSubtypes = true, TargetName = new UaQualifiedName(0, name)
             }).ToArray() }
-        } } }, cancellationToken);
+        } }
+        }, cancellationToken);
         if (translated.Results is not { Length: 1 } || translated.Results[0].StatusCode != UaStatusCodes.Good || translated.Results[0].Targets is not { Length: 1 })
             throw new InvalidOperationException("A standard alarm field could not be resolved over TCP.");
-        var response = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
+        var response = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
         {
             NodeId = translated.Results[0].Targets![0].TargetId.NodeId, AttributeId = UaAttributeIds.Value
-        } } }, cancellationToken);
+        } }
+        }, cancellationToken);
         if (response.Results is not { Length: 1 } || response.Results[0].StatusCode != UaStatusCodes.Good || response.Results[0].Value is not { } value)
             throw new InvalidOperationException("A standard alarm field could not be read over TCP.");
         return value;

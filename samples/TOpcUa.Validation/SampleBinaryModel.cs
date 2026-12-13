@@ -38,8 +38,13 @@ internal static class SampleBinaryModel
             DefaultEncodingId = descriptor.BinaryEncodingId,
             BaseDataType = UaNodeIds.Structure,
             StructureType = StructureType.StructureWithOptionalFields,
-            Fields = descriptor.Fields.Select(field => new StructureField { Name = field.Name, DataType = field.DataTypeId,
-                ValueRank = field.IsArray ? field.ArrayRank : UaValueRanks.Scalar, IsOptional = field.IsOptional }).ToArray()
+            Fields = descriptor.Fields.Select(field => new StructureField
+            {
+                Name = field.Name,
+                DataType = field.DataTypeId,
+                ValueRank = field.IsArray ? field.ArrayRank : UaValueRanks.Scalar,
+                IsOptional = field.IsOptional
+            }).ToArray()
         };
         server.AddressSpace.AddNode(new UaNode(descriptor.DataTypeId, NodeClass.DataType,
             new UaQualifiedName(namespaceIndex, descriptor.Name), new UaLocalizedText(descriptor.Name), dataTypeDefinition: definition));
@@ -140,8 +145,11 @@ internal static class SampleBinaryModel
     /// </summary>
     private static async Task<UaDataValue> ReadAsync(UaClient client, UaNodeId nodeId, CancellationToken cancellationToken)
     {
-        var response = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var response = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         if (response.Results is not { Length: 1 } || response.Results[0].StatusCode != UaStatusCodes.Good)
         {
             throw new InvalidOperationException("BSD-generated model value read was rejected.");

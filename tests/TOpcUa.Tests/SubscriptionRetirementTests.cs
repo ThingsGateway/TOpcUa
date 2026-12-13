@@ -86,13 +86,24 @@ public sealed class SubscriptionRetirementTests
             new(new(UaBuiltInType.ByteString, new byte[65536])));
         server.AddressSpace.AddNode(source);
         var manager = server.Subscriptions;
-        var id = manager.Create(new() { RequestHeader = Header(), RequestedPublishingInterval = 20,
-            RequestedLifetimeCount = 3, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }).SubscriptionId;
-        var created = manager.CreateItems(new() { RequestHeader = Header(), SubscriptionId = id, ItemsToCreate = new[]
+        var id = manager.Create(new()
+        {
+            RequestHeader = Header(),
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 3,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }).SubscriptionId;
+        var created = manager.CreateItems(new()
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            ItemsToCreate = new[]
         {
             new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { QueueSize = 2, SamplingInterval = 20 } }
-        } });
+        }
+        });
         Assert.That(created.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         clock.Advance(TimeSpan.FromMilliseconds(20));
         manager.ProcessDueWork();
@@ -106,9 +117,13 @@ public sealed class SubscriptionRetirementTests
         var latest = (byte[])state.Items.Values.Single().Take().Value.Value!.Value.Value!;
         Assert.That(latest.Length, Is.EqualTo(65537));
         server.Diagnostics.SynchronizeSubscriptions();
-        var reference = server.AddressSpace.Browse(new() { NodeId = UaNodeIds.SubscriptionDiagnosticsArray,
-            BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent,
-            ResultMask = UaBrowseResultMasks.All }).Single();
+        var reference = server.AddressSpace.Browse(new()
+        {
+            NodeId = UaNodeIds.SubscriptionDiagnosticsArray,
+            BrowseDirection = BrowseDirection.Forward,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            ResultMask = UaBrowseResultMasks.All
+        }).Single();
         Assert.That(server.AddressSpace.TryGetNode(reference.NodeId.NodeId, out var diagnostic), Is.True);
         return (server, clock, diagnostic!, state, new(source), new(latest));
     }

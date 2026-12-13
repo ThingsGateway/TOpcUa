@@ -44,9 +44,16 @@ internal sealed class UaRoleSessionIdentity
             if (relative.HasMultipleElements) return string.Empty;
             var name = relative.GetSingleElementType().Value switch
             {
-                UaCertificateOids.CommonName => "CN", UaCertificateOids.OrganizationName => "O", UaCertificateOids.OrganizationalUnitName => "OU", UaCertificateOids.DomainComponent => "DC",
-                UaCertificateOids.LocalityName => "L", UaCertificateOids.StateOrProvinceName => "S", UaCertificateOids.CountryName => "C",
-                UaCertificateOids.DistinguishedNameQualifier => "dnQualifier", UaCertificateOids.SerialNumber => "serialNumber", _ => null
+                UaCertificateOids.CommonName => "CN",
+                UaCertificateOids.OrganizationName => "O",
+                UaCertificateOids.OrganizationalUnitName => "OU",
+                UaCertificateOids.DomainComponent => "DC",
+                UaCertificateOids.LocalityName => "L",
+                UaCertificateOids.StateOrProvinceName => "S",
+                UaCertificateOids.CountryName => "C",
+                UaCertificateOids.DistinguishedNameQualifier => "dnQualifier",
+                UaCertificateOids.SerialNumber => "serialNumber",
+                _ => null
             };
             if (name == null) continue;
             var value = relative.GetSingleElementValue();

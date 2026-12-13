@@ -70,8 +70,13 @@ public sealed class ProgramStateTests
         var clock = new HandshakeClock();
         await using var server = new UaServer(timeProvider: clock);
         var type = ProgramTestModel.Define(server);
-        var program = server.Programs.Create(new UaProgramOptions { NodeId = new("results", 1), Name = "Results", TypeDefinition = type,
-            TransitionHandler = ProgramTestModel.Results });
+        var program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("results", 1),
+            Name = "Results",
+            TypeDefinition = type,
+            TransitionHandler = ProgramTestModel.Results
+        });
         var output = ProgramTestModel.Resolve(server, program.NodeId, new(0, "FinalResultData"), ProgramTestModel.ResultName);
         Assert.That(output.Read(UaAttributeIds.Value).StatusCode, Is.EqualTo(UaStatusCodes.BadNoData));
         await ProgramTestModel.Call(server, program, UaNodeIds.ProgramStateMachineTypeStart);
@@ -97,8 +102,13 @@ public sealed class ProgramStateTests
     {
         await using var server = new UaServer();
         var type = ProgramTestModel.Define(server, maxRecycles: maximum);
-        var program = server.Programs.Create(new UaProgramOptions { NodeId = new("recycle", 1), Name = "Recycle", TypeDefinition = type,
-            TransitionHandler = ProgramTestModel.Results });
+        var program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("recycle", 1),
+            Name = "Recycle",
+            TypeDefinition = type,
+            TransitionHandler = ProgramTestModel.Results
+        });
         for (uint index = 0; index <= maximum; index++)
         {
             Assert.That((await ProgramTestModel.Call(server, program, UaNodeIds.ProgramStateMachineTypeStart)).StatusCode, Is.EqualTo(UaStatusCodes.Good));
@@ -118,10 +128,20 @@ public sealed class ProgramStateTests
     public async Task OptionalControlsAndDiagnosticNodesAreActuallyOmitted()
     {
         await using var server = new UaServer();
-        var program = server.Programs.Create(new UaProgramOptions { NodeId = new("optional", 1), Name = "Optional", Diagnostics = false,
-            ControlMethods = new[] { UaNodeIds.ProgramStateMachineTypeStart, UaNodeIds.ProgramStateMachineTypeHalt } });
-        var children = server.AddressSpace.Browse(new BrowseDescription { NodeId = program.NodeId, ReferenceTypeId = UaNodeIds.Aggregates,
-            IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All });
+        var program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("optional", 1),
+            Name = "Optional",
+            Diagnostics = false,
+            ControlMethods = new[] { UaNodeIds.ProgramStateMachineTypeStart, UaNodeIds.ProgramStateMachineTypeHalt }
+        });
+        var children = server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = program.NodeId,
+            ReferenceTypeId = UaNodeIds.Aggregates,
+            IncludeSubtypes = true,
+            ResultMask = UaBrowseResultMasks.All
+        });
         Assert.That(children.Select(item => item.BrowseName.Name), Does.Not.Contain("Suspend").And.Not.Contain("ProgramDiagnostic").And.Not.Contain("FinalResultData"));
         await ProgramTestModel.Call(server, program, UaNodeIds.ProgramStateMachineTypeStart);
         Assert.That((await ProgramTestModel.Call(server, program, UaNodeIds.ProgramStateMachineTypeSuspend)).StatusCode, Is.EqualTo(UaStatusCodes.BadNotExecutable));
@@ -137,14 +157,19 @@ public sealed class ProgramStateTests
         await using var server = new UaServer();
         var type = ProgramTestModel.Define(server);
         UaProgram? program = null; var fail = true;
-        program = server.Programs.Create(new UaProgramOptions { NodeId = new("rollback", 1), Name = "Rollback", TypeDefinition = type,
+        program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("rollback", 1),
+            Name = "Rollback",
+            TypeDefinition = type,
             TransitionHandler = context =>
             {
                 if (!fail) return ProgramTestModel.Results(context);
                 if (mode == "throw") throw new InvalidOperationException("Preparation rejected.");
                 if (mode == "reenter") { try { program!.Remove(); } catch (UaException) { } }
                 return new UaProgramTransitionResult { FinalResults = new[] { UaVariant.FromBoolean(true) } };
-            } });
+            }
+        });
         var before = program.Current;
         var failed = await ProgramTestModel.Call(server, program, UaNodeIds.ProgramStateMachineTypeHalt);
         Assert.That(failed.StatusCode, Is.EqualTo(mode == "invalid" ? UaStatusCodes.BadTypeMismatch : mode == "reenter" ? UaStatusCodes.BadInvalidState : UaStatusCodes.BadUnexpectedError));
@@ -166,8 +191,12 @@ public sealed class ProgramStateTests
         await using var server = new UaServer();
         using var cancellation = new CancellationTokenSource();
         var cancel = true;
-        var program = server.Programs.Create(new UaProgramOptions { NodeId = new("cancel-program", 1), Name = "Cancel",
-            TransitionHandler = _ => { if (cancel) cancellation.Cancel(); return new(); } });
+        var program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("cancel-program", 1),
+            Name = "Cancel",
+            TransitionHandler = _ => { if (cancel) cancellation.Cancel(); return new(); }
+        });
         var before = program.Current;
         var call = new CallMethodRequest { ObjectId = program.NodeId, MethodId = UaNodeIds.ProgramStateMachineTypeStart };
         await Assert.ThrowsAsync<OperationCanceledException>(async () => await server.AddressSpace.CallAsync(call, cancellation.Token));

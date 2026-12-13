@@ -3,8 +3,6 @@ using System.Threading.Tasks;
 
 using NUnit.Framework;
 
-using TOpcUa.Protocol;
-
 namespace TOpcUa.Tests;
 
 /// <summary>声音更新的静音状态、独占正文、标准变量别名及分配上界必须一起成立。</summary>
@@ -16,8 +14,12 @@ public sealed class AlarmSoundTests
     {
         await using var server = new UaServer();
         var bytes = new byte[] { 1, 2, 3 };
-        var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("sound-owned", 1), Name = "sound-owned",
-            AudibleSound = new UaAlarmSound { Data = bytes, ListId = "plant", AgencyId = "operator", VersionId = "v2" } });
+        var condition = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("sound-owned", 1),
+            Name = "sound-owned",
+            AudibleSound = new UaAlarmSound { Data = bytes, ListId = "plant", AgencyId = "operator", VersionId = "v2" }
+        });
         bytes[0] = 99;
         var old = condition.SetActive(true);
         Assert.That(AlarmTypeTestModel.EventValue(old, "AudibleSound").Value, Is.EqualTo(new byte[] { 1, 2, 3 }));
@@ -44,8 +46,12 @@ public sealed class AlarmSoundTests
     public async Task EqualSoundIsSilentWhileNullPreservesAndEmptyClearsTheBody()
     {
         await using var server = new UaServer();
-        var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("sound-null", 1), Name = "sound-null",
-            AudibleSound = new UaAlarmSound { Data = new byte[] { 7 } } });
+        var condition = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("sound-null", 1),
+            Name = "sound-null",
+            AudibleSound = new UaAlarmSound { Data = new byte[] { 7 } }
+        });
         var active = condition.SetActive(true);
         Assert.That(condition.UpdateAudibleState(true, new byte[] { 7 }).EventId.ToArray(), Is.EqualTo(active.EventId.ToArray()));
         Assert.That((await AlarmTypeTestModel.Call(server, condition, UaNodeIds.AlarmConditionTypeSilence)).StatusCode, Is.EqualTo(UaStatusCodes.Good));
@@ -64,8 +70,13 @@ public sealed class AlarmSoundTests
     public async Task DisabledOrInactiveUpdatesHaveNoSideEffects(bool enabled, bool active)
     {
         await using var server = new UaServer();
-        var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("sound-ignored", 1), Name = "sound-ignored", AudibleEnabled = enabled,
-            AudibleSound = new UaAlarmSound { Data = new byte[] { 1 } } });
+        var condition = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("sound-ignored", 1),
+            Name = "sound-ignored",
+            AudibleEnabled = enabled,
+            AudibleSound = new UaAlarmSound { Data = new byte[] { 1 } }
+        });
         condition.SetActive(true);
         if (enabled) Assert.That((await AlarmTypeTestModel.Call(server, condition, UaNodeIds.AlarmConditionTypeSilence)).StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var before = condition.Current;
@@ -117,10 +128,14 @@ public sealed class AlarmSoundTests
         await using var server = new UaServer();
         var body = new byte[UaCondition.MaximumBinaryFieldLength];
         body[^1] = 17;
-        var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("binary-allocation", 1), Name = "binary-allocation",
+        var condition = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("binary-allocation", 1),
+            Name = "binary-allocation",
             EventType = certificate ? UaNodeIds.CertificateExpirationAlarmType : UaNodeIds.OffNormalAlarmType,
             AudibleSound = certificate ? null : new UaAlarmSound { Data = body },
-            CertificateAlarm = certificate ? new UaCertificateAlarmOptions { ExpirationDate = DateTime.MaxValue, Certificate = body } : null });
+            CertificateAlarm = certificate ? new UaCertificateAlarmOptions { ExpirationDate = DateTime.MaxValue, Certificate = body } : null
+        });
         condition.SetActive(true, severity: 600);
         condition.SetActive(true, severity: 601);
         var before = GC.GetAllocatedBytesForCurrentThread();

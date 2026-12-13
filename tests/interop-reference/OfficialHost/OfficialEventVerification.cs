@@ -2,9 +2,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Bindings;
-
 namespace TOpcUa.InteropReference;
 
 /// <summary>官方Client以自己的事件模型验证新Server实际报告、筛选修改和完整通知生命周期。</summary>
@@ -42,14 +39,23 @@ internal sealed class OfficialEventVerification
     /// <summary>每个允许事件独立关联远端EventId，过滤事件不能混入任何后继通知。</summary>
     private async Task RunAsync(NodeId methodId)
     {
-        var created = await SendAsync<CreateSubscriptionResponse>(new CreateSubscriptionRequest { RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 2, RequestedLifetimeCount = 1000, PublishingEnabled = true });
+        var created = await SendAsync<CreateSubscriptionResponse>(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 2,
+            RequestedLifetimeCount = 1000,
+            PublishingEnabled = true
+        });
         var id = created.SubscriptionId;
         if (id == 0) throw new InvalidOperationException("The independent event subscription has an invalid identity.");
-        var monitored = await SendAsync<CreateMonitoredItemsResponse>(new CreateMonitoredItemsRequest { SubscriptionId = id,
-            TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] { new MonitoredItemCreateRequest {
+        var monitored = await SendAsync<CreateMonitoredItemsResponse>(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = id,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest {
                 ItemToMonitor = new ReadValueId { NodeId = ObjectIds.Server, AttributeId = Attributes.EventNotifier },
-                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = Parameters(InitialThreshold) } } });
+                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = Parameters(InitialThreshold) } }
+        });
         if (monitored.Results.Count != 1 || monitored.Results[0].StatusCode != StatusCodes.Good || monitored.Results[0].MonitoredItemId == 0)
             throw new InvalidOperationException("The independent event monitor was not created exactly.");
         var firstId = await RaiseAsync(methodId, 750);
@@ -60,9 +66,13 @@ internal sealed class OfficialEventVerification
         var second = await NextAsync(id, secondId, 800);
         if (second.SequenceNumber != first.SequenceNumber + 1)
             throw new InvalidOperationException("The independent event subscription did not preserve notification order.");
-        var modified = await SendAsync<ModifyMonitoredItemsResponse>(new ModifyMonitoredItemsRequest { SubscriptionId = id,
-            TimestampsToReturn = TimestampsToReturn.Both, ItemsToModify = new[] { new MonitoredItemModifyRequest {
-                MonitoredItemId = monitored.Results[0].MonitoredItemId, RequestedParameters = Parameters(ModifiedThreshold) } } });
+        var modified = await SendAsync<ModifyMonitoredItemsResponse>(new ModifyMonitoredItemsRequest
+        {
+            SubscriptionId = id,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToModify = new[] { new MonitoredItemModifyRequest {
+                MonitoredItemId = monitored.Results[0].MonitoredItemId, RequestedParameters = Parameters(ModifiedThreshold) } }
+        });
         if (modified.Results.Count != 1 || modified.Results[0].StatusCode != StatusCodes.Good)
             throw new InvalidOperationException("The independent event filter was not modified successfully.");
         await RaiseAsync(methodId, 800);
@@ -70,8 +80,11 @@ internal sealed class OfficialEventVerification
         var third = await NextAsync(id, thirdId, 950);
         if (third.SequenceNumber != second.SequenceNumber + 1)
             throw new InvalidOperationException("The independent modified event monitor restarted notification order.");
-        var acknowledged = await SendAsync<PublishResponse>(new PublishRequest { SubscriptionAcknowledgements = new[] {
-            new SubscriptionAcknowledgement { SubscriptionId = id, SequenceNumber = first.SequenceNumber } } });
+        var acknowledged = await SendAsync<PublishResponse>(new PublishRequest
+        {
+            SubscriptionAcknowledgements = new[] {
+            new SubscriptionAcknowledgement { SubscriptionId = id, SequenceNumber = first.SequenceNumber } }
+        });
         if (acknowledged.SubscriptionId != id || acknowledged.Results.Count != 1 || acknowledged.Results[0] != StatusCodes.Good)
             throw new InvalidOperationException("The independent event subscription did not acknowledge its first message.");
         await RequireAcknowledgedAsync(id, first.SequenceNumber);
@@ -84,22 +97,40 @@ internal sealed class OfficialEventVerification
     }
 
     /// <summary>所有字段选择和严重度比较均由官方标准扩展对象编码。</summary>
-    private static MonitoringParameters Parameters(ushort threshold) => new() { ClientHandle = ClientHandle, QueueSize = 8, DiscardOldest = true,
-        Filter = new ExtensionObject(new EventFilter { SelectClauses = new[] {
+    private static MonitoringParameters Parameters(ushort threshold) => new()
+    {
+        ClientHandle = ClientHandle,
+        QueueSize = 8,
+        DiscardOldest = true,
+        Filter = new ExtensionObject(new EventFilter
+        {
+            SelectClauses = new[] {
             Field("EventId"), Field("EventType"), Field("SourceNode"), Field("Time"), Field("Message"), Field("Severity") },
-            WhereClause = new ContentFilter { Elements = new[] { new ContentFilterElement {
+            WhereClause = new ContentFilter
+            {
+                Elements = new[] { new ContentFilterElement {
                 FilterOperator = FilterOperator.GreaterThanOrEqual, FilterOperands = new[] {
-                    new ExtensionObject(Field("Severity")), new ExtensionObject(new LiteralOperand { Value = Variant.From(threshold) }) } } } } }) };
+                    new ExtensionObject(Field("Severity")), new ExtensionObject(new LiteralOperand { Value = Variant.From(threshold) }) } } }
+            }
+        })
+    };
 
     /// <summary>使用具名标准类型与属性，字段BrowsePath属于标准零命名空间。</summary>
-    private static SimpleAttributeOperand Field(string name) => new() { TypeDefinitionId = ObjectTypeIds.BaseEventType,
-        AttributeId = Attributes.Value, BrowsePath = new[] { new QualifiedName(name) } };
+    private static SimpleAttributeOperand Field(string name) => new()
+    {
+        TypeDefinitionId = ObjectTypeIds.BaseEventType,
+        AttributeId = Attributes.Value,
+        BrowsePath = new[] { new QualifiedName(name) }
+    };
 
     /// <summary>远端实际执行方法后返回EventId，后继事件不能只按严重度粗略匹配。</summary>
     private async Task<ByteString> RaiseAsync(NodeId methodId, ushort severity)
     {
-        var response = await SendAsync<CallResponse>(new CallRequest { MethodsToCall = new[] { new CallMethodRequest {
-            ObjectId = ObjectIds.Server, MethodId = methodId, InputArguments = new[] { Variant.From(severity) } } } });
+        var response = await SendAsync<CallResponse>(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest {
+            ObjectId = ObjectIds.Server, MethodId = methodId, InputArguments = new[] { Variant.From(severity) } } }
+        });
         if (response.Results.Count != 1 || response.Results[0].StatusCode != StatusCodes.Good || response.Results[0].OutputArguments.Count != 1)
             throw new InvalidOperationException("The independent event method did not succeed exactly.");
         var id = response.Results[0].OutputArguments[0].GetByteString();
@@ -160,8 +191,13 @@ internal sealed class OfficialEventVerification
     /// <summary>每个请求明确认证和句柄，只通过官方真实传输收发。</summary>
     private async Task<T> SendAsync<T>(IServiceRequest request) where T : class, IServiceResponse
     {
-        request.RequestHeader = new RequestHeader { AuthenticationToken = _token, RequestHandle = ++_handle,
-            Timestamp = DateTimeUtc.Now, TimeoutHint = ServiceTimeoutMilliseconds };
+        request.RequestHeader = new RequestHeader
+        {
+            AuthenticationToken = _token,
+            RequestHandle = ++_handle,
+            Timestamp = DateTimeUtc.Now,
+            TimeoutHint = ServiceTimeoutMilliseconds
+        };
         var response = await _channel.SendRequestAsync(request, _cancellationToken);
         if (response.ResponseHeader.ServiceResult != StatusCodes.Good) throw new ServiceResultException(response.ResponseHeader.ServiceResult);
         return response as T ?? throw new InvalidOperationException("The independent event service returned an unexpected response type.");

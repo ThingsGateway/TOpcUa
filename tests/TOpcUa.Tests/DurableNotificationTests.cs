@@ -31,7 +31,8 @@ public sealed class DurableNotificationTests
         var space = new UaAddressSpace("urn:durable-notifications");
         var parameters = new MonitoringParameters
         {
-            QueueSize = 2, DiscardOldest = discardOldest,
+            QueueSize = 2,
+            DiscardOldest = discardOldest,
             Filter = UaMessageEncoding.EncodeExtension(new EventFilter { SelectClauses = new[] { Field("EventType"), Field("Severity"), Field("EventId"), Field("Time") } })
         };
         var original = new UaEventMonitoredItemState(space, UaNodeIds.Server, clock);
@@ -84,7 +85,7 @@ public sealed class DurableNotificationTests
         original.WriteCheckpoint(ref writer);
         var restoredValues = new List<UaDataValue>();
         var changedDefaults = new UaSubscriptionOptions
-            { MinimumProcessingInterval = 40, AggregateConfiguration = new UaAggregateOptions { PercentDataGood = 1, PercentDataBad = 1, TreatUncertainAsBad = false } };
+        { MinimumProcessingInterval = 40, AggregateConfiguration = new UaAggregateOptions { PercentDataGood = 1, PercentDataBad = 1, TreatUncertainAsBad = false } };
         var restored = new UaAggregateMonitoredItemState(original.CreateFilter(), 10, 4, true, changedDefaults,
             clock.GetUtcNow().UtcDateTime, restoredValues.Add);
         var reader = new UaBinaryReader(buffer.WrittenSpan);
@@ -144,8 +145,13 @@ public sealed class DurableNotificationTests
     {
         var clock = new HandshakeClock();
         var start = clock.GetUtcNow().UtcDateTime;
-        var filter = new AggregateFilter { AggregateType = UaNodeIds.AggregateFunctionAnnotationCount,
-            StartTime = start, ProcessingInterval = 40, AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true } };
+        var filter = new AggregateFilter
+        {
+            AggregateType = UaNodeIds.AggregateFunctionAnnotationCount,
+            StartTime = start,
+            ProcessingInterval = 40,
+            AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
+        };
         var options = new UaSubscriptionOptions { MinimumProcessingInterval = 40 };
         var original = new UaAggregateMonitoredItemState(filter, 10, 4, true, options, start, _ => { }, annotationAvailable: true);
         original.Sample(Value(clock, 0), start);
@@ -188,7 +194,7 @@ public sealed class DurableNotificationTests
     /// </summary>
     private static UaHistoryAnnotation Annotation(DateTime start, int source, int created) => UaHistoryAnnotation.Capture(new UaDataValue(
         new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(new Annotation
-            { AnnotationTime = start.AddMilliseconds(created), Message = "Durable annotation", UserName = "operator" })),
+        { AnnotationTime = start.AddMilliseconds(created), Message = "Durable annotation", UserName = "operator" })),
         SourceTimestamp: start.AddMilliseconds(source)));
 
     /// <summary>
@@ -207,9 +213,18 @@ public sealed class DurableNotificationTests
         {
             ItemToMonitor = new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value, IndexRange = "1:2" },
             MonitoringMode = MonitoringMode.Sampling,
-            RequestedParameters = new MonitoringParameters { SamplingInterval = 20, QueueSize = 4, ClientHandle = 17,
-                Filter = UaMessageEncoding.EncodeExtension(new DataChangeFilter { Trigger = DataChangeTrigger.StatusValue,
-                    DeadbandType = (uint)DeadbandType.Absolute, DeadbandValue = 5 }) }
+            RequestedParameters = new MonitoringParameters
+            {
+                SamplingInterval = 20,
+                QueueSize = 4,
+                ClientHandle = 17,
+                Filter = UaMessageEncoding.EncodeExtension(new DataChangeFilter
+                {
+                    Trigger = DataChangeTrigger.StatusValue,
+                    DeadbandType = (uint)DeadbandType.Absolute,
+                    DeadbandValue = 5
+                })
+            }
         }, TimestampsToReturn.Source, 20, options, clock);
         item.Sample(clock, clock.GetTimestamp());
         item.Triggered = true;
@@ -254,8 +269,10 @@ public sealed class DurableNotificationTests
     /// </summary>
     private static AggregateFilter Filter(HandshakeClock clock) => new()
     {
-        AggregateType = UaNodeIds.AggregateFunctionAverage, StartTime = clock.GetUtcNow().UtcDateTime,
-        ProcessingInterval = 40, AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
+        AggregateType = UaNodeIds.AggregateFunctionAverage,
+        StartTime = clock.GetUtcNow().UtcDateTime,
+        ProcessingInterval = 40,
+        AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
     };
 
     /// <summary>
@@ -268,7 +285,9 @@ public sealed class DurableNotificationTests
     /// </summary>
     private static SimpleAttributeOperand Field(string name) => new()
     {
-        TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, name) }
+        TypeDefinitionId = UaNodeIds.BaseEventType,
+        AttributeId = UaAttributeIds.Value,
+        BrowsePath = new[] { new UaQualifiedName(0, name) }
     };
 
     /// <summary>

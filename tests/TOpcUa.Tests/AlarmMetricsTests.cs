@@ -290,9 +290,13 @@ public sealed class AlarmMetricsTests
     public async Task InvalidConfigurationDoesNotLeavePartialNodes(int invalid)
     {
         await using var server = new UaServer();
-        var options = new UaAlarmMetricsOptions { NodeId = invalid == 1 ? UaNodeIds.AlarmMetricsType : new UaNodeId("invalid-metrics", 1),
-            Name = invalid == 2 ? " " : "invalid-metrics", Rate = invalid == 0 ? (ushort)0 : (ushort)1,
-            ParentId = invalid switch { 3 => new UaNodeId("absent", 1), 4 => UaNodeIds.ServerStatusState, _ => UaNodeIds.Server } };
+        var options = new UaAlarmMetricsOptions
+        {
+            NodeId = invalid == 1 ? UaNodeIds.AlarmMetricsType : new UaNodeId("invalid-metrics", 1),
+            Name = invalid == 2 ? " " : "invalid-metrics",
+            Rate = invalid == 0 ? (ushort)0 : (ushort)1,
+            ParentId = invalid switch { 3 => new UaNodeId("absent", 1), 4 => UaNodeIds.ServerStatusState, _ => UaNodeIds.Server }
+        };
         if (invalid is 3 or 4) Assert.That(Assert.Throws<UaException>(() => server.Conditions.CreateMetrics(options))!.StatusCode, Is.EqualTo(UaStatusCodes.BadParentNodeIdInvalid));
         else if (invalid == 0) Assert.Throws<ArgumentOutOfRangeException>(() => server.Conditions.CreateMetrics(options));
         else Assert.Throws<ArgumentException>(() => server.Conditions.CreateMetrics(options));
@@ -377,20 +381,28 @@ public sealed class AlarmMetricsTests
         var parent = new UaNodeId("metric-parent", 1);
         server.AddressSpace.AddNode(new UaNode(parent, NodeClass.Object, new UaQualifiedName(1, "metric-parent"), default,
             eventNotifier: EventNotifierType.SubscribeToEvents, options: new UaNodeOptions
-                { WriteMask = (uint)AttributeWriteMask.EventNotifier, UserWriteMask = (uint)AttributeWriteMask.EventNotifier }));
+            { WriteMask = (uint)AttributeWriteMask.EventNotifier, UserWriteMask = (uint)AttributeWriteMask.EventNotifier }));
         var metrics = server.Conditions.CreateMetrics(new UaAlarmMetricsOptions { NodeId = new("parent-metrics", 1), Name = "parent-metrics", ParentId = parent });
         var alarm = server.Conditions.Create(new UaConditionOptions { NodeId = new("parent-alarm", 1), Name = "parent-alarm", SourceNode = parent });
         alarm.SetActive(true);
         clock.Advance(TimeSpan.FromSeconds(4));
-        Assert.That(server.AddressSpace.WriteAttribute(new WriteValue { NodeId = parent, AttributeId = UaAttributeIds.EventNotifier,
-            Value = new UaDataValue(UaVariant.FromByte(0)) }, clock.GetUtcNow().UtcDateTime, null), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(server.AddressSpace.WriteAttribute(new WriteValue
+        {
+            NodeId = parent,
+            AttributeId = UaAttributeIds.EventNotifier,
+            Value = new UaDataValue(UaVariant.FromByte(0))
+        }, clock.GetUtcNow().UtcDateTime, null), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(Assert.Throws<UaException>(() => _ = metrics.Current)!.StatusCode, Is.EqualTo(UaStatusCodes.BadNotSupported));
         var countId = AlarmTypeTestModel.Resolve(server, metrics.NodeId, "AlarmCount");
         server.AddressSpace.TryGetNode(countId, out var count);
         Assert.That(count!.Read(UaAttributeIds.Value).StatusCode, Is.EqualTo(UaStatusCodes.BadNotSupported));
         clock.Advance(TimeSpan.FromSeconds(20));
-        Assert.That(server.AddressSpace.WriteAttribute(new WriteValue { NodeId = parent, AttributeId = UaAttributeIds.EventNotifier,
-            Value = new UaDataValue(UaVariant.FromByte((byte)EventNotifierType.SubscribeToEvents)) }, clock.GetUtcNow().UtcDateTime, null), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(server.AddressSpace.WriteAttribute(new WriteValue
+        {
+            NodeId = parent,
+            AttributeId = UaAttributeIds.EventNotifier,
+            Value = new UaDataValue(UaVariant.FromByte((byte)EventNotifierType.SubscribeToEvents))
+        }, clock.GetUtcNow().UtcDateTime, null), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(metrics.Current.MaximumActiveState, Is.EqualTo(TimeSpan.FromSeconds(4)));
         Assert.That(metrics.Current.AlarmCount, Is.EqualTo(1));
         server.AddressSpace.ApplyUpdate(new UaAddressSpaceUpdate(new[] { new UaNode(parent, NodeClass.Object, new UaQualifiedName(1, "replacement"), default,

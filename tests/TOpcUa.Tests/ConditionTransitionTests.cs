@@ -19,7 +19,9 @@ public sealed class ConditionTransitionTests
         await using var server = new UaServer();
         var condition = server.Conditions.Create(new UaConditionOptions
         {
-            NodeId = new("reminder-confirmation", 1), Name = "reminder-confirmation", RequiresConfirmation = true
+            NodeId = new("reminder-confirmation", 1),
+            Name = "reminder-confirmation",
+            RequiresConfirmation = true
         });
         var active = condition.SetActive(true);
         Assert.That((await Call(server, condition, UaNodeIds.AcknowledgeableConditionTypeAcknowledge, Arguments(active))).StatusCode,
@@ -44,7 +46,10 @@ public sealed class ConditionTransitionTests
         await using var server = new UaServer();
         var condition = server.Conditions.Create(new UaConditionOptions
         {
-            NodeId = new("latched-transition", 1), Name = "latched-transition", Latching = true, RequiresConfirmation = confirmation
+            NodeId = new("latched-transition", 1),
+            Name = "latched-transition",
+            Latching = true,
+            RequiresConfirmation = confirmation
         });
         var active = condition.SetActive(true);
         Assert.That((await Call(server, condition, UaNodeIds.AlarmConditionTypeReset)).StatusCode, Is.EqualTo(UaStatusCodes.BadInvalidState));
@@ -175,9 +180,12 @@ public sealed class ConditionTransitionTests
         await using var server = new UaServer(timeProvider: clock);
         var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("automatic-transition", 1), Name = "automatic-transition" });
         condition.SetActive(true);
-        var shelve = new CallMethodRequest { ObjectId = condition.ShelvingStateId,
+        var shelve = new CallMethodRequest
+        {
+            ObjectId = condition.ShelvingStateId,
             MethodId = oneShot ? UaNodeIds.ShelvedStateMachineTypeOneShotShelve : UaNodeIds.ShelvedStateMachineTypeTimedShelve,
-            InputArguments = oneShot ? Array.Empty<UaVariant>() : new[] { UaVariant.FromDouble(1000) } };
+            InputArguments = oneShot ? Array.Empty<UaVariant>() : new[] { UaVariant.FromDouble(1000) }
+        };
         Assert.That((await server.AddressSpace.CallAsync(shelve)).StatusCode, Is.EqualTo(UaStatusCodes.Good));
         clock.Advance(TimeSpan.FromSeconds(1));
         if (oneShot) condition.SetActive(false);
@@ -193,8 +201,13 @@ public sealed class ConditionTransitionTests
     {
         var clock = new HandshakeClock();
         await using var server = new UaServer(timeProvider: clock);
-        var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("limit-graph", 1), Name = "limit-graph",
-            EventType = UaNodeIds.ExclusiveLevelAlarmType, Limits = new UaAlarmLimits { High = 10, HighHigh = 20 } });
+        var condition = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("limit-graph", 1),
+            Name = "limit-graph",
+            EventType = UaNodeIds.ExclusiveLevelAlarmType,
+            Limits = new UaAlarmLimits { High = 10, HighHigh = 20 }
+        });
         Assert.That(Read(server, condition, "LimitState", "CurrentState").StatusCode, Is.EqualTo(UaStatusCodes.BadStateNotActive));
         condition.Evaluate(15);
         Assert.That(Read(server, condition, "LimitState", "CurrentState", "Id").Value!.Value.Value, Is.EqualTo(UaNodeIds.ExclusiveLimitStateMachineTypeHigh));
@@ -219,8 +232,12 @@ public sealed class ConditionTransitionTests
     {
         var id = condition.NodeId;
         foreach (var name in path)
-            id = server.AddressSpace.Browse(new BrowseDescription { NodeId = id, BrowseDirection = BrowseDirection.Forward,
-                ResultMask = UaBrowseResultMasks.All }).Single(item => item.BrowseName.Name == name).NodeId.NodeId;
+            id = server.AddressSpace.Browse(new BrowseDescription
+            {
+                NodeId = id,
+                BrowseDirection = BrowseDirection.Forward,
+                ResultMask = UaBrowseResultMasks.All
+            }).Single(item => item.BrowseName.Name == name).NodeId.NodeId;
         Assert.That(server.AddressSpace.TryGetNode(id, out var node), Is.True);
         return node!.Read(UaAttributeIds.Value);
     }

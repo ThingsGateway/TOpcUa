@@ -15,26 +15,42 @@ internal static class SampleConditions
     {
         await using var server = new UaServer("urn:topcua:condition-sample");
         var permitSuppression = false;
-        var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("temperature-alarm", 1), Name = "TemperatureAlarm",
-            EventType = UaNodeIds.ExclusiveLevelAlarmType, RequiresConfirmation = true, ReAlarmTime = TimeSpan.FromMinutes(1),
+        var condition = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("temperature-alarm", 1),
+            Name = "TemperatureAlarm",
+            EventType = UaNodeIds.ExclusiveLevelAlarmType,
+            RequiresConfirmation = true,
+            ReAlarmTime = TimeSpan.FromMinutes(1),
             OperationHandler = (operation, _) => operation.StandardMethodId == UaNodeIds.AlarmConditionTypeSuppress && !permitSuppression
                 ? UaStatusCodes.BadInvalidState : UaStatusCodes.Good,
-            Limits = new UaAlarmLimits { High = 80, HighHigh = 100 }, Severity = 700 });
+            Limits = new UaAlarmLimits { High = 80, HighHigh = 100 },
+            Severity = 700
+        });
         var active = condition.Evaluate(90, message: new UaLocalizedText("Temperature exceeds the high limit."));
         await server.StartAsync(endpoint, cancellationToken);
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, cancellationToken);
         await client.OpenSessionAsync(cancellationToken);
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 300, PublishingEnabled = true }, cancellationToken);
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
+        }, cancellationToken);
         const uint clientHandle = 17;
-        var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
-            TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = new[] { new MonitoredItemCreateRequest
+        var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters { ClientHandle = clientHandle,
                     QueueSize = 32, DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(UaConditionCache.CreateFilter()) }
-            } } }, cancellationToken);
+            } }
+        }, cancellationToken);
         if (created.Results is not { Length: 1 } || created.Results[0].StatusCode != UaStatusCodes.Good)
             throw new InvalidOperationException("The condition event item could not be created.");
         var methods = new UaConditionClient(client);
@@ -81,19 +97,29 @@ internal static class SampleConditions
         if (!condition.Current.Suppressed) throw new InvalidOperationException("The approved control operation was not committed.");
         await methods.UnsuppressAsync(condition.NodeId, cancellationToken);
         await methods.TimedShelveAsync(condition.ShelvingStateId, 1000, cancellationToken);
-        var statePath = new BrowsePath { StartingNode = condition.NodeId, RelativePath = new RelativePath { Elements = new[]
+        var statePath = new BrowsePath
+        {
+            StartingNode = condition.NodeId,
+            RelativePath = new RelativePath
+            {
+                Elements = new[]
         {
             new RelativePathElement { ReferenceTypeId = UaNodeIds.HasComponent, IncludeSubtypes = true, TargetName = new UaQualifiedName(0, "ShelvingState") },
             new RelativePathElement { ReferenceTypeId = UaNodeIds.HasComponent, IncludeSubtypes = true, TargetName = new UaQualifiedName(0, "LastTransition") },
             new RelativePathElement { ReferenceTypeId = UaNodeIds.HasProperty, IncludeSubtypes = true, TargetName = new UaQualifiedName(0, "Id") }
-        } } };
+        }
+            }
+        };
         var resolved = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest { BrowsePaths = new[] { statePath } }, cancellationToken);
         if (resolved.Results is not { Length: 1 } || resolved.Results[0].StatusCode != UaStatusCodes.Good || resolved.Results[0].Targets is not { Length: 1 })
             throw new InvalidOperationException("The generated transition metadata could not be resolved.");
-        var transition = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
+        var transition = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
         {
             NodeId = resolved.Results[0].Targets![0].TargetId.NodeId, AttributeId = UaAttributeIds.Value
-        } } }, cancellationToken);
+        } }
+        }, cancellationToken);
         if (transition.Results is not { Length: 1 } || transition.Results[0].StatusCode != UaStatusCodes.Good
             || transition.Results[0].Value?.Value is not UaNodeId transitionId || transitionId != UaNodeIds.ShelvedStateMachineTypeUnshelvedToTimedShelved)
             throw new InvalidOperationException("The actual TCP transition metadata was incorrect.");

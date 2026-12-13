@@ -25,8 +25,12 @@ internal static class SampleComponentPrograms
     {
         await using var server = new UaServer("urn:example:component-programs");
         Install(server);
-        var container = server.StateMachines.Create(new UaStateMachineOptions { NodeId = ContainerId, Name = "ProgramCell",
-            TypeDefinition = ContainerType });
+        var container = server.StateMachines.Create(new UaStateMachineOptions
+        {
+            NodeId = ContainerId,
+            Name = "ProgramCell",
+            TypeDefinition = ContainerType
+        });
         await server.StartAsync(endpoint, cancellationToken);
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, cancellationToken);
@@ -44,8 +48,11 @@ internal static class SampleComponentPrograms
             || UaMessageEncoding.DecodeExtension(encoded) is not ProgramDiagnostic2DataType diagnostic
             || diagnostic.LastMethodCall != "Halt" || diagnostic.LastMethodSessionId.IsNull || !diagnostic.CreateSessionId.IsNull)
             throw new InvalidOperationException("The component program did not preserve its method and creation origins.");
-        var removed = await client.DeleteNodesAsync(new DeleteNodesRequest { NodesToDelete = new[] {
-            new DeleteNodesItem { NodeId = first, DeleteTargetReferences = true } } }, cancellationToken);
+        var removed = await client.DeleteNodesAsync(new DeleteNodesRequest
+        {
+            NodesToDelete = new[] {
+            new DeleteNodesItem { NodeId = first, DeleteTargetReferences = true } }
+        }, cancellationToken);
         if (removed.ResponseHeader.ServiceResult != UaStatusCodes.Good || removed.Results is not [UaStatusCodes.Good]
             || (await ReadAsync(client, first, UaAttributeIds.NodeClass, cancellationToken)).StatusCode != UaStatusCodes.BadNodeIdUnknown)
             throw new InvalidOperationException("The stopped component program was not deleted.");
@@ -73,12 +80,27 @@ internal static class SampleComponentPrograms
     private static void Install(UaServer server)
     {
         SampleStateMachines.Install(server);
-        server.Programs.DefineType(new UaProgramTypeOptions { NodeId = ProgramType, Name = "CellProgramType", MaximumInstances = 3,
+        server.Programs.DefineType(new UaProgramTypeOptions
+        {
+            NodeId = ProgramType,
+            Name = "CellProgramType",
+            MaximumInstances = 3,
             FinalResultFields = new[] { new Argument { Name = OutputName.Name, DataType = UaNodeIds.UInt32, ValueRank = UaValueRanks.Scalar } },
-            InstanceDefaults = new UaProgramOptions { NodeId = new("ProgramCell/Defaults", 1), Name = "Defaults", TransitionHandler = Prepare } });
-        server.Programs.DefineType(new UaProgramTypeOptions { NodeId = AutomaticType, Name = "AutomaticProgramType", BaseType = ProgramType,
-            InstanceDefaults = new UaProgramOptions { NodeId = new("ProgramCell/AutomaticDefaults", 1), Name = "Defaults",
-                AutoDelete = true, TransitionHandler = Prepare } });
+            InstanceDefaults = new UaProgramOptions { NodeId = new("ProgramCell/Defaults", 1), Name = "Defaults", TransitionHandler = Prepare }
+        });
+        server.Programs.DefineType(new UaProgramTypeOptions
+        {
+            NodeId = AutomaticType,
+            Name = "AutomaticProgramType",
+            BaseType = ProgramType,
+            InstanceDefaults = new UaProgramOptions
+            {
+                NodeId = new("ProgramCell/AutomaticDefaults", 1),
+                Name = "Defaults",
+                AutoDelete = true,
+                TransitionHandler = Prepare
+            }
+        });
         var first = new UaNodeId("ProgramCell/Type/First", 1); var second = new UaNodeId("ProgramCell/Type/Second", 1);
         var controller = new UaNodeId("ProgramCell/PanelType/Controller", 1); var automatic = new UaNodeId("ProgramCell/Type/Automatic", 1);
         var automaticController = new UaNodeId("ProgramCell/AutomaticPanelType/Controller", 1);
@@ -99,8 +121,10 @@ internal static class SampleComponentPrograms
     }
 
     /// <summary>只有进入Halted才提供完整终态结果，容器和其它程序的状态不会被准备器访问。</summary>
-    private static UaProgramTransitionResult Prepare(UaProgramTransitionContext context) => new() {
-        FinalResults = context.TargetStateId == UaNodeIds.ProgramStateMachineTypeHalted ? new[] { UaVariant.FromUInt32(CompletedCount) } : null };
+    private static UaProgramTransitionResult Prepare(UaProgramTransitionContext context) => new()
+    {
+        FinalResults = context.TargetStateId == UaNodeIds.ProgramStateMachineTypeHalted ? new[] { UaVariant.FromUInt32(CompletedCount) } : null
+    };
 
     /// <summary>按客户端浏览路径读取结果，Reset必须保留上一轮结果。</summary>
     private static async Task RequireResultAsync(UaClient client, UaNodeId program, CancellationToken cancellationToken)
@@ -114,8 +138,11 @@ internal static class SampleComponentPrograms
     /// <summary>协议层及逐节点状态都由调用方核对，结果数量异常直接中止示例。</summary>
     private static async Task<UaDataValue> ReadAsync(UaClient client, UaNodeId id, uint attribute, CancellationToken cancellationToken)
     {
-        var response = await client.ReadAsync(new ReadRequest { NodesToRead = new[] {
-            new ReadValueId { NodeId = id, AttributeId = attribute } } }, cancellationToken);
+        var response = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] {
+            new ReadValueId { NodeId = id, AttributeId = attribute } }
+        }, cancellationToken);
         if (response.ResponseHeader.ServiceResult != UaStatusCodes.Good || response.Results is not { Length: 1 })
             throw new InvalidOperationException("The component program read did not return one result.");
         return response.Results[0];
@@ -124,9 +151,12 @@ internal static class SampleComponentPrograms
     /// <summary>只接受完整且唯一的本机路径，示例不依赖服务端实例身份的编码方式。</summary>
     private static async Task<UaNodeId> ResolveAsync(UaClient client, UaNodeId start, CancellationToken cancellationToken, params UaQualifiedName[] path)
     {
-        var response = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest { BrowsePaths = new[] {
+        var response = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest
+        {
+            BrowsePaths = new[] {
             new BrowsePath { StartingNode = start, RelativePath = new() { Elements = path.Select(name => new RelativePathElement {
-                TargetName = name, ReferenceTypeId = UaNodeIds.Aggregates, IncludeSubtypes = true }).ToArray() } } } }, cancellationToken);
+                TargetName = name, ReferenceTypeId = UaNodeIds.Aggregates, IncludeSubtypes = true }).ToArray() } } }
+        }, cancellationToken);
         if (response.ResponseHeader.ServiceResult != UaStatusCodes.Good || response.Results is not { Length: 1 } results
             || results[0].StatusCode != UaStatusCodes.Good || results[0].Targets is not { Length: 1 } targets
             || targets[0].RemainingPathIndex != uint.MaxValue || targets[0].TargetId.ServerIndex != 0 || targets[0].TargetId.NamespaceUri != null)

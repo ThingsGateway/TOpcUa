@@ -3,8 +3,8 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
-using TOpcUa.Protocol;
 using TOpcUa.Https;
+using TOpcUa.Protocol;
 
 namespace TOpcUa.QuickStart;
 
@@ -22,17 +22,23 @@ internal static class SampleHttpsMutualTls
         var binding = enhanced ? new UaHttpsTlsBinding(address, server, application) : null;
         using var http = new UaHttpsConnectionPool(address, new()
         {
-            ClientCertificate = application, TrustedRoot = root,
+            ClientCertificate = application,
+            TrustedRoot = root,
             ServerCertificateValidation = binding == null ? null : binding.ValidateServerCertificate
         });
         await SampleHttpsBinary.RunManagedSessionAsync(endpoint, http, token, new()
         {
             ApplicationUri = "urn:TOpcUa:HttpsSampleClient",
             TlsBinding = binding,
-            Security = new() { ApplicationCertificate = application, ServerCertificate = server.RawDataMemory, SecurityMode = mode,
+            Security = new()
+            {
+                ApplicationCertificate = application,
+                ServerCertificate = server.RawDataMemory,
+                SecurityMode = mode,
                 SecurityPolicyUri = enhanced ? UaSecurityPolicies.RSA_DH_AesGcm : UaSecurityPolicies.Basic256Sha256,
                 ServerApplicationUri = "urn:TOpcUa:HttpsSample",
-                CertificateValidator = new(new() { TrustedCertificates = new[] { root }, CheckRevocation = false }) }
+                CertificateValidator = new(new() { TrustedCertificates = new[] { root }, CheckRevocation = false })
+            }
         });
         Console.WriteLine(enhanced ? "HTTPS enhanced TLS channel binding and session completed." : "HTTPS mutual TLS application proof and session completed.");
         Console.WriteLine($"HTTPS application security mode: {mode}.");

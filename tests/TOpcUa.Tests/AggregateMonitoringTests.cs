@@ -104,8 +104,12 @@ public sealed class AggregateMonitoringTests
         var result = item.Take().Value;
         Assert.That(result.Value, Is.Not.Null);
         Assert.That(result.Value!.Value.Type, Is.EqualTo(type));
-        var number = type switch { UaBuiltInType.Int32 => result.Value.Value.GetInt32(),
-            UaBuiltInType.StatusCode => result.Value.Value.GetStatusCode(), _ => result.Value.Value.GetDouble() };
+        var number = type switch
+        {
+            UaBuiltInType.Int32 => result.Value.Value.GetInt32(),
+            UaBuiltInType.StatusCode => result.Value.Value.GetStatusCode(),
+            _ => result.Value.Value.GetDouble()
+        };
         Assert.That(number, Is.EqualTo(expected).Within(1e-12));
         Assert.That(result.StatusCode, Is.EqualTo(status));
         Assert.That(result.SourceTimestamp, Is.EqualTo(_origin.AddMilliseconds(sourceMilliseconds)));
@@ -348,16 +352,28 @@ public sealed class AggregateMonitoringTests
         var filter = Filter(UaNodeIdValues.AggregateFunctionAverage, 2000);
         var normal = Request(filter, 1000, 4);
         normal.RequestedParameters.Filter = default;
-        var created = manager.CreateItems(new CreateMonitoredItemsRequest { RequestHeader = header, SubscriptionId = subscription,
-            ItemsToCreate = new[] { Request(filter, 1000, 4), Request(filter, 1000, 4), normal } });
+        var created = manager.CreateItems(new CreateMonitoredItemsRequest
+        {
+            RequestHeader = header,
+            SubscriptionId = subscription,
+            ItemsToCreate = new[] { Request(filter, 1000, 4), Request(filter, 1000, 4), normal }
+        });
         var results = created.Results!;
         Assert.That(results.Select(value => value.StatusCode), Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadTooManyMonitoredItems, UaStatusCodes.Good }));
-        var change = new ModifyMonitoredItemsRequest { RequestHeader = header, SubscriptionId = subscription,
+        var change = new ModifyMonitoredItemsRequest
+        {
+            RequestHeader = header,
+            SubscriptionId = subscription,
             ItemsToModify = new[] { new MonitoredItemModifyRequest { MonitoredItemId = results[2].MonitoredItemId,
-                RequestedParameters = Parameters(filter, 1000, 4) } } };
+                RequestedParameters = Parameters(filter, 1000, 4) } }
+        };
         Assert.That(manager.ModifyItems(change).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.BadTooManyMonitoredItems));
-        Assert.That(manager.DeleteItems(new DeleteMonitoredItemsRequest { RequestHeader = header, SubscriptionId = subscription,
-            MonitoredItemIds = new[] { results[0].MonitoredItemId } }).Results!.Single(), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(manager.DeleteItems(new DeleteMonitoredItemsRequest
+        {
+            RequestHeader = header,
+            SubscriptionId = subscription,
+            MonitoredItemIds = new[] { results[0].MonitoredItemId }
+        }).Results!.Single(), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(manager.ModifyItems(change).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         change.ItemsToModify![0].RequestedParameters.Filter = default;
         Assert.That(manager.ModifyItems(change).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
@@ -365,8 +381,12 @@ public sealed class AggregateMonitoringTests
         Assert.That(manager.ModifyItems(change).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(manager.Delete(new DeleteSubscriptionsRequest { RequestHeader = header, SubscriptionIds = new[] { subscription } }).Results!.Single(), Is.EqualTo(UaStatusCodes.Good));
         subscription = manager.Create(new CreateSubscriptionRequest { RequestHeader = header }).SubscriptionId;
-        Assert.That(manager.CreateItems(new CreateMonitoredItemsRequest { RequestHeader = header, SubscriptionId = subscription,
-            ItemsToCreate = new[] { Request(filter, 1000, 4) } }).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(manager.CreateItems(new CreateMonitoredItemsRequest
+        {
+            RequestHeader = header,
+            SubscriptionId = subscription,
+            ItemsToCreate = new[] { Request(filter, 1000, 4) }
+        }).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
     }
 
     /// <summary>
@@ -416,15 +436,24 @@ public sealed class AggregateMonitoringTests
     /// <summary>
     /// 固定请求起点，品质默认值由服务器配置提供。
     /// </summary>
-    private AggregateFilter Filter(uint function, double processing) => new() { AggregateType = new UaNodeId(function),
-        StartTime = _origin, ProcessingInterval = processing, AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true } };
+    private AggregateFilter Filter(uint function, double processing) => new()
+    {
+        AggregateType = new UaNodeId(function),
+        StartTime = _origin,
+        ProcessingInterval = processing,
+        AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
+    };
 
     /// <summary>
     /// 监控参数经过生产源生成Binary往返后安装，不把可变过滤对象借给内部状态。
     /// </summary>
     private static MonitoringParameters Parameters(AggregateFilter filter, double sampling, uint queueSize, bool discardOldest = true) => new()
     {
-        ClientHandle = 7, SamplingInterval = sampling, QueueSize = queueSize, DiscardOldest = discardOldest, Filter = UaMessageEncoding.EncodeExtension(filter)
+        ClientHandle = 7,
+        SamplingInterval = sampling,
+        QueueSize = queueSize,
+        DiscardOldest = discardOldest,
+        Filter = UaMessageEncoding.EncodeExtension(filter)
     };
 
     /// <summary>
@@ -432,7 +461,8 @@ public sealed class AggregateMonitoringTests
     /// </summary>
     private MonitoredItemCreateRequest Request(AggregateFilter filter, double sampling, uint queueSize, bool discardOldest = true) => new()
     {
-        ItemToMonitor = new ReadValueId { NodeId = _node.NodeId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
+        ItemToMonitor = new ReadValueId { NodeId = _node.NodeId, AttributeId = UaAttributeIds.Value },
+        MonitoringMode = MonitoringMode.Reporting,
         RequestedParameters = Parameters(filter, sampling, queueSize, discardOldest)
     };
 

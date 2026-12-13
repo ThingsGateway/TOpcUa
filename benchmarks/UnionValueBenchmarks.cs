@@ -6,8 +6,6 @@ using System.Xml;
 
 using BenchmarkDotNet.Attributes;
 
-using Opc.Ua;
-
 using OfficialUnion = Opc.Ua.Encoders.Union;
 
 namespace TOpcUa.Benchmarks;

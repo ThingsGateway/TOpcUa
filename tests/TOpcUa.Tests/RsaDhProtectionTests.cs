@@ -261,8 +261,11 @@ public sealed class RsaDhProtectionTests
         using var key = local.GetRSAPublicKey()!;
         Assert.That(key.VerifyData(other.RawData.Concat(nonce).ToArray(), signature.Signature!, HashAlgorithmName.SHA256,
             RSASignaturePadding.Pkcs1), Is.True);
-        var wrongAlgorithm = new SignatureData { Algorithm = UaAes256_Sha256_RsaPssParameters.AsymmetricSignatureUri,
-            Signature = signature.Signature };
+        var wrongAlgorithm = new SignatureData
+        {
+            Algorithm = UaAes256_Sha256_RsaPssParameters.AsymmetricSignatureUri,
+            Signature = signature.Signature
+        };
         Assert.That(Assert.Throws<UaException>(() => policy.VerifyApplication(local, wrongAlgorithm, other.RawData, nonce))!.StatusCode,
             Is.EqualTo(UaStatusCodes.BadApplicationSignatureInvalid));
         if (policy.IsSupported)

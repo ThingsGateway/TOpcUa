@@ -35,9 +35,16 @@ internal sealed class ConfigurationFileProvider : IUaRecoverableConfigurationFil
     /// <summary>固定UTC夹具使标准属性与证书时间可重复验证。</summary>
     public DateTime LastUpdateTime => CertificateFixture.Now.UtcDateTime;
     /// <summary>测试提供者只支持应用身份配置，不伪造其它配置能力。</summary>
-    public UaApplicationConfigurationCapabilities Capabilities { get; } = new() { AvailableNetworks = new[] { "loopback" }, AvailablePorts = "1024:65535",
-        MaxEndpoints = 1, MaxCertificateGroups = 1, SecurityPolicyUris = new[] { UaSecurityPolicies.Basic256Sha256 },
-        CertificateTypes = new[] { UaServerConfigurationIds.RsaSha256ApplicationCertificateType }, CertificateGroupPurposes = new[] { UaServerConfigurationIds.ApplicationCertificateType } };
+    public UaApplicationConfigurationCapabilities Capabilities { get; } = new()
+    {
+        AvailableNetworks = new[] { "loopback" },
+        AvailablePorts = "1024:65535",
+        MaxEndpoints = 1,
+        MaxCertificateGroups = 1,
+        SecurityPolicyUris = new[] { UaSecurityPolicies.Basic256Sha256 },
+        CertificateTypes = new[] { UaServerConfigurationIds.RsaSha256ApplicationCertificateType },
+        CertificateGroupPurposes = new[] { UaServerConfigurationIds.ApplicationCertificateType }
+    };
     /// <summary>失败和确认策略由用例显式指定。</summary>
     internal ConfigurationFileProvider(bool confirmation = false) => RequiresConfirmation = confirmation;
     /// <summary>读返回稳定独占快照，可在外部控制慢提供者取消。</summary>
@@ -134,9 +141,15 @@ internal sealed class ConfigurationFileProvider : IUaRecoverableConfigurationFil
     private UaPendingConfigurationUpdate Require(Guid id) => _pending is { } pending && pending.UpdateId == id ? pending
         : throw new UaException(UaStatusCodes.BadInvalidState, "The durable test update identifier is invalid.");
     /// <summary>示例正文为真实标准文件类型，Body承载应用配置ExtensionObject。</summary>
-    internal static byte[] Encode(uint version, string uri) => UaMessageEncoding.EncodeExtension(new UABinaryFileDataType { Namespaces = new[] { UaBinarySchema.UaNamespaceUri },
-        Body = new(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(new ApplicationConfigurationDataType { ConfigurationVersion = version,
-            ApplicationIdentity = new() { ApplicationUri = uri, ApplicationNames = new[] { new UaLocalizedText("Configuration file test") } } })) }).Body!;
+    internal static byte[] Encode(uint version, string uri) => UaMessageEncoding.EncodeExtension(new UABinaryFileDataType
+    {
+        Namespaces = new[] { UaBinarySchema.UaNamespaceUri },
+        Body = new(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(new ApplicationConfigurationDataType
+        {
+            ConfigurationVersion = version,
+            ApplicationIdentity = new() { ApplicationUri = uri, ApplicationNames = new[] { new UaLocalizedText("Configuration file test") } }
+        }))
+    }).Body!;
     /// <summary>完整源生成解码同时验证文件外壳和Body，非法正文不会被当作任意字节成功。</summary>
     internal static ApplicationConfigurationDataType Decode(ReadOnlyMemory<byte> bytes)
     {

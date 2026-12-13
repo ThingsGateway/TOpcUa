@@ -431,7 +431,7 @@ internal sealed class UaCSharpModelSchema
         {
             var representation = storage switch { "StatusCode" => "UInt32", "XmlElement" => "String", _ => storage };
             if (!matrix && representation != native || !UaProtocolGenerator.BuiltIns.ContainsKey(storage switch
-                { "Structure" => "ExtensionObject", "BaseDataType" => "Variant", _ => storage }))
+            { "Structure" => "ExtensionObject", "BaseDataType" => "Variant", _ => storage }))
             {
                 throw new InvalidOperationException("The C# field storage does not match its explicit UA built-in type.");
             }
@@ -467,18 +467,32 @@ internal sealed class UaCSharpModelSchema
     {
         return type.SpecialType switch
         {
-            SpecialType.System_Boolean => "Boolean", SpecialType.System_SByte => "SByte", SpecialType.System_Byte => "Byte",
-            SpecialType.System_Int16 => "Int16", SpecialType.System_UInt16 => "UInt16", SpecialType.System_Int32 => "Int32",
-            SpecialType.System_UInt32 => "UInt32", SpecialType.System_Int64 => "Int64", SpecialType.System_UInt64 => "UInt64",
-            SpecialType.System_Single => "Float", SpecialType.System_Double => "Double", SpecialType.System_String => "String",
+            SpecialType.System_Boolean => "Boolean",
+            SpecialType.System_SByte => "SByte",
+            SpecialType.System_Byte => "Byte",
+            SpecialType.System_Int16 => "Int16",
+            SpecialType.System_UInt16 => "UInt16",
+            SpecialType.System_Int32 => "Int32",
+            SpecialType.System_UInt32 => "UInt32",
+            SpecialType.System_Int64 => "Int64",
+            SpecialType.System_UInt64 => "UInt64",
+            SpecialType.System_Single => "Float",
+            SpecialType.System_Double => "Double",
+            SpecialType.System_String => "String",
             SpecialType.System_Object => "BaseDataType",
             _ => type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Byte } ? "ByteString" : FullName(type) switch
             {
-                "System.DateTime" => "DateTime", "System.Guid" => "Guid", "TOpcUa.UaNodeId" => "NodeId",
-                "TOpcUa.UaExpandedNodeId" => "ExpandedNodeId", "TOpcUa.UaQualifiedName" => "QualifiedName",
-                "TOpcUa.UaLocalizedText" => "LocalizedText", "TOpcUa.UaExtensionObject" => "Structure",
-                "TOpcUa.UaDataValue" => "DataValue", "TOpcUa.UaVariant" => "BaseDataType",
-                "TOpcUa.UaDiagnosticInfo" => "DiagnosticInfo", _ => null
+                "System.DateTime" => "DateTime",
+                "System.Guid" => "Guid",
+                "TOpcUa.UaNodeId" => "NodeId",
+                "TOpcUa.UaExpandedNodeId" => "ExpandedNodeId",
+                "TOpcUa.UaQualifiedName" => "QualifiedName",
+                "TOpcUa.UaLocalizedText" => "LocalizedText",
+                "TOpcUa.UaExtensionObject" => "Structure",
+                "TOpcUa.UaDataValue" => "DataValue",
+                "TOpcUa.UaVariant" => "BaseDataType",
+                "TOpcUa.UaDiagnosticInfo" => "DiagnosticInfo",
+                _ => null
             }
         };
     }

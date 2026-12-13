@@ -129,8 +129,12 @@ public sealed class UaHistoryValues : IReadOnlyList<UaDataValue>
     private UaDataValue Restore(int index, double number)
     {
         var source = _first.SourceTimestamp?.AddTicks(_step * index);
-        return _first with { Value = UaVariant.FromDouble(number), SourceTimestamp = source,
-            ServerTimestamp = _serverFollowsSource ? source : _first.ServerTimestamp };
+        return _first with
+        {
+            Value = UaVariant.FromDouble(number),
+            SourceTimestamp = source,
+            ServerTimestamp = _serverFollowsSource ? source : _first.ServerTimestamp
+        };
     }
 
     /// <summary>从选定的页存储读取，展开或写出期间都使用同一份快照。</summary>

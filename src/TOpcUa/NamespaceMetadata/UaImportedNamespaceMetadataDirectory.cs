@@ -37,8 +37,15 @@ internal sealed class UaImportedNamespaceMetadataDirectory
         var namespaces = space.TextEncodingContext.NamespaceUris;
         var indices = new Dictionary<string, ushort>(namespaces.Count, StringComparer.Ordinal);
         for (var index = 0; index < namespaces.Count; index++) indices.Add(namespaces[index], (ushort)index);
-        var roots = space.Browse(new() { NodeId = UaNodeIds.ServerNamespaces, ReferenceTypeId = UaNodeIds.HasComponent,
-            BrowseDirection = BrowseDirection.Forward, IncludeSubtypes = true, NodeClassMask = (uint)NodeClass.Object, ResultMask = UaBrowseResultMasks.All });
+        var roots = space.Browse(new()
+        {
+            NodeId = UaNodeIds.ServerNamespaces,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            BrowseDirection = BrowseDirection.Forward,
+            IncludeSubtypes = true,
+            NodeClassMask = (uint)NodeClass.Object,
+            ResultMask = UaBrowseResultMasks.All
+        });
         if (server.MaximumNamespaceMetadata is < 1 or > 65536 || roots.Length > server.MaximumNamespaceMetadata)
             throw new UaException(UaStatusCodes.BadResourceUnavailable, "The imported namespace metadata directory exceeds its limit.");
         var entries = new Dictionary<ushort, UaImportedNamespaceMetadata>(); var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -46,8 +53,14 @@ internal sealed class UaImportedNamespaceMetadataDirectory
         {
             if (!space.IsSubtypeOf(reference.TypeDefinition.NodeId, UaNodeIds.NamespaceMetadataType)) continue;
             if (!space.TryGetNode(reference.NodeId.NodeId, out var root)) throw Invalid();
-            var properties = space.Browse(new() { NodeId = root!.NodeId, ReferenceTypeId = UaNodeIds.HasProperty, IncludeSubtypes = true,
-                BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All });
+            var properties = space.Browse(new()
+            {
+                NodeId = root!.NodeId,
+                ReferenceTypeId = UaNodeIds.HasProperty,
+                IncludeSubtypes = true,
+                BrowseDirection = BrowseDirection.Forward,
+                ResultMask = UaBrowseResultMasks.All
+            });
             if (properties.Length > MaximumProperties) throw Invalid();
             UaNode? uri = null, roles = null, users = null, restrictions = null;
             foreach (var field in properties)

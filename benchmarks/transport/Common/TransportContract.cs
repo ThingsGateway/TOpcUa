@@ -81,6 +81,9 @@ internal static class TransportContract
     /// <summary>较长生命周期避免未调用 Publish 的配置负载因测量时长被自动删除。</summary>
     internal const uint SubscriptionLifetime = 10000;
 
+    /// <summary>共享会话隔离不发送 Publish 保活，订阅期限覆盖整组排队及资源释放。</summary>
+    internal static uint SessionIsolationLifetime => FanoutContract.ClientCount >= 100 ? 180000u : SubscriptionLifetime;
+
     /// <summary>保活周期小于生命周期三分之一，空通知也走真实发布服务。</summary>
     internal const uint SubscriptionKeepAlive = 10;
 
@@ -118,11 +121,16 @@ internal static class TransportContract
     /// <summary>匿名会话也使用相同长度的随机挑战，避免两端生命周期输入不同。</summary>
     internal const int SessionNonceLength = 32;
 
-    /// <summary>大规模客户端的会话覆盖整组准备及恢复阶段，显式过期合同仍使用自己的短期限。</summary>
-    internal static double SessionTimeout => FanoutContract.ClientCount >= 100 ? 300000 : 60000;
+    /// <summary>大规模共享会话覆盖并发请求的排队及清理，显式过期合同仍使用自己的短期限。</summary>
+    internal static double SessionTimeout => FanoutContract.ClientCount >= 100 && FanoutContract.SessionsPerClient > 2
+        ? 1800000 : FanoutContract.ClientCount >= 100 ? 300000 : 60000;
 
-    /// <summary>双方大规模请求及清理共享一分钟预算，避免调度拥塞被十秒清理取消掩盖。</summary>
-    internal static int OperationTimeout => FanoutContract.ClientCount >= 100 ? 60000 : 10000;
+    /// <summary>双方共享会话的数百至数千并发分支保留相同排队预算，业务量与响应校验保持一致。</summary>
+    internal static int OperationTimeout => FanoutContract.ClientCount >= 100 && FanoutContract.SessionsPerClient > 2
+        ? 600000 : FanoutContract.ClientCount >= 100 ? 60000 : 10000;
+
+    /// <summary>故障恢复及五百客户端的短会话先覆盖首次激活，随后按服务器修订期限验证自然过期。</summary>
+    internal static double ExpiringSessionTimeout => FaultContract.Enabled || FanoutContract.ClientCount >= 500 ? 5000 : 1000;
 
     /// <summary>五百个客户端同时持有基础及临时会话，双方使用相同全局容量。</summary>
     internal static int SessionCapacity => Math.Max(1024, FanoutContract.ClientCount * (FanoutContract.SessionsPerClient + (FaultContract.Enabled ? 1 : 0)));

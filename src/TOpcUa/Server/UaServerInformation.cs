@@ -30,6 +30,13 @@ public sealed record UaServerInformation
     }
 
     /// <summary>每个响应拥有独立的协议结构，调用者修改响应不会更改服务器产品信息。</summary>
-    internal BuildInfo Capture() => new() { ProductUri = ProductUri, ManufacturerName = ManufacturerName, ProductName = ProductName,
-        SoftwareVersion = SoftwareVersion, BuildNumber = BuildNumber, BuildDate = BuildDate };
+    internal BuildInfo Capture() => new()
+    {
+        ProductUri = ProductUri,
+        ManufacturerName = ManufacturerName,
+        ProductName = ProductName,
+        SoftwareVersion = SoftwareVersion,
+        BuildNumber = BuildNumber,
+        BuildDate = BuildDate
+    };
 }

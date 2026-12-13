@@ -3,10 +3,6 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Identity;
-using Opc.Ua.Server;
-
 namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>在标准服务器中注册本轮唯一的非匿名身份，凭据解密、签名及信任仍由官方实现处理。</summary>
@@ -48,6 +44,15 @@ internal sealed class ReferenceIdentityServer : ReverseConnectServer
         if (_settings.Identity == "Certificate")
             server.IdentityRegistry.Register(new ReferenceUserCertificateAuthenticator(_validator,
                 File.ReadAllBytes(Path.Combine(_settings.PkiDirectory!, "user.der"))));
+    }
+
+    /// <summary>翻译前保留意外服务异常的底层详情，默认诊断掩码不能抹掉服务器失败原因。</summary>
+    protected override ServiceResultException TranslateException(DiagnosticsMasks diagnosticsMasks,
+        ArrayOf<string> preferredLocales, ServiceResultException exception)
+    {
+        if (exception.StatusCode == StatusCodes.BadUnexpectedError)
+            Console.Error.WriteLine($"Unexpected service failure: {exception.AdditionalInfo}{Environment.NewLine}{exception.InnerException}{Environment.NewLine}{exception.InnerResult}");
+        return base.TranslateException(diagnosticsMasks, preferredLocales, exception);
     }
 
     /// <summary>服务器必须已解密完整密码，任何字节不符都拒绝会话激活。</summary>

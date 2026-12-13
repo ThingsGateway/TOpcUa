@@ -43,8 +43,12 @@ public sealed class RejectedCertificateRemovalTests
         Assert.That(configuration.GetRejectedList(), Is.EqualTo(new[] { other.Application.RawData }));
         await RejectApplication(fixture, first, endpoint, mode, timeout.Token);
         Assert.That(configuration.GetRejectedList(), Is.EqualTo(new[] { other.Application.RawData, first.Application.RawData }));
-        await using var trusted = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri,
-            TimeProvider = fixture.Clock, Security = fixture.ClientOptions(mode) };
+        await using var trusted = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
+            Security = fixture.ClientOptions(mode)
+        };
         await trusted.ConnectAsync(endpoint, timeout.Token);
         await trusted.OpenSessionAsync(timeout.Token);
         await RequireRunning(trusted, timeout.Token);
@@ -78,8 +82,12 @@ public sealed class RejectedCertificateRemovalTests
         await RejectUser(fixture, user, endpoint, timeout.Token);
         Assert.That(configuration.GetRejectedList(), Is.EqualTo(new[] { user.RawData }));
         Assert.That(authorizationCalls, Is.Zero);
-        await using var trusted = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri,
-            TimeProvider = fixture.Clock, Security = fixture.ClientOptions(MessageSecurityMode.SignAndEncrypt) };
+        await using var trusted = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
+            Security = fixture.ClientOptions(MessageSecurityMode.SignAndEncrypt)
+        };
         await trusted.ConnectAsync(endpoint, timeout.Token);
         await trusted.OpenSessionAsync(timeout.Token);
         await RequireRunning(trusted, timeout.Token);
@@ -250,12 +258,21 @@ public sealed class RejectedCertificateRemovalTests
     private static async Task RejectApplication(SecurityHandshakeFixture trusted, CertificateFixture rejected, string endpoint,
         MessageSecurityMode mode, CancellationToken token)
     {
-        await using var client = new UaClient { ApplicationUri = CertificateFixture.ApplicationUri, TimeProvider = trusted.Clock,
-            Security = new() { ApplicationCertificate = rejected.Application,
+        await using var client = new UaClient
+        {
+            ApplicationUri = CertificateFixture.ApplicationUri,
+            TimeProvider = trusted.Clock,
+            Security = new()
+            {
+                ApplicationCertificate = rejected.Application,
                 ApplicationCertificateChain = CertificateFixture.EncodeChain(rejected.Application, rejected.Issuer),
                 ServerCertificate = CertificateFixture.EncodeChain(trusted.ServerCertificate, trusted.Certificates.Issuer),
-                ServerApplicationUri = SecurityHandshakeFixture.ServerUri, CertificateValidator = trusted.Validator,
-                SecurityMode = mode, SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256 } };
+                ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
+                CertificateValidator = trusted.Validator,
+                SecurityMode = mode,
+                SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256
+            }
+        };
         var error = await Assert.ThrowsAsync<UaException>(async () => await client.ConnectAsync(endpoint, token));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecureChannelClosed));
         Assert.That(client.AuthenticationToken.IsNull, Is.True);
@@ -264,8 +281,13 @@ public sealed class RejectedCertificateRemovalTests
     /// <summary>应用通道先正常建立，陌生用户的激活错误必须来自用户信任检查。</summary>
     private static async Task RejectUser(SecurityHandshakeFixture fixture, X509Certificate2 user, string endpoint, CancellationToken token)
     {
-        await using var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock,
-            Security = fixture.ClientOptions(MessageSecurityMode.SignAndEncrypt), CertificateIdentity = new() { Certificate = user } };
+        await using var client = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
+            Security = fixture.ClientOptions(MessageSecurityMode.SignAndEncrypt),
+            CertificateIdentity = new() { Certificate = user }
+        };
         await client.ConnectAsync(endpoint, token);
         var error = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(token));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadIdentityTokenRejected));
@@ -294,8 +316,11 @@ public sealed class RejectedCertificateRemovalTests
     /// <summary>可信会话完成实际服务读取，证明删除无需停止或重建服务器。</summary>
     private static async Task RequireRunning(UaClient client, CancellationToken token)
     {
-        var response = await client.ReadAsync(new() { NodesToRead = new[] {
-            new ReadValueId { NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } } }, token);
+        var response = await client.ReadAsync(new()
+        {
+            NodesToRead = new[] {
+            new ReadValueId { NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } }
+        }, token);
         Assert.That(response.Results, Has.Length.EqualTo(1));
         Assert.That(response.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(response.Results[0].Value!.Value.GetInt32(), Is.EqualTo((int)ServerState.Running));

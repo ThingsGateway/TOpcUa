@@ -219,8 +219,11 @@ public sealed class AlarmSummaryTests
         Check(summary, 2, 2, 0, 701, 701);
         high.SetActive(true, severity: 699);
         Check(summary, 1, 1, 0, 701, 701);
-        summary.UpdateFilter(new ContentFilter { Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.OfType,
-            FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, UaNodeIds.CertificateExpirationAlarmType) }) } } } });
+        summary.UpdateFilter(new ContentFilter
+        {
+            Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.OfType,
+            FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, UaNodeIds.CertificateExpirationAlarmType) }) } } }
+        });
         Check(summary, 0, 0, 0, 0, 0);
         summary.UpdateFilter(new ContentFilter());
         Check(summary, 2, 2, 0, 701, 701);
@@ -238,7 +241,9 @@ public sealed class AlarmSummaryTests
         var first = alarm.SetActive(true);
         alarm.SetActive(false);
         alarm.SetActive(true, severity: 400);
-        var summary = Summary(server, filter: new ContentFilter { Elements = new[] { new ContentFilterElement
+        var summary = Summary(server, filter: new ContentFilter
+        {
+            Elements = new[] { new ContentFilterElement
         {
             FilterOperator = FilterOperator.Equals, FilterOperands = new[]
             {
@@ -246,7 +251,8 @@ public sealed class AlarmSummaryTests
                     AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, "AckedState"), new UaQualifiedName(0, "Id") } }),
                 UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(false) })
             }
-        } } });
+        } }
+        });
         Check(summary, 1, 2, 2, 400, 800);
         await Acknowledge(server, alarm, first);
         Check(summary, 1, 1, 1, 400, 400);
@@ -331,9 +337,13 @@ public sealed class AlarmSummaryTests
     public async Task InvalidConfigurationLeavesNoPartialModel(int invalid)
     {
         await using var server = new UaServer();
-        var options = new UaAlarmSummaryOptions { NodeId = invalid == 0 ? UaNodeIds.AlarmStateVariableType : new UaNodeId("invalid-summary", 1),
-            Name = invalid == 1 ? " " : "invalid-summary", ParentId = invalid switch
-            { 2 => new UaNodeId("missing", 1), 3 => UaNodeIds.BaseObjectType, _ => UaNodeIds.Server } };
+        var options = new UaAlarmSummaryOptions
+        {
+            NodeId = invalid == 0 ? UaNodeIds.AlarmStateVariableType : new UaNodeId("invalid-summary", 1),
+            Name = invalid == 1 ? " " : "invalid-summary",
+            ParentId = invalid switch
+            { 2 => new UaNodeId("missing", 1), 3 => UaNodeIds.BaseObjectType, _ => UaNodeIds.Server }
+        };
         if (invalid < 2) Assert.Throws<ArgumentException>(() => server.Conditions.CreateSummary(options));
         else Assert.That(Assert.Throws<UaException>(() => server.Conditions.CreateSummary(options))!.StatusCode, Is.EqualTo(UaStatusCodes.BadParentNodeIdInvalid));
         if (invalid != 0) Assert.That(server.AddressSpace.TryGetNode(options.NodeId, out _), Is.False);
@@ -402,13 +412,24 @@ public sealed class AlarmSummaryTests
 
     /// <summary>测试使用真实标准告警，来源及复核策略显式属于该实例。</summary>
     private static UaCondition Alarm(UaServer server, string name, ushort severity, UaNodeId source = default, bool confirmation = false)
-        => server.Conditions.Create(new UaConditionOptions { NodeId = new(name, 1), Name = name, Severity = severity,
-            SourceNode = source.IsNull ? UaNodeIds.Server : source, RequiresConfirmation = confirmation });
+        => server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new(name, 1),
+            Name = name,
+            Severity = severity,
+            SourceNode = source.IsNull ? UaNodeIds.Server : source,
+            RequiresConfirmation = confirmation
+        });
 
     /// <summary>默认Server汇总与局部来源共用正式安装入口。</summary>
     private static UaAlarmSummary Summary(UaServer server, UaNodeId parent = default, string name = "summary", ContentFilter? filter = null)
-        => server.Conditions.CreateSummary(new UaAlarmSummaryOptions { NodeId = new(name, 1), Name = name,
-            ParentId = parent.IsNull ? UaNodeIds.Server : parent, Filter = filter });
+        => server.Conditions.CreateSummary(new UaAlarmSummaryOptions
+        {
+            NodeId = new(name, 1),
+            Name = name,
+            ParentId = parent.IsNull ? UaNodeIds.Server : parent,
+            Filter = filter
+        });
 
     /// <summary>来源节点通过真实事务发布，变量父节点使用明确的标量数据类型。</summary>
     private static UaNode Source(UaServer server, string name, bool variable = false)
@@ -427,7 +448,9 @@ public sealed class AlarmSummaryTests
             Is.EqualTo(UaStatusCodes.Good));
 
     /// <summary>筛选阈值使用UInt16正文，与真实Severity字段保持同一协议类型。</summary>
-    private static ContentFilter SeverityFilter(ushort minimum) => new() { Elements = new[] { new ContentFilterElement
+    private static ContentFilter SeverityFilter(ushort minimum) => new()
+    {
+        Elements = new[] { new ContentFilterElement
     {
         FilterOperator = FilterOperator.GreaterThanOrEqual, FilterOperands = new[]
         {
@@ -435,7 +458,8 @@ public sealed class AlarmSummaryTests
                 BrowsePath = new[] { new UaQualifiedName(0, "Severity") } }),
             UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(minimum) })
         }
-    } } };
+    } }
+    };
 
     /// <summary>读取从真实浏览关系解析字段，失败状态不能被默认正文掩盖。</summary>
     private static UaVariant Read(UaServer server, UaAlarmSummary summary, string name)

@@ -55,7 +55,8 @@ public sealed class ConfigurationResetTests
     public async Task ProviderFailureRestoresRunningStatusPreservesTheTransactionAndAllowsExplicitRetry()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)); using var fixture = new SecurityHandshakeFixture(); var attempts = 0; var setting = "original";
-        var provider = new ConfigurationResetProvider(_ => {
+        var provider = new ConfigurationResetProvider(_ =>
+        {
             if (Interlocked.Increment(ref attempts) == 1) throw new InvalidOperationException("The vendor reset failed.");
             setting = "default"; return ValueTask.CompletedTask;
         });
@@ -81,7 +82,8 @@ public sealed class ConfigurationResetTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var provider = new ConfigurationResetProvider(async token => {
+        var provider = new ConfigurationResetProvider(async token =>
+        {
             entered.TrySetResult();
             try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
             catch (OperationCanceledException) { cancelled.TrySetResult(); await release.Task.WaitAsync(timeout.Token); throw; }
@@ -148,15 +150,19 @@ public sealed class ConfigurationResetTests
         await using var server = ServerConfigurationTests.Server(fixture);
         var configuration = server.EnableServerConfiguration(new() { ResetProvider = provider, ResetShutdownDelay = TimeSpan.Zero });
         Administrator(server); var hold = new UaNodeId("configuration-reset-hold", 1);
-        server.AddressSpace.AddMethod(UaNodeIds.Server, new(hold, NodeClass.Method, new(1, "Hold"), default, method: new(Array.Empty<Argument>(), Array.Empty<Argument>(), async (_, token) => {
+        server.AddressSpace.AddMethod(UaNodeIds.Server, new(hold, NodeClass.Method, new(1, "Hold"), default, method: new(Array.Empty<Argument>(), Array.Empty<Argument>(), async (_, token) =>
+        {
             entered.TrySetResult(); await Task.Delay(Timeout.InfiniteTimeSpan, token); return new();
         })));
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var client = ServerConfigurationTests.Client(fixture); await ServerConfigurationTests.Open(client, endpoint, timeout.Token);
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
-        var pending = client.CallAsync(new() { MethodsToCall = new[] {
+        var pending = client.CallAsync(new()
+        {
+            MethodsToCall = new[] {
             new CallMethodRequest { ObjectId = UaServerConfigurationIds.InstanceId, MethodId = UaServerConfigurationIds.ResetToServerDefaultsInstanceId },
-            new CallMethodRequest { ObjectId = UaNodeIds.Server, MethodId = hold } } }, cancel.Token).AsTask();
+            new CallMethodRequest { ObjectId = UaNodeIds.Server, MethodId = hold } }
+        }, cancel.Token).AsTask();
         await entered.Task.WaitAsync(timeout.Token);
         Assert.That(provider.Calls, Is.Zero); Assert.That(server.ServerStatus.State, Is.EqualTo(ServerState.Running));
         var reset = configuration.WaitForResetAsync(timeout.Token); cancel.Cancel();
@@ -181,22 +187,32 @@ public sealed class ConfigurationResetTests
         var configuration = server.EnableServerConfiguration(new() { ResetProvider = provider, ResetShutdownDelay = TimeSpan.Zero });
         Administrator(server); var hold = new UaNodeId("configuration-reset-boundary", 1);
         server.AddressSpace.AddMethod(UaNodeIds.Server, new(hold, NodeClass.Method, new(1, "Boundary"), default,
-            method: new(Array.Empty<Argument>(), Array.Empty<Argument>(), async (_, token) => {
+            method: new(Array.Empty<Argument>(), Array.Empty<Argument>(), async (_, token) =>
+            {
                 entered.TrySetResult(); await release.Task.WaitAsync(token);
                 return new() { StatusCode = fault == "partial" ? UaStatusCodes.BadOutOfRange : UaStatusCodes.Good };
             })));
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var client = ServerConfigurationTests.Client(fixture); await ServerConfigurationTests.Open(client, endpoint, timeout.Token);
-        var pending = client.CallAsync(new() { MethodsToCall = new[] {
+        var pending = client.CallAsync(new()
+        {
+            MethodsToCall = new[] {
             new CallMethodRequest { ObjectId = UaServerConfigurationIds.InstanceId, MethodId = UaServerConfigurationIds.ResetToServerDefaultsInstanceId },
-            new CallMethodRequest { ObjectId = UaNodeIds.Server, MethodId = hold } } }, timeout.Token).AsTask();
+            new CallMethodRequest { ObjectId = UaNodeIds.Server, MethodId = hold } }
+        }, timeout.Token).AsTask();
         await entered.Task.WaitAsync(timeout.Token); var reset = configuration.WaitForResetAsync(timeout.Token);
         try
         {
             Assert.That(provider.Calls, Is.Zero); Assert.That(server.ServerStatus.State, Is.EqualTo(ServerState.Running));
             if (fault == "role") server.Roles.RemoveIdentity(UaRoleIds.SecurityAdmin, RoleManagementTests.Rule("admin"));
-            if (fault == "model") Assert.That(server.AddressSpace.DeleteReference(new() { SourceNodeId = UaNodeIds.Server,
-                ReferenceTypeId = UaNodeIds.HasComponent, TargetNodeId = new(UaServerConfigurationIds.InstanceId), IsForward = true, DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+            if (fault == "model") Assert.That(server.AddressSpace.DeleteReference(new()
+            {
+                SourceNodeId = UaNodeIds.Server,
+                ReferenceTypeId = UaNodeIds.HasComponent,
+                TargetNodeId = new(UaServerConfigurationIds.InstanceId),
+                IsForward = true,
+                DeleteBidirectional = true
+            }), Is.EqualTo(UaStatusCodes.Good));
         }
         finally { release.TrySetResult(); }
         var response = await pending; Assert.That(response.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
@@ -243,8 +259,14 @@ public sealed class ConfigurationResetTests
         await using var server = ServerConfigurationTests.Server(fixture);
         var configuration = server.EnableServerConfiguration(new() { ResetProvider = fault == "no-provider" ? null : provider });
         if (fault != "not-started") await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint());
-        if (fault == "removed-model") Assert.That(server.AddressSpace.DeleteReference(new() { SourceNodeId = UaNodeIds.Server,
-            ReferenceTypeId = UaNodeIds.HasComponent, TargetNodeId = new(UaServerConfigurationIds.InstanceId), IsForward = true, DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+        if (fault == "removed-model") Assert.That(server.AddressSpace.DeleteReference(new()
+        {
+            SourceNodeId = UaNodeIds.Server,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            TargetNodeId = new(UaServerConfigurationIds.InstanceId),
+            IsForward = true,
+            DeleteBidirectional = true
+        }), Is.EqualTo(UaStatusCodes.Good));
         using var cancelled = new CancellationTokenSource(); if (fault == "cancelled") cancelled.Cancel();
         if (fault == "cancelled") Assert.Throws<OperationCanceledException>(() => configuration.ResetToServerDefaults(cancelled.Token));
         else { var error = Assert.Throws<UaException>(() => configuration.ResetToServerDefaults()); Assert.That(error!.StatusCode, Is.EqualTo(expected)); }

@@ -170,13 +170,17 @@ public sealed class UaHttpsServerTransport : IAsyncDisposable
             EndpointUrl = Endpoint.AbsoluteUri,
             Server = new ApplicationDescription
             {
-                ApplicationUri = _server.ApplicationUri, ProductUri = _server.Information.ProductUri,
-                ApplicationName = new UaLocalizedText(_server.Information.ProductName), ApplicationType = ApplicationType.Server,
+                ApplicationUri = _server.ApplicationUri,
+                ProductUri = _server.Information.ProductUri,
+                ApplicationName = new UaLocalizedText(_server.Information.ProductName),
+                ApplicationType = ApplicationType.Server,
                 DiscoveryUrls = new[] { Endpoint.AbsoluteUri }
             },
             ServerCertificate = identity == null ? null : identity.Encoded.AsSpan().ToArray(),
-            SecurityMode = Options.RequireClientCertificate ? _server.Security!.SecurityMode : MessageSecurityMode.None, SecurityPolicyUri = policy,
-            TransportProfileUri = ProfileUri, UserIdentityTokens = tokens
+            SecurityMode = Options.RequireClientCertificate ? _server.Security!.SecurityMode : MessageSecurityMode.None,
+            SecurityPolicyUri = policy,
+            TransportProfileUri = ProfileUri,
+            UserIdentityTokens = tokens
         };
     }
 
@@ -428,8 +432,11 @@ public sealed class UaHttpsServerTransport : IAsyncDisposable
     private async ValueTask WriteFaultAsync(uint handle, uint status, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask> write,
         CancellationToken token, UaJsonEncodingOptions? jsonOptions)
     {
-        var body = EncodeResponse(new ServiceFault { ResponseHeader = new()
-            { RequestHandle = handle, ServiceResult = status, Timestamp = _server.TimeProvider.GetUtcNow().UtcDateTime } }, Options.Limits, jsonOptions);
+        var body = EncodeResponse(new ServiceFault
+        {
+            ResponseHeader = new()
+            { RequestHandle = handle, ServiceResult = status, Timestamp = _server.TimeProvider.GetUtcNow().UtcDateTime }
+        }, Options.Limits, jsonOptions);
         try { await write(body, token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); }
         finally { body.AsSpan().Clear(); }
     }

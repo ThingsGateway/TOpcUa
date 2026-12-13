@@ -41,11 +41,14 @@ public sealed class FileSystemModelTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         const PermissionType permissions = PermissionType.Browse | PermissionType.Read | PermissionType.Call | PermissionType.ReadRolePermissions;
         var roles = new[] { new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleAnonymous, Permissions = permissions } };
-        var options = new UaFileSystemOptions { NodeOptions = new UaNodeOptions
+        var options = new UaFileSystemOptions
         {
-            RolePermissions = userPermissions ? null : roles,
-            UserRolePermissions = userPermissions ? roles : null
-        } };
+            NodeOptions = new UaNodeOptions
+            {
+                RolePermissions = userPermissions ? null : roles,
+                UserRolePermissions = userPermissions ? roles : null
+            }
+        };
         await using var fixture = await FileSystemFixture.CreateAsync(timeout.Token, options);
         roles[0].Permissions = PermissionType.Browse;
         roles[0] = new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleAnonymous, Permissions = PermissionType.Browse };
@@ -68,11 +71,14 @@ public sealed class FileSystemModelTests
         {
             if (descriptor.TypeId == UaNodeIds.TemporaryFileTransferType) continue;
             var owner = descriptor.TypeId == UaNodeIds.FileType ? file.FileNodeId : fixture.Mount.RootId;
-            var browse = await fixture.Client.BrowseAsync(new BrowseRequest { NodesToBrowse = new[] { new BrowseDescription
+            var browse = await fixture.Client.BrowseAsync(new BrowseRequest
+            {
+                NodesToBrowse = new[] { new BrowseDescription
             {
                 NodeId = owner, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent,
                 NodeClassMask = (uint)NodeClass.Method, ResultMask = UaBrowseResultMasks.All
-            } } }, timeout.Token);
+            } }
+            }, timeout.Token);
             Assert.That(browse.Results, Has.Length.EqualTo(1));
             Assert.That(browse.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
             var method = browse.Results[0].References!.Single(item => item.BrowseName == new UaQualifiedName(0, descriptor.Name));

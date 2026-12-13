@@ -44,19 +44,34 @@ public sealed class AlarmMetricsProtocolTests
         Assert.That(initial[3].GetUInt16(), Is.EqualTo(2));
         Assert.That(initial[4].Value, Is.EqualTo(UaNodeIds.Duration));
         Assert.That(initial[5].Value, Is.EqualTo(UaNodeIds.UtcTime));
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 20,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, timeout.Token);
-        var filter = new EventFilter { SelectClauses = new[] { Field(UaNodeIds.BaseEventType, "EventType"),
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, timeout.Token);
+        var filter = new EventFilter
+        {
+            SelectClauses = new[] { Field(UaNodeIds.BaseEventType, "EventType"),
             Field(UaNodeIds.AuditUpdateMethodEventType, "MethodId"), Field(UaNodeIds.AuditUpdateMethodEventType, "StatusCodeId"),
             Field(UaNodeIds.AuditEventType, "ClientAuditEntryId"), Field(UaNodeIds.AuditEventType, "ClientApplicationUri") },
-            WhereClause = new ContentFilter { Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.OfType,
-                FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, UaNodeIds.AuditUpdateMethodEventType) }) } } } } };
-        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
-            TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = new[] { new MonitoredItemCreateRequest
+            WhereClause = new ContentFilter
+            {
+                Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.OfType,
+                FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, UaNodeIds.AuditUpdateMethodEventType) }) } } }
+            }
+        };
+        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier }, MonitoringMode = MonitoringMode.Reporting,
                 RequestedParameters = new MonitoringParameters { ClientHandle = 73, QueueSize = 8, DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) }
-            } } }, timeout.Token);
+            } }
+        }, timeout.Token);
         Assert.That(monitored.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That((await Call(client, metrics.NodeId, method, "metrics-bad", new[] { UaVariant.FromInt32(1) }, timeout.Token)).StatusCode,
             Is.EqualTo(UaStatusCodes.BadTooManyArguments));
@@ -97,16 +112,26 @@ public sealed class AlarmMetricsProtocolTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var readerRole = new UaNodeId("metrics-reader", 1);
         var writerRole = new UaNodeId("metrics-writer", 1);
-        await using var server = new UaServer { Authorization = new UaAuthorizationOptions
+        await using var server = new UaServer
         {
-            ResolveRoles = principal => new[] { principal.ApplicationUri == "urn:metrics:writer" ? writerRole : readerRole }
-        } };
-        var metrics = server.Conditions.CreateMetrics(new UaAlarmMetricsOptions { NodeId = new("protected-metrics", 1), Name = "protected-metrics",
-            NodeOptions = new UaNodeOptions { RolePermissions = new[]
+            Authorization = new UaAuthorizationOptions
+            {
+                ResolveRoles = principal => new[] { principal.ApplicationUri == "urn:metrics:writer" ? writerRole : readerRole }
+            }
+        };
+        var metrics = server.Conditions.CreateMetrics(new UaAlarmMetricsOptions
+        {
+            NodeId = new("protected-metrics", 1),
+            Name = "protected-metrics",
+            NodeOptions = new UaNodeOptions
+            {
+                RolePermissions = new[]
             {
                 new RolePermissionType { RoleId = readerRole, Permissions = PermissionType.Read | PermissionType.Browse },
                 new RolePermissionType { RoleId = writerRole, Permissions = PermissionType.Read | PermissionType.Browse | PermissionType.Call }
-            } } });
+            }
+            }
+        });
         server.Conditions.Create(new UaConditionOptions { NodeId = new("protected-alarm", 1), Name = "protected-alarm" }).SetActive(true);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
@@ -119,8 +144,11 @@ public sealed class AlarmMetricsProtocolTests
         Assert.That((await Read(reader, timeout.Token, (count, UaAttributeIds.Value)))[0].GetUInt32(), Is.EqualTo(1));
         using var canceled = new CancellationTokenSource();
         canceled.Cancel();
-        await Assert.ThatAsync(async () => await server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = metrics.NodeId,
-            MethodId = UaNodeIds.AlarmMetricsTypeReset }, canceled.Token), Throws.InstanceOf<OperationCanceledException>());
+        await Assert.ThatAsync(async () => await server.AddressSpace.CallAsync(new CallMethodRequest
+        {
+            ObjectId = metrics.NodeId,
+            MethodId = UaNodeIds.AlarmMetricsTypeReset
+        }, canceled.Token), Throws.InstanceOf<OperationCanceledException>());
         Assert.That(metrics.Current.AlarmCount, Is.EqualTo(1));
         await using var writer = new UaClient { ApplicationUri = "urn:metrics:writer" };
         await writer.ConnectAsync(endpoint, timeout.Token);
@@ -138,14 +166,18 @@ public sealed class AlarmMetricsProtocolTests
         using var release = new ManualResetEventSlim();
         await using var server = new UaServer();
         var metrics = server.Conditions.CreateMetrics(new UaAlarmMetricsOptions { NodeId = new("busy-metrics", 1), Name = "busy-metrics" });
-        var alarm = server.Conditions.Create(new UaConditionOptions { NodeId = new("busy-alarm", 1), Name = "busy-alarm",
+        var alarm = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("busy-alarm", 1),
+            Name = "busy-alarm",
             OperationHandler = (_, token) =>
             {
                 entered.Set();
                 release.Wait(token);
                 server.Conditions.CreateGroup(new UaAlarmGroupOptions { NodeId = new("approval-group", 1), Name = "approval-group" });
                 return UaStatusCodes.Good;
-            } });
+            }
+        });
         alarm.SetActive(true);
         var count = AlarmTypeTestModel.Resolve(server, metrics.NodeId, "AlarmCount");
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
@@ -153,8 +185,11 @@ public sealed class AlarmMetricsProtocolTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var approval = Task.Run(async () => await server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = alarm.NodeId,
-            MethodId = UaNodeIds.AlarmConditionTypeSuppress }, timeout.Token), timeout.Token);
+        var approval = Task.Run(async () => await server.AddressSpace.CallAsync(new CallMethodRequest
+        {
+            ObjectId = alarm.NodeId,
+            MethodId = UaNodeIds.AlarmConditionTypeSuppress
+        }, timeout.Token), timeout.Token);
         try
         {
             Assert.That(entered.Wait(TimeSpan.FromSeconds(5), timeout.Token), Is.True);
@@ -173,8 +208,11 @@ public sealed class AlarmMetricsProtocolTests
     /// <summary>读取保留服务和逐项状态校验，缺失正文不能被零值当作成功。</summary>
     private static async Task<UaVariant[]> Read(UaClient client, CancellationToken token, params (UaNodeId Node, uint Attribute)[] fields)
     {
-        var response = await client.ReadAsync(new ReadRequest { NodesToRead = fields.Select(field => new ReadValueId
-            { NodeId = field.Node, AttributeId = field.Attribute }).ToArray() }, token);
+        var response = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = fields.Select(field => new ReadValueId
+            { NodeId = field.Node, AttributeId = field.Attribute }).ToArray()
+        }, token);
         Assert.That(response.ResponseHeader!.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(response.Results, Has.Length.EqualTo(fields.Length));
         var values = response.Results!;
@@ -186,8 +224,11 @@ public sealed class AlarmMetricsProtocolTests
     /// <summary>实际RequestHeader传递审计关联身份，标准与实例调用保留客户端请求的MethodId。</summary>
     private static async Task<CallMethodResult> Call(UaClient client, UaNodeId target, UaNodeId method, string auditId, UaVariant[] inputs, CancellationToken token)
     {
-        var response = await client.CallAsync(new CallRequest { RequestHeader = new RequestHeader { AuditEntryId = auditId },
-            MethodsToCall = new[] { new CallMethodRequest { ObjectId = target, MethodId = method, InputArguments = inputs } } }, token);
+        var response = await client.CallAsync(new CallRequest
+        {
+            RequestHeader = new RequestHeader { AuditEntryId = auditId },
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = target, MethodId = method, InputArguments = inputs } }
+        }, token);
         Assert.That(response.ResponseHeader!.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         return response.Results!.Single();
     }

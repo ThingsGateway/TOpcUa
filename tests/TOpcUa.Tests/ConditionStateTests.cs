@@ -124,8 +124,12 @@ public sealed class ConditionStateTests
     {
         var condition = Create();
         condition.SetActive(true);
-        var composite = _server.AddressSpace.Browse(new BrowseDescription { NodeId = condition.NodeId,
-            BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All }).Single(value => value.BrowseName.Name == "SuppressedOrShelved").NodeId.NodeId;
+        var composite = _server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = condition.NodeId,
+            BrowseDirection = BrowseDirection.Forward,
+            ResultMask = UaBrowseResultMasks.All
+        }).Single(value => value.BrowseName.Name == "SuppressedOrShelved").NodeId.NodeId;
         Assert.That(_server.AddressSpace.TryGetNode(composite, out var variable), Is.True);
         Assert.That((await Call(condition.NodeId, UaNodeIds.AlarmConditionTypeRemoveFromService)).StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(Field(condition.Current.Event, "SuppressedOrShelved").GetBoolean(), Is.True);
@@ -223,9 +227,13 @@ public sealed class ConditionStateTests
     [TestCase(true)]
     public void ExclusiveAndNonExclusiveLimitsPreserveTheirDistinctBoundarySemantics(bool exclusive)
     {
-        var condition = _server.Conditions.Create(new UaConditionOptions { NodeId = new("limit", 1), Name = "limit",
+        var condition = _server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("limit", 1),
+            Name = "limit",
             EventType = exclusive ? UaNodeIds.ExclusiveLevelAlarmType : UaNodeIds.NonExclusiveLevelAlarmType,
-            Limits = new UaAlarmLimits { High = 10, HighHigh = 20, Low = -10, LowLow = -20 } });
+            Limits = new UaAlarmLimits { High = 10, HighHigh = 20, Low = -10, LowLow = -20 }
+        });
         Assert.That(condition.Evaluate(10).Active, Is.False);
         var high = condition.Evaluate(21);
         Assert.That(high.Active, Is.True);
@@ -320,8 +328,14 @@ public sealed class ConditionStateTests
     [Test]
     public async Task HistoricalLimitBranchesNeverBorrowTheCurrentInputs()
     {
-        var condition = _server.Conditions.Create(new UaConditionOptions { NodeId = new("branch-limit", 1), Name = "branch-limit",
-            EventType = UaNodeIds.NonExclusiveLevelAlarmType, RequiresConfirmation = true, Limits = new UaAlarmLimits { High = 10, Low = -10 } });
+        var condition = _server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("branch-limit", 1),
+            Name = "branch-limit",
+            EventType = UaNodeIds.NonExclusiveLevelAlarmType,
+            RequiresConfirmation = true,
+            Limits = new UaAlarmLimits { High = 10, Low = -10 }
+        });
         var high = condition.Evaluate(20);
         condition.Evaluate(0);
         condition.Evaluate(-20);
@@ -354,8 +368,13 @@ public sealed class ConditionStateTests
     [Test]
     public void RateOfChangeUsesTheLastAcceptedSampleAndExactThresholdBoundary()
     {
-        var condition = _server.Conditions.Create(new UaConditionOptions { NodeId = new("rate", 1), Name = "rate",
-            EventType = UaNodeIds.ExclusiveRateOfChangeAlarmType, Limits = new UaAlarmLimits { High = 10 } });
+        var condition = _server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("rate", 1),
+            Name = "rate",
+            EventType = UaNodeIds.ExclusiveRateOfChangeAlarmType,
+            Limits = new UaAlarmLimits { High = 10 }
+        });
         Assert.That(condition.Evaluate(100).Active, Is.False);
         Assert.That(Assert.Throws<UaException>(() => condition.Evaluate(1000))!.StatusCode, Is.EqualTo(UaStatusCodes.BadInvalidState));
         _clock.Advance(TimeSpan.FromSeconds(2));
@@ -374,8 +393,12 @@ public sealed class ConditionStateTests
         var state = condition.Current.ShelvingState;
         Assert.That(_server.AddressSpace.TryGetNode(state, out var node), Is.True);
         Assert.That(node!.TypeDefinition, Is.EqualTo(UaNodeIds.StateType));
-        var number = _server.AddressSpace.Browse(new BrowseDescription { NodeId = state, ReferenceTypeId = UaNodeIds.HasProperty,
-            BrowseDirection = BrowseDirection.Forward }).Single().NodeId.NodeId;
+        var number = _server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = state,
+            ReferenceTypeId = UaNodeIds.HasProperty,
+            BrowseDirection = BrowseDirection.Forward
+        }).Single().NodeId.NodeId;
         Assert.That(_server.AddressSpace.TryGetNode(number, out var property), Is.True);
         Assert.That(property!.Read(UaAttributeIds.Value).Value!.Value.GetUInt32(), Is.EqualTo(2));
         Assert.That(property.Write(new UaDataValue(UaVariant.FromUInt32(9)), _clock.GetUtcNow().UtcDateTime), Is.EqualTo(UaStatusCodes.BadNotWritable));
@@ -384,8 +407,13 @@ public sealed class ConditionStateTests
         Assert.That(References(transition, UaNodeIds.ToState), Is.EqualTo(new[] { state }));
         Assert.That(References(transition, UaNodeIds.HasCause), Is.EquivalentTo(new[] { UaNodeIds.ShelvedStateMachineTypeTimedShelve, UaNodeIds.ShelvedStateMachineTypeTimedShelve2 }));
         Assert.That(References(transition, UaNodeIds.HasEffect), Is.EqualTo(new[] { UaNodeIds.AlarmConditionType }));
-        var limit = _server.Conditions.Create(new UaConditionOptions { NodeId = new("graph-limit", 1), Name = "graph-limit",
-            EventType = UaNodeIds.ExclusiveLevelAlarmType, Limits = new UaAlarmLimits { HighHigh = 20, High = 10 } });
+        var limit = _server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("graph-limit", 1),
+            Name = "graph-limit",
+            EventType = UaNodeIds.ExclusiveLevelAlarmType,
+            Limits = new UaAlarmLimits { HighHigh = 20, High = 10 }
+        });
         var high = (UaNodeId)Field(limit.Evaluate(15).Event, "LimitState/CurrentState/Id").Value!;
         var highHigh = (UaNodeId)Field(limit.Evaluate(25).Event, "LimitState/CurrentState/Id").Value!;
         Assert.That(_server.AddressSpace.TryGetNode(highHigh, out var highHighNode), Is.True);
@@ -396,7 +424,7 @@ public sealed class ConditionStateTests
 
     /// <summary>按真实引用类型浏览图，不通过源生成数组对自身声明进行断言。</summary>
     private UaNodeId[] References(UaNodeId node, UaNodeId reference) => _server.AddressSpace.Browse(new BrowseDescription
-        { NodeId = node, ReferenceTypeId = reference, BrowseDirection = BrowseDirection.Forward }).Select(item => item.NodeId.NodeId).ToArray();
+    { NodeId = node, ReferenceTypeId = reference, BrowseDirection = BrowseDirection.Forward }).Select(item => item.NodeId.NodeId).ToArray();
 
     /// <summary>每例使用明确业务身份，实例创建仍走完整标准类型和模型验证。</summary>
     private UaCondition Create(string name = "alarm", bool requiresConfirmation = false, bool latching = false)

@@ -23,21 +23,33 @@ public sealed class HttpsServerTests
     {
         await using var fixture = new HttpsServerFixture();
         var role = fixture.Server.Roles.AddRole("HttpsApplication");
-        fixture.Server.Roles.AddIdentity(role, new() { CriteriaType = criteria,
-            Criteria = criteria == IdentityCriteriaType.Application ? "urn:https:test:client" : string.Empty });
+        fixture.Server.Roles.AddIdentity(role, new()
+        {
+            CriteriaType = criteria,
+            Criteria = criteria == IdentityCriteriaType.Application ? "urn:https:test:client" : string.Empty
+        });
         var restrictedId = new UaNodeId("HttpsApplicationValue", 1);
         var protectedId = new UaNodeId("HttpsTlsValue", 1);
         fixture.Server.AddressSpace.AddNode(new UaNode(restrictedId, NodeClass.Variable, new(1, "ApplicationValue"), default,
-            UaNodeIds.Int32, new(UaVariant.FromInt32(42)), options: new() { RolePermissions = new[] {
-                new RolePermissionType { RoleId = role, Permissions = PermissionType.Read } } }));
+            UaNodeIds.Int32, new(UaVariant.FromInt32(42)), options: new()
+            {
+                RolePermissions = new[] {
+                new RolePermissionType { RoleId = role, Permissions = PermissionType.Read } }
+            }));
         fixture.Server.AddressSpace.AddNode(new UaNode(protectedId, NodeClass.Variable, new(1, "TlsValue"), default,
-            UaNodeIds.Int32, new(UaVariant.FromInt32(27)), options: new() { AccessRestrictions = AccessRestrictionType.SigningRequired
-                | AccessRestrictionType.EncryptionRequired | AccessRestrictionType.SessionRequired }));
+            UaNodeIds.Int32, new(UaVariant.FromInt32(27)), options: new()
+            {
+                AccessRestrictions = AccessRestrictionType.SigningRequired
+                | AccessRestrictionType.EncryptionRequired | AccessRestrictionType.SessionRequired
+            }));
         await fixture.StartAsync();
         var session = await fixture.OpenAsync();
-        var request = new ReadRequest { NodesToRead = new[] {
+        var request = new ReadRequest
+        {
+            NodesToRead = new[] {
             new ReadValueId { NodeId = restrictedId, AttributeId = UaAttributeIds.Value },
-            new ReadValueId { NodeId = protectedId, AttributeId = UaAttributeIds.Value } } };
+            new ReadValueId { NodeId = protectedId, AttributeId = UaAttributeIds.Value } }
+        };
         var denied = (ReadResponse)await fixture.ExchangeAsync(request, session);
         Assert.That(denied.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         Assert.That(denied.Results[0].Value, Is.Null);
@@ -65,10 +77,16 @@ public sealed class HttpsServerTests
         await fixture.StartAsync(new() { Limits = new(8192, budget == "session" ? 8192 : 512, 64, 20) });
         var created = (CreateSessionResponse)await fixture.ExchangeAsync(new CreateSessionRequest { MaxResponseMessageSize = 4096 });
         Assert.That(created.MaxRequestMessageSize, Is.EqualTo(8192));
-        await fixture.ExchangeAsync(new ActivateSessionRequest { UserIdentityToken = UaMessageEncoding.EncodeExtension(
-            new AnonymousIdentityToken { PolicyId = "anonymous" }) }, created.AuthenticationToken);
-        var rejected = await fixture.ExchangeAsync(new ReadRequest { NodesToRead = new[] {
-            new ReadValueId { NodeId = largeId, AttributeId = UaAttributeIds.Value } } }, created.AuthenticationToken);
+        await fixture.ExchangeAsync(new ActivateSessionRequest
+        {
+            UserIdentityToken = UaMessageEncoding.EncodeExtension(
+            new AnonymousIdentityToken { PolicyId = "anonymous" })
+        }, created.AuthenticationToken);
+        var rejected = await fixture.ExchangeAsync(new ReadRequest
+        {
+            NodesToRead = new[] {
+            new ReadValueId { NodeId = largeId, AttributeId = UaAttributeIds.Value } }
+        }, created.AuthenticationToken);
         Assert.That(rejected, Is.TypeOf<ServiceFault>());
         Assert.That(rejected.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.BadResponseTooLarge));
         var successor = (ReadResponse)await fixture.ExchangeAsync(HttpsServerFixture.ReadValue(), created.AuthenticationToken);
@@ -144,22 +162,32 @@ public sealed class HttpsServerTests
     public async Task UserNameRequiresThePublishedPolicyAndValidCredentials(string fault)
     {
         var validations = 0;
-        await using var fixture = new HttpsServerFixture(new() { UserNameValidator = (name, password) =>
-        { Interlocked.Increment(ref validations); return name == "operator" && password.SequenceEqual("correct"u8); } });
+        await using var fixture = new HttpsServerFixture(new()
+        {
+            UserNameValidator = (name, password) =>
+        { Interlocked.Increment(ref validations); return name == "operator" && password.SequenceEqual("correct"u8); }
+        });
         await fixture.StartAsync(new() { AllowAnonymous = false });
         var discovered = (GetEndpointsResponse)await fixture.ExchangeAsync(new GetEndpointsRequest());
         Assert.That(discovered.Endpoints!.Single().UserIdentityTokens!.Select(token => token.TokenType), Is.EqualTo(new[] { UserTokenType.UserName }));
         var created = (CreateSessionResponse)await fixture.ExchangeAsync(new CreateSessionRequest());
-        var user = new UserNameIdentityToken { PolicyId = fault == "policy" ? "other" : "username", UserName = "operator",
+        var user = new UserNameIdentityToken
+        {
+            PolicyId = fault == "policy" ? "other" : "username",
+            UserName = "operator",
             Password = fault == "size" ? new byte[UaUserNameToken.MaximumPasswordLength + 1] : (fault == "password" ? "wrong"u8.ToArray() : "correct"u8.ToArray()),
-            EncryptionAlgorithm = fault == "algorithm" ? UaSecurityPolicies.Basic256Sha256 : null };
+            EncryptionAlgorithm = fault == "algorithm" ? UaSecurityPolicies.Basic256Sha256 : null
+        };
         var rejected = await fixture.ExchangeAsync(new ActivateSessionRequest { UserIdentityToken = UaMessageEncoding.EncodeExtension(user) }, created.AuthenticationToken);
         Assert.That(rejected.ResponseHeader.ServiceResult, Is.EqualTo(fault == "password" ? UaStatusCodes.BadUserAccessDenied : UaStatusCodes.BadIdentityTokenInvalid));
         Assert.That(validations, Is.EqualTo(fault == "password" ? 1 : 0));
         var anonymous = await fixture.ExchangeAsync(new ActivateSessionRequest { UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" }) }, created.AuthenticationToken);
         Assert.That(anonymous.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.BadIdentityTokenInvalid));
-        var accepted = await fixture.ExchangeAsync(new ActivateSessionRequest { UserIdentityToken = UaMessageEncoding.EncodeExtension(new UserNameIdentityToken
-            { PolicyId = "username", UserName = "operator", Password = "correct"u8.ToArray() }) }, created.AuthenticationToken);
+        var accepted = await fixture.ExchangeAsync(new ActivateSessionRequest
+        {
+            UserIdentityToken = UaMessageEncoding.EncodeExtension(new UserNameIdentityToken
+            { PolicyId = "username", UserName = "operator", Password = "correct"u8.ToArray() })
+        }, created.AuthenticationToken);
         Assert.That(accepted.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         Assert.That((await fixture.ExchangeAsync(HttpsServerFixture.ReadValue(), created.AuthenticationToken)).ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
     }
@@ -204,8 +232,11 @@ public sealed class HttpsServerTests
         using var http = fixture.CreateClient();
         await using var client = new UaHttpsTransport(new(HttpsServerFixture.EndpointUrl), http);
         var created = await client.CreateSessionAsync(new CreateSessionRequest { RequestedSessionTimeout = 60000 }, fixture.Budget.Token);
-        await client.ActivateSessionAsync(new ActivateSessionRequest { RequestHeader = new() { AuthenticationToken = created.AuthenticationToken },
-            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" }) }, fixture.Budget.Token);
+        await client.ActivateSessionAsync(new ActivateSessionRequest
+        {
+            RequestHeader = new() { AuthenticationToken = created.AuthenticationToken },
+            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" })
+        }, fixture.Budget.Token);
         var read = HttpsServerFixture.ReadValue();
         read.RequestHeader.AuthenticationToken = created.AuthenticationToken;
         Assert.That((await client.ReadAsync(read, fixture.Budget.Token)).Results!.Single().Value!.Value.GetInt32(), Is.EqualTo(10));

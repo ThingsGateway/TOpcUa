@@ -29,11 +29,15 @@ public sealed class SubscriptionClientTests
             Assert.That(method.InputArguments!.Select(value => (value.Type, value.IsArray, value.GetUInt32())),
                 Is.EqualTo(new[] { (UaBuiltInType.UInt32, false, uint.MaxValue), (UaBuiltInType.UInt32, false, 0u) }));
             calls++;
-            return Task.FromResult<IUaServiceResponse>(new CallResponse { ResponseHeader = new ResponseHeader(), Results = new[]
+            return Task.FromResult<IUaServiceResponse>(new CallResponse
+            {
+                ResponseHeader = new ResponseHeader(),
+                Results = new[]
             {
                 new CallMethodResult { InputArgumentResults = new uint[2], InputArgumentDiagnosticInfos = new UaDiagnosticInfo[2],
                     OutputArguments = new[] { UaVariant.FromUInt32(24) } }
-            } });
+            }
+            });
         });
         Assert.That(await new UaSubscriptionClient(transport).SetSubscriptionDurableAsync(uint.MaxValue), Is.EqualTo(24));
         Assert.That(calls, Is.EqualTo(1));
@@ -62,7 +66,7 @@ public sealed class SubscriptionClientTests
         if (fault == "diagnostics") result.InputArgumentDiagnosticInfos = new UaDiagnosticInfo[3];
         if (fault == "status") result.InputArgumentResults = new[] { UaStatusCodes.Good, UaStatusCodes.BadOutOfRange };
         var transport = new UaTypeDiscoveryTransport((_, _) => Task.FromResult<IUaServiceResponse>(new CallResponse
-            { ResponseHeader = new ResponseHeader(), Results = new[] { result } }));
+        { ResponseHeader = new ResponseHeader(), Results = new[] { result } }));
         var error = await Assert.ThrowsAsync<UaException>(async () => await new UaSubscriptionClient(transport).SetSubscriptionDurableAsync(17, 24));
         Assert.That(error!.StatusCode, Is.EqualTo(fault == "status" ? UaStatusCodes.BadOutOfRange : UaStatusCodes.BadDecodingError));
     }
@@ -89,11 +93,15 @@ public sealed class SubscriptionClientTests
             if (call[0].MethodId == UaNodeIds.ServerResendData)
                 return Task.FromResult<IUaServiceResponse>(new CallResponse { ResponseHeader = new ResponseHeader(), Results = new[] { new CallMethodResult() } });
             Assert.That(call[0].MethodId, Is.EqualTo(UaNodeIds.ServerGetMonitoredItems));
-            return Task.FromResult<IUaServiceResponse>(new CallResponse { ResponseHeader = new ResponseHeader(), Results = new[] { new CallMethodResult { OutputArguments = new[]
+            return Task.FromResult<IUaServiceResponse>(new CallResponse
+            {
+                ResponseHeader = new ResponseHeader(),
+                Results = new[] { new CallMethodResult { OutputArguments = new[]
             {
                 new UaVariant(UaBuiltInType.UInt32, empty ? null : new uint[] { uint.MaxValue, 7 }, true, dimensions ? new[] { 2 } : null),
                 new UaVariant(UaBuiltInType.UInt32, empty ? null : new uint[] { 19, 19 }, true)
-            } } } });
+            } } }
+            });
         });
         var methods = new UaSubscriptionClient(transport);
         var handles = await methods.GetMonitoredItemsAsync(uint.MaxValue);
@@ -139,10 +147,17 @@ public sealed class SubscriptionClientTests
         var transport = new UaTypeDiscoveryTransport((_, _) =>
         {
             calls++;
-            return Task.FromResult<IUaServiceResponse>(new CallResponse { ResponseHeader = fault == "missing-header" ? null! : new ResponseHeader(), Results = fault switch
+            return Task.FromResult<IUaServiceResponse>(new CallResponse
             {
-                "missing-results" => null, "extra-results" => new[] { result, result }, "null-result" => new[] { (CallMethodResult)null! }, _ => new[] { result }
-            } });
+                ResponseHeader = fault == "missing-header" ? null! : new ResponseHeader(),
+                Results = fault switch
+                {
+                    "missing-results" => null,
+                    "extra-results" => new[] { result, result },
+                    "null-result" => new[] { (CallMethodResult)null! },
+                    _ => new[] { result }
+                }
+            });
         });
         var methods = new UaSubscriptionClient(transport);
         var error = await Assert.ThrowsAsync<UaException>(async () =>

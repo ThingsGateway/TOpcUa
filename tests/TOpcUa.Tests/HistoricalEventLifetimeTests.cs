@@ -35,8 +35,11 @@ public sealed class HistoricalEventLifetimeTests
         var store = new HistoricalEventStore(() => source, options);
         await using var server = new UaServer { HistoryStore = store, HistoryOptions = options };
         server.AddressSpace.AddNode(new UaNode(Notifier, NodeClass.Object, new(1, "Notifier"), new("Notifier"),
-            eventNotifier: EventNotifierType.HistoryRead, options: new() { RolePermissions =
-                [new() { RoleId = NotifierRole, Permissions = PermissionType.ReadHistory }] }));
+            eventNotifier: EventNotifierType.HistoryRead, options: new()
+            {
+                RolePermissions =
+                [new() { RoleId = NotifierRole, Permissions = PermissionType.ReadHistory }]
+            }));
         server.AddressSpace.AddNode(new UaNode(Source, NodeClass.Object, new(1, "Source"), new("Source"),
             options: new() { RolePermissions = [new() { RoleId = SourceRole, Permissions = PermissionType.ReceiveEvents }] }));
         server.AddressSpace.AddNode(new UaNode(EventType, NodeClass.ObjectType, new(1, "PrivateType"), new("PrivateType"),
@@ -56,8 +59,11 @@ public sealed class HistoricalEventLifetimeTests
         var pending = history.ReadAsync(request, cancellation.Token).AsTask();
         await source.Entered.Task.WaitAsync(timeout.Token);
         if (change.EndsWith("delete", StringComparison.Ordinal))
-            Assert.That(server.AddressSpace.DeleteNode(new() { NodeId = change == "source-delete" ? Source : EventType,
-                DeleteTargetReferences = true }), Is.EqualTo(UaStatusCodes.Good));
+            Assert.That(server.AddressSpace.DeleteNode(new()
+            {
+                NodeId = change == "source-delete" ? Source : EventType,
+                DeleteTargetReferences = true
+            }), Is.EqualTo(UaStatusCodes.Good));
         else if (change == "session-retire") authorization.Retire();
         else if (change == "cancel") cancellation.Cancel();
         else Volatile.Write(ref roles, [NotifierRole, change == "source-role" ? TypeRole : SourceRole]);
@@ -103,18 +109,27 @@ public sealed class HistoricalEventLifetimeTests
         if (!external)
         {
             var fields = new[] { "EventId", "EventType", "SourceNode", "Time", "Message" }.Select(static name =>
-                new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value,
-                    BrowsePath = [new(0, name)] }).ToArray();
+                new SimpleAttributeOperand
+                {
+                    TypeDefinitionId = UaNodeIds.BaseEventType,
+                    AttributeId = UaAttributeIds.Value,
+                    BrowsePath = [new(0, name)]
+                }).ToArray();
             var plan = new UaEventFilterPlan(new() { SelectClauses = fields }, server.AddressSpace);
-            var inserted = await memory.UpdateEventsAsync(new() { NodeId = Notifier, PerformInsertReplace = PerformUpdateType.Insert,
-                Filter = new() { SelectClauses = fields }, EventData = events.Select(value =>
-                    new HistoryEventFieldList { EventFields = plan.Select(value) }).ToArray() },
+            var inserted = await memory.UpdateEventsAsync(new()
+            {
+                NodeId = Notifier,
+                PerformInsertReplace = PerformUpdateType.Insert,
+                Filter = new() { SelectClauses = fields },
+                EventData = events.Select(value =>
+                    new HistoryEventFieldList { EventFields = plan.Select(value) }).ToArray()
+            },
                 new("operator", Origin.AddDays(1)), server.AddressSpace, timeout.Token);
             Assert.That(inserted.OperationResults, Is.EqualTo(new[] { UaStatusCodes.GoodEntryInserted, UaStatusCodes.GoodEntryInserted }));
         }
         var user = new UaAuthenticatedUser(UserTokenType.UserName, "operator", "urn:history-resume-client", Session);
         var previous = new UaAuthorizationContext(server.AddressSpace, new(new()
-            { ResolveRoles = static _ => new[] { SourceRole, TypeRole } }), user, MessageSecurityMode.None, TimeProvider.System);
+        { ResolveRoles = static _ => new[] { SourceRole, TypeRole } }), user, MessageSecurityMode.None, TimeProvider.System);
         using var firstSession = new UaHistorySession(server, static (value, _, _) => value, previous);
         var request = Request();
         var first = (await firstSession.ReadAsync(request, timeout.Token)).Results![0];
@@ -123,7 +138,7 @@ public sealed class HistoricalEventLifetimeTests
         Assert.That(((HistoryEvent)UaMessageEncoding.DecodeExtension(first.HistoryData)!).Events, Has.Length.EqualTo(1));
         previous.Retire();
         var current = new UaAuthorizationContext(server.AddressSpace, new(new()
-            { ResolveRoles = static _ => new[] { TypeRole } }), user, MessageSecurityMode.None, TimeProvider.System);
+        { ResolveRoles = static _ => new[] { TypeRole } }), user, MessageSecurityMode.None, TimeProvider.System);
         using var resumed = firstSession.Resume(static (value, _, _) => value, current);
         firstSession.Dispose();
         request.NodesToRead![0].ContinuationPoint = first.ContinuationPoint;
@@ -141,8 +156,13 @@ public sealed class HistoricalEventLifetimeTests
         NodesToRead = [new() { NodeId = Notifier }],
         HistoryReadDetails = UaMessageEncoding.EncodeExtension(new ReadEventDetails
         {
-            StartTime = Origin, EndTime = Origin.AddSeconds(3), Filter = new() { SelectClauses =
-                [new() { TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value, BrowsePath = [new(0, "Message")] }] }
+            StartTime = Origin,
+            EndTime = Origin.AddSeconds(3),
+            Filter = new()
+            {
+                SelectClauses =
+                [new() { TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value, BrowsePath = [new(0, "Message")] }]
+            }
         })
     };
 

@@ -3,7 +3,6 @@ using System.Threading.Tasks;
 
 using NUnit.Framework;
 
-using TOpcUa.Protocol;
 using TOpcUa.Verification;
 
 namespace TOpcUa.Tests;
@@ -116,11 +115,25 @@ public sealed class DiscrepancyAlarmTests
     public async Task InvalidConfigurationLeavesNoPartialCondition(int invalid)
     {
         await using var server = new UaServer();
-        var metadata = new UaDiscrepancyAlarmOptions { TargetValueNode = invalid switch { 0 => default, 1 => new UaNodeId("absent", 1), 2 => UaNodeIds.Server,
-            _ => UaNodeIds.ServerStatusState }, ExpectedTime = invalid switch { 3 => TimeSpan.FromTicks(-1), 4 => TimeSpan.FromDays(366), _ => TimeSpan.Zero },
-            Tolerance = invalid switch { 5 => -1, 6 => double.NaN, _ => 1 } };
-        var options = new UaConditionOptions { NodeId = new("discrepancy-invalid", 1), Name = "discrepancy-invalid", EventType = UaNodeIds.DiscrepancyAlarmType,
-            DiscrepancyAlarm = metadata };
+        var metadata = new UaDiscrepancyAlarmOptions
+        {
+            TargetValueNode = invalid switch
+            {
+                0 => default,
+                1 => new UaNodeId("absent", 1),
+                2 => UaNodeIds.Server,
+                _ => UaNodeIds.ServerStatusState
+            },
+            ExpectedTime = invalid switch { 3 => TimeSpan.FromTicks(-1), 4 => TimeSpan.FromDays(366), _ => TimeSpan.Zero },
+            Tolerance = invalid switch { 5 => -1, 6 => double.NaN, _ => 1 }
+        };
+        var options = new UaConditionOptions
+        {
+            NodeId = new("discrepancy-invalid", 1),
+            Name = "discrepancy-invalid",
+            EventType = UaNodeIds.DiscrepancyAlarmType,
+            DiscrepancyAlarm = metadata
+        };
         if (invalid is 1 or 2) Assert.That(Assert.Throws<UaException>(() => server.Conditions.Create(options))!.StatusCode, Is.EqualTo(UaStatusCodes.BadNodeIdUnknown));
         else if (invalid == 0) Assert.Throws<ArgumentException>(() => server.Conditions.Create(options));
         else Assert.Throws<ArgumentOutOfRangeException>(() => server.Conditions.Create(options));
@@ -134,19 +147,33 @@ public sealed class DiscrepancyAlarmTests
     public async Task EvaluationRequiresTheCorrectAlarmTypeAndMetadata()
     {
         await using var server = new UaServer();
-        var options = new UaConditionOptions { NodeId = new("discrepancy-type", 1), Name = "discrepancy-type",
-            DiscrepancyAlarm = new UaDiscrepancyAlarmOptions { TargetValueNode = UaNodeIds.ServerStatusState } };
+        var options = new UaConditionOptions
+        {
+            NodeId = new("discrepancy-type", 1),
+            Name = "discrepancy-type",
+            DiscrepancyAlarm = new UaDiscrepancyAlarmOptions { TargetValueNode = UaNodeIds.ServerStatusState }
+        };
         Assert.That(Assert.Throws<UaException>(() => server.Conditions.Create(options))!.StatusCode, Is.EqualTo(UaStatusCodes.BadTypeDefinitionInvalid));
         var condition = server.Conditions.Create(options with { DiscrepancyAlarm = null });
         Assert.That(Assert.Throws<UaException>(() => condition.EvaluateDiscrepancy(0, 1))!.StatusCode, Is.EqualTo(UaStatusCodes.BadTypeDefinitionInvalid));
-        var missing = server.Conditions.Create(options with { NodeId = new("discrepancy-unconfigured", 1), Name = "discrepancy-unconfigured",
-            EventType = UaNodeIds.DiscrepancyAlarmType, DiscrepancyAlarm = null });
+        var missing = server.Conditions.Create(options with
+        {
+            NodeId = new("discrepancy-unconfigured", 1),
+            Name = "discrepancy-unconfigured",
+            EventType = UaNodeIds.DiscrepancyAlarmType,
+            DiscrepancyAlarm = null
+        });
         Assert.That(Assert.Throws<UaException>(() => missing.EvaluateDiscrepancy(0, 1))!.StatusCode, Is.EqualTo(UaStatusCodes.BadTypeDefinitionInvalid));
         Assert.That(missing.SetActive(true).Active, Is.True);
     }
 
     /// <summary>测试使用已存在的标准变量作为目标身份，实际值和目标值只由宿主评估入口提交。</summary>
     private static UaCondition Create(UaServer server, TimeSpan expected, double tolerance = 0)
-        => server.Conditions.Create(new UaConditionOptions { NodeId = new("discrepancy-timed", 1), Name = "discrepancy-timed", EventType = UaNodeIds.DiscrepancyAlarmType,
-            DiscrepancyAlarm = new UaDiscrepancyAlarmOptions { TargetValueNode = UaNodeIds.ServerStatusState, ExpectedTime = expected, Tolerance = tolerance } });
+        => server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("discrepancy-timed", 1),
+            Name = "discrepancy-timed",
+            EventType = UaNodeIds.DiscrepancyAlarmType,
+            DiscrepancyAlarm = new UaDiscrepancyAlarmOptions { TargetValueNode = UaNodeIds.ServerStatusState, ExpectedTime = expected, Tolerance = tolerance }
+        });
 }

@@ -56,8 +56,11 @@ public sealed class SegmentedRequestTests
     public void RepeatedSegmentedRequestsUseTheConnectionIdentityCache()
     {
         var expected = Enumerable.Range(0, 200).Select(static index => new UaNodeId("节点🙂." + index, (ushort)(index % 3 + 1))).ToArray();
-        var source = new ReadRequest { NodesToRead = expected.Select(static id => new ReadValueId
-            { NodeId = id, AttributeId = UaAttributeIds.Value }).ToArray() };
+        var source = new ReadRequest
+        {
+            NodesToRead = expected.Select(static id => new ReadValueId
+            { NodeId = id, AttributeId = UaAttributeIds.Value }).ToArray()
+        };
         var wire = UaMessageEncoding.EncodeRequest(source, new RequestHeader());
         var cache = new UaDecodedTextCache();
         var first = (ReadRequest)UaServerConnection.DecodeRequest(Split(wire, 11), cache: cache);
@@ -71,8 +74,11 @@ public sealed class SegmentedRequestTests
     [Test]
     public void InvalidSegmentedRequestsPreserveProtocolErrors()
     {
-        var source = new ReadRequest { NodesToRead = new[] { new ReadValueId
-            { NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } } };
+        var source = new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
+            { NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } }
+        };
         var wire = UaMessageEncoding.EncodeRequest(source, new RequestHeader());
         Assert.That(Assert.Throws<UaException>(() => UaServerConnection.DecodeRequest(Split(wire[..^1], 3)))!.StatusCode,
             Is.EqualTo(UaStatusCodes.BadDecodingError));
@@ -106,13 +112,19 @@ public sealed class SegmentedRequestTests
         byte[]? initial = null;
         for (var round = 0; round < 4; round++)
         {
-            var value = Enumerable.Range(0, round == 3 ? 17 : UaTcpDevice.DefaultMaximumChunkLength * 2 + round)
+            var value = Enumerable.Range(0, round == 3 ? 17 : UaTcpHeader.DefaultMaximumChunkLength * 2 + round)
                 .Select(index => (byte)(index + round)).ToArray();
-            var written = await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue
-                { NodeId = nodeId, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(new UaVariant(UaBuiltInType.ByteString, value)) } } }, timeout.Token);
+            var written = await client.WriteAsync(new WriteRequest
+            {
+                NodesToWrite = new[] { new WriteValue
+                { NodeId = nodeId, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(new UaVariant(UaBuiltInType.ByteString, value)) } }
+            }, timeout.Token);
             Assert.That(written.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
-            var read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-                NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+            var read = await client.ReadAsync(new ReadRequest
+            {
+                TimestampsToReturn = TimestampsToReturn.Neither,
+                NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value } }
+            }, timeout.Token);
             Assert.That(read.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
             var actual = (byte[])read.Results[0].Value!.Value.Value!;
             Assert.That(actual, Is.EqualTo(value));

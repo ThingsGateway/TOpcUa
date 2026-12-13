@@ -138,8 +138,12 @@ public sealed class ReferenceLifecycleTests
         var space = new UaAddressSpace("urn:reference-lifetime");
         var parent = new UaNodeId("parent", 1);
         space.AddNode(new UaNode(parent, NodeClass.Object, new(1, "Parent"), default));
-        var query = new BrowseDescription { NodeId = parent, ReferenceTypeId = UaNodeIds.HasComponent,
-            BrowseDirection = BrowseDirection.Both };
+        var query = new BrowseDescription
+        {
+            NodeId = parent,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            BrowseDirection = BrowseDirection.Both
+        };
         for (var cycle = 0; cycle < 8; cycle++)
         {
             var retired = AddAndDeleteChildren(space, parent, cycle, keepUnpaired);
@@ -199,26 +203,54 @@ public sealed class ReferenceLifecycleTests
         var targets = Enumerable.Range(0, 96).Select(index => new UaExpandedNodeId(new UaNodeId((uint)(index + 100), 1),
             ServerIndex: server)).ToArray();
         foreach (var target in targets)
-            Assert.That(space.AddReference(new() { SourceNodeId = parent, ReferenceTypeId = UaNodeIds.Organizes,
-                IsForward = true, TargetNodeId = target, TargetNodeClass = NodeClass.Variable }), Is.EqualTo(UaStatusCodes.Good));
+            Assert.That(space.AddReference(new()
+            {
+                SourceNodeId = parent,
+                ReferenceTypeId = UaNodeIds.Organizes,
+                IsForward = true,
+                TargetNodeId = target,
+                TargetNodeClass = NodeClass.Variable
+            }), Is.EqualTo(UaStatusCodes.Good));
         var version = space.ModelVersion;
-        Assert.That(space.AddReference(new() { SourceNodeId = parent, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = true, TargetNodeId = targets[removedIndex], TargetNodeClass = NodeClass.Unspecified }),
+        Assert.That(space.AddReference(new()
+        {
+            SourceNodeId = parent,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = true,
+            TargetNodeId = targets[removedIndex],
+            TargetNodeClass = NodeClass.Unspecified
+        }),
             Is.EqualTo(UaStatusCodes.BadDuplicateReferenceNotAllowed));
         Assert.That(space.ModelVersion, Is.EqualTo(version));
 
-        var query = new BrowseDescription { NodeId = parent, ReferenceTypeId = UaNodeIds.Organizes,
-            BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All };
+        var query = new BrowseDescription
+        {
+            NodeId = parent,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            BrowseDirection = BrowseDirection.Forward,
+            ResultMask = UaBrowseResultMasks.All
+        };
         Assert.That(space.Browse(query).Select(static reference => reference.NodeId), Is.EqualTo(targets));
         Assert.That(space.Browse(query).All(static reference => reference.NodeClass == NodeClass.Variable), Is.True);
-        var removal = new DeleteReferencesItem { SourceNodeId = parent, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = true, TargetNodeId = targets[removedIndex] };
+        var removal = new DeleteReferencesItem
+        {
+            SourceNodeId = parent,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = true,
+            TargetNodeId = targets[removedIndex]
+        };
         Assert.That(space.DeleteReference(removal), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(space.DeleteReference(removal), Is.EqualTo(UaStatusCodes.UncertainReferenceNotDeleted));
         Assert.That(space.Browse(query).Select(static reference => reference.NodeId),
             Is.EqualTo(targets.Where((_, index) => index != removedIndex)));
-        Assert.That(space.AddReference(new() { SourceNodeId = parent, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = true, TargetNodeId = targets[removedIndex], TargetNodeClass = NodeClass.Variable }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.AddReference(new()
+        {
+            SourceNodeId = parent,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = true,
+            TargetNodeId = targets[removedIndex],
+            TargetNodeClass = NodeClass.Variable
+        }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(space.Browse(query).Select(static reference => reference.NodeId),
             Is.EqualTo(targets.Where((_, index) => index != removedIndex).Append(targets[removedIndex])));
     }
@@ -238,8 +270,12 @@ public sealed class ReferenceLifecycleTests
             GC.WaitForPendingFinalizers();
             GC.Collect(2, GCCollectionMode.Forced, true, true);
             Assert.That(retired.All(static value => !value.IsAlive), Is.True);
-            Assert.That(space.Browse(new() { NodeId = parent, ReferenceTypeId = UaNodeIds.Organizes,
-                BrowseDirection = BrowseDirection.Forward }), Is.Empty);
+            Assert.That(space.Browse(new()
+            {
+                NodeId = parent,
+                ReferenceTypeId = UaNodeIds.Organizes,
+                BrowseDirection = BrowseDirection.Forward
+            }), Is.Empty);
         }
         GC.KeepAlive(space);
     }
@@ -255,13 +291,24 @@ public sealed class ReferenceLifecycleTests
             var identity = $"remote-{cycle}-{index}-{new string('x', 256)}";
             targets[index] = new UaExpandedNodeId(new UaNodeId(identity, 1), ServerIndex: server);
             identities[index] = new WeakReference(identity);
-            Assert.That(space.AddReference(new() { SourceNodeId = parent, ReferenceTypeId = UaNodeIds.Organizes,
-                IsForward = true, TargetNodeId = targets[index], TargetNodeClass = NodeClass.Variable }), Is.EqualTo(UaStatusCodes.Good));
+            Assert.That(space.AddReference(new()
+            {
+                SourceNodeId = parent,
+                ReferenceTypeId = UaNodeIds.Organizes,
+                IsForward = true,
+                TargetNodeId = targets[index],
+                TargetNodeClass = NodeClass.Variable
+            }), Is.EqualTo(UaStatusCodes.Good));
         }
         new Random(cycle).Shuffle(targets);
         foreach (var target in targets)
-            Assert.That(space.DeleteReference(new() { SourceNodeId = parent, ReferenceTypeId = UaNodeIds.Organizes,
-                IsForward = true, TargetNodeId = target }), Is.EqualTo(UaStatusCodes.Good));
+            Assert.That(space.DeleteReference(new()
+            {
+                SourceNodeId = parent,
+                ReferenceTypeId = UaNodeIds.Organizes,
+                IsForward = true,
+                TargetNodeId = target
+            }), Is.EqualTo(UaStatusCodes.Good));
         return identities;
     }
 
@@ -287,8 +334,13 @@ public sealed class ReferenceLifecycleTests
         {
             if (keepUnpaired)
             {
-                Assert.That(space.DeleteReference(new() { SourceNodeId = id, ReferenceTypeId = UaNodeIds.HasComponent,
-                    IsForward = false, TargetNodeId = new UaExpandedNodeId(parent) }), Is.EqualTo(UaStatusCodes.Good));
+                Assert.That(space.DeleteReference(new()
+                {
+                    SourceNodeId = id,
+                    ReferenceTypeId = UaNodeIds.HasComponent,
+                    IsForward = false,
+                    TargetNodeId = new UaExpandedNodeId(parent)
+                }), Is.EqualTo(UaStatusCodes.Good));
                 Assert.That(space.DeleteNode(new() { NodeId = id, DeleteTargetReferences = false }), Is.EqualTo(UaStatusCodes.Good));
                 space.AddNode(new UaNode(id, NodeClass.Object, new(1, "Recreated"), default));
             }

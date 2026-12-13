@@ -29,30 +29,40 @@ internal static class SubscriptionVerification
     /// <summary>每一步检查准确服务及逐项状态，退出前删除订阅并独立读取恢复值。</summary>
     internal static async Task VerifyAsync(IUaServiceTransport client, UaNodeId triggerId, CancellationToken cancellationToken)
     {
-        var state = await client.ReadAsync(new() { TimestampsToReturn = TimestampsToReturn.Both,
-            NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var state = await client.ReadAsync(new()
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         RequireGood(state.ResponseHeader.ServiceResult);
         if (state.Results is not { Length: 1 } || state.Results[0].StatusCode != UaStatusCodes.Good
             || !state.Results[0].ServerTimestamp.HasValue
             || state.Results[0].Value is not { Type: UaBuiltInType.Int32, IsArray: false } running || running.GetInt32() != (int)ServerState.Running)
             throw new InvalidOperationException("The official state read did not return the running server value and server timestamp.");
         var sourceTimestamp = state.Results[0].SourceTimestamp;
-        var subscription = await client.CreateSubscriptionAsync(new() {
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 2, RequestedLifetimeCount = 100,
-            PublishingEnabled = true }, cancellationToken);
+        var subscription = await client.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 2,
+            RequestedLifetimeCount = 100,
+            PublishingEnabled = true
+        }, cancellationToken);
         RequireGood(subscription.ResponseHeader.ServiceResult);
         var id = subscription.SubscriptionId;
         if (id == 0 || id == UnknownId || !double.IsFinite(subscription.RevisedPublishingInterval)
             || subscription.RevisedPublishingInterval <= 0 || subscription.RevisedMaxKeepAliveCount == 0
             || subscription.RevisedLifetimeCount < (ulong)subscription.RevisedMaxKeepAliveCount * 3)
             throw new InvalidOperationException("The official subscription returned invalid revised parameters.");
-        var created = await client.CreateMonitoredItemsAsync(new() {
-            SubscriptionId = id, TimestampsToReturn = TimestampsToReturn.Both,
+        var created = await client.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = id,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] {
                 Item(triggerId, TriggerHandle, MonitoringMode.Reporting),
                 Item(UaNodeIds.ServerStatusState, OriginalLinkedHandle, MonitoringMode.Disabled),
                 Item(new UaNodeId("missing-subscription-source", triggerId.NamespaceIndex), UnknownId, MonitoringMode.Reporting)
-            } }, cancellationToken);
+            }
+        }, cancellationToken);
         RequireGood(created.ResponseHeader.ServiceResult);
         if (created.Results is not { Length: 3 } results)
             throw new InvalidOperationException("The official monitored-item result count is incorrect.");
@@ -68,46 +78,68 @@ internal static class SubscriptionVerification
             throw new InvalidOperationException("A disabled monitored item produced an initial notification.");
         RequireValue(initial[0], TriggerHandle, OriginalValue);
         await RequireReplayAsync(client, id, first.NotificationMessage, cancellationToken);
-        var unchanged = await client.TransferSubscriptionsAsync(new() { SubscriptionIds = new[] { id, UnknownId },
-            SendInitialValues = true }, cancellationToken);
+        var unchanged = await client.TransferSubscriptionsAsync(new()
+        {
+            SubscriptionIds = new[] { id, UnknownId },
+            SendInitialValues = true
+        }, cancellationToken);
         RequireGood(unchanged.ResponseHeader.ServiceResult);
         RequireStatuses(unchanged.Results?.Select(item => item.StatusCode).ToArray(), UaStatusCodes.BadNothingToDo, UaStatusCodes.BadSubscriptionIdInvalid);
         await RequireReplayAsync(client, id, first.NotificationMessage, cancellationToken);
 
-        var modified = await client.ModifyMonitoredItemsAsync(new() {
-            SubscriptionId = id, TimestampsToReturn = TimestampsToReturn.Both,
+        var modified = await client.ModifyMonitoredItemsAsync(new()
+        {
+            SubscriptionId = id,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToModify = new[] {
                 new MonitoredItemModifyRequest { MonitoredItemId = linked, RequestedParameters = Parameters(LinkedHandle) },
                 new MonitoredItemModifyRequest { MonitoredItemId = UnknownId, RequestedParameters = Parameters(UnknownId) }
-            } }, cancellationToken);
+            }
+        }, cancellationToken);
         RequireGood(modified.ResponseHeader.ServiceResult);
         RequireStatuses(modified.Results?.Select(item => item.StatusCode).ToArray(), UaStatusCodes.Good, UaStatusCodes.BadMonitoredItemIdInvalid);
         var samplingInterval = modified.Results![0].RevisedSamplingInterval;
         if (!double.IsFinite(samplingInterval) || samplingInterval < 0 || modified.Results[0].RevisedQueueSize == 0)
             throw new InvalidOperationException("The official monitored-item revision returned invalid sampling parameters.");
-        var monitoring = await client.SetMonitoringModeAsync(new() { SubscriptionId = id, MonitoringMode = MonitoringMode.Sampling,
-            MonitoredItemIds = new[] { linked, UnknownId } }, cancellationToken);
+        var monitoring = await client.SetMonitoringModeAsync(new()
+        {
+            SubscriptionId = id,
+            MonitoringMode = MonitoringMode.Sampling,
+            MonitoredItemIds = new[] { linked, UnknownId }
+        }, cancellationToken);
         RequireGood(monitoring.ResponseHeader.ServiceResult);
         RequireStatuses(monitoring.Results, UaStatusCodes.Good, UaStatusCodes.BadMonitoredItemIdInvalid);
-        var triggering = await client.SetTriggeringAsync(new() { SubscriptionId = id, TriggeringItemId = trigger,
-            LinksToAdd = new[] { linked, UnknownId } }, cancellationToken);
+        var triggering = await client.SetTriggeringAsync(new()
+        {
+            SubscriptionId = id,
+            TriggeringItemId = trigger,
+            LinksToAdd = new[] { linked, UnknownId }
+        }, cancellationToken);
         RequireGood(triggering.ResponseHeader.ServiceResult);
         RequireStatuses(triggering.AddResults, UaStatusCodes.Good, UaStatusCodes.BadMonitoredItemIdInvalid);
         if (triggering.RemoveResults is { Length: > 0 })
             throw new InvalidOperationException("SetTriggering returned results for unrequested removals.");
 
-        var revised = await client.ModifySubscriptionAsync(new() { SubscriptionId = id,
-            RequestedPublishingInterval = 30, RequestedMaxKeepAliveCount = 2, RequestedLifetimeCount = 100 }, cancellationToken);
+        var revised = await client.ModifySubscriptionAsync(new()
+        {
+            SubscriptionId = id,
+            RequestedPublishingInterval = 30,
+            RequestedMaxKeepAliveCount = 2,
+            RequestedLifetimeCount = 100
+        }, cancellationToken);
         RequireGood(revised.ResponseHeader.ServiceResult);
         if (!double.IsFinite(revised.RevisedPublishingInterval) || revised.RevisedPublishingInterval <= 0
             || revised.RevisedMaxKeepAliveCount == 0 || revised.RevisedLifetimeCount < (ulong)revised.RevisedMaxKeepAliveCount * 3)
             throw new InvalidOperationException("ModifySubscription returned invalid revised parameters.");
         await SetPublishingAsync(client, id, false, cancellationToken);
         await WriteAsync(client, triggerId, ChangedValue, cancellationToken);
-        var disabled = await client.PublishAsync(new() { SubscriptionAcknowledgements = new[] {
+        var disabled = await client.PublishAsync(new()
+        {
+            SubscriptionAcknowledgements = new[] {
             new SubscriptionAcknowledgement { SubscriptionId = id, SequenceNumber = first.NotificationMessage.SequenceNumber },
             new SubscriptionAcknowledgement { SubscriptionId = id, SequenceNumber = UnknownId }
-        } }, cancellationToken);
+        }
+        }, cancellationToken);
         RequireGood(disabled.ResponseHeader.ServiceResult);
         RequireStatuses(disabled.Results, UaStatusCodes.Good, UaStatusCodes.BadSequenceNumberUnknown);
         if (disabled.SubscriptionId != id || disabled.NotificationMessage.NotificationData is { Length: > 0 })
@@ -142,18 +174,30 @@ internal static class SubscriptionVerification
         if (!seen.SetEquals(new[] { TriggerHandle, LinkedHandle }))
             throw new InvalidOperationException("The official trigger did not release the sampling item with its modified handle.");
 
-        var removed = await client.SetTriggeringAsync(new() { SubscriptionId = id, TriggeringItemId = trigger,
-            LinksToRemove = new[] { linked, UnknownId } }, cancellationToken);
+        var removed = await client.SetTriggeringAsync(new()
+        {
+            SubscriptionId = id,
+            TriggeringItemId = trigger,
+            LinksToRemove = new[] { linked, UnknownId }
+        }, cancellationToken);
         RequireGood(removed.ResponseHeader.ServiceResult);
         RequireStatuses(removed.RemoveResults, UaStatusCodes.Good, UaStatusCodes.BadMonitoredItemIdInvalid);
         if (removed.AddResults is { Length: > 0 })
             throw new InvalidOperationException("SetTriggering returned results for unrequested additions.");
-        var stopped = await client.SetMonitoringModeAsync(new() { SubscriptionId = id, MonitoringMode = MonitoringMode.Disabled,
-            MonitoredItemIds = new[] { linked } }, cancellationToken);
+        var stopped = await client.SetMonitoringModeAsync(new()
+        {
+            SubscriptionId = id,
+            MonitoringMode = MonitoringMode.Disabled,
+            MonitoredItemIds = new[] { linked }
+        }, cancellationToken);
         RequireGood(stopped.ResponseHeader.ServiceResult);
         RequireStatuses(stopped.Results, UaStatusCodes.Good);
-        var sampled = await client.SetMonitoringModeAsync(new() { SubscriptionId = id, MonitoringMode = MonitoringMode.Sampling,
-            MonitoredItemIds = new[] { linked } }, cancellationToken);
+        var sampled = await client.SetMonitoringModeAsync(new()
+        {
+            SubscriptionId = id,
+            MonitoringMode = MonitoringMode.Sampling,
+            MonitoredItemIds = new[] { linked }
+        }, cancellationToken);
         RequireGood(sampled.ResponseHeader.ServiceResult);
         RequireStatuses(sampled.Results, UaStatusCodes.Good);
         await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(samplingInterval, revised.RevisedPublishingInterval) * 2), cancellationToken);
@@ -162,20 +206,31 @@ internal static class SubscriptionVerification
         if (unlinked.Length != 1)
             throw new InvalidOperationException("The removed official trigger link still released the sampling item.");
         RequireValue(unlinked[0], TriggerHandle, AfterUnlinkValue);
-        var reporting = await client.SetMonitoringModeAsync(new() { SubscriptionId = id, MonitoringMode = MonitoringMode.Reporting,
-            MonitoredItemIds = new[] { linked } }, cancellationToken);
+        var reporting = await client.SetMonitoringModeAsync(new()
+        {
+            SubscriptionId = id,
+            MonitoringMode = MonitoringMode.Reporting,
+            MonitoredItemIds = new[] { linked }
+        }, cancellationToken);
         RequireGood(reporting.ResponseHeader.ServiceResult);
         RequireStatuses(reporting.Results, UaStatusCodes.Good);
         var released = Changes((await NextDataAsync(client, id, cancellationToken)).NotificationMessage);
         if (released.Length != 1)
             throw new InvalidOperationException("The official sampling item did not resume as one reporting notification.");
         RequireState(released[0], sourceTimestamp);
-        var deletedItems = await client.DeleteMonitoredItemsAsync(new() { SubscriptionId = id,
-            MonitoredItemIds = new[] { trigger, linked, UnknownId } }, cancellationToken);
+        var deletedItems = await client.DeleteMonitoredItemsAsync(new()
+        {
+            SubscriptionId = id,
+            MonitoredItemIds = new[] { trigger, linked, UnknownId }
+        }, cancellationToken);
         RequireGood(deletedItems.ResponseHeader.ServiceResult);
         RequireStatuses(deletedItems.Results, UaStatusCodes.Good, UaStatusCodes.Good, UaStatusCodes.BadMonitoredItemIdInvalid);
-        var staleItem = await client.SetMonitoringModeAsync(new() { SubscriptionId = id, MonitoringMode = MonitoringMode.Reporting,
-            MonitoredItemIds = new[] { trigger, linked } }, cancellationToken);
+        var staleItem = await client.SetMonitoringModeAsync(new()
+        {
+            SubscriptionId = id,
+            MonitoringMode = MonitoringMode.Reporting,
+            MonitoredItemIds = new[] { trigger, linked }
+        }, cancellationToken);
         RequireGood(staleItem.ResponseHeader.ServiceResult);
         RequireStatuses(staleItem.Results, UaStatusCodes.BadMonitoredItemIdInvalid, UaStatusCodes.BadMonitoredItemIdInvalid);
         var deleted = await client.DeleteSubscriptionsAsync(new() { SubscriptionIds = new[] { id, UnknownId } }, cancellationToken);
@@ -188,8 +243,11 @@ internal static class SubscriptionVerification
         catch (UaException error) when (error.StatusCode == UaStatusCodes.BadNoSubscription)
         {
             await WriteAsync(client, triggerId, OriginalValue, cancellationToken);
-            var read = await client.ReadAsync(new() { TimestampsToReturn = TimestampsToReturn.Neither,
-                NodesToRead = new[] { new ReadValueId { NodeId = triggerId, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+            var read = await client.ReadAsync(new()
+            {
+                TimestampsToReturn = TimestampsToReturn.Neither,
+                NodesToRead = new[] { new ReadValueId { NodeId = triggerId, AttributeId = UaAttributeIds.Value } }
+            }, cancellationToken);
             RequireGood(read.ResponseHeader.ServiceResult);
             if (read.Results is not { Length: 1 } || read.Results[0].StatusCode != UaStatusCodes.Good || read.Results[0].Value?.GetDouble() != OriginalValue)
                 throw new InvalidOperationException("The official session did not recover its business value after subscription deletion.");
@@ -205,8 +263,12 @@ internal static class SubscriptionVerification
 
     /// <summary>创建监控项时明确节点属性与模式，不能把节点读取成功当成订阅成功。</summary>
     private static MonitoredItemCreateRequest Item(UaNodeId id, uint handle, MonitoringMode mode)
-        => new() { ItemToMonitor = new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.Value },
-            MonitoringMode = mode, RequestedParameters = Parameters(handle) };
+        => new()
+        {
+            ItemToMonitor = new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.Value },
+            MonitoringMode = mode,
+            RequestedParameters = Parameters(handle)
+        };
 
     /// <summary>跳过合法空保活但保留有界尝试，返回值必须含实际数据及非零通知序号。</summary>
     private static async Task<PublishResponse> NextDataAsync(IUaServiceTransport client, uint id, CancellationToken cancellationToken)
@@ -282,9 +344,12 @@ internal static class SubscriptionVerification
     /// <summary>每次真实写入同时检查服务与逐项结果，不以发送成功推定节点发生变化。</summary>
     private static async Task WriteAsync(IUaServiceTransport client, UaNodeId id, double value, CancellationToken cancellationToken)
     {
-        var response = await client.WriteAsync(new() { NodesToWrite = new[] {
+        var response = await client.WriteAsync(new()
+        {
+            NodesToWrite = new[] {
             new WriteValue { NodeId = id, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromDouble(value)) }
-        } }, cancellationToken);
+        }
+        }, cancellationToken);
         RequireGood(response.ResponseHeader.ServiceResult);
         RequireStatuses(response.Results, UaStatusCodes.Good);
     }

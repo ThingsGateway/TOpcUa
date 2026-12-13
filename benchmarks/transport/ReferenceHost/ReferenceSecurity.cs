@@ -5,8 +5,6 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-
 using OfficialCertificate = Opc.Ua.Security.Certificates.Certificate;
 
 namespace TOpcUa.TransportBenchmarks;
@@ -57,8 +55,8 @@ internal sealed class ReferenceSecurity : IDisposable
     {
         _settings = settings;
         _server = server;
-        LocalCertificate = new OfficialCertificate(File.ReadAllBytes(Path.Combine(settings.PkiDirectory!, server ? "server.pfx" : "client.pfx")),
-            (string?)null, X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
+        LocalCertificate = OfficialCertificate.From(TransportCertificates.LoadPrivateCertificate(
+            Path.Combine(settings.PkiDirectory!, server ? "server.pfx" : "client.pfx")));
         try { PeerCertificate = new OfficialCertificate(File.ReadAllBytes(Path.Combine(settings.PkiDirectory!, server ? "client.der" : "server.der"))); }
         catch { LocalCertificate.Dispose(); throw; }
     }
@@ -120,7 +118,8 @@ internal sealed class ReferenceSecurity : IDisposable
                 using var user = new OfficialCertificate(File.ReadAllBytes(Path.Combine(_settings.PkiDirectory!, "user.der")));
                 _userIdentity = await UserIdentity.CreateAsync(new CertificateIdentifier
                 {
-                    StoreType = CertificateStoreType.Directory, StorePath = Path.Combine(_settings.PkiDirectory!, "official-user"),
+                    StoreType = CertificateStoreType.Directory,
+                    StorePath = Path.Combine(_settings.PkiDirectory!, "official-user"),
                     Thumbprint = user.Thumbprint
                 }, new CertificatePasswordProvider(), configuration.CertificateManager.CertificateProvider, cancellationToken);
             }

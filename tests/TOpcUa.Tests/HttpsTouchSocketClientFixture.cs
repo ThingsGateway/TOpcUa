@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Net.Http;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
@@ -74,9 +73,17 @@ internal sealed class HttpsTouchSocketClientFixture : IAsyncDisposable
         await Host.StartAsync(token);
         Endpoint = new(Host.Address, mapping == UaHttpServiceMapping.WebApi ? "/ua/api" : "/ua/native?tenant=client");
         _endpoint = new(await Server.CreateHttpsTransportAsync(Endpoint.AbsoluteUri,
-            new() { MessageEncoding = encoding, JsonContext = jsonContext, ServiceMapping = mapping,
-                ExposeOpenApiDocument = openApi, IncludeOpenApiSchemas = openApiSchemas, Sessionless = sessionless,
-                AllowAnonymous = allowAnonymous, WebApiServiceSet = serviceSet }, token), identityProvider);
+            new()
+            {
+                MessageEncoding = encoding,
+                JsonContext = jsonContext,
+                ServiceMapping = mapping,
+                ExposeOpenApiDocument = openApi,
+                IncludeOpenApiSchemas = openApiSchemas,
+                Sessionless = sessionless,
+                AllowAnonymous = allowAnonymous,
+                WebApiServiceSet = serviceSet
+            }, token), identityProvider);
     }
 
     /// <summary>客户端直接使用正式原生连接池，所有请求均经过真实 TLS 与 HTTP 管线。</summary>

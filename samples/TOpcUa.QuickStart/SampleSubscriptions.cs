@@ -19,14 +19,17 @@ internal static class SampleSubscriptions
     {
         var created = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
         {
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 10,
-            RequestedLifetimeCount = 300, PublishingEnabled = true
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
         }, cancellationToken);
         try
         {
             var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
             {
-                SubscriptionId = created.SubscriptionId, TimestampsToReturn = TimestampsToReturn.Both,
+                SubscriptionId = created.SubscriptionId,
+                TimestampsToReturn = TimestampsToReturn.Both,
                 ItemsToCreate = new[]
                 {
                     new MonitoredItemCreateRequest

@@ -33,8 +33,7 @@ internal sealed class CandidateSecurity : IDisposable
     internal CandidateSecurity(TransportSecurity settings, bool server)
     {
         _settings = settings;
-        _local = X509CertificateLoader.LoadPkcs12FromFile(Path.Combine(settings.PkiDirectory!, server ? "server.pfx" : "client.pfx"),
-            null, X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
+        _local = TransportCertificates.LoadPrivateCertificate(Path.Combine(settings.PkiDirectory!, server ? "server.pfx" : "client.pfx"));
         try
         {
             _peer = X509CertificateLoader.LoadCertificateFromFile(Path.Combine(settings.PkiDirectory!, server ? "client.der" : "server.der"));
@@ -43,8 +42,7 @@ internal sealed class CandidateSecurity : IDisposable
                 _validator = new UaCertificateValidator(new UaCertificateValidationOptions { TrustedCertificates = new[] { _peer } });
                 if (settings.Identity == "Certificate")
                     _user = server ? X509CertificateLoader.LoadCertificateFromFile(Path.Combine(settings.PkiDirectory!, "user.der"))
-                        : X509CertificateLoader.LoadPkcs12FromFile(Path.Combine(settings.PkiDirectory!, "user.pfx"), null,
-                            X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
+                        : TransportCertificates.LoadPrivateCertificate(Path.Combine(settings.PkiDirectory!, "user.pfx"));
             }
             catch { _peer.Dispose(); throw; }
         }
@@ -61,12 +59,15 @@ internal sealed class CandidateSecurity : IDisposable
         RequestedSessionTimeout = TransportContract.SessionTimeout,
         OperationTimeout = TransportContract.OperationTimeout,
         UserIdentity = _settings.Identity == "UserName" ? new UaUserNameIdentity
-            { UserName = TransportSecurity.UserName, PasswordUtf8 = TransportSecurity.Password.ToArray() } : null,
+        { UserName = TransportSecurity.UserName, PasswordUtf8 = TransportSecurity.Password.ToArray() } : null,
         CertificateIdentity = _user == null ? null : new UaUserCertificateIdentity { Certificate = _user },
         Security = new UaClientSecurityOptions
         {
-            SecurityMode = Mode, SecurityPolicyUri = _settings.PolicyUri, ApplicationCertificate = applicationCertificate ?? _local,
-            ServerCertificate = _peer.RawDataMemory, ServerApplicationUri = TransportContract.ServerUri,
+            SecurityMode = Mode,
+            SecurityPolicyUri = _settings.PolicyUri,
+            ApplicationCertificate = applicationCertificate ?? _local,
+            ServerCertificate = _peer.RawDataMemory,
+            ServerApplicationUri = TransportContract.ServerUri,
             CertificateValidator = _validator
         }
     };
@@ -87,7 +88,9 @@ internal sealed class CandidateSecurity : IDisposable
     /// <summary>服务端仅允许当前受保护端点创建会话，发现通道由产品原有规则处理。</summary>
     internal UaServerSecurityOptions CreateServerOptions() => new()
     {
-        SecurityMode = Mode, SecurityPolicyUri = _settings.PolicyUri, ApplicationCertificate = _local,
+        SecurityMode = Mode,
+        SecurityPolicyUri = _settings.PolicyUri,
+        ApplicationCertificate = _local,
         CertificateValidator = _validator
     };
 
@@ -113,12 +116,19 @@ internal sealed class CandidateSecurity : IDisposable
             var user = _user!;
             using var key = user.GetRSAPrivateKey()!;
             return (UaMessageEncoding.EncodeExtension(new X509IdentityToken { PolicyId = policy.PolicyId, CertificateData = user.RawData }),
-                new SignatureData { Algorithm = pss ? TransportSecurity.RsaPssSha256Signature : TransportSecurity.RsaSha256Signature,
-                    Signature = key.SignData(challenge, HashAlgorithmName.SHA256, pss ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1) });
+                new SignatureData
+                {
+                    Algorithm = pss ? TransportSecurity.RsaPssSha256Signature : TransportSecurity.RsaSha256Signature,
+                    Signature = key.SignData(challenge, HashAlgorithmName.SHA256, pss ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1)
+                });
         }
         if (uri.EndsWith("#None", StringComparison.Ordinal))
-            return (UaMessageEncoding.EncodeExtension(new UserNameIdentityToken { PolicyId = policy.PolicyId,
-                UserName = TransportSecurity.UserName, Password = TransportSecurity.Password.ToArray() }), new SignatureData());
+            return (UaMessageEncoding.EncodeExtension(new UserNameIdentityToken
+            {
+                PolicyId = policy.PolicyId,
+                UserName = TransportSecurity.UserName,
+                Password = TransportSecurity.Password.ToArray()
+            }), new SignatureData());
         using var receiver = _peer.GetRSAPublicKey()!;
         var block = receiver.KeySize / 8 - (pss ? 66 : 42);
         var length = TransportSecurity.Password.Length + nonce.Length;
@@ -132,9 +142,13 @@ internal sealed class CandidateSecurity : IDisposable
             for (var offset = 0; offset < plaintext.Length; offset += block)
                 receiver.Encrypt(plaintext.AsSpan(offset, block), encrypted.AsSpan(offset / block * (receiver.KeySize / 8)),
                     pss ? RSAEncryptionPadding.OaepSHA256 : RSAEncryptionPadding.OaepSHA1);
-            return (UaMessageEncoding.EncodeExtension(new UserNameIdentityToken { PolicyId = policy.PolicyId,
-                UserName = TransportSecurity.UserName, Password = encrypted,
-                EncryptionAlgorithm = pss ? "http://opcfoundation.org/UA/security/rsa-oaep-sha2-256" : "http://www.w3.org/2001/04/xmlenc#rsa-oaep" }),
+            return (UaMessageEncoding.EncodeExtension(new UserNameIdentityToken
+            {
+                PolicyId = policy.PolicyId,
+                UserName = TransportSecurity.UserName,
+                Password = encrypted,
+                EncryptionAlgorithm = pss ? "http://opcfoundation.org/UA/security/rsa-oaep-sha2-256" : "http://www.w3.org/2001/04/xmlenc#rsa-oaep"
+            }),
                 new SignatureData());
         }
         finally { CryptographicOperations.ZeroMemory(plaintext); }

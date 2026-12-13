@@ -52,8 +52,13 @@ public class ServiceMessageBenchmarks
             for (var index = 0; index < officialReads.Length; index++)
             {
                 var id = (uint)(1001 + index);
-                officialReads[index] = new Official.ReadValueId { NodeId = new Official.NodeId(id, 2), AttributeId = Official.Attributes.Value,
-                    IndexRange = "1:3", DataEncoding = new Official.QualifiedName(UaXmlNames.DefaultBinary) };
+                officialReads[index] = new Official.ReadValueId
+                {
+                    NodeId = new Official.NodeId(id, 2),
+                    AttributeId = Official.Attributes.Value,
+                    IndexRange = "1:3",
+                    DataEncoding = new Official.QualifiedName(UaXmlNames.DefaultBinary)
+                };
             }
             _officialRequest = new Official.ReadRequest { RequestHeader = officialHeader, TimestampsToReturn = Official.TimestampsToReturn.Neither, NodesToRead = officialReads };
         }
@@ -64,8 +69,12 @@ public class ServiceMessageBenchmarks
             {
                 var id = (uint)(1001 + index);
                 var value = index + 0.5;
-                officialWrites[index] = new Official.WriteValue { NodeId = new Official.NodeId(id, 2), AttributeId = Official.Attributes.Value,
-                    Value = new Official.DataValue(Official.Variant.From(value)) };
+                officialWrites[index] = new Official.WriteValue
+                {
+                    NodeId = new Official.NodeId(id, 2),
+                    AttributeId = Official.Attributes.Value,
+                    Value = new Official.DataValue(Official.Variant.From(value))
+                };
             }
             _officialRequest = new Official.WriteRequest { RequestHeader = officialHeader, NodesToWrite = officialWrites };
         }
@@ -90,14 +99,23 @@ public class ServiceMessageBenchmarks
         {
             var reads = new Protocol.ReadValueId[Count];
             for (var index = 0; index < reads.Length; index++)
-                reads[index] = new Protocol.ReadValueId { NodeId = new UaNodeId((uint)(1001 + index), 2), AttributeId = UaAttributeIds.Value,
-                    IndexRange = "1:3", DataEncoding = new UaQualifiedName(0, UaXmlNames.DefaultBinary) };
+                reads[index] = new Protocol.ReadValueId
+                {
+                    NodeId = new UaNodeId((uint)(1001 + index), 2),
+                    AttributeId = UaAttributeIds.Value,
+                    IndexRange = "1:3",
+                    DataEncoding = new UaQualifiedName(0, UaXmlNames.DefaultBinary)
+                };
             return new Protocol.ReadRequest { RequestHeader = header, TimestampsToReturn = Protocol.TimestampsToReturn.Neither, NodesToRead = reads };
         }
         var writes = new Protocol.WriteValue[Count];
         for (var index = 0; index < writes.Length; index++)
-            writes[index] = new Protocol.WriteValue { NodeId = new UaNodeId((uint)(1001 + index), 2), AttributeId = UaAttributeIds.Value,
-                Value = new UaDataValue(UaVariant.FromDouble(index + 0.5)) };
+            writes[index] = new Protocol.WriteValue
+            {
+                NodeId = new UaNodeId((uint)(1001 + index), 2),
+                AttributeId = UaAttributeIds.Value,
+                Value = new UaDataValue(UaVariant.FromDouble(index + 0.5))
+            };
         return new Protocol.WriteRequest { RequestHeader = header, NodesToWrite = writes };
     }
 

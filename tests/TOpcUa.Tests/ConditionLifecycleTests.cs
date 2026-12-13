@@ -1,6 +1,5 @@
 using System;
 using System.Buffers;
-using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,17 +28,27 @@ public sealed class ConditionLifecycleTests
         Monitor(manager, subscription);
         var condition = Create(server);
         condition.SetActive(true);
-        Assert.That((await server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = condition.ShelvingStateId,
-            MethodId = UaNodeIds.ShelvedStateMachineTypeTimedShelve, InputArguments = new[] { UaVariant.FromDouble(1000) } })).StatusCode,
+        Assert.That((await server.AddressSpace.CallAsync(new CallMethodRequest
+        {
+            ObjectId = condition.ShelvingStateId,
+            MethodId = UaNodeIds.ShelvedStateMachineTypeTimedShelve,
+            InputArguments = new[] { UaVariant.FromDouble(1000) }
+        })).StatusCode,
             Is.EqualTo(UaStatusCodes.Good));
-        Assert.That((await server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = condition.NodeId,
-            MethodId = UaNodeIds.ConditionTypeDisable })).StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        Assert.That((await server.AddressSpace.CallAsync(new CallMethodRequest
+        {
+            ObjectId = condition.NodeId,
+            MethodId = UaNodeIds.ConditionTypeDisable
+        })).StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(Events(await Publish(manager, clock)).Last().EventFields![1].GetBoolean(), Is.False);
         clock.Advance(TimeSpan.FromMilliseconds(1000));
         Assert.That(condition.Current.ShelvingState, Is.EqualTo(UaNodeIds.ShelvedStateMachineTypeUnshelved));
         Assert.That((await Publish(manager, clock)).NotificationMessage.NotificationData, Is.Empty);
-        Assert.That((await server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = condition.NodeId,
-            MethodId = UaNodeIds.ConditionTypeEnable })).StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        Assert.That((await server.AddressSpace.CallAsync(new CallMethodRequest
+        {
+            ObjectId = condition.NodeId,
+            MethodId = UaNodeIds.ConditionTypeEnable
+        })).StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(Events(await Publish(manager, clock)).Single().EventFields![1].GetBoolean(), Is.True);
         Assert.That(condition.Current.Enabled, Is.True);
         Assert.That(condition.Current.ShelvingState, Is.EqualTo(UaNodeIds.ShelvedStateMachineTypeUnshelved));
@@ -104,8 +113,12 @@ public sealed class ConditionLifecycleTests
     {
         await using var server = new UaServer();
         var condition = Create(server);
-        var field = server.AddressSpace.Browse(new BrowseDescription { NodeId = condition.NodeId, ReferenceTypeId = UaNodeIds.HasProperty,
-            BrowseDirection = BrowseDirection.Forward }).First().NodeId.NodeId;
+        var field = server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = condition.NodeId,
+            ReferenceTypeId = UaNodeIds.HasProperty,
+            BrowseDirection = BrowseDirection.Forward
+        }).First().NodeId.NodeId;
         var replacement = new UaNode(condition.NodeId, NodeClass.Object, new UaQualifiedName(1, "external-replacement"), default);
         server.AddressSpace.ApplyUpdate(new UaAddressSpaceUpdate(addedNodes: new[] { replacement }, removedNodes: new[] { field, condition.NodeId }));
         Assert.That(server.Conditions.Remove(condition.NodeId), Is.True);
@@ -194,9 +207,13 @@ public sealed class ConditionLifecycleTests
         Assert.That(condition.Current.Active, Is.False);
         Assert.That(server.Conditions.Remove(second.NodeId), Is.True);
         Assert.That(condition.SetActive(true).Active, Is.True);
-        var acknowledged = await server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = condition.NodeId,
-            MethodId = UaNodeIds.AcknowledgeableConditionTypeAcknowledge, InputArguments = new[]
-            { new UaVariant(UaBuiltInType.ByteString, first.EventId.ToArray()), new UaVariant(UaBuiltInType.LocalizedText, default(UaLocalizedText)) } });
+        var acknowledged = await server.AddressSpace.CallAsync(new CallMethodRequest
+        {
+            ObjectId = condition.NodeId,
+            MethodId = UaNodeIds.AcknowledgeableConditionTypeAcknowledge,
+            InputArguments = new[]
+            { new UaVariant(UaBuiltInType.ByteString, first.EventId.ToArray()), new UaVariant(UaBuiltInType.LocalizedText, default(UaLocalizedText)) }
+        });
         Assert.That(acknowledged.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(server.Conditions.Create(new UaConditionOptions { NodeId = second.NodeId, Name = "after-ack", MaximumEventIdsPerBranch = 4 }).Current.Retain, Is.False);
     }
@@ -209,7 +226,7 @@ public sealed class ConditionLifecycleTests
         var identity = new UaNodeId("collision", 1);
         server.AddressSpace.AddNode(new UaNode(identity, NodeClass.Object, new UaQualifiedName(1, "collision"), default));
         Assert.That(Assert.Throws<UaException>(() => server.Conditions.Create(new UaConditionOptions
-            { NodeId = identity, Name = "collision", MaximumEventIdsPerBranch = 4 }))!.StatusCode, Is.EqualTo(UaStatusCodes.BadNodeIdExists));
+        { NodeId = identity, Name = "collision", MaximumEventIdsPerBranch = 4 }))!.StatusCode, Is.EqualTo(UaStatusCodes.BadNodeIdExists));
         Assert.That(server.Conditions.Count, Is.Zero);
         server.AddressSpace.ApplyUpdate(new UaAddressSpaceUpdate(removedNodes: new[] { identity }));
         Assert.That(server.Conditions.Create(new UaConditionOptions { NodeId = identity, Name = "valid", MaximumEventIdsPerBranch = 4 }).SetActive(true).Retain, Is.True);
@@ -225,7 +242,7 @@ public sealed class ConditionLifecycleTests
         var source = new UaNodeId("input-source", 1);
         server.AddressSpace.AddNode(new UaNode(source, NodeClass.Variable, new UaQualifiedName(1, "input-source"), default, UaNodeIds.Double));
         Assert.That(Assert.Throws<UaException>(() => server.Conditions.Create(new UaConditionOptions
-            { NodeId = new("invalid-class", 1), Name = "invalid-class", SourceNode = source, ConditionClassId = UaNodeIds.BaseObjectType }))!.StatusCode,
+        { NodeId = new("invalid-class", 1), Name = "invalid-class", SourceNode = source, ConditionClassId = UaNodeIds.BaseObjectType }))!.StatusCode,
             Is.EqualTo(UaStatusCodes.BadTypeDefinitionInvalid));
         Assert.That(server.Conditions.Count, Is.Zero);
         var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("variable-condition", 1), Name = "variable-condition", SourceNode = source });
@@ -236,24 +253,37 @@ public sealed class ConditionLifecycleTests
 
     /// <summary>业务目录创建严格受限的原实例，字段及方法继承相同权限合同。</summary>
     private static UaCondition Create(UaServer server) => server.Conditions.Create(new UaConditionOptions
-        { NodeId = new("retired-condition", 1), Name = "retired-condition", NodeOptions = Permissions() });
+    { NodeId = new("retired-condition", 1), Name = "retired-condition", NodeOptions = Permissions() });
     /// <summary>只把事件与普通读取能力交给业务操作角色。</summary>
-    private static UaNodeOptions Permissions() => new() { RolePermissions = new[] { new RolePermissionType
-        { RoleId = Operator, Permissions = PermissionType.Browse | PermissionType.Read | PermissionType.ReceiveEvents | PermissionType.Call } } };
+    private static UaNodeOptions Permissions() => new()
+    {
+        RolePermissions = new[] { new RolePermissionType
+        { RoleId = Operator, Permissions = PermissionType.Browse | PermissionType.Read | PermissionType.ReceiveEvents | PermissionType.Call } }
+    };
     /// <summary>按当前角色委托解析会话权限，供条件生命周期用例在两次操作间撤权。</summary>
     private static UaAuthorizationContext Context(UaAddressSpace space, TimeProvider clock, Func<UaAuthenticatedUser, ReadOnlyMemory<UaNodeId>> roles)
         => new(space, new UaAuthorizationPolicy(new UaAuthorizationOptions { ResolveRoles = roles }),
             new UaAuthenticatedUser(UserTokenType.UserName, "operator", "urn:condition-lifecycle-client", Session), MessageSecurityMode.SignAndEncrypt, clock);
     /// <summary>真实订阅主体和会话归属一起注册，发布及重传复用相同准入。</summary>
     private static uint Subscribe(UaSubscriptionManager manager, UaAuthorizationContext authorization)
-        => manager.Create(new CreateSubscriptionRequest { RequestHeader = Header(), RequestedPublishingInterval = 20,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true },
+        => manager.Create(new CreateSubscriptionRequest
+        {
+            RequestHeader = Header(),
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        },
             new UaSubscriptionOwner(UserTokenType.UserName, "operator", true), authorization).SubscriptionId;
     /// <summary>选择身份及清除状态，队列足够保存旧事件以检出发送前过滤缺陷。</summary>
     private static void Monitor(UaSubscriptionManager manager, uint subscription, UaNodeId source = default)
     {
-        var result = manager.CreateItems(new CreateMonitoredItemsRequest { RequestHeader = Header(), SubscriptionId = subscription,
-            TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = new[] { new MonitoredItemCreateRequest
+        var result = manager.CreateItems(new CreateMonitoredItemsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = source.IsNull ? UaNodeIds.Server : source, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters { ClientHandle = 71, QueueSize = 8, DiscardOldest = true,
@@ -264,12 +294,13 @@ public sealed class ConditionLifecycleTests
                         new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.ConditionType, AttributeId = UaAttributeIds.NodeId, BrowsePath = Array.Empty<UaQualifiedName>() },
                         Field(UaNodeIds.ConditionType, "Retain"), Field(UaNodeIds.BaseEventType, "EventType"), Field(UaNodeIds.BaseEventType, "EventId")
                     } }) }
-            } } });
+            } }
+        });
         Assert.That(result.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
     }
     /// <summary>字段选择通过正式标准模型验证，不从显示文案推断状态。</summary>
     private static SimpleAttributeOperand Field(UaNodeId type, string name) => new()
-        { TypeDefinitionId = type, AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, name) } };
+    { TypeDefinitionId = type, AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, name) } };
     /// <summary>推进一次生产调度并给Publish设置失败期限。</summary>
     private static async Task<PublishResponse> Publish(UaSubscriptionManager manager, HandshakeClock clock)
     {

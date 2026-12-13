@@ -1,9 +1,5 @@
 using System;
 
-using Opc.Ua;
-using Opc.Ua.Server.Historian;
-using Opc.Ua.Server.Historian.InMemory;
-
 namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>官方历史负载拥有自己的有界内存归档，原始值经标准 HistoryUpdate 写入。</summary>
@@ -27,14 +23,22 @@ internal sealed class ReferenceHistoryModel : IDisposable
     /// <summary>节点只在显式历史负载启动时登记，生命周期由所属节点管理器负责。</summary>
     internal ReferenceHistoryModel(ushort ns, string workload)
     {
-        _provider = new(new InMemoryHistorianOptions { RawDataRetentionPeriod = TimeSpan.Zero,
+        _provider = new(new InMemoryHistorianOptions
+        {
+            RawDataRetentionPeriod = TimeSpan.Zero,
             MaxSamplesPerNode = HistoryContract.SampleCount,
-            MaxModifiedEntriesPerNode = checked((uint)(HistoryContract.SampleCount * (HistoryContract.IsMutation(workload) ? 2 : 1))) });
+            MaxModifiedEntriesPerNode = checked((uint)(HistoryContract.SampleCount * (HistoryContract.IsMutation(workload) ? 2 : 1)))
+        });
         if (HistoryContract.IsEvent(workload))
         {
-            Events = new BaseObjectState(null) { NodeId = new NodeId(HistoryContract.EventNodeName, ns),
-                BrowseName = new QualifiedName(HistoryContract.EventNodeName, ns), DisplayName = new LocalizedText(HistoryContract.EventNodeName),
-                TypeDefinitionId = ObjectTypeIds.BaseObjectType, EventNotifier = EventNotifiers.HistoryRead | EventNotifiers.HistoryWrite };
+            Events = new BaseObjectState(null)
+            {
+                NodeId = new NodeId(HistoryContract.EventNodeName, ns),
+                BrowseName = new QualifiedName(HistoryContract.EventNodeName, ns),
+                DisplayName = new LocalizedText(HistoryContract.EventNodeName),
+                TypeDefinitionId = ObjectTypeIds.BaseObjectType,
+                EventNotifier = EventNotifiers.HistoryRead | EventNotifiers.HistoryWrite
+            };
             Events.AddReference(ReferenceTypeIds.Organizes, true, ObjectIds.ObjectsFolder);
             _provider.Register(Events.NodeId, HistorianNodeCapabilities.EventReadWrite);
             return;
@@ -50,9 +54,16 @@ internal sealed class ReferenceHistoryModel : IDisposable
     {
         var value = new BaseDataVariableState(null)
         {
-            NodeId = new NodeId(name, ns), BrowseName = new QualifiedName(name, ns), DisplayName = new LocalizedText(name),
-            TypeDefinitionId = VariableTypeIds.BaseDataVariableType, DataType = type, ValueRank = ValueRanks.Scalar,
-            Value = initial, StatusCode = StatusCodes.Good, Timestamp = DateTimeUtc.Now, Historizing = true,
+            NodeId = new NodeId(name, ns),
+            BrowseName = new QualifiedName(name, ns),
+            DisplayName = new LocalizedText(name),
+            TypeDefinitionId = VariableTypeIds.BaseDataVariableType,
+            DataType = type,
+            ValueRank = ValueRanks.Scalar,
+            Value = initial,
+            StatusCode = StatusCodes.Good,
+            Timestamp = DateTimeUtc.Now,
+            Historizing = true,
             AccessLevel = AccessLevels.CurrentRead | AccessLevels.HistoryRead | AccessLevels.HistoryWrite,
             UserAccessLevel = AccessLevels.CurrentRead | AccessLevels.HistoryRead | AccessLevels.HistoryWrite
         };

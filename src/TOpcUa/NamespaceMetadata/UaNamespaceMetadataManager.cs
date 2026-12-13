@@ -34,9 +34,14 @@ public sealed class UaNamespaceMetadataManager
     {
         _server = server;
         InstallDeclarations();
-        var snapshot = new UaNamespaceMetadataSnapshot(new UaNamespaceMetadata { NamespaceUri = StandardNamespaceUri,
-            NamespaceVersion = "1.05.03", IsNamespaceSubset = true, StaticNodeIdTypes = new[] { IdType.Numeric },
-            StaticNumericNodeIdRange = new[] { "0:4294967295" } });
+        var snapshot = new UaNamespaceMetadataSnapshot(new UaNamespaceMetadata
+        {
+            NamespaceUri = StandardNamespaceUri,
+            NamespaceVersion = "1.05.03",
+            IsNamespaceSubset = true,
+            StaticNodeIdTypes = new[] { IdType.Numeric },
+            StaticNumericNodeIdRange = new[] { "0:4294967295" }
+        });
         var registration = new UaNamespaceMetadataRegistration(UaNodeIds.OPCUANamespaceMetadata, 0, snapshot);
         registration.Root = Root(registration.NodeId, "OPCUANamespaceMetadata");
         server.AddressSpace.AddNode(registration.Root);
@@ -147,9 +152,13 @@ public sealed class UaNamespaceMetadataManager
                 if (registration != null && !registration.IsAutomatic || registration == null && existing.Contains(uri)) continue;
                 models.TryGetValue(uri, out var model);
                 var application = string.Equals(uri, _server.ApplicationUri, StringComparison.Ordinal);
-                var metadata = new UaNamespaceMetadata { NamespaceUri = uri, IsNamespaceSubset = true,
+                var metadata = new UaNamespaceMetadata
+                {
+                    NamespaceUri = uri,
+                    IsNamespaceSubset = true,
                     NamespaceVersion = model?.Version ?? (application ? _server.Information.SoftwareVersion : string.Empty),
-                    NamespacePublicationDate = model?.PublicationDate ?? (application ? _server.Information.BuildDate : DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc)) };
+                    NamespacePublicationDate = model?.PublicationDate ?? (application ? _server.Information.BuildDate : DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc))
+                };
                 var snapshot = new UaNamespaceMetadataSnapshot(metadata); var present = registration != null;
                 if (registration == null)
                 {
@@ -185,9 +194,15 @@ public sealed class UaNamespaceMetadataManager
     private HashSet<string> DescribedNamespaces(UaAddressSpace space, CancellationToken cancellationToken)
     {
         var result = new HashSet<string>(StringComparer.Ordinal);
-        var roots = space.Browse(new() { NodeId = UaNodeIds.ServerNamespaces, ReferenceTypeId = UaNodeIds.HasComponent,
-            BrowseDirection = BrowseDirection.Forward, IncludeSubtypes = true, NodeClassMask = (uint)NodeClass.Object,
-            ResultMask = UaBrowseResultMasks.All });
+        var roots = space.Browse(new()
+        {
+            NodeId = UaNodeIds.ServerNamespaces,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            BrowseDirection = BrowseDirection.Forward,
+            IncludeSubtypes = true,
+            NodeClassMask = (uint)NodeClass.Object,
+            ResultMask = UaBrowseResultMasks.All
+        });
         if (roots.Length > _server.MaximumNamespaceMetadata)
             throw new UaException(UaStatusCodes.BadResourceUnavailable, "The namespace metadata directory exceeds its object limit.");
         foreach (var root in roots)
@@ -195,8 +210,13 @@ public sealed class UaNamespaceMetadataManager
             cancellationToken.ThrowIfCancellationRequested();
             if (!space.IsSubtypeOf(root.TypeDefinition.NodeId, UaNodeIds.NamespaceMetadataType)) continue;
             string? uri = null;
-            foreach (var field in space.Browse(new() { NodeId = root.NodeId.NodeId, ReferenceTypeId = UaNodeIds.HasProperty,
-                BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All }))
+            foreach (var field in space.Browse(new()
+            {
+                NodeId = root.NodeId.NodeId,
+                ReferenceTypeId = UaNodeIds.HasProperty,
+                BrowseDirection = BrowseDirection.Forward,
+                ResultMask = UaBrowseResultMasks.All
+            }))
             {
                 if (field.BrowseName != new UaQualifiedName(0, "NamespaceUri")) continue;
                 if (uri != null) throw new UaException(UaStatusCodes.BadNodeIdExists, "A namespace metadata object has more than one URI field.");
@@ -314,9 +334,16 @@ public sealed class UaNamespaceMetadataManager
         UaFileSystem? mount = null;
         try
         {
-            var settings = (options ?? new UaFileSystemOptions()) with { NamespaceUri = namespaceUri, Name = "NamespaceFile",
-                ParentNodeId = registration.NodeId, RootTypeDefinition = UaNodeIds.AddressSpaceFileType, RootBrowseName = new(0, "NamespaceFile"),
-                RootReferenceType = UaNodeIds.HasComponent, MaximumEntries = 1, MaximumFileSize = content.MaximumBytes,
+            var settings = (options ?? new UaFileSystemOptions()) with
+            {
+                NamespaceUri = namespaceUri,
+                Name = "NamespaceFile",
+                ParentNodeId = registration.NodeId,
+                RootTypeDefinition = UaNodeIds.AddressSpaceFileType,
+                RootBrowseName = new(0, "NamespaceFile"),
+                RootReferenceType = UaNodeIds.HasComponent,
+                MaximumEntries = 1,
+                MaximumFileSize = content.MaximumBytes,
                 ExportNamespace = export == null ? null : token => export(namespaceUri, token),
                 CommitNamespace = export == null ? null : (bytes, token) =>
                 {
@@ -327,7 +354,8 @@ public sealed class UaNamespaceMetadataManager
                             throw new UaException(UaStatusCodes.BadInvalidState, "The namespace metadata is no longer current.");
                         content.UpdateContentAsync(bytes, token).GetAwaiter().GetResult();
                     }
-                } };
+                }
+            };
             mount = await _server.MountFileSystemAsync(content, settings, cancellationToken).ConfigureAwait(false);
             lock (_gate)
             {

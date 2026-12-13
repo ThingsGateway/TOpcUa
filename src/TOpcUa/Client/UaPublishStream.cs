@@ -193,8 +193,12 @@ public sealed class UaPublishStream
     /// </summary>
     public static EventFilter CreateModelChangeFilter(bool includeChanges = false)
     {
-        var eventType = new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType,
-            BrowsePath = new[] { new UaQualifiedName(0, "EventType") }, AttributeId = UaAttributeIds.Value };
+        var eventType = new SimpleAttributeOperand
+        {
+            TypeDefinitionId = UaNodeIds.BaseEventType,
+            BrowsePath = new[] { new UaQualifiedName(0, "EventType") },
+            AttributeId = UaAttributeIds.Value
+        };
         var clauses = includeChanges ? new[] { eventType, new SimpleAttributeOperand
         {
             TypeDefinitionId = UaNodeIds.GeneralModelChangeEventType,
@@ -203,13 +207,16 @@ public sealed class UaPublishStream
         return new EventFilter
         {
             SelectClauses = clauses,
-            WhereClause = new ContentFilter { Elements = new[] { new ContentFilterElement
+            WhereClause = new ContentFilter
+            {
+                Elements = new[] { new ContentFilterElement
             {
                 FilterOperator = FilterOperator.OfType, FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand
                 {
                     Value = new UaVariant(UaBuiltInType.NodeId, UaNodeIds.BaseModelChangeEventType)
                 }) }
-            } } }
+            } }
+            }
         };
     }
 
@@ -317,7 +324,8 @@ public sealed class UaPublishStream
                 {
                     recovered = await Transport.RepublishAsync(new RepublishRequest
                     {
-                        SubscriptionId = response.SubscriptionId, RetransmitSequenceNumber = expected
+                        SubscriptionId = response.SubscriptionId,
+                        RetransmitSequenceNumber = expected
                     }, cancellationToken).ConfigureAwait(false);
                 }
                 catch (UaException error)

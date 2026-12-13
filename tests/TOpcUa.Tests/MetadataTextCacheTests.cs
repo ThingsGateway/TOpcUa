@@ -2,7 +2,6 @@ using System;
 using System.Buffers;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -311,11 +310,14 @@ public sealed class MetadataTextCacheTests
         EndpointUrl = "opc.tcp://localhost:4840/元数据😀",
         Server = new ApplicationDescription
         {
-            ApplicationUri = "urn:metadata:server", ProductUri = "urn:metadata:product",
+            ApplicationUri = "urn:metadata:server",
+            ProductUri = "urn:metadata:product",
             ApplicationName = new UaLocalizedText("测试服务", "zh-CN"),
-            ApplicationType = ApplicationType.Server, DiscoveryUrls = ["opc.tcp://localhost:4840/discovery"]
+            ApplicationType = ApplicationType.Server,
+            DiscoveryUrls = ["opc.tcp://localhost:4840/discovery"]
         },
-        ServerCertificate = [1, 2, 3], SecurityMode = MessageSecurityMode.None,
+        ServerCertificate = [1, 2, 3],
+        SecurityMode = MessageSecurityMode.None,
         SecurityPolicyUri = UaSecurityPolicies.None,
         UserIdentityTokens = [new UserTokenPolicy { PolicyId = "anonymous", TokenType = UserTokenType.Anonymous }],
         TransportProfileUri = "http://opcfoundation.org/UA-Profile/Transport/uatcp-uasc-uabinary"

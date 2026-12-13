@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -104,8 +103,11 @@ public sealed class HttpsClientTests
         Assert.That(header.RequestHandle, Is.EqualTo(uint.MaxValue));
         Assert.That(probe.Requests.OfType<ReadRequest>().Select(item => item.RequestHeader.AuthenticationToken), Is.All.EqualTo(originalToken));
         Assert.That(probe.Requests.OfType<ReadRequest>().Select(item => item.RequestHeader.RequestHandle).Distinct().Count(), Is.EqualTo(8));
-        var write = await captured.WriteAsync(new WriteRequest { NodesToWrite = new[] {
-            new WriteValue { NodeId = HttpsServerFixture.ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(27)) } } }, fixture.Budget.Token);
+        var write = await captured.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] {
+            new WriteValue { NodeId = HttpsServerFixture.ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(27)) } }
+        }, fixture.Budget.Token);
         Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         await client.CloseSessionAsync(fixture.Budget.Token);
         Assert.That(client.AuthenticationToken.IsNull, Is.True);
@@ -132,8 +134,11 @@ public sealed class HttpsClientTests
         using var http = new HttpsTestClient(handler);
         var password = "correct"u8.ToArray();
         var locales = new[] { "zh-CN" };
-        var client = new UaHttpsClient(Endpoint, http, new() { PreferredLocales = locales,
-            UserIdentity = new() { UserName = "operator", PasswordUtf8 = password } });
+        var client = new UaHttpsClient(Endpoint, http, new()
+        {
+            PreferredLocales = locales,
+            UserIdentity = new() { UserName = "operator", PasswordUtf8 = password }
+        });
         password.AsSpan().Fill((byte)'x');
         locales[0] = "en-US";
         try
@@ -164,8 +169,11 @@ public sealed class HttpsClientTests
     public async Task FailedActivationClosesTheCreatedSessionAndAllowsASuccessor()
     {
         var allow = false;
-        await using var fixture = new HttpsServerFixture(new() { MaximumSessions = 1,
-            UserNameValidator = (_, password) => allow && password.SequenceEqual("correct"u8) });
+        await using var fixture = new HttpsServerFixture(new()
+        {
+            MaximumSessions = 1,
+            UserNameValidator = (_, password) => allow && password.SequenceEqual("correct"u8)
+        });
         await fixture.StartAsync(new() { AllowAnonymous = false });
         var probe = new HttpsSessionProbe(fixture);
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
@@ -193,15 +201,22 @@ public sealed class HttpsClientTests
         await fixture.StartAsync();
         var corrupt = true;
         UaNodeId actualToken = default;
-        var probe = new HttpsSessionProbe(fixture) { Rewrite = (_, response) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Rewrite = (_, response) =>
         {
             if (!corrupt || response is not CreateSessionResponse created) return response;
             actualToken = created.AuthenticationToken;
-            return new CreateSessionResponse { ResponseHeader = created.ResponseHeader, ServerEndpoints = created.ServerEndpoints,
+            return new CreateSessionResponse
+            {
+                ResponseHeader = created.ResponseHeader,
+                ServerEndpoints = created.ServerEndpoints,
                 SessionId = fault == "session" ? default : created.SessionId,
                 AuthenticationToken = fault == "token" ? default : created.AuthenticationToken,
-                RevisedSessionTimeout = fault == "zero" ? 0 : fault == "nan" ? double.NaN : created.RevisedSessionTimeout };
-        } };
+                RevisedSessionTimeout = fault == "zero" ? 0 : fault == "nan" ? double.NaN : created.RevisedSessionTimeout
+            };
+        }
+        };
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http);
         var error = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(fixture.Budget.Token));
@@ -232,7 +247,9 @@ public sealed class HttpsClientTests
         await using var fixture = new HttpsServerFixture(new() { MaximumSessions = 1 });
         await fixture.StartAsync();
         var corrupt = true;
-        var probe = new HttpsSessionProbe(fixture) { Rewrite = (_, response) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Rewrite = (_, response) =>
         {
             if (!corrupt) return response;
             var endpoint = response is GetEndpointsResponse discovered ? discovered.Endpoints!.Single()
@@ -252,10 +269,16 @@ public sealed class HttpsClientTests
             }
             return response is GetEndpointsResponse
                 ? new GetEndpointsResponse { ResponseHeader = response.ResponseHeader, Endpoints = new[] { endpoint } }
-                : new CreateSessionResponse { ResponseHeader = response.ResponseHeader,
-                    SessionId = ((CreateSessionResponse)response).SessionId, AuthenticationToken = ((CreateSessionResponse)response).AuthenticationToken,
-                    RevisedSessionTimeout = ((CreateSessionResponse)response).RevisedSessionTimeout, ServerEndpoints = new[] { endpoint } };
-        } };
+                : new CreateSessionResponse
+                {
+                    ResponseHeader = response.ResponseHeader,
+                    SessionId = ((CreateSessionResponse)response).SessionId,
+                    AuthenticationToken = ((CreateSessionResponse)response).AuthenticationToken,
+                    RevisedSessionTimeout = ((CreateSessionResponse)response).RevisedSessionTimeout,
+                    ServerEndpoints = new[] { endpoint }
+                };
+        }
+        };
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http);
         var rejected = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(fixture.Budget.Token));
@@ -275,11 +298,14 @@ public sealed class HttpsClientTests
         await using var fixture = new HttpsServerFixture();
         await fixture.StartAsync();
         var fail = true;
-        var probe = new HttpsSessionProbe(fixture) { Before = (request, _) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Before = (request, _) =>
         {
             if (request is WriteRequest && fail) throw new HttpRequestException(HttpRequestError.ConnectionError, "Injected connection loss.");
             return Task.CompletedTask;
-        } };
+        }
+        };
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http);
         await client.OpenSessionAsync(fixture.Budget.Token);
@@ -287,8 +313,11 @@ public sealed class HttpsClientTests
         using var loader = new UaComplexTypeLoader(client);
         var descriptor = new UaTypeDescriptor(new("HttpsCachedType", 1), new("HttpsCachedEncoding", 1), "HttpsCached", UaTypeKind.Structure);
         loader.Registry.Register(new[] { descriptor });
-        var write = new WriteRequest { NodesToWrite = new[] {
-            new WriteValue { NodeId = HttpsServerFixture.ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(29)) } } };
+        var write = new WriteRequest
+        {
+            NodesToWrite = new[] {
+            new WriteValue { NodeId = HttpsServerFixture.ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(29)) } }
+        };
         var error = await Assert.ThrowsAsync<UaException>(async () => await client.WriteAsync(write, fixture.Budget.Token));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadCommunicationError));
         Assert.That(probe.Requests.OfType<WriteRequest>().Count(), Is.EqualTo(1));
@@ -335,8 +364,13 @@ public sealed class HttpsClientTests
         var typeId = new UaNodeId("HttpsModel", 1);
         var encodingId = new UaNodeId("HttpsModel.Binary", 1);
         fixture.Server.AddressSpace.AddNode(new UaNode(typeId, NodeClass.DataType, new(1, "HttpsModel"), default,
-            dataTypeDefinition: new StructureDefinition { DefaultEncodingId = encodingId, BaseDataType = UaNodeIds.Structure,
-                StructureType = StructureType.Structure, Fields = new[] { new StructureField { Name = "Number", DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar } } }));
+            dataTypeDefinition: new StructureDefinition
+            {
+                DefaultEncodingId = encodingId,
+                BaseDataType = UaNodeIds.Structure,
+                StructureType = StructureType.Structure,
+                Fields = new[] { new StructureField { Name = "Number", DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar } }
+            }));
         fixture.Server.AddressSpace.AddNode(new UaNode(encodingId, NodeClass.Object, new(0, "Default Binary"), default));
         fixture.Server.AddressSpace.AddReference(UaNodeIds.Structure, UaNodeIds.HasSubtype, typeId);
         fixture.Server.AddressSpace.AddReference(typeId, UaNodeIds.HasEncoding, encodingId);
@@ -353,8 +387,13 @@ public sealed class HttpsClientTests
         Assert.That(loader.Registry.GetDescriptors(), Is.Empty);
         Assert.That(fixture.Server.AddressSpace.DeleteNode(new() { NodeId = typeId, DeleteTargetReferences = true }), Is.EqualTo(UaStatusCodes.Good));
         fixture.Server.AddressSpace.AddNode(new UaNode(typeId, NodeClass.DataType, new(1, "HttpsModel"), default,
-            dataTypeDefinition: new StructureDefinition { DefaultEncodingId = encodingId, BaseDataType = UaNodeIds.Structure,
-                StructureType = StructureType.Structure, Fields = new[] { new StructureField { Name = "Number", DataType = UaNodeIds.Int64, ValueRank = UaValueRanks.Scalar } } }));
+            dataTypeDefinition: new StructureDefinition
+            {
+                DefaultEncodingId = encodingId,
+                BaseDataType = UaNodeIds.Structure,
+                StructureType = StructureType.Structure,
+                Fields = new[] { new StructureField { Name = "Number", DataType = UaNodeIds.Int64, ValueRank = UaValueRanks.Scalar } }
+            }));
         fixture.Server.AddressSpace.AddReference(UaNodeIds.Structure, UaNodeIds.HasSubtype, typeId);
         fixture.Server.AddressSpace.AddReference(typeId, UaNodeIds.HasEncoding, encodingId);
         await client.OpenSessionAsync(fixture.Budget.Token);
@@ -375,11 +414,20 @@ public sealed class HttpsClientTests
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http);
         await client.OpenSessionAsync(fixture.Budget.Token);
-        var subscription = await client.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20,
-            RequestedLifetimeCount = 10000, RequestedMaxKeepAliveCount = 1000, PublishingEnabled = true }, fixture.Budget.Token);
-        var monitored = await client.CreateMonitoredItemsAsync(new() { SubscriptionId = subscription.SubscriptionId, ItemsToCreate = new[] {
+        var subscription = await client.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 10000,
+            RequestedMaxKeepAliveCount = 1000,
+            PublishingEnabled = true
+        }, fixture.Budget.Token);
+        var monitored = await client.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            ItemsToCreate = new[] {
             new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = HttpsServerFixture.ValueId, AttributeId = UaAttributeIds.Value },
-                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { ClientHandle = 1, SamplingInterval = 0, QueueSize = 10, DiscardOldest = true } } } }, fixture.Budget.Token);
+                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { ClientHandle = 1, SamplingInterval = 0, QueueSize = 10, DiscardOldest = true } } }
+        }, fixture.Budget.Token);
         Assert.That(monitored.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         clock.Advance(TimeSpan.FromMilliseconds(20));
         fixture.Server.Subscriptions.ProcessDueWork();
@@ -408,8 +456,14 @@ public sealed class HttpsClientTests
         fixture.Server.Roles.AddIdentity(UaRoleIds.SecurityAdmin, RoleManagementTests.Rule("operator"));
         await fixture.StartAsync(new() { AllowAnonymous = false });
         using var http = fixture.CreateClient();
-        await using var client = new UaHttpsClient(Endpoint, http, new() { UserIdentity = new() {
-            UserName = "operator", PasswordUtf8 = Encoding.UTF8.GetBytes(UserManagementTests.InitialPassword) } });
+        await using var client = new UaHttpsClient(Endpoint, http, new()
+        {
+            UserIdentity = new()
+            {
+                UserName = "operator",
+                PasswordUtf8 = Encoding.UTF8.GetBytes(UserManagementTests.InitialPassword)
+            }
+        });
         await client.OpenSessionAsync(fixture.Budget.Token);
         var session = client.AuthenticationToken;
         var captured = client.CaptureSession();
@@ -417,8 +471,12 @@ public sealed class HttpsClientTests
         var users = new UaUserManagementClient(client);
         Assert.That((await users.ReadPasswordPolicyAsync(fixture.Budget.Token)).MinimumLength, Is.EqualTo(8));
         await users.ChangePasswordAsync(UserManagementTests.InitialPassword, UserManagementTests.NextPassword, fixture.Budget.Token);
-        var encoded = UaMessageEncoding.EncodeExtension(new UserNameIdentityToken { PolicyId = "username", UserName = "operator",
-            Password = Encoding.UTF8.GetBytes(UserManagementTests.NextPassword) });
+        var encoded = UaMessageEncoding.EncodeExtension(new UserNameIdentityToken
+        {
+            PolicyId = "username",
+            UserName = "operator",
+            Password = Encoding.UTF8.GetBytes(UserManagementTests.NextPassword)
+        });
         await captured.ActivateSessionAsync(new() { UserIdentityToken = encoded }, fixture.Budget.Token);
         Assert.That(client.AuthenticationToken, Is.EqualTo(session));
         Assert.That(client.SessionActivationStatus, Is.EqualTo(UaStatusCodes.Good));

@@ -80,8 +80,14 @@ public sealed class UaReverseConnectRegistration : IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(options.OperationTimeout, 1);
         _server = server;
         _connect = connect ?? server.ConnectReverseAsync;
-        _options = new UaReverseConnectOptions { ListenerUrl = endpoint.AbsoluteUri, ReconnectInterval = options.ReconnectInterval,
-            InitialRetryDelay = options.InitialRetryDelay, MaximumRetryDelay = options.MaximumRetryDelay, OperationTimeout = options.OperationTimeout };
+        _options = new UaReverseConnectOptions
+        {
+            ListenerUrl = endpoint.AbsoluteUri,
+            ReconnectInterval = options.ReconnectInterval,
+            InitialRetryDelay = options.InitialRetryDelay,
+            MaximumRetryDelay = options.MaximumRetryDelay,
+            OperationTimeout = options.OperationTimeout
+        };
         _status = new UaReverseConnectStatus { ListenerEndpoint = endpoint };
         _retryDelay = options.InitialRetryDelay;
     }
@@ -150,9 +156,13 @@ public sealed class UaReverseConnectRegistration : IAsyncDisposable
                 else _retryDelay = (int)Math.Min((long)_retryDelay * 2, _options.MaximumRetryDelay);
                 _connection = opened;
                 opened = null;
-                _status = _status with { ConsecutiveFailures = failure == null ? 0 : _status.ConsecutiveFailures + 1,
+                _status = _status with
+                {
+                    ConsecutiveFailures = failure == null ? 0 : _status.ConsecutiveFailures + 1,
                     LastStatusCode = failure is UaException protocol ? protocol.StatusCode : failure == null ? UaStatusCodes.Good : null,
-                    LastError = failure?.Message, NextAttemptDelay = delay };
+                    LastError = failure?.Message,
+                    NextAttemptDelay = delay
+                };
                 _timer!.SetNext(delay);
             }
         }

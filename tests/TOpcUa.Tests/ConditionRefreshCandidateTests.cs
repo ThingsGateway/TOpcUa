@@ -70,7 +70,7 @@ public sealed class ConditionRefreshCandidateTests
         await using var server = new UaServer("urn:refresh-cancel-tests", clock);
         var source = AddSource(server.AddressSpace, "cancel-source");
         var state = server.Conditions.Create(new UaConditionOptions
-            { NodeId = new("cancel-condition", 1), Name = "cancel-condition", SourceNode = source }).SetActive(true);
+        { NodeId = new("cancel-condition", 1), Name = "cancel-condition", SourceNode = source }).SetActive(true);
         var manager = server.Subscriptions;
         var subscription = Subscribe(manager);
         AddItems(manager, subscription, source, Filter(1));
@@ -129,8 +129,11 @@ public sealed class ConditionRefreshCandidateTests
     /// <summary>订阅使用可控20毫秒周期，关闭真实时间等待对结果的影响。</summary>
     private static uint Subscribe(UaSubscriptionManager manager) => manager.Create(new CreateSubscriptionRequest
     {
-        RequestHeader = new RequestHeader { AuthenticationToken = Session }, RequestedPublishingInterval = 20,
-        RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 10, PublishingEnabled = true
+        RequestHeader = new RequestHeader { AuthenticationToken = Session },
+        RequestedPublishingInterval = 20,
+        RequestedLifetimeCount = 300,
+        RequestedMaxKeepAliveCount = 10,
+        PublishingEnabled = true
     }).SubscriptionId;
 
     /// <summary>同一来源的目标保持请求顺序，句柄区分每个独立过滤计划。</summary>
@@ -142,13 +145,19 @@ public sealed class ConditionRefreshCandidateTests
             {
                 ItemToMonitor = new ReadValueId { NodeId = source, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting,
-                RequestedParameters = new MonitoringParameters { ClientHandle = (uint)index + 1, QueueSize = 1,
-                    Filter = UaMessageEncoding.EncodeExtension(filters[index]) }
+                RequestedParameters = new MonitoringParameters
+                {
+                    ClientHandle = (uint)index + 1,
+                    QueueSize = 1,
+                    Filter = UaMessageEncoding.EncodeExtension(filters[index])
+                }
             };
         var results = manager.CreateItems(new CreateMonitoredItemsRequest
         {
-            RequestHeader = new RequestHeader { AuthenticationToken = Session }, SubscriptionId = subscription,
-            TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = requests
+            RequestHeader = new RequestHeader { AuthenticationToken = Session },
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToCreate = requests
         }).Results!;
         Assert.That(results.Select(static result => result.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
     }
@@ -157,18 +166,22 @@ public sealed class ConditionRefreshCandidateTests
     private static EventFilter Filter(ushort minimum) => new()
     {
         SelectClauses = new[] { Field("EventType"), Field("EventId") },
-        WhereClause = new ContentFilter { Elements = new[] { new ContentFilterElement
+        WhereClause = new ContentFilter
+        {
+            Elements = new[] { new ContentFilterElement
         {
             FilterOperator = FilterOperator.GreaterThanOrEqual,
             FilterOperands = new[] { UaMessageEncoding.EncodeExtension(Field("Severity")),
                 UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(minimum) }) }
-        } } }
+        } }
+        }
     };
 
     /// <summary>标准协议字段使用规范名称，不按业务成员名推导外部路径。</summary>
     private static SimpleAttributeOperand Field(string name) => new()
     {
-        TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value,
+        TypeDefinitionId = UaNodeIds.BaseEventType,
+        AttributeId = UaAttributeIds.Value,
         BrowsePath = new[] { new UaQualifiedName(0, name) }
     };
 
@@ -177,7 +190,7 @@ public sealed class ConditionRefreshCandidateTests
     {
         clock.Advance(TimeSpan.FromMilliseconds(20));
         var response = await manager.Publish(new PublishRequest
-            { RequestHeader = new RequestHeader { AuthenticationToken = Session } }, CancellationToken.None)
+        { RequestHeader = new RequestHeader { AuthenticationToken = Session } }, CancellationToken.None)
             .AsTask().WaitAsync(TimeSpan.FromSeconds(10));
         return ((EventNotificationList)UaMessageEncoding.DecodeExtension(response.NotificationMessage.NotificationData!.Single())!).Events!;
     }

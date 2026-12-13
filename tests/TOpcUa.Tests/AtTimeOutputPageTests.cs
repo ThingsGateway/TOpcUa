@@ -41,8 +41,12 @@ public sealed class AtTimeOutputPageTests
         using var history = new UaHistorySession(server, static (value, _, _) => value);
         var times = Enumerable.Range(0, 512).Select(static index => Origin.AddSeconds(index + 0.5)).ToArray();
         var details = UaMessageEncoding.EncodeExtension(new ReadAtTimeDetails { ReqTimes = times, UseSimpleBounds = simple });
-        var first = (await history.ReadAsync(new HistoryReadRequest { HistoryReadDetails = details,
-            TimestampsToReturn = TimestampsToReturn.Both, NodesToRead = [new() { NodeId = Node }] }, default)).Results![0];
+        var first = (await history.ReadAsync(new HistoryReadRequest
+        {
+            HistoryReadDetails = details,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = [new() { NodeId = Node }]
+        }, default)).Results![0];
         var page = Decode(first);
         var firstCount = atTimePageSize == 0 ? 500 : 512;
         Assert.That(page, Has.Length.EqualTo(firstCount));
@@ -52,9 +56,12 @@ public sealed class AtTimeOutputPageTests
         if (atTimePageSize == 0)
         {
             Assert.That(first.ContinuationPoint, Is.Not.Empty);
-            var second = (await history.ReadAsync(new HistoryReadRequest { HistoryReadDetails = details,
+            var second = (await history.ReadAsync(new HistoryReadRequest
+            {
+                HistoryReadDetails = details,
                 TimestampsToReturn = TimestampsToReturn.Both,
-                NodesToRead = [new() { NodeId = Node, ContinuationPoint = first.ContinuationPoint }] }, default)).Results![0];
+                NodesToRead = [new() { NodeId = Node, ContinuationPoint = first.ContinuationPoint }]
+            }, default)).Results![0];
             AssertValues(Decode(second), times.Skip(firstCount).ToArray());
             Assert.That(second.ContinuationPoint, Is.Null.Or.Empty);
         }
@@ -62,8 +69,11 @@ public sealed class AtTimeOutputPageTests
 
         using var processed = await store.OpenReaderAsync(Node, new ReadProcessedDetails
         {
-            StartTime = Origin, EndTime = Origin.AddSeconds(1200), ProcessingInterval = 1200000,
-            AggregateType = [UaNodeIds.AggregateFunctionCount], AggregateConfiguration = new() { UseServerCapabilitiesDefaults = true }
+            StartTime = Origin,
+            EndTime = Origin.AddSeconds(1200),
+            ProcessingInterval = 1200000,
+            AggregateType = [UaNodeIds.AggregateFunctionCount],
+            AggregateConfiguration = new() { UseServerCapabilitiesDefaults = true }
         });
         Assert.That(store.RawPageCount, Is.EqualTo(3));
         Assert.That(store.MaximumRawPageLength, Is.EqualTo(500));

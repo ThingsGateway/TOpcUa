@@ -29,8 +29,11 @@ public sealed class ConfigurationDiagnosticsTests
         var initial = await remote.ReadTransactionDiagnosticsAsync(timeout.Token); Assert.That(initial.HasStarted, Is.False); Assert.That(initial.Errors, Is.Empty);
         var emptyApply = await Assert.ThrowsAsync<UaException>(async () => await remote.ApplyChangesAsync(timeout.Token)); Assert.That(emptyApply!.StatusCode, Is.EqualTo(UaStatusCodes.BadNothingToDo));
         var emptyCancel = await Assert.ThrowsAsync<UaException>(async () => await remote.CancelChangesAsync(timeout.Token)); Assert.That(emptyCancel!.StatusCode, Is.EqualTo(UaStatusCodes.BadNothingToDo));
-        var initialRead = await client.ReadAsync(new() { NodesToRead = UaServerConfigurationDeclarations.Diagnostics[^1].Fields.Select(field =>
-            new ReadValueId { NodeId = field.InstanceId, AttributeId = UaAttributeIds.Value }).ToArray() }, timeout.Token);
+        var initialRead = await client.ReadAsync(new()
+        {
+            NodesToRead = UaServerConfigurationDeclarations.Diagnostics[^1].Fields.Select(field =>
+            new ReadValueId { NodeId = field.InstanceId, AttributeId = UaAttributeIds.Value }).ToArray()
+        }, timeout.Token);
         Assert.That(initialRead.Results!.Select(value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.BadOutOfService));
         await remote.DeleteCertificateAsync(default, UaServerConfigurationIds.RsaSha256ApplicationCertificateType, timeout.Token);
         await new UaTrustListClient(client).AddCertificateAsync(additional.RawData, true, timeout.Token);
@@ -40,8 +43,14 @@ public sealed class ConfigurationDiagnosticsTests
         Assert.That(pending.AffectedCertificateGroups, Is.EqualTo(new[] { UaServerConfigurationIds.DefaultApplicationGroup }));
         Assert.That(pending.AffectedTrustLists, Is.EqualTo(new[] { UaTrustListIds.Instance })); Assert.That(pending.Errors, Is.Empty);
         Assert.That(configuration.TrustList.Read().TrustedCertificates, Has.Length.EqualTo(2));
-        var activeRead = await client.ReadAsync(new() { NodesToRead = UaServerConfigurationDeclarations.Diagnostics[^1].Fields.Select(field => new ReadValueId {
-            NodeId = field.InstanceId, AttributeId = UaAttributeIds.Value }).ToArray() }, timeout.Token);
+        var activeRead = await client.ReadAsync(new()
+        {
+            NodesToRead = UaServerConfigurationDeclarations.Diagnostics[^1].Fields.Select(field => new ReadValueId
+            {
+                NodeId = field.InstanceId,
+                AttributeId = UaAttributeIds.Value
+            }).ToArray()
+        }, timeout.Token);
         Assert.That(activeRead.Results![2].StatusCode, Is.EqualTo(UaStatusCodes.BadInvalidState));
         var error = await Assert.ThrowsAsync<UaException>(async () => await remote.ApplyChangesAsync(timeout.Token)); Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadInvalidState));
         var failed = await remote.ReadTransactionDiagnosticsAsync(timeout.Token);
@@ -135,12 +144,19 @@ public sealed class ConfigurationDiagnosticsTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25)); using var fixture = new SecurityHandshakeFixture();
         using var release = new ManualResetEventSlim(); var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var armed = 0; var checks = 0;
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock) { Security = fixture.ServerOptions(MessageSecurityMode.SignAndEncrypt),
-            Authorization = new() { ResolveRoles = _ => {
-                if (Volatile.Read(ref armed) != 0 && Interlocked.Increment(ref checks) == 2)
-                { entered.TrySetResult(); release.Wait(timeout.Token); }
-                return new[] { UaRoleIds.SecurityAdmin };
-            } } };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock)
+        {
+            Security = fixture.ServerOptions(MessageSecurityMode.SignAndEncrypt),
+            Authorization = new()
+            {
+                ResolveRoles = _ =>
+                {
+                    if (Volatile.Read(ref armed) != 0 && Interlocked.Increment(ref checks) == 2)
+                    { entered.TrySetResult(); release.Wait(timeout.Token); }
+                    return new[] { UaRoleIds.SecurityAdmin };
+                }
+            }
+        };
         var configuration = server.EnableServerConfiguration(); server.EnableUserManagement(UserManagementTests.Options()).AddUser("admin", UserManagementTests.InitialPassword);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var client = ServerConfigurationTests.Client(fixture); await ServerConfigurationTests.Open(client, endpoint, timeout.Token);

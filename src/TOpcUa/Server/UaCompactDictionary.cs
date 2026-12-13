@@ -8,8 +8,10 @@ namespace TOpcUa;
 /// <summary>模型锁内使用分区哈希表，事务只复制实际写入的分区，避免每个键分配树节点。</summary>
 internal sealed class UaCompactDictionary<TKey, TValue> : IReadOnlyDictionary<TKey, TValue> where TKey : notnull
 {
-    /// <summary>固定目录平衡字典容量与事务复制量，百万节点每个分区约四千项。</summary>
+    /// <summary>小模型从短目录开始，大模型复制前扩展，避免单次诊断更新复制数千个无关键。</summary>
     private const int PartitionCount = 256;
+    /// <summary>每区超过目标密度时按四倍扩展，目录上限同时约束每次事务的固定复制量。</summary>
+    private const int TargetPartitionEntries = 128, MaximumPartitionCount = 16384;
     /// <summary>短分区只保存连续键值，避免少量键也复制字典、桶和条目三个对象。</summary>
     private const int SmallPartitionLimit = 32;
     /// <summary>短分区保存键值数组，超过短表上限后才使用字典，空分区不分配存储。</summary>
@@ -30,6 +32,17 @@ internal sealed class UaCompactDictionary<TKey, TValue> : IReadOnlyDictionary<TK
     /// <summary>复制目录并让双方在下次修改共享分区时取得独占副本。</summary>
     private UaCompactDictionary(UaCompactDictionary<TKey, TValue> source)
     {
+        var partitionCount = source._partitions.Length;
+        while (partitionCount < MaximumPartitionCount && source.Count > partitionCount * TargetPartitionEntries)
+            partitionCount *= 4;
+        if (partitionCount != source._partitions.Length)
+        {
+            _partitions = new object?[partitionCount];
+            _smallCounts = new byte[partitionCount];
+            _owned = new bool[partitionCount];
+            foreach (var pair in source) Add(pair.Key, pair.Value);
+            return;
+        }
         _partitions = (object?[])source._partitions.Clone();
         _smallCounts = (byte[])source._smallCounts.Clone();
         _owned = new bool[source._owned.Length];

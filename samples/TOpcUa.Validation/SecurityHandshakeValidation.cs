@@ -99,9 +99,13 @@ internal static class SecurityHandshakeValidation
                 throw new InvalidOperationException("The secure client retained authentication after session close.");
             await client.OpenSessionAsync(timeout.Token);
             RequireBytes(await client.ReadAsync(ReadValue(), timeout.Token), payload);
-            await client.OpenSecureChannelAsync(new OpenSecureChannelRequest { RequestType = SecurityTokenRequestType.Renew,
-                SecurityMode = mode, RequestedLifetime = 3600000,
-                ClientNonce = RandomNumberGenerator.GetBytes(UaRsaSecurityPolicy.Resolve(policyUri).NonceLength) }, timeout.Token);
+            await client.OpenSecureChannelAsync(new OpenSecureChannelRequest
+            {
+                RequestType = SecurityTokenRequestType.Renew,
+                SecurityMode = mode,
+                RequestedLifetime = 3600000,
+                ClientNonce = RandomNumberGenerator.GetBytes(UaRsaSecurityPolicy.Resolve(policyUri).NonceLength)
+            }, timeout.Token);
             clock.Advance(TimeSpan.FromMilliseconds(60000));
             var expiredRejected = false;
             try
@@ -126,8 +130,11 @@ internal static class SecurityHandshakeValidation
     /// </summary>
     private static ReadRequest ReadValue()
     {
-        return new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } } };
+        return new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } }
+        };
     }
 
     /// <summary>

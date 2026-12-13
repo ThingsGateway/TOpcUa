@@ -59,11 +59,22 @@ public sealed record UaHostedServerOptions
     public UaServer CreateServer(TimeProvider? timeProvider = null)
     {
         Validate();
-        return new(ApplicationUri, timeProvider) {
-            Information = Information, MaximumSessions = MaximumSessions, MaximumReverseConnections = MaximumReverseConnections,
-            MaximumFileSystems = MaximumFileSystems, MaximumTemporaryFileTransfers = MaximumTemporaryFileTransfers,
-            MaximumStateMachines = MaximumStateMachines, MaximumConditions = MaximumConditions, MaximumAlarmMetrics = MaximumAlarmMetrics,
-            MaximumAlarmSummaries = MaximumAlarmSummaries, MaximumConditionBranches = MaximumConditionBranches,
-            MaximumConditionEventIds = MaximumConditionEventIds, SubscriptionOptions = SubscriptionOptions, AliasOptions = AliasOptions, Auditing = Auditing };
+        return new(ApplicationUri, timeProvider)
+        {
+            Information = Information,
+            MaximumSessions = MaximumSessions,
+            MaximumReverseConnections = MaximumReverseConnections,
+            MaximumFileSystems = MaximumFileSystems,
+            MaximumTemporaryFileTransfers = MaximumTemporaryFileTransfers,
+            MaximumStateMachines = MaximumStateMachines,
+            MaximumConditions = MaximumConditions,
+            MaximumAlarmMetrics = MaximumAlarmMetrics,
+            MaximumAlarmSummaries = MaximumAlarmSummaries,
+            MaximumConditionBranches = MaximumConditionBranches,
+            MaximumConditionEventIds = MaximumConditionEventIds,
+            SubscriptionOptions = SubscriptionOptions,
+            AliasOptions = AliasOptions,
+            Auditing = Auditing
+        };
     }
 }

@@ -1,5 +1,3 @@
-using TOpcUa;
-
 namespace TOpcUa.Validation;
 
 /// <summary>

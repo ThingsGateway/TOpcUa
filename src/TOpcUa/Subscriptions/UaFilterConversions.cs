@@ -134,10 +134,14 @@ internal static partial class UaFilterConversions
         var source = value.Type switch
         {
             UaBuiltInType.Boolean => value.GetBoolean() ? decimal.One : decimal.Zero,
-            UaBuiltInType.SByte => value.GetSByte(), UaBuiltInType.Byte => value.GetByte(),
-            UaBuiltInType.Int16 => value.GetInt16(), UaBuiltInType.UInt16 => value.GetUInt16(),
-            UaBuiltInType.Int32 => value.GetInt32(), UaBuiltInType.UInt32 => value.GetUInt32(),
-            UaBuiltInType.Int64 => value.GetInt64(), UaBuiltInType.UInt64 => value.GetUInt64(),
+            UaBuiltInType.SByte => value.GetSByte(),
+            UaBuiltInType.Byte => value.GetByte(),
+            UaBuiltInType.Int16 => value.GetInt16(),
+            UaBuiltInType.UInt16 => value.GetUInt16(),
+            UaBuiltInType.Int32 => value.GetInt32(),
+            UaBuiltInType.UInt32 => value.GetUInt32(),
+            UaBuiltInType.Int64 => value.GetInt64(),
+            UaBuiltInType.UInt64 => value.GetUInt64(),
             _ => throw new InvalidCastException("The filter value is not numeric.")
         };
         return target switch

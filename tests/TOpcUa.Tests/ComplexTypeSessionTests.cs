@@ -182,7 +182,9 @@ public sealed class ComplexTypeSessionTests
         server.AddressSpace.AddNode(new UaNode(TypeId, NodeClass.DataType, new UaQualifiedName(1, "SessionModel"),
             new UaLocalizedText("SessionModel"), dataTypeDefinition: new StructureDefinition
             {
-                DefaultEncodingId = EncodingId, BaseDataType = UaNodeIds.Structure, StructureType = StructureType.Structure,
+                DefaultEncodingId = EncodingId,
+                BaseDataType = UaNodeIds.Structure,
+                StructureType = StructureType.Structure,
                 Fields = new[] { new StructureField { Name = "Number", DataType = fieldType, ValueRank = UaValueRanks.Scalar } }
             }));
         if (!server.AddressSpace.TryGetNode(EncodingId, out _))

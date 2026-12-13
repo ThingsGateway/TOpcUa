@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -59,13 +58,26 @@ public sealed class ComponentProgramTests
         await using var server = new UaServer();
         var initial = halted ? UaNodeIds.ProgramStateMachineTypeHalted : UaNodeIds.ProgramStateMachineTypeReady;
         var controls = new[] { UaNodeIds.ProgramStateMachineTypeStart, UaNodeIds.ProgramStateMachineTypeReset };
-        var model = new ComponentProgramTestModel(server, new UaProgramOptions { NodeId = new("unused-template", 1), Name = "Unused",
-            InitialState = initial, Diagnostics = false, AutoDelete = true, ControlMethods = controls, TransitionHandler = ProgramTestModel.Results });
+        var model = new ComponentProgramTestModel(server, new UaProgramOptions
+        {
+            NodeId = new("unused-template", 1),
+            Name = "Unused",
+            InitialState = initial,
+            Diagnostics = false,
+            AutoDelete = true,
+            ControlMethods = controls,
+            TransitionHandler = ProgramTestModel.Results
+        });
         var root = model.Create(); controls[0] = UaNodeIds.ProgramStateMachineTypeHalt;
         var first = model.Get(root);
         Assert.That(first.Current.StateId, Is.EqualTo(initial)); Assert.That(model.InstanceCount(), Is.EqualTo(2));
-        var fields = server.AddressSpace.Browse(new BrowseDescription { NodeId = first.NodeId,
-            ReferenceTypeId = UaNodeIds.Aggregates, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All });
+        var fields = server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = first.NodeId,
+            ReferenceTypeId = UaNodeIds.Aggregates,
+            IncludeSubtypes = true,
+            ResultMask = UaBrowseResultMasks.All
+        });
         Assert.That(fields.Select(value => value.BrowseName.Name), Does.Not.Contain("ProgramDiagnostic"));
         Assert.That(fields.Select(value => value.BrowseName.Name), Does.Not.Contain("Halt"));
         Assert.That(fields.Select(value => value.BrowseName.Name), Does.Contain("Start"));
@@ -90,13 +102,22 @@ public sealed class ComponentProgramTests
         else
         {
             var root = model.Create(); Assert.That(model.InstanceCount(), Is.EqualTo(2));
-            ProgramTestModel.Reject(() => server.Programs.Create(new UaProgramOptions { NodeId = new("overflow-program", 1), Name = "Overflow",
-                TypeDefinition = model.TypeId }), UaStatusCodes.BadResourceUnavailable);
+            ProgramTestModel.Reject(() => server.Programs.Create(new UaProgramOptions
+            {
+                NodeId = new("overflow-program", 1),
+                Name = "Overflow",
+                TypeDefinition = model.TypeId
+            }), UaStatusCodes.BadResourceUnavailable);
             root.Remove();
         }
         Assert.That(model.InstanceCount(), Is.Zero);
-        var standalone = server.Programs.Create(new UaProgramOptions { NodeId = new("recovered-program", 1), Name = "Recovered",
-            TypeDefinition = model.TypeId, TransitionHandler = ProgramTestModel.Results });
+        var standalone = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("recovered-program", 1),
+            Name = "Recovered",
+            TypeDefinition = model.TypeId,
+            TransitionHandler = ProgramTestModel.Results
+        });
         Assert.That((await ProgramTestModel.Call(server, standalone, UaNodeIds.ProgramStateMachineTypeStart)).StatusCode, Is.EqualTo(UaStatusCodes.Good));
     }
 
@@ -114,8 +135,13 @@ public sealed class ComponentProgramTests
         var secondReference = new UaModelReference(containerType, UaNodeIds.HasComponent, StateMachineMemberTestModel.Id("Second"));
         server.AddressSpace.ApplyUpdate(new UaAddressSpaceUpdate(addedReferences: new[] {
             new UaModelReference(containerType, UaNodeIds.HasComponent, StateMachineMemberTestModel.Id("First")), secondReference }));
-        var options = new UaProgramOptions { NodeId = new("shared-container", 1), Name = "Container", TypeDefinition = containerType,
-            MethodHandler = StateMachineMemberTestModel.Sum };
+        var options = new UaProgramOptions
+        {
+            NodeId = new("shared-container", 1),
+            Name = "Container",
+            TypeDefinition = containerType,
+            MethodHandler = StateMachineMemberTestModel.Sum
+        };
         ProgramTestModel.Reject(() => server.Programs.Create(options), UaStatusCodes.BadResourceUnavailable);
         Assert.That(server.Programs.Count, Is.Zero); Assert.That(server.StateMachines.Count, Is.Zero);
         Assert.That(server.AddressSpace.TryGetNode(options.NodeId, out _), Is.False);
@@ -145,9 +171,13 @@ public sealed class ComponentProgramTests
     public async Task InvalidComponentResultsRejectWithoutChangingOtherMachinesAndAllowRecovery()
     {
         await using var server = new UaServer(); var reject = true;
-        var model = new ComponentProgramTestModel(server, new UaProgramOptions { NodeId = new("unused-results", 1), Name = "Results",
+        var model = new ComponentProgramTestModel(server, new UaProgramOptions
+        {
+            NodeId = new("unused-results", 1),
+            Name = "Results",
             TransitionHandler = context => context.TargetStateId == UaNodeIds.ProgramStateMachineTypeHalted && reject
-                ? new() { FinalResults = new[] { UaVariant.FromBoolean(true) } } : ProgramTestModel.Results(context) });
+                ? new() { FinalResults = new[] { UaVariant.FromBoolean(true) } } : ProgramTestModel.Results(context)
+        });
         var root = model.Create(); var first = model.Get(root); var second = model.Get(root, true); var before = root.Current;
         Assert.That((await ProgramTestModel.Call(server, first, UaNodeIds.ProgramStateMachineTypeHalt)).StatusCode, Is.EqualTo(UaStatusCodes.BadTypeMismatch));
         Assert.That(first.Current.StateId, Is.EqualTo(UaNodeIds.ProgramStateMachineTypeReady)); Assert.That(first.GetFinalResults(), Is.Empty);
@@ -164,8 +194,13 @@ public sealed class ComponentProgramTests
     public async Task RemovingAComponentProgramPreservesItsContainerAndSurvivingSibling(bool automatic)
     {
         await using var server = new UaServer();
-        var model = new ComponentProgramTestModel(server, new UaProgramOptions { NodeId = new("unused-removal", 1), Name = "Removal",
-            AutoDelete = automatic, TransitionHandler = ProgramTestModel.Results });
+        var model = new ComponentProgramTestModel(server, new UaProgramOptions
+        {
+            NodeId = new("unused-removal", 1),
+            Name = "Removal",
+            AutoDelete = automatic,
+            TransitionHandler = ProgramTestModel.Results
+        });
         var leaf = new StateMachineTestModel(server, "program-owned-machine");
         var holder = new UaNode(new("program-component-holder", 1), NodeClass.Object, new(1, "Holder"), default,
             typeDefinition: UaNodeIds.BaseObjectType);
@@ -217,8 +252,12 @@ public sealed class ComponentProgramTests
     public async Task InvalidComponentInitialStateCannotInstallAPartialGroup()
     {
         await using var server = new UaServer();
-        var model = new ComponentProgramTestModel(server, new UaProgramOptions { NodeId = new("unused-initial", 1), Name = "Initial",
-            InitialState = UaNodeIds.ProgramStateMachineTypeRunning });
+        var model = new ComponentProgramTestModel(server, new UaProgramOptions
+        {
+            NodeId = new("unused-initial", 1),
+            Name = "Initial",
+            InitialState = UaNodeIds.ProgramStateMachineTypeRunning
+        });
         ProgramTestModel.Reject(() => model.Create(), UaStatusCodes.BadInvalidState);
         Assert.That(model.InstanceCount(), Is.Zero); Assert.That(server.Programs.Count, Is.Zero); Assert.That(server.StateMachines.Count, Is.Zero);
         Assert.That(server.AddressSpace.TryGetNode(model.Outer.Machine.Id("Instance"), out _), Is.False);
@@ -247,7 +286,10 @@ public sealed class ComponentProgramTests
     {
         await using var server = new UaServer(); using var cancellation = new CancellationTokenSource();
         var fail = true; UaStateMachine? root = null; UaNodeId observed = default;
-        var model = new ComponentProgramTestModel(server, new UaProgramOptions { NodeId = new("unused-fault-handler", 1), Name = "FaultHandler",
+        var model = new ComponentProgramTestModel(server, new UaProgramOptions
+        {
+            NodeId = new("unused-fault-handler", 1),
+            Name = "FaultHandler",
             TransitionHandler = context =>
             {
                 observed = context.ProgramId;
@@ -255,7 +297,8 @@ public sealed class ComponentProgramTests
                 if (fail && fault == "cancel") cancellation.Cancel();
                 if (fail && fault == "reenter") ProgramTestModel.Reject(() => root!.Activate(), UaStatusCodes.BadInvalidState);
                 return ProgramTestModel.Results(context);
-            } });
+            }
+        });
         root = model.Create(); var first = model.Get(root); var second = model.Get(root, true);
         var before = first.Current; var beforeRoot = root.Current; var beforeSecond = second.Current;
         if (fault == "throw") Assert.Throws<InvalidOperationException>(() => first.Transition(UaNodeIds.ProgramStateMachineTypeReadyToRunning));
@@ -273,10 +316,18 @@ public sealed class ComponentProgramTests
     public async Task GenericCreationOfARegisteredProgramUsesTheSameSpecializedLifecycle()
     {
         await using var server = new UaServer();
-        var type = ProgramTestModel.Define(server, defaults: new UaProgramOptions { NodeId = new("unused-generic", 1), Name = "Generic",
-            TransitionHandler = ProgramTestModel.Results });
-        var machine = server.StateMachines.Create(new UaStateMachineOptions { NodeId = new("generic-program-instance", 1), Name = "Generic",
-            TypeDefinition = type });
+        var type = ProgramTestModel.Define(server, defaults: new UaProgramOptions
+        {
+            NodeId = new("unused-generic", 1),
+            Name = "Generic",
+            TransitionHandler = ProgramTestModel.Results
+        });
+        var machine = server.StateMachines.Create(new UaStateMachineOptions
+        {
+            NodeId = new("generic-program-instance", 1),
+            Name = "Generic",
+            TypeDefinition = type
+        });
         var program = server.Programs.Get(machine.NodeId);
         Assert.That(program.Current.StateId, Is.EqualTo(UaNodeIds.ProgramStateMachineTypeReady));
         Assert.That((await ProgramTestModel.Call(server, program, UaNodeIds.ProgramStateMachineTypeHalt)).StatusCode, Is.EqualTo(UaStatusCodes.Good));

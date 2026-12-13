@@ -117,8 +117,12 @@ public sealed class SecurityHandshakeTests
         server.AddressSpace.AddNode(new UaNode(ValueId, NodeClass.Variable, new UaQualifiedName(1, "SecureValue"),
             new UaLocalizedText("SecureValue"), UaNodeIds.UInt64, new UaDataValue(UaVariant.FromUInt64(ulong.MaxValue))));
         await server.StartAsync(endpoint, timeout.Token);
-        await using var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = clock,
-            Security = _fixture.ClientOptions(mode, policyUri) };
+        await using var client = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = clock,
+            Security = _fixture.ClientOptions(mode, policyUri)
+        };
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
         var shortened = await client.OpenSecureChannelAsync(new OpenSecureChannelRequest
@@ -351,8 +355,11 @@ public sealed class SecurityHandshakeTests
     private SignatureData SignClientChallenge(byte[] certificate, byte[] nonce)
     {
         using var key = _fixture.ClientCertificate.GetRSAPrivateKey()!;
-        return new SignatureData { Algorithm = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
-            Signature = key.SignData(certificate.Concat(nonce).ToArray(), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1) };
+        return new SignatureData
+        {
+            Algorithm = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+            Signature = key.SignData(certificate.Concat(nonce).ToArray(), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+        };
     }
 
     /// <summary>
@@ -404,8 +411,11 @@ public sealed class SecurityHandshakeTests
     /// </summary>
     private static ActivateSessionRequest Activation(SignatureData signature)
     {
-        return new ActivateSessionRequest { ClientSignature = signature,
-            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" }) };
+        return new ActivateSessionRequest
+        {
+            ClientSignature = signature,
+            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" })
+        };
     }
 
     /// <summary>
@@ -429,7 +439,10 @@ public sealed class SecurityHandshakeTests
     /// </summary>
     private static ReadRequest ReadValue()
     {
-        return new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } } };
+        return new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } }
+        };
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Security.Cryptography;
@@ -9,6 +10,34 @@ namespace TOpcUa.TransportBenchmarks;
 /// <summary>在计量前生成双方共用的应用身份，各轮复制到独占目录以隔离信任库写入。</summary>
 internal static class TransportCertificates
 {
+    /// <summary>每个进程只导入一次夹具私钥；独立连接获得可单独释放的系统证书句柄。</summary>
+    private static readonly Dictionary<string, X509Certificate2> PrivateCertificates = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>复制已导入的私钥句柄，避免五百个独立客户端重复执行同一 PFX 的密码派生。</summary>
+    internal static X509Certificate2 LoadPrivateCertificate(string path)
+    {
+        lock (PrivateCertificates)
+        {
+            if (!PrivateCertificates.TryGetValue(path, out var certificate))
+            {
+                certificate = X509CertificateLoader.LoadPkcs12FromFile(path, null,
+                    X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
+                PrivateCertificates.Add(path, certificate);
+            }
+            return new X509Certificate2(certificate);
+        }
+    }
+
+    /// <summary>全部客户端或服务器退出后释放进程持有的夹具私钥，关闭快照不保留这些句柄。</summary>
+    internal static void ReleasePrivateCertificates()
+    {
+        lock (PrivateCertificates)
+        {
+            foreach (var certificate in PrivateCertificates.Values) certificate.Dispose();
+            PrivateCertificates.Clear();
+        }
+    }
+
     /// <summary>所有 RSA 策略使用同样的密钥长度，避免密钥尺寸改变比较成本。</summary>
     private const int RsaKeyBits = 2048;
 

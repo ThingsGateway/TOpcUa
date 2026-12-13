@@ -333,21 +333,33 @@ public sealed class RawHistoryReleaseTests
             values[index] = new UaDataValue(new UaVariant(UaBuiltInType.ByteString, bytes), SourceTimestamp: Origin.AddTicks(index));
         }
         var context = new UaHistoryUpdateContext("store-author", Origin.AddDays(1));
-        var inserted = store.UpdateAsync(new UpdateDataDetails { NodeId = NodeId,
-            PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = values }, context).GetAwaiter().GetResult();
+        var inserted = store.UpdateAsync(new UpdateDataDetails
+        {
+            NodeId = NodeId,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            UpdateValues = values
+        }, context).GetAwaiter().GetResult();
         Assert.That(inserted.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
         if (modified)
         {
-            var removed = store.UpdateAsync(new DeleteRawModifiedDetails { NodeId = NodeId,
-                StartTime = Origin, EndTime = Origin.AddTicks(count) }, context).GetAwaiter().GetResult();
+            var removed = store.UpdateAsync(new DeleteRawModifiedDetails
+            {
+                NodeId = NodeId,
+                StartTime = Origin,
+                EndTime = Origin.AddTicks(count)
+            }, context).GetAwaiter().GetResult();
             Assert.That(removed.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         }
     }
 
     /// <summary>相同公开查询范围确保快照不依赖后续store状态。</summary>
     private static UaMemoryHistoryReader Open(UaMemoryHistoryStore store, int count, bool modified)
-        => (UaMemoryHistoryReader)store.OpenReaderAsync(NodeId, new ReadRawModifiedDetails { IsReadModified = modified,
-            StartTime = Origin, EndTime = Origin.AddTicks(count) }).GetAwaiter().GetResult();
+        => (UaMemoryHistoryReader)store.OpenReaderAsync(NodeId, new ReadRawModifiedDetails
+        {
+            IsReadModified = modified,
+            StartTime = Origin,
+            EndTime = Origin.AddTicks(count)
+        }).GetAwaiter().GetResult();
 
     /// <summary>大值页的头尾、来源时刻及修改信息全部核对，结果数组在返回前不再持有。</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]

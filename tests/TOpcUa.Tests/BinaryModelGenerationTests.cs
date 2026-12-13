@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Threading;
 
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -85,8 +84,14 @@ public sealed class BinaryModelGenerationTests
     public void CompiledBsdOptionalAndUnionPreservePresenceAndExclusiveArrays()
     {
         var model = new BsdLibraryModel(new[] { UaBinarySchema.UaNamespaceUri, "urn:test:bsd:main", "urn:test:bsd:external" });
-        var optional = new BsdLibraryModel.OptionalValue { Counter = 42, HasNote = true, Note = null,
-            HasSamples = true, Samples = Array.Empty<double>() };
+        var optional = new BsdLibraryModel.OptionalValue
+        {
+            Counter = 42,
+            HasNote = true,
+            Note = null,
+            HasSamples = true,
+            Samples = Array.Empty<double>()
+        };
         Assert.That(Convert.ToHexString(model.EncodeOptional(optional).Body!), Is.EqualTo("030000002A000000FFFFFFFF00000000"));
         var decoded = model.DecodeOptional(model.EncodeOptional(optional));
         Assert.That(decoded.HasNote, Is.True);
@@ -97,8 +102,12 @@ public sealed class BinaryModelGenerationTests
         optional.HasSamples = false;
         Assert.That(Convert.ToHexString(model.EncodeOptional(optional).Body!), Is.EqualTo("000000002A000000"));
         Assert.That(optional.ContentEquals(decoded), Is.False);
-        var choice = new BsdLibraryModel.ChoiceValue { Selection = BsdLibraryModel.ChoiceSelection.Values,
-            Values = new[] { long.MaxValue, long.MinValue }, Text = "inactive" };
+        var choice = new BsdLibraryModel.ChoiceValue
+        {
+            Selection = BsdLibraryModel.ChoiceSelection.Values,
+            Values = new[] { long.MaxValue, long.MinValue },
+            Text = "inactive"
+        };
         const string golden = "0200000002000000FFFFFFFFFFFFFF7F0000000000000080";
         Assert.That(Convert.ToHexString(model.EncodeChoice(choice).Body!), Is.EqualTo(golden));
         var copy = model.DecodeChoice(new UaExtensionObject(model.ChoiceBinaryEncodingId,

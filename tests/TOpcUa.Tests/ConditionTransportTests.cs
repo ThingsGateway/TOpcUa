@@ -22,7 +22,7 @@ public sealed class ConditionTransportTests
         var clock = new HandshakeClock();
         await using var server = new UaServer(timeProvider: clock);
         var condition = server.Conditions.Create(new UaConditionOptions
-            { NodeId = new("network-filtered-alarm", 1), Name = "network-filtered-alarm", SupportsFilteredRetain = enabled });
+        { NodeId = new("network-filtered-alarm", 1), Name = "network-filtered-alarm", SupportsFilteredRetain = enabled });
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         await using var narrow = new UaClient();
@@ -34,22 +34,34 @@ public sealed class ConditionTransportTests
             var client = clients[index];
             await client.ConnectAsync(endpoint, timeout.Token);
             await client.OpenSessionAsync(timeout.Token);
-            subscriptions[index] = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 20,
-                RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, timeout.Token)).SubscriptionId;
+            subscriptions[index] = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+            {
+                RequestedPublishingInterval = 20,
+                RequestedLifetimeCount = 300,
+                RequestedMaxKeepAliveCount = 1,
+                PublishingEnabled = true
+            }, timeout.Token)).SubscriptionId;
             var filter = UaConditionCache.CreateFilter();
-            filter.WhereClause = new ContentFilter { Elements = new[] { new ContentFilterElement
+            filter.WhereClause = new ContentFilter
+            {
+                Elements = new[] { new ContentFilterElement
             {
                 FilterOperator = FilterOperator.GreaterThanOrEqual, FilterOperands = new[]
                 {
                     UaMessageEncoding.EncodeExtension(Field(UaNodeIds.BaseEventType, "Severity")),
                     UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(index == 0 ? (ushort)700 : UaEvent.MinimumSeverity) })
                 }
-            } } };
+            } }
+            };
             var item = Item(41);
             item.RequestedParameters.QueueSize = 8;
             item.RequestedParameters.Filter = UaMessageEncoding.EncodeExtension(filter);
-            Assert.That((await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscriptions[index],
-                TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = new[] { item } }, timeout.Token)).Results!.Single().StatusCode,
+            Assert.That((await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+            {
+                SubscriptionId = subscriptions[index],
+                TimestampsToReturn = TimestampsToReturn.Neither,
+                ItemsToCreate = new[] { item }
+            }, timeout.Token)).Results!.Single().StatusCode,
                 Is.EqualTo(UaStatusCodes.Good));
         }
         var inside = condition.SetActive(true, severity: 800);
@@ -72,8 +84,11 @@ public sealed class ConditionTransportTests
             Assert.That(decoded.EventId.ToArray(), Is.EqualTo(outside.EventId.ToArray()));
             Assert.That(decoded.Retain, Is.EqualTo(index != 0));
             Assert.That(decoded.ConditionId, Is.EqualTo(condition.NodeId));
-            var replay = await clients[index].RepublishAsync(new RepublishRequest { SubscriptionId = subscriptions[index],
-                RetransmitSequenceNumber = response.NotificationMessage.SequenceNumber }, timeout.Token);
+            var replay = await clients[index].RepublishAsync(new RepublishRequest
+            {
+                SubscriptionId = subscriptions[index],
+                RetransmitSequenceNumber = response.NotificationMessage.SequenceNumber
+            }, timeout.Token);
             Assert.That(UaConditionEvent.Decode(((EventNotificationList)UaMessageEncoding.DecodeExtension(replay.NotificationMessage.NotificationData!.Single())!).Events!.Single()).Retain,
                 Is.EqualTo(index != 0));
         }
@@ -94,8 +109,12 @@ public sealed class ConditionTransportTests
         var clock = new HandshakeClock();
         await using var server = new UaServer(timeProvider: clock);
         var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("sampled-time-alarm", 1), Name = "sampled-time-alarm" });
-        var remainingId = server.AddressSpace.Browse(new BrowseDescription { NodeId = condition.ShelvingStateId,
-            BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All }).Single(value => value.BrowseName.Name == "UnshelveTime").NodeId.NodeId;
+        var remainingId = server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = condition.ShelvingStateId,
+            BrowseDirection = BrowseDirection.Forward,
+            ResultMask = UaBrowseResultMasks.All
+        }).Single(value => value.BrowseName.Name == "UnshelveTime").NodeId.NodeId;
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient();
@@ -114,12 +133,16 @@ public sealed class ConditionTransportTests
         try
         {
             Assert.That(await Task.Run(() => entered.Wait(TimeSpan.FromSeconds(5))), Is.True);
-            var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription,
-                TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] { new MonitoredItemCreateRequest
+            var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+            {
+                SubscriptionId = subscription,
+                TimestampsToReturn = TimestampsToReturn.Both,
+                ItemsToCreate = new[] { new MonitoredItemCreateRequest
                 {
                     ItemToMonitor = new ReadValueId { NodeId = remainingId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
                     RequestedParameters = new MonitoringParameters { ClientHandle = 31, SamplingInterval = 0, QueueSize = 4, DiscardOldest = true }
-                } } }, timeout.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+                } }
+            }, timeout.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
             Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
             clock.Advance(TimeSpan.FromMilliseconds(20));
             var published = await client.PublishAsync(new PublishRequest(), timeout.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
@@ -150,7 +173,11 @@ public sealed class ConditionTransportTests
         UaCondition? condition = null;
         UaServer? currentServer = null;
         var clock = new HandshakeClock();
-        await using var server = new UaServer(timeProvider: clock) { Authorization = new UaAuthorizationOptions { ResolveRoles = _ =>
+        await using var server = new UaServer(timeProvider: clock)
+        {
+            Authorization = new UaAuthorizationOptions
+            {
+                ResolveRoles = _ =>
         {
             if (Environment.CurrentManagedThreadId == targetThread && Interlocked.Increment(ref checks) == atCheck)
             {
@@ -158,16 +185,23 @@ public sealed class ConditionTransportTests
                 if (change == "update") condition!.SetActive(true, severity: 750);
                 else if (change == "disable") condition!.Execute(UaNodeIds.ConditionTypeDisable, new UaMethodContext
                 {
-                    ObjectId = condition.NodeId, MethodId = UaNodeIds.ConditionTypeDisable, InputArguments = ReadOnlyMemory<UaVariant>.Empty
+                    ObjectId = condition.NodeId,
+                    MethodId = UaNodeIds.ConditionTypeDisable,
+                    InputArguments = ReadOnlyMemory<UaVariant>.Empty
                 });
                 else currentServer!.Conditions.Remove(condition!.NodeId);
             }
             return new[] { role };
-        } } };
+        }
+            }
+        };
         currentServer = server;
         server.AddressSpace.AddNode(new UaNode(sourceId, NodeClass.Object, new UaQualifiedName(1, "RefreshSource"), new UaLocalizedText("RefreshSource"),
-            eventNotifier: EventNotifierType.SubscribeToEvents, options: new UaNodeOptions { RolePermissions = new[]
-            { new RolePermissionType { RoleId = role, Permissions = PermissionType.Browse | PermissionType.ReceiveEvents } } }));
+            eventNotifier: EventNotifierType.SubscribeToEvents, options: new UaNodeOptions
+            {
+                RolePermissions = new[]
+            { new RolePermissionType { RoleId = role, Permissions = PermissionType.Browse | PermissionType.ReceiveEvents } }
+            }));
         condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("refresh-window-alarm", 1), Name = "refresh-window-alarm", SourceNode = sourceId });
         var old = condition.SetActive(true, severity: 600);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
@@ -180,15 +214,23 @@ public sealed class ConditionTransportTests
         request.ItemToMonitor.NodeId = sourceId;
         request.RequestedParameters.QueueSize = 8;
         request.RequestedParameters.Filter = UaMessageEncoding.EncodeExtension(UaConditionCache.CreateFilter());
-        Assert.That((await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription,
-            TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = new[] { request } }, timeout.Token)).Results!.Single().StatusCode,
+        Assert.That((await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            ItemsToCreate = new[] { request }
+        }, timeout.Token)).Results!.Single().StatusCode,
             Is.EqualTo(UaStatusCodes.Good));
         targetThread = Environment.CurrentManagedThreadId;
         try
         {
-            var refresh = server.RefreshConditions(new UaMethodContext { ObjectId = UaNodeIds.ConditionType, MethodId = UaNodeIds.ConditionTypeConditionRefresh,
+            var refresh = server.RefreshConditions(new UaMethodContext
+            {
+                ObjectId = UaNodeIds.ConditionType,
+                MethodId = UaNodeIds.ConditionTypeConditionRefresh,
                 InputArguments = new[] { UaVariant.FromUInt32(subscription) },
-                User = new UaAuthenticatedUser(UserTokenType.Anonymous, "anonymous", "urn:refresh-client", client.AuthenticationToken) }, timeout.Token);
+                User = new UaAuthenticatedUser(UserTokenType.Anonymous, "anonymous", "urn:refresh-client", client.AuthenticationToken)
+            }, timeout.Token);
             Assert.That(refresh.IsCompletedSuccessfully, Is.True);
             Assert.That(refresh.Result.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         }
@@ -222,16 +264,23 @@ public sealed class ConditionTransportTests
         await using var server = new UaServer(timeProvider: clock);
         var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("remaining-time-alarm", 1), Name = "remaining-time-alarm" });
         condition.SetActive(true);
-        var remainingId = server.AddressSpace.Browse(new BrowseDescription { NodeId = condition.ShelvingStateId,
-            BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All }).Single(value => value.BrowseName.Name == "UnshelveTime").NodeId.NodeId;
+        var remainingId = server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = condition.ShelvingStateId,
+            BrowseDirection = BrowseDirection.Forward,
+            ResultMask = UaBrowseResultMasks.All
+        }).Single(value => value.BrowseName.Name == "UnshelveTime").NodeId.NodeId;
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
         await new UaConditionClient(client).TimedShelveAsync(condition.ShelvingStateId, 5000, timeout.Token);
-        var request = new ReadRequest { TimestampsToReturn = TimestampsToReturn.Both,
-            NodesToRead = new[] { new ReadValueId { NodeId = remainingId, AttributeId = UaAttributeIds.Value } } };
+        var request = new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = new[] { new ReadValueId { NodeId = remainingId, AttributeId = UaAttributeIds.Value } }
+        };
         var initial = (await client.ReadAsync(request, timeout.Token)).Results!.Single();
         Assert.That(initial.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(initial.Value!.Value.GetDouble(), Is.EqualTo(5000));
@@ -263,8 +312,12 @@ public sealed class ConditionTransportTests
         await client.OpenSessionAsync(timeout.Token);
         var methods = new UaConditionClient(client);
         var subscription = await Subscribe(client, timeout.Token);
-        var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription,
-            TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = new[] { Item(17) } }, timeout.Token);
+        var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            ItemsToCreate = new[] { Item(17) }
+        }, timeout.Token);
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var itemId = created.Results![0].MonitoredItemId;
         await using var other = new UaClient();
@@ -306,9 +359,16 @@ public sealed class ConditionTransportTests
         var role = new UaNodeId("condition-operator", 1);
         var roles = new[] { role };
         await using var server = new UaServer { Authorization = new UaAuthorizationOptions { ResolveRoles = _ => Volatile.Read(ref roles) } };
-        var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("protected-alarm", 1), Name = "protected-alarm",
-            NodeOptions = new UaNodeOptions { RolePermissions = new[] { new RolePermissionType { RoleId = role,
-                Permissions = PermissionType.Browse | PermissionType.Read | PermissionType.Call | PermissionType.ReceiveEvents } } } });
+        var condition = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("protected-alarm", 1),
+            Name = "protected-alarm",
+            NodeOptions = new UaNodeOptions
+            {
+                RolePermissions = new[] { new RolePermissionType { RoleId = role,
+                Permissions = PermissionType.Browse | PermissionType.Read | PermissionType.Call | PermissionType.ReceiveEvents } }
+            }
+        });
         var active = condition.SetActive(true);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
@@ -346,8 +406,12 @@ public sealed class ConditionTransportTests
         var item = Item(27);
         item.RequestedParameters.Filter = UaMessageEncoding.EncodeExtension(filter);
         item.RequestedParameters.QueueSize = 8;
-        var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription,
-            TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = new[] { item } }, timeout.Token);
+        var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            ItemsToCreate = new[] { item }
+        }, timeout.Token);
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         await new UaConditionClient(client).TimedShelveAsync(condition.ShelvingStateId, 500, timeout.Token);
         GC.Collect();
@@ -374,24 +438,41 @@ public sealed class ConditionTransportTests
 
     /// <summary>标准公开CreateSubscription响应提供后续刷新使用的真实订阅身份。</summary>
     private static async Task<uint> Subscribe(UaClient client, CancellationToken cancellationToken)
-        => (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 20,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 10, PublishingEnabled = true }, cancellationToken)).SubscriptionId;
+        => (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 10,
+            PublishingEnabled = true
+        }, cancellationToken)).SubscriptionId;
     /// <summary>事件项保留条件与刷新控制事件，排除其它会话产生的模型事件；容量一仍须接收完整刷新。</summary>
     private static MonitoredItemCreateRequest Item(uint handle) => new()
     {
-        ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier }, MonitoringMode = MonitoringMode.Reporting,
-        RequestedParameters = new MonitoringParameters { ClientHandle = handle, QueueSize = 1, DiscardOldest = true,
-            Filter = UaMessageEncoding.EncodeExtension(new EventFilter { WhereClause = UaConditionCache.CreateFilter().WhereClause, SelectClauses = new[]
+        ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
+        MonitoringMode = MonitoringMode.Reporting,
+        RequestedParameters = new MonitoringParameters
+        {
+            ClientHandle = handle,
+            QueueSize = 1,
+            DiscardOldest = true,
+            Filter = UaMessageEncoding.EncodeExtension(new EventFilter
+            {
+                WhereClause = UaConditionCache.CreateFilter().WhereClause,
+                SelectClauses = new[]
             {
                 Field(UaNodeIds.BaseEventType, "EventType"), Field(UaNodeIds.BaseEventType, "EventId"),
                 new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.ConditionType, AttributeId = UaAttributeIds.NodeId, BrowsePath = Array.Empty<UaQualifiedName>() },
                 Field(UaNodeIds.ConditionType, "BranchId"), Field(UaNodeIds.ConditionType, "Retain"), Field(UaNodeIds.AcknowledgeableConditionType, "AckedState", "Id")
-            } }) }
+            }
+            })
+        }
     };
     /// <summary>每个嵌套字段使用完整标准限定路径，不根据显示文本猜测布尔状态。</summary>
     private static SimpleAttributeOperand Field(UaNodeId type, params string[] path) => new()
     {
-        TypeDefinitionId = type, AttributeId = UaAttributeIds.Value, BrowsePath = path.Select(name => new UaQualifiedName(0, name)).ToArray()
+        TypeDefinitionId = type,
+        AttributeId = UaAttributeIds.Value,
+        BrowsePath = path.Select(name => new UaQualifiedName(0, name)).ToArray()
     };
     /// <summary>只有解码成功的事件通知参与断言，空保活不作为收到条件事件的证据。</summary>
     private static EventFieldList[] Events(PublishResponse response)

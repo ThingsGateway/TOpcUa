@@ -24,32 +24,52 @@ internal static class SampleStateMachines
     {
         await using var server = new UaServer("urn:example:state-machines");
         Install(server);
-        var machine = server.StateMachines.Create(new UaStateMachineOptions { NodeId = new("Motor", 1), Name = "Motor",
-            TypeDefinition = TypeId, EventType = EventId });
+        var machine = server.StateMachines.Create(new UaStateMachineOptions
+        {
+            NodeId = new("Motor", 1),
+            Name = "Motor",
+            TypeDefinition = TypeId,
+            EventType = EventId
+        });
         machine.Activate();
         await server.StartAsync(endpoint, cancellationToken);
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, cancellationToken);
         await client.OpenSessionAsync(cancellationToken);
         var inputId = await ResolveAsync(client, machine.NodeId, new[] { new UaQualifiedName(1, "Interlock") }, cancellationToken);
-        var before = await client.CallAsync(new CallRequest { MethodsToCall = new[] {
-            new CallMethodRequest { ObjectId = machine.NodeId, MethodId = MethodId } } }, cancellationToken);
+        var before = await client.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] {
+            new CallMethodRequest { ObjectId = machine.NodeId, MethodId = MethodId } }
+        }, cancellationToken);
         if (before.Results!.Single().StatusCode != UaStatusCodes.BadInvalidState)
             throw new InvalidOperationException("A false interlock permitted the motor transition.");
-        var write = await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue { NodeId = inputId,
-            AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromBoolean(true)) } } }, cancellationToken);
+        var write = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = inputId,
+            AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromBoolean(true)) } }
+        }, cancellationToken);
         if (write.Results!.Single() != UaStatusCodes.Good) throw new InvalidOperationException("The instance interlock write failed.");
-        var call = await client.CallAsync(new CallRequest { MethodsToCall = new[] {
-            new CallMethodRequest { ObjectId = machine.NodeId, MethodId = MethodId } } }, cancellationToken);
+        var call = await client.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] {
+            new CallMethodRequest { ObjectId = machine.NodeId, MethodId = MethodId } }
+        }, cancellationToken);
         if (call.Results!.Single().StatusCode != UaStatusCodes.Good) throw new InvalidOperationException("The valid motor transition failed.");
         var currentId = await ResolveAsync(client, machine.NodeId, new[] { new UaQualifiedName(0, "CurrentState"), new UaQualifiedName(0, "Id") }, cancellationToken);
-        var read = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId { NodeId = currentId,
-            AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId { NodeId = currentId,
+            AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         if (read.Results!.Single() is not { StatusCode: UaStatusCodes.Good, Value: { Value: UaNodeId state } } || state != RunningId)
             throw new InvalidOperationException("The standard CurrentState identity did not round trip.");
         machine.Deactivate();
-        var inactive = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId { NodeId = currentId,
-            AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var inactive = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId { NodeId = currentId,
+            AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         if (inactive.Results!.Single().StatusCode != UaStatusCodes.BadStateNotActive)
             throw new InvalidOperationException("The inactive state did not expose BadStateNotActive.");
         Console.WriteLine("PASS: finite state machine, instance expression guard, type method, TCP canonical identity and inactive quality.");
@@ -80,10 +100,13 @@ internal static class SampleStateMachines
         Number(nodes, references, StoppedId, "StateNumber", StoppedNumber);
         Number(nodes, references, RunningId, "StateNumber", RunningNumber);
         Number(nodes, references, StartId, "TransitionNumber", StartNumber);
-        var expression = new ContentFilter { Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.Equals,
+        var expression = new ContentFilter
+        {
+            Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.Equals,
             FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new SimpleAttributeOperand { TypeDefinitionId = TypeId,
                 AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(1, "Interlock") } }),
-                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(true) }) } } } };
+                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(true) }) } } }
+        };
         var expressionId = new UaNodeId("MotorState/Guard/Expression", 1);
         nodes.Add(new(expressionId, NodeClass.Variable, new(0, "Expression"), new("Expression"), UaNodeIds.ContentFilter,
             new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(expression))), typeDefinition: UaNodeIds.PropertyType));
@@ -103,9 +126,12 @@ internal static class SampleStateMachines
     /// <summary>客户端使用标准Translate按完整限定路径定位，不依赖实例字段的内部字符串身份。</summary>
     private static async Task<UaNodeId> ResolveAsync(UaClient client, UaNodeId root, UaQualifiedName[] path, CancellationToken cancellationToken)
     {
-        var response = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest { BrowsePaths = new[] {
+        var response = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest
+        {
+            BrowsePaths = new[] {
             new BrowsePath { StartingNode = root, RelativePath = new RelativePath { Elements = path.Select(name => new RelativePathElement
-                { ReferenceTypeId = UaNodeIds.HierarchicalReferences, IncludeSubtypes = true, TargetName = name }).ToArray() } } } }, cancellationToken);
+                { ReferenceTypeId = UaNodeIds.HierarchicalReferences, IncludeSubtypes = true, TargetName = name }).ToArray() } } }
+        }, cancellationToken);
         var result = response.Results!.Single();
         if (result.StatusCode != UaStatusCodes.Good || result.Targets is not { Length: 1 })
             throw new InvalidOperationException("The state machine instance path is missing or ambiguous.");

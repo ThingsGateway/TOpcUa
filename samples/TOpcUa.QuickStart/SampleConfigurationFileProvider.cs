@@ -173,11 +173,17 @@ internal sealed class SampleConfigurationFileProvider : IUaRecoverableConfigurat
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
     /// <summary>示例标准正文只改变应用名称，其它配置目标不被顺带替换。</summary>
-    internal static byte[] Encode(uint version, string name) => Wrap(new ApplicationConfigurationDataType { ConfigurationVersion = version,
-        ApplicationIdentity = new() { ApplicationUri = SampleSecurity.ServerApplicationUri, ApplicationNames = new[] { new UaLocalizedText(name) } } });
+    internal static byte[] Encode(uint version, string name) => Wrap(new ApplicationConfigurationDataType
+    {
+        ConfigurationVersion = version,
+        ApplicationIdentity = new() { ApplicationUri = SampleSecurity.ServerApplicationUri, ApplicationNames = new[] { new UaLocalizedText(name) } }
+    });
     /// <summary>文件外壳与结构体均由静态Binary codec编码。</summary>
-    private static byte[] Wrap(ApplicationConfigurationDataType value) => UaMessageEncoding.EncodeExtension(new UABinaryFileDataType { Namespaces = new[] { UaBinarySchema.UaNamespaceUri },
-        Body = new(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(value)) }, Limits()).Body!;
+    private static byte[] Wrap(ApplicationConfigurationDataType value) => UaMessageEncoding.EncodeExtension(new UABinaryFileDataType
+    {
+        Namespaces = new[] { UaBinarySchema.UaNamespaceUri },
+        Body = new(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(value))
+    }, Limits()).Body!;
     /// <summary>文件和Body必须完整通过有界源生成解码，不接受任意JSON或不匹配的结构正文。</summary>
     internal static ApplicationConfigurationDataType Decode(ReadOnlyMemory<byte> bytes)
     {

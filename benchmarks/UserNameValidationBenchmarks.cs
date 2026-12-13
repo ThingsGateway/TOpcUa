@@ -106,8 +106,13 @@ public class UserNameValidationBenchmarks
         await encoder.EncryptAsync(_officialCertificate, _nonce, PolicyUri, _context);
         var input = (OfficialUserToken)encoder.Token;
         _official = new Opc.Ua.UserNameIdentityTokenHandler(input);
-        _candidate = new Protocol.UserNameIdentityToken { PolicyId = input.PolicyId, UserName = input.UserName,
-            Password = input.Password.ToArray(), EncryptionAlgorithm = input.EncryptionAlgorithm };
+        _candidate = new Protocol.UserNameIdentityToken
+        {
+            PolicyId = input.PolicyId,
+            UserName = input.UserName,
+            Password = input.Password.ToArray(),
+            EncryptionAlgorithm = input.EncryptionAlgorithm
+        };
         if (encoder.DecryptedPassword != null)
             CryptographicOperations.ZeroMemory(encoder.DecryptedPassword);
         _validator = ValidateCredentials;

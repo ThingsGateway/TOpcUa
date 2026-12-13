@@ -31,14 +31,20 @@ public sealed class StateMachineMemberProtocolTests
         var owner = await Resolve(client, machine.NodeId, timeout.Token, StateMachineMemberTestModel.First);
         var firstValue = await Resolve(client, machine.NodeId, timeout.Token, StateMachineMemberTestModel.First, StateMachineMemberTestModel.Values);
         var secondValue = await Resolve(client, machine.NodeId, timeout.Token, StateMachineMemberTestModel.Second, StateMachineMemberTestModel.Values);
-        var called = await client.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest { ObjectId = owner,
-            MethodId = StateMachineMemberTestModel.Id("Inspect"), InputArguments = new[] { UaVariant.FromUInt32(37) } } } }, timeout.Token);
+        var called = await client.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = owner,
+            MethodId = StateMachineMemberTestModel.Id("Inspect"), InputArguments = new[] { UaVariant.FromUInt32(37) } } }
+        }, timeout.Token);
         Assert.That(called.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(called.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(called.Results!.Single().InputArgumentResults, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(called.Results!.Single().OutputArguments!.Single().GetUInt32(), Is.EqualTo(37));
-        var write = await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue { NodeId = firstValue,
-            AttributeId = UaAttributeIds.Value, Value = new UaDataValue(new UaVariant(UaBuiltInType.UInt32, new uint[] { 31, 41 }, true)) } } }, timeout.Token);
+        var write = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = firstValue,
+            AttributeId = UaAttributeIds.Value, Value = new UaDataValue(new UaVariant(UaBuiltInType.UInt32, new uint[] { 31, 41 }, true)) } }
+        }, timeout.Token);
         Assert.That(write.Results!.Single(), Is.EqualTo(UaStatusCodes.Good));
         var read = await Read(client, timeout.Token, firstValue, secondValue);
         Assert.That(read.Results!.Select(value => value.StatusCode), Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good }));
@@ -53,9 +59,12 @@ public sealed class StateMachineMemberProtocolTests
     /// <summary>客户端只按标准限定路径发现，必须返回一个完整本地目标。</summary>
     private static async Task<UaNodeId> Resolve(UaClient client, UaNodeId root, CancellationToken cancellationToken, params UaQualifiedName[] path)
     {
-        var response = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest { BrowsePaths = new[] {
+        var response = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest
+        {
+            BrowsePaths = new[] {
             new BrowsePath { StartingNode = root, RelativePath = new() { Elements = path.Select(name => new RelativePathElement {
-                TargetName = name, ReferenceTypeId = UaNodeIds.Aggregates, IncludeSubtypes = true }).ToArray() } } } }, cancellationToken);
+                TargetName = name, ReferenceTypeId = UaNodeIds.Aggregates, IncludeSubtypes = true }).ToArray() } } }
+        }, cancellationToken);
         Assert.That(response.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         var result = response.Results!.Single(); Assert.That(result.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(result.Targets, Has.Length.EqualTo(1));

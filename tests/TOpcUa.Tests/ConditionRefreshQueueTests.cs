@@ -171,8 +171,12 @@ public sealed class ConditionRefreshQueueTests
         state.Enqueue(Event("overflow"));
         var cursor = state.PreparePublication();
         var selected = new List<EventFieldList> { state.Preview(cursor, ClientHandle, new()) };
-        state.Configure(new MonitoringParameters { QueueSize = SmallCapacity, DiscardOldest = !discardOldest,
-            Filter = UaMessageEncoding.EncodeExtension(CreateFilter()) },
+        state.Configure(new MonitoringParameters
+        {
+            QueueSize = SmallCapacity,
+            DiscardOldest = !discardOldest,
+            Filter = UaMessageEncoding.EncodeExtension(CreateFilter())
+        },
             new UaSubscriptionOptions { UseEventQueueForConditionRefresh = true });
         while (cursor.HasNotifications) selected.Add(state.Preview(cursor, ClientHandle, new()));
         state.CommitPublication(selected.Count);
@@ -229,8 +233,12 @@ public sealed class ConditionRefreshQueueTests
     private UaEventMonitoredItemState State(uint capacity, bool discardOldest, bool shared, bool exclude = false)
     {
         var state = new UaEventMonitoredItemState(_server.AddressSpace, UaNodeIds.Server, _clock);
-        state.Configure(new MonitoringParameters { QueueSize = capacity, DiscardOldest = discardOldest,
-            Filter = UaMessageEncoding.EncodeExtension(CreateFilter(exclude)) },
+        state.Configure(new MonitoringParameters
+        {
+            QueueSize = capacity,
+            DiscardOldest = discardOldest,
+            Filter = UaMessageEncoding.EncodeExtension(CreateFilter(exclude))
+        },
             new UaSubscriptionOptions { UseEventQueueForConditionRefresh = shared });
         return state;
     }
@@ -239,20 +247,24 @@ public sealed class ConditionRefreshQueueTests
     internal static EventFilter CreateFilter(bool exclude = false) => new()
     {
         SelectClauses = new[] { Field("EventType"), Field("EventId"), Field("SourceNode"), Field("SourceName") },
-        WhereClause = exclude ? new ContentFilter { Elements = new[] { new ContentFilterElement
+        WhereClause = exclude ? new ContentFilter
+        {
+            Elements = new[] { new ContentFilterElement
         {
             FilterOperator = FilterOperator.GreaterThan, FilterOperands = new[]
             {
                 UaMessageEncoding.EncodeExtension(Field("Severity")),
                 UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(UaEvent.MaximumSeverity) })
             }
-        } } } : null!
+        } }
+        } : null!
     };
 
     /// <summary>标准协议字段名保持规范定义，与C#成员名称无绑定。</summary>
     private static SimpleAttributeOperand Field(string name) => new()
     {
-        TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value,
+        TypeDefinitionId = UaNodeIds.BaseEventType,
+        AttributeId = UaAttributeIds.Value,
         BrowsePath = new[] { new UaQualifiedName(0, name) }
     };
 

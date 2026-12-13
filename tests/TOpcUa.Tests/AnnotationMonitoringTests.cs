@@ -278,7 +278,9 @@ public sealed class AnnotationMonitoringTests
         var id = await CreateItem(UaNodeIds.AggregateFunctionAnnotationCount, AnnotationHandle);
         var modified = await _manager.ModifyItemsAsync(new ModifyMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = _subscription, TimestampsToReturn = TimestampsToReturn.Both,
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToModify = new[] { new MonitoredItemModifyRequest { MonitoredItemId = id,
                 RequestedParameters = Parameters(UaNodeIds.AggregateFunctionCount, DataHandle) } }
         }, _timeout.Token);
@@ -395,7 +397,9 @@ public sealed class AnnotationMonitoringTests
     {
         var result = await _manager.CreateItemsAsync(new CreateMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = _subscription, TimestampsToReturn = TimestampsToReturn.Both,
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = SignalId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
@@ -411,16 +415,30 @@ public sealed class AnnotationMonitoringTests
     /// </summary>
     private MonitoringParameters Parameters(UaNodeId function, uint handle) => new()
     {
-        ClientHandle = handle, SamplingInterval = 1000, QueueSize = 4, DiscardOldest = true,
-        Filter = UaMessageEncoding.EncodeExtension(new AggregateFilter { AggregateType = function, StartTime = _origin,
-            ProcessingInterval = 2000, AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true } })
+        ClientHandle = handle,
+        SamplingInterval = 1000,
+        QueueSize = 4,
+        DiscardOldest = true,
+        Filter = UaMessageEncoding.EncodeExtension(new AggregateFilter
+        {
+            AggregateType = function,
+            StartTime = _origin,
+            ProcessingInterval = 2000,
+            AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
+        })
     };
 
     /// <summary>
     /// 新订阅只拥有本测试的源，长保活避免人为等待中的会话退场。
     /// </summary>
-    private void Subscribe() => _subscription = _manager.Create(new CreateSubscriptionRequest { RequestHeader = Header(),
-        RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 1000, RequestedLifetimeCount = 10000, PublishingEnabled = true }).SubscriptionId;
+    private void Subscribe() => _subscription = _manager.Create(new CreateSubscriptionRequest
+    {
+        RequestHeader = Header(),
+        RequestedPublishingInterval = 20,
+        RequestedMaxKeepAliveCount = 1000,
+        RequestedLifetimeCount = 10000,
+        PublishingEnabled = true
+    }).SubscriptionId;
 
     /// <summary>
     /// 注释初值使用单值页，明确覆盖同来源组合键跨页。
@@ -444,8 +462,12 @@ public sealed class AnnotationMonitoringTests
     /// </summary>
     private async Task Archive(params int[] seconds)
     {
-        var result = await _store.UpdateAsync(new UpdateDataDetails { NodeId = SignalId, PerformInsertReplace = PerformUpdateType.Insert,
-            UpdateValues = seconds.Select(Value).ToArray() }, Context(), _timeout.Token);
+        var result = await _store.UpdateAsync(new UpdateDataDetails
+        {
+            NodeId = SignalId,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            UpdateValues = seconds.Select(Value).ToArray()
+        }, Context(), _timeout.Token);
         Assert.That(result.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
     }
 

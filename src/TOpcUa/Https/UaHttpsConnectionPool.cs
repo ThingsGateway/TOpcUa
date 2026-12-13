@@ -133,8 +133,12 @@ public class UaHttpsConnectionPool : IDisposable
             }
             token.ThrowIfCancellationRequested();
             if (!connection.Online) await connection.ConnectAsync(token).ConfigureAwait(false);
-            var request = new HttpRequest { Method = HttpMethod.Post, URL = target.PathAndQuery,
-                Content = new UaTouchSocketRequestContent(body, contentType, connection) };
+            var request = new HttpRequest
+            {
+                Method = HttpMethod.Post,
+                URL = target.PathAndQuery,
+                Content = new UaTouchSocketRequestContent(body, contentType, connection)
+            };
             request.Headers.Add(HttpHeaders.Accept, contentType);
             if (_requestHeaders != null)
                 foreach (var header in _requestHeaders) request.Headers.Add(header.Key, header.Value);

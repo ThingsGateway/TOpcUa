@@ -37,26 +37,38 @@ internal static class SampleAggregateInitialHistory
     internal static async Task VerifyAsync(UaClient client, CancellationToken cancellationToken)
     {
         var start = DateTime.UtcNow.AddSeconds(-4);
-        var inserted = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(new UpdateDataDetails
+        var inserted = await client.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(new UpdateDataDetails
         {
             NodeId = SignalId, PerformInsertReplace = PerformUpdateType.Insert,
             UpdateValues = Enumerable.Range(0, 5).Select(second => new UaDataValue(UaVariant.FromInt32(second * 10), SourceTimestamp: start.AddSeconds(second))).ToArray()
-        }) } }, cancellationToken);
+        }) }
+        }, cancellationToken);
         if (inserted.Results is not { Length: 1 } changes || changes[0].StatusCode != UaStatusCodes.Good
             || changes[0].OperationResults is not { Length: 5 } statuses || statuses.Any(status => status != UaStatusCodes.Good))
             throw new InvalidOperationException("Aggregate initial history source insertion failed.");
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 100,
-            RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 1000, PublishingEnabled = true }, cancellationToken);
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 100,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 1000,
+            PublishingEnabled = true
+        }, cancellationToken);
         try
         {
-            var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
-                TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] { new MonitoredItemCreateRequest
+            var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+            {
+                SubscriptionId = subscription.SubscriptionId,
+                TimestampsToReturn = TimestampsToReturn.Both,
+                ItemsToCreate = new[] { new MonitoredItemCreateRequest
                 {
                     ItemToMonitor = new ReadValueId { NodeId = SignalId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
                     RequestedParameters = new MonitoringParameters { ClientHandle = ClientHandle, SamplingInterval = 500, QueueSize = 4, DiscardOldest = true,
                         Filter = UaMessageEncoding.EncodeExtension(new AggregateFilter { StartTime = start, AggregateType = UaNodeIds.AggregateFunctionAverage,
                             ProcessingInterval = 2000, AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true } }) }
-                } } }, cancellationToken);
+                } }
+            }, cancellationToken);
             if (created.Results is not { Length: 1 } items || items[0].StatusCode != UaStatusCodes.Good
                 || UaMessageEncoding.DecodeExtension(items[0].FilterResult) is not AggregateFilterResult revised
                 || revised.RevisedStartTime != start || revised.RevisedProcessingInterval != 2000)

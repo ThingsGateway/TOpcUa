@@ -50,13 +50,16 @@ public static class UaEndpointSelector
             {
                 await using var client = new UaClient
                 {
-                    Security = selectedOptions.DiscoverySecurity, OperationTimeout = selectedOptions.OperationTimeout,
-                    ApplicationUri = selectedOptions.ApplicationUri, TimeProvider = selectedOptions.TimeProvider
+                    Security = selectedOptions.DiscoverySecurity,
+                    OperationTimeout = selectedOptions.OperationTimeout,
+                    ApplicationUri = selectedOptions.ApplicationUri,
+                    TimeProvider = selectedOptions.TimeProvider
                 };
                 await client.ConnectAsync(address.AbsoluteUri, deadline.Token).ConfigureAwait(false);
                 var response = await client.GetEndpointsAsync(new GetEndpointsRequest
                 {
-                    EndpointUrl = address.AbsoluteUri, LocaleIds = selectedOptions.LocaleIds,
+                    EndpointUrl = address.AbsoluteUri,
+                    LocaleIds = selectedOptions.LocaleIds,
                     ProfileUris = new[] { TcpBinaryTransportProfile }
                 }, deadline.Token).ConfigureAwait(false);
                 if ((response.ResponseHeader.ServiceResult & UaStatusCodeMasks.Severity) != UaStatusCodes.Good)
@@ -135,8 +138,11 @@ public static class UaEndpointSelector
             var policy = policies[index];
             copied[index] = new UserTokenPolicy
             {
-                PolicyId = policy.PolicyId, TokenType = policy.TokenType, IssuedTokenType = policy.IssuedTokenType,
-                IssuerEndpointUrl = policy.IssuerEndpointUrl, SecurityPolicyUri = policy.SecurityPolicyUri
+                PolicyId = policy.PolicyId,
+                TokenType = policy.TokenType,
+                IssuedTokenType = policy.IssuedTokenType,
+                IssuerEndpointUrl = policy.IssuerEndpointUrl,
+                SecurityPolicyUri = policy.SecurityPolicyUri
             };
         }
         return new UaEndpointSelection(discoveryUrl, connect!, new EndpointDescription
@@ -144,13 +150,20 @@ public static class UaEndpointSelector
             EndpointUrl = selected.EndpointUrl,
             Server = new ApplicationDescription
             {
-                ApplicationUri = original.ApplicationUri, ProductUri = original.ProductUri, ApplicationName = original.ApplicationName,
-                ApplicationType = original.ApplicationType, GatewayServerUri = original.GatewayServerUri,
-                DiscoveryProfileUri = original.DiscoveryProfileUri, DiscoveryUrls = original.DiscoveryUrls == null ? null : (string[])original.DiscoveryUrls.Clone()
+                ApplicationUri = original.ApplicationUri,
+                ProductUri = original.ProductUri,
+                ApplicationName = original.ApplicationName,
+                ApplicationType = original.ApplicationType,
+                GatewayServerUri = original.GatewayServerUri,
+                DiscoveryProfileUri = original.DiscoveryProfileUri,
+                DiscoveryUrls = original.DiscoveryUrls == null ? null : (string[])original.DiscoveryUrls.Clone()
             },
             ServerCertificate = selected.ServerCertificate?.AsSpan().ToArray(),
-            SecurityMode = selected.SecurityMode, SecurityPolicyUri = selected.SecurityPolicyUri,
-            UserIdentityTokens = copied, TransportProfileUri = selected.TransportProfileUri, SecurityLevel = selected.SecurityLevel
+            SecurityMode = selected.SecurityMode,
+            SecurityPolicyUri = selected.SecurityPolicyUri,
+            UserIdentityTokens = copied,
+            TransportProfileUri = selected.TransportProfileUri,
+            SecurityLevel = selected.SecurityLevel
         }, copied[selectedToken]);
     }
 
@@ -197,16 +210,23 @@ public static class UaEndpointSelector
         {
             SecurityPolicies = (string[])options.SecurityPolicies.Clone(),
             SecurityModes = (MessageSecurityMode[])options.SecurityModes.Clone(),
-            UserTokenType = options.UserTokenType, AllowUnsecuredUserName = options.AllowUnsecuredUserName,
+            UserTokenType = options.UserTokenType,
+            AllowUnsecuredUserName = options.AllowUnsecuredUserName,
             AllowEncryptedUserName = options.AllowEncryptedUserName,
-            ServerApplicationUri = options.ServerApplicationUri, UseDiscoveryHost = options.UseDiscoveryHost,
-            LocaleIds = (string[])options.LocaleIds.Clone(), OperationTimeout = options.OperationTimeout,
-            ApplicationUri = options.ApplicationUri, TimeProvider = options.TimeProvider,
+            ServerApplicationUri = options.ServerApplicationUri,
+            UseDiscoveryHost = options.UseDiscoveryHost,
+            LocaleIds = (string[])options.LocaleIds.Clone(),
+            OperationTimeout = options.OperationTimeout,
+            ApplicationUri = options.ApplicationUri,
+            TimeProvider = options.TimeProvider,
             DiscoverySecurity = security == null ? null : new UaClientSecurityOptions
             {
-                SecurityPolicyUri = security.SecurityPolicyUri, SecurityMode = security.SecurityMode,
-                ApplicationCertificate = security.ApplicationCertificate, ApplicationCertificateChain = security.ApplicationCertificateChain.ToArray(),
-                ServerCertificate = security.ServerCertificate.ToArray(), ServerApplicationUri = security.ServerApplicationUri,
+                SecurityPolicyUri = security.SecurityPolicyUri,
+                SecurityMode = security.SecurityMode,
+                ApplicationCertificate = security.ApplicationCertificate,
+                ApplicationCertificateChain = security.ApplicationCertificateChain.ToArray(),
+                ServerCertificate = security.ServerCertificate.ToArray(),
+                ServerApplicationUri = security.ServerApplicationUri,
                 CertificateValidator = security.CertificateValidator
             }
         };

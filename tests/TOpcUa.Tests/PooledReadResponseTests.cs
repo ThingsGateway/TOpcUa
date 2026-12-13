@@ -62,7 +62,9 @@ public sealed class PooledReadResponseTests
         var diagnostics = new[] { new UaDiagnosticInfo { AdditionalInfo = "保持完整诊断" } };
         var expected = UaMessageEncoding.EncodeMessage(new ReadResponse
         {
-            ResponseHeader = header, Results = values, DiagnosticInfos = diagnostics
+            ResponseHeader = header,
+            Results = values,
+            DiagnosticInfos = diagnostics
         });
         byte[] encoded;
         using (var response = new UaPooledReadResponse(count) { ResponseHeader = header, DiagnosticInfos = diagnostics })

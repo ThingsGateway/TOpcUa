@@ -40,8 +40,11 @@ internal static class SampleWebSocketReverse
             var accepting = first.ConnectReverseAsync(listener, serverUrl, server.ApplicationUri, token).AsTask();
             await using var outgoing = await server.ConnectReverseWebSocketAsync(listenerUrl, new() { TrustedRoot = root }, cancellationToken: token);
             await accepting; await first.OpenSessionAsync(token);
-            var written = await first.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = ValueId,
-                AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(43)) } } }, token);
+            var written = await first.WriteAsync(new()
+            {
+                NodesToWrite = new[] { new WriteValue { NodeId = ValueId,
+                AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(43)) } }
+            }, token);
             if (written.Results is not { Length: 1 } || written.Results[0] != UaStatusCodes.Good)
                 throw new InvalidOperationException("The reverse WSS write failed.");
             using var recovery = first.CaptureSessionRecovery(); var original = first.AuthenticationToken;

@@ -84,8 +84,11 @@ internal sealed class UaStateMachineHierarchy
             var childOptions = options with
             {
                 NodeId = new UaNodeId("StateMachine/" + machine.NodeId + "/Submachines/" + declaration.Node.NodeId, options.NodeId.NamespaceIndex),
-                Name = declaration.Node.BrowseName.Name!, TypeDefinition = declaration.Node.TypeDefinition, ParentId = machine.NodeId,
-                Behavior = null, InitialState = default
+                Name = declaration.Node.BrowseName.Name!,
+                TypeDefinition = declaration.Node.TypeDefinition,
+                ParentId = machine.NodeId,
+                Behavior = null,
+                InitialState = default
             };
             children[index] = Build(childOptions, declaration.Graph, machine.Node, machine, declaration.OwnerState, declaration.Node.BrowseName, buildingTypes);
         }
@@ -93,9 +96,16 @@ internal sealed class UaStateMachineHierarchy
         foreach (var component in machine.ComponentMachines)
         {
             var componentGraph = new UaStateMachineGraph(_manager.Server.AddressSpace, component.Node.TypeDefinition, component.Declarations);
-            var componentOptions = options with { NodeId = component.Node.NodeId, Name = component.Node.BrowseName.Name!,
-                TypeDefinition = component.Node.TypeDefinition, ParentId = component.Parent.NodeId, EventType = default,
-                Behavior = null, InitialState = default };
+            var componentOptions = options with
+            {
+                NodeId = component.Node.NodeId,
+                Name = component.Node.BrowseName.Name!,
+                TypeDefinition = component.Node.TypeDefinition,
+                ParentId = component.Parent.NodeId,
+                EventType = default,
+                Behavior = null,
+                InitialState = default
+            };
             Build(componentOptions, componentGraph, component.Parent, null, default, component.Node.BrowseName,
                 buildingTypes, component.Node, component.Declarations);
         }
@@ -187,9 +197,12 @@ internal sealed class UaStateMachineHierarchy
     {
         var elements = new RelativePathElement[path.Length];
         for (var index = 0; index < elements.Length; index++) elements[index] = new RelativePathElement
-            { ReferenceTypeId = UaNodeIds.HasComponent, IncludeSubtypes = true, TargetName = path[index] };
-        var result = _manager.Server.AddressSpace.Translate(new BrowsePath { StartingNode = owner.NodeId,
-            RelativePath = new RelativePath { Elements = elements } });
+        { ReferenceTypeId = UaNodeIds.HasComponent, IncludeSubtypes = true, TargetName = path[index] };
+        var result = _manager.Server.AddressSpace.Translate(new BrowsePath
+        {
+            StartingNode = owner.NodeId,
+            RelativePath = new RelativePath { Elements = elements }
+        });
         if (result.StatusCode == UaStatusCodes.Good && result.Targets is { Length: 1 } targets
             && targets[0].RemainingPathIndex == uint.MaxValue && targets[0].TargetId.ServerIndex == 0 && targets[0].TargetId.NamespaceUri == null)
             foreach (var machine in _machines) if (machine.NodeId == targets[0].TargetId.NodeId) return machine;
@@ -296,9 +309,17 @@ internal sealed class UaStateMachineHierarchy
         }
         foreach (var child in machine.Children) Exit(child, next);
         var state = machine.Graph.States[stateId];
-        var snapshot = next[machine.Index].Snapshot with { Active = true, StateId = state.Canonical.NodeId,
-            StateName = state.Node.BrowseName, StateDisplayName = state.Node.DisplayName, StateNumber = state.Number,
-            StateTime = time, EffectiveDisplayName = state.Node.DisplayName, EffectiveTransitionTime = time };
+        var snapshot = next[machine.Index].Snapshot with
+        {
+            Active = true,
+            StateId = state.Canonical.NodeId,
+            StateName = state.Node.BrowseName,
+            StateDisplayName = state.Node.DisplayName,
+            StateNumber = state.Number,
+            StateTime = time,
+            EffectiveDisplayName = state.Node.DisplayName,
+            EffectiveTransitionTime = time
+        };
         next[machine.Index] = machine.CreateView(snapshot);
         if (state.Choice)
         {
@@ -338,9 +359,15 @@ internal sealed class UaStateMachineHierarchy
         if (steps.Count >= MaximumSteps) throw Invalid("The state machine choice chain is cyclic or too deep.");
         if (!owner.CanUse(transition)) throw Invalid("A transition target or edge is unavailable.");
         steps.Add(new(owner, transition));
-        var snapshot = next[owner.Index].Snapshot with { TransitionId = transition.Canonical.NodeId,
-            TransitionName = transition.Node.BrowseName, TransitionDisplayName = transition.Node.DisplayName,
-            TransitionNumber = transition.Number, TransitionTime = time, EffectiveTransitionTime = time };
+        var snapshot = next[owner.Index].Snapshot with
+        {
+            TransitionId = transition.Canonical.NodeId,
+            TransitionName = transition.Node.BrowseName,
+            TransitionDisplayName = transition.Node.DisplayName,
+            TransitionNumber = transition.Number,
+            TransitionTime = time,
+            EffectiveTransitionTime = time
+        };
         next[owner.Index] = owner.CreateView(snapshot);
         var from = transition.FromEndpoint.Path;
         var to = transition.ToEndpoint.Path;

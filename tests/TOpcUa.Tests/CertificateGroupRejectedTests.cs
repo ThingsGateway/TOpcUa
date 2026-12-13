@@ -46,19 +46,32 @@ public sealed class CertificateGroupRejectedTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30)); using var fixture = new SecurityHandshakeFixture();
         var groupValidator = optionalGroups ? new UaCertificateValidator(fixture.Certificates.Options()) : null;
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock) { Security = fixture.ServerOptions(mode),
-            UserCertificateAuthentication = optionalGroups ? new() { CertificateValidator = groupValidator!, Validator = static _ => true } : null };
-        server.EnableServerConfiguration(new() { EnableUserTokenGroup = optionalGroups,
-            HttpsCertificate = optionalGroups ? new() { Certificate = fixture.ServerCertificate,
-                CertificateChain = CertificateFixture.EncodeChain(fixture.ServerCertificate, fixture.Certificates.Issuer, fixture.Certificates.Root), CertificateValidator = groupValidator! } : null });
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock)
+        {
+            Security = fixture.ServerOptions(mode),
+            UserCertificateAuthentication = optionalGroups ? new() { CertificateValidator = groupValidator!, Validator = static _ => true } : null
+        };
+        server.EnableServerConfiguration(new()
+        {
+            EnableUserTokenGroup = optionalGroups,
+            HttpsCertificate = optionalGroups ? new()
+            {
+                Certificate = fixture.ServerCertificate,
+                CertificateChain = CertificateFixture.EncodeChain(fixture.ServerCertificate, fixture.Certificates.Issuer, fixture.Certificates.Root),
+                CertificateValidator = groupValidator!
+            } : null
+        });
         ConfigureUsers(server);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var admin = ServerConfigurationTests.Client(fixture, mode: mode); await ServerConfigurationTests.Open(admin, endpoint, timeout.Token);
         var remote = new UaServerConfigurationClient(admin);
         foreach (var method in UaServerConfigurationDeclarations.GroupRejected)
         {
-            var paths = await admin.TranslateBrowsePathsToNodeIdsAsync(new() { BrowsePaths = new[] { new BrowsePath { StartingNode = method.Owner,
-                RelativePath = new() { Elements = new[] { new RelativePathElement { ReferenceTypeId = UaNodeIds.HasComponent, TargetName = new(0, "GetRejectedList") } } } } } }, timeout.Token);
+            var paths = await admin.TranslateBrowsePathsToNodeIdsAsync(new()
+            {
+                BrowsePaths = new[] { new BrowsePath { StartingNode = method.Owner,
+                RelativePath = new() { Elements = new[] { new RelativePathElement { ReferenceTypeId = UaNodeIds.HasComponent, TargetName = new(0, "GetRejectedList") } } } } }
+            }, timeout.Token);
             if (!optionalGroups && method.Name is "UserInstance" or "HttpsInstance")
             {
                 Assert.That(paths.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.BadNodeIdUnknown));
@@ -205,26 +218,39 @@ public sealed class CertificateGroupRejectedTests
         await using var server = ServerConfigurationTests.Server(fixture); var configuration = server.EnableServerConfiguration();
         var users = server.EnableUserManagement(UserManagementTests.Options()); users.AddUser("admin", UserManagementTests.InitialPassword);
         await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint()); var proof = UserManagementTests.Proof(users, "admin");
-        var method = operation switch { "group" => UaServerConfigurationIds.InstanceGetRejectedListId,
-            "root" => UaServerConfigurationIds.GetRejectedListInstanceId, _ => UaServerConfigurationIds.GetCertificatesInstanceId };
+        var method = operation switch
+        {
+            "group" => UaServerConfigurationIds.InstanceGetRejectedListId,
+            "root" => UaServerConfigurationIds.GetRejectedListInstanceId,
+            _ => UaServerConfigurationIds.GetCertificatesInstanceId
+        };
         var owner = operation == "group" ? UaServerConfigurationIds.DefaultApplicationGroup : UaServerConfigurationIds.InstanceId;
         var outputId = operation == "group" ? UaServerConfigurationIds.InstanceGetRejectedListOutputId
             : operation == "root" ? UaServerConfigurationIds.GetRejectedListOutputInstanceId : UaServerConfigurationIds.GetCertificatesOutputInstanceId;
         var reference = new UaModelReference(method, UaNodeIds.HasProperty, outputId); var checks = 0; var allowed = true;
         UaAuthorizationContext? context = null;
-        context = new(server.AddressSpace, new UaAuthorizationPolicy(new() { ResolveRoles = _ => {
-            if (Interlocked.Increment(ref checks) == 2)
+        context = new(server.AddressSpace, new UaAuthorizationPolicy(new()
+        {
+            ResolveRoles = _ =>
             {
-                if (fault == "retired") context!.Retire();
-                else if (fault == "cancelled") cancellation.Cancel();
-                else if (fault == "revoked") allowed = false;
-                else server.AddressSpace.ApplyUpdate(new(removedReferences: new[] { reference }));
+                if (Interlocked.Increment(ref checks) == 2)
+                {
+                    if (fault == "retired") context!.Retire();
+                    else if (fault == "cancelled") cancellation.Cancel();
+                    else if (fault == "revoked") allowed = false;
+                    else server.AddressSpace.ApplyUpdate(new(removedReferences: new[] { reference }));
+                }
+                return allowed ? new[] { UaRoleIds.SecurityAdmin } : Array.Empty<UaNodeId>();
             }
-            return allowed ? new[] { UaRoleIds.SecurityAdmin } : Array.Empty<UaNodeId>();
-        } }), new(UserTokenType.UserName, "admin", SecurityHandshakeFixture.ClientUri, new("configuration-read-session", 1)),
+        }), new(UserTokenType.UserName, "admin", SecurityHandshakeFixture.ClientUri, new("configuration-read-session", 1)),
             MessageSecurityMode.SignAndEncrypt, server.TimeProvider, managedUser: proof);
-        var request = new CallMethodRequest { ObjectId = owner, MethodId = method, InputArguments = operation == "certificates"
-            ? new[] { new UaVariant(UaBuiltInType.NodeId, default(UaNodeId)) } : Array.Empty<UaVariant>() };
+        var request = new CallMethodRequest
+        {
+            ObjectId = owner,
+            MethodId = method,
+            InputArguments = operation == "certificates"
+            ? new[] { new UaVariant(UaBuiltInType.NodeId, default(UaNodeId)) } : Array.Empty<UaVariant>()
+        };
         if (fault == "cancelled")
             await Assert.ThrowsAsync<OperationCanceledException>(async () => await server.AddressSpace.CallAuthorizedAsync(request, context, cancellation.Token));
         else
@@ -251,11 +277,15 @@ public sealed class CertificateGroupRejectedTests
         var group = new UaNodeId("custom-certificate-group", 1); var method = new UaNodeId("custom-group-rejected", 1);
         server.AddressSpace.AddNode(new(group, NodeClass.Object, new(1, "CustomCertificateGroup"), default));
         var signature = new UaMethod(Array.Empty<Argument>(), UaServerConfigurationDeclarations.RejectedListMethod.Outputs,
-            (context, token) => {
+            (context, token) =>
+            {
                 token.ThrowIfCancellationRequested();
                 Assert.That(context.ObjectId, Is.EqualTo(group)); Assert.That(context.MethodId, Is.EqualTo(method));
-                return ValueTask.FromResult(new CallMethodResult { OutputArguments = new[] {
-                    new UaVariant(UaBuiltInType.ByteString, new[] { fixture.ClientCertificate.RawData }, true) } });
+                return ValueTask.FromResult(new CallMethodResult
+                {
+                    OutputArguments = new[] {
+                    new UaVariant(UaBuiltInType.ByteString, new[] { fixture.ClientCertificate.RawData }, true) }
+                });
             });
         server.AddressSpace.AddMethod(group, new(method, NodeClass.Method, new(0, "GetRejectedList"), default, method: signature),
             outputArgumentsId: new UaNodeId("custom-group-rejected/OutputArguments", 1));
@@ -276,10 +306,21 @@ public sealed class CertificateGroupRejectedTests
     /// <summary>陌生CA签发的完整客户端链在真实OPN被拒绝，客户端仍严格验证合法服务器而不关闭证书检查。</summary>
     private static async Task Reject(SecurityHandshakeFixture trusted, CertificateFixture rejected, string endpoint, CancellationToken token)
     {
-        await using var client = new UaClient { ApplicationUri = CertificateFixture.ApplicationUri, TimeProvider = trusted.Clock, Security = new() {
-            ApplicationCertificate = rejected.Application, ApplicationCertificateChain = CertificateFixture.EncodeChain(rejected.Application, rejected.Issuer),
-            ServerCertificate = CertificateFixture.EncodeChain(trusted.ServerCertificate, trusted.Certificates.Issuer), ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
-            CertificateValidator = trusted.Validator, SecurityMode = MessageSecurityMode.SignAndEncrypt, SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256 } };
+        await using var client = new UaClient
+        {
+            ApplicationUri = CertificateFixture.ApplicationUri,
+            TimeProvider = trusted.Clock,
+            Security = new()
+            {
+                ApplicationCertificate = rejected.Application,
+                ApplicationCertificateChain = CertificateFixture.EncodeChain(rejected.Application, rejected.Issuer),
+                ServerCertificate = CertificateFixture.EncodeChain(trusted.ServerCertificate, trusted.Certificates.Issuer),
+                ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
+                CertificateValidator = trusted.Validator,
+                SecurityMode = MessageSecurityMode.SignAndEncrypt,
+                SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256
+            }
+        };
         var error = await Assert.ThrowsAsync<UaException>(async () => await client.ConnectAsync(endpoint, token));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecureChannelClosed));
     }

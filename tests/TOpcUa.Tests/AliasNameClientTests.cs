@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -28,10 +27,13 @@ public sealed class AliasNameClientTests
     public async Task RejectionsPreserveTheExactProtocolStatus(string level)
     {
         var status = UaStatusCodes.BadTimeout;
-        var response = new CallResponse { ResponseHeader = new() { ServiceResult = level == "service" ? status : UaStatusCodes.Good },
+        var response = new CallResponse
+        {
+            ResponseHeader = new() { ServiceResult = level == "service" ? status : UaStatusCodes.Good },
             Results = new[] { new CallMethodResult { StatusCode = level == "method" ? status : UaStatusCodes.Good,
                 InputArgumentResults = new[] { level == "argument" ? status : UaStatusCodes.Good, UaStatusCodes.Good },
-                OutputArguments = new[] { new UaVariant(UaBuiltInType.ExtensionObject, Array.Empty<UaExtensionObject>(), true) } } } };
+                OutputArguments = new[] { new UaVariant(UaBuiltInType.ExtensionObject, Array.Empty<UaExtensionObject>(), true) } } }
+        };
         var error = await Assert.ThrowsAsync<UaException>(async () => await Client(response).FindAliasAsync(Category, "%", default));
         Assert.That(error!.StatusCode, Is.EqualTo(status));
     }
@@ -56,11 +58,17 @@ public sealed class AliasNameClientTests
         var value = fault == "body" ? new[] { UaMessageEncoding.EncodeExtension(new Argument { Name = "wrong" }) } : Array.Empty<UaExtensionObject>();
         var output = new UaVariant(fault == "type" ? UaBuiltInType.String : UaBuiltInType.ExtensionObject,
             fault == "storage" ? Array.Empty<string>() : value, fault != "scalar", fault == "matrix" ? new[] { 0 } : null);
-        var result = new CallMethodResult { InputArgumentResults = fault == "arguments" ? new uint[1] : null,
+        var result = new CallMethodResult
+        {
+            InputArgumentResults = fault == "arguments" ? new uint[1] : null,
             InputArgumentDiagnosticInfos = fault == "diagnostics" ? new[] { new UaDiagnosticInfo() } : null,
-            OutputArguments = fault == "outputs" ? Array.Empty<UaVariant>() : new[] { output } };
-        var response = new CallResponse { ResponseHeader = fault == "header" ? null! : new(),
-            Results = fault == "missing" ? null : fault == "extra" ? new[] { result, result } : fault == "null" ? new CallMethodResult[] { null! } : new[] { result } };
+            OutputArguments = fault == "outputs" ? Array.Empty<UaVariant>() : new[] { output }
+        };
+        var response = new CallResponse
+        {
+            ResponseHeader = fault == "header" ? null! : new(),
+            Results = fault == "missing" ? null : fault == "extra" ? new[] { result, result } : fault == "null" ? new CallMethodResult[] { null! } : new[] { result }
+        };
         var error = await Assert.ThrowsAsync<UaException>(async () => await Client(response).FindAliasAsync(Category, "%", default));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadDecodingError));
     }
@@ -73,8 +81,12 @@ public sealed class AliasNameClientTests
     [TestCase(1, true)]
     public async Task MutationStatusShapeAndCountAreExact(int count, bool signed)
     {
-        var response = new CallResponse { ResponseHeader = new(), Results = new[] { new CallMethodResult { OutputArguments = new[] {
-            new UaVariant(UaBuiltInType.StatusCode, signed ? new int[count] : new uint[count], true) } } } };
+        var response = new CallResponse
+        {
+            ResponseHeader = new(),
+            Results = new[] { new CallMethodResult { OutputArguments = new[] {
+            new UaVariant(UaBuiltInType.StatusCode, signed ? new int[count] : new uint[count], true) } } }
+        };
         var error = await Assert.ThrowsAsync<UaException>(async () => await Client(response).DeleteAliasesFromCategoryAsync(Category, new[] { "a" }, new[] { new UaExpandedNodeId(Category) }));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadDecodingError));
     }
@@ -87,10 +99,15 @@ public sealed class AliasNameClientTests
     public async Task CancellationDoesNotSendOrAcceptALateResponse(bool late)
     {
         using var cancellation = new CancellationTokenSource(); var calls = 0;
-        var client = new UaAliasNamesClient(new UaTypeDiscoveryTransport((_, _) => {
+        var client = new UaAliasNamesClient(new UaTypeDiscoveryTransport((_, _) =>
+        {
             calls++; cancellation.Cancel();
-            return Task.FromResult<IUaServiceResponse>(new CallResponse { ResponseHeader = new(), Results = new[] { new CallMethodResult {
-                OutputArguments = new[] { new UaVariant(UaBuiltInType.ExtensionObject, Array.Empty<UaExtensionObject>(), true) } } } });
+            return Task.FromResult<IUaServiceResponse>(new CallResponse
+            {
+                ResponseHeader = new(),
+                Results = new[] { new CallMethodResult {
+                OutputArguments = new[] { new UaVariant(UaBuiltInType.ExtensionObject, Array.Empty<UaExtensionObject>(), true) } } }
+            });
         }));
         if (!late) cancellation.Cancel();
         await Assert.ThrowsAsync<OperationCanceledException>(async () => await client.FindAliasAsync(Category, "%", default, cancellation.Token));

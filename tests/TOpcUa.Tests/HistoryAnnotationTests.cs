@@ -186,8 +186,12 @@ public sealed class HistoryAnnotationTests
                 await Update(store, PerformUpdateType.Replace, AnnotationValue(0, 100, "changed"));
                 await Update(store, PerformUpdateType.Remove, AnnotationValue(0, 200, string.Empty));
                 var length = new FileInfo(path).Length;
-                var invalid = await store.UpdateAsync(new UpdateDataDetails { NodeId = new UaNodeId("Outside", (ushort)namespaces.Length),
-                    PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = new[] { HistoryStoreTests.Value(0, 999) } }, HistoryStoreTests.Context);
+                var invalid = await store.UpdateAsync(new UpdateDataDetails
+                {
+                    NodeId = new UaNodeId("Outside", (ushort)namespaces.Length),
+                    PerformInsertReplace = PerformUpdateType.Insert,
+                    UpdateValues = new[] { HistoryStoreTests.Value(0, 999) }
+                }, HistoryStoreTests.Context);
                 Assert.That(invalid.OperationResults![0], Is.EqualTo(UaStatusCodes.BadNodeIdInvalid));
                 Assert.That(new FileInfo(path).Length, Is.EqualTo(length));
                 await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(0, 123));
@@ -208,8 +212,12 @@ public sealed class HistoryAnnotationTests
     /// 来源时间属于被注释数据，创建时间属于Annotation正文，两者故意使用不同时间轴。
     /// </summary>
     internal static UaDataValue AnnotationValue(int sourceSecond, int annotationSecond, string message) => new(
-        new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(new Annotation { Message = message, UserName = "annotation-author",
-            AnnotationTime = HistoryStoreTests.Origin.AddSeconds(annotationSecond) })), SourceTimestamp: HistoryStoreTests.Origin.AddSeconds(sourceSecond));
+        new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(new Annotation
+        {
+            Message = message,
+            UserName = "annotation-author",
+            AnnotationTime = HistoryStoreTests.Origin.AddSeconds(annotationSecond)
+        })), SourceTimestamp: HistoryStoreTests.Origin.AddSeconds(sourceSecond));
 
     /// <summary>
     /// 通过公开注释接口更新父变量归档，不复用数据更新入口或修改内存索引。

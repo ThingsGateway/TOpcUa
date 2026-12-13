@@ -46,8 +46,11 @@ public sealed class HttpsServiceErrorTests
         using var handler = new HttpsBinaryHandler(async (message, cancellationToken) =>
         {
             var request = DecodeRequest(await message.Content!.ReadAsByteArrayAsync(cancellationToken), json, webApi);
-            var header = new ResponseHeader { RequestHandle = request.RequestHeader.RequestHandle,
-                ServiceResult = ++calls == 1 ? UaStatusCodes.BadNotSupported : UaStatusCodes.Good };
+            var header = new ResponseHeader
+            {
+                RequestHandle = request.RequestHeader.RequestHandle,
+                ServiceResult = ++calls == 1 ? UaStatusCodes.BadNotSupported : UaStatusCodes.Good
+            };
             if (calls == 1 && failure == "wrong-handle") header.RequestHandle++;
             IUaServiceResponse response = calls == 1 && fault ? new ServiceFault { ResponseHeader = header }
                 : new GetEndpointsResponse { ResponseHeader = header, Endpoints = Array.Empty<EndpointDescription>() };
@@ -69,7 +72,8 @@ public sealed class HttpsServiceErrorTests
         {
             MessageEncoding = json ? UaServiceMessageEncoding.Json : UaServiceMessageEncoding.Binary,
             ServiceMapping = webApi ? UaHttpServiceMapping.WebApi : UaHttpServiceMapping.Message,
-            JsonContext = Context, MaximumPendingRequests = 1
+            JsonContext = Context,
+            MaximumPendingRequests = 1
         });
         var error = await Assert.ThrowsAsync<UaException>(async () => await transport.GetEndpointsAsync(new()));
         Assert.That(error!.IsServiceResponse, Is.EqualTo(failure == "valid"));
@@ -107,8 +111,11 @@ public sealed class HttpsServiceErrorTests
             else await transport.InvokeAsync(new GetEndpointsRequest(), UaProtocolCodec.ReadGetEndpointsResponse,
                 static response => new GetEndpointsResponse
                 {
-                    ResponseHeader = new() { RequestHandle = response.ResponseHeader.RequestHandle,
-                        ServiceResult = UaStatusCodes.BadNotSupported }
+                    ResponseHeader = new()
+                    {
+                        RequestHandle = response.ResponseHeader.RequestHandle,
+                        ServiceResult = UaStatusCodes.BadNotSupported
+                    }
                 });
         });
         Assert.That(error!.IsServiceResponse, Is.False);
@@ -130,8 +137,11 @@ public sealed class HttpsServiceErrorTests
             handle = request.RequestHeader.RequestHandle;
             var body = UaMessageEncoding.EncodeMessage(new GetEndpointsResponse
             {
-                ResponseHeader = new() { RequestHandle = payload == "wrong-handle" ? handle + 1 : handle,
-                    ServiceResult = payload == "good" ? UaStatusCodes.Good : UaStatusCodes.BadNotSupported }
+                ResponseHeader = new()
+                {
+                    RequestHandle = payload == "wrong-handle" ? handle + 1 : handle,
+                    ServiceResult = payload == "good" ? UaStatusCodes.Good : UaStatusCodes.BadNotSupported
+                }
             });
             if (payload == "truncated") Array.Resize(ref body, body.Length - 1);
             if (payload == "trailing") Array.Resize(ref body, body.Length + 1);

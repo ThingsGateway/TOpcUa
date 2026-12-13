@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Opc.Ua;
 
 namespace TOpcUa.TransportBenchmarks;
 
@@ -33,16 +32,25 @@ internal sealed partial class ReferenceClient
             var names = new List<QualifiedName>();
             if (path.Length != 0)
                 foreach (var name in path.Split('/')) names.Add(new QualifiedName(name));
-            columns[index] = new SimpleAttributeOperand { TypeDefinitionId = index is 1 or 2 ? ObjectTypeIds.BaseEventType
+            columns[index] = new SimpleAttributeOperand
+            {
+                TypeDefinitionId = index is 1 or 2 ? ObjectTypeIds.BaseEventType
                 : index >= 5 ? ObjectTypeIds.OffNormalAlarmType : ObjectTypeIds.ConditionType,
-                BrowsePath = names.ToArray(), AttributeId = path.Length == 0 ? Attributes.NodeId : Attributes.Value };
+                BrowsePath = names.ToArray(),
+                AttributeId = path.Length == 0 ? Attributes.NodeId : Attributes.Value
+            };
         }
-        var response = (CreateMonitoredItemsResponse)await _discovery!.TransportChannel.SendRequestAsync(new CreateMonitoredItemsRequest { RequestHeader = Header(), SubscriptionId = _subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+        var response = (CreateMonitoredItemsResponse)await _discovery!.TransportChannel.SendRequestAsync(new CreateMonitoredItemsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest {
                 ItemToMonitor = new ReadValueId { NodeId = _conditionSource, AttributeId = Attributes.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters {
                     ClientHandle = 1, QueueSize = TransportContract.NotificationQueueCapacity, DiscardOldest = true,
-                    Filter = new ExtensionObject(new EventFilter { SelectClauses = columns }) } } } }, cancellationToken);
+                    Filter = new ExtensionObject(new EventFilter { SelectClauses = columns }) } } }
+        }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         if (response.Results.Count != 1) throw new InvalidOperationException("The condition monitor result is incomplete.");
         Good(response.Results[0].StatusCode);
@@ -55,10 +63,18 @@ internal sealed partial class ReferenceClient
     {
         var elements = new List<RelativePathElement>();
         foreach (var name in path.Split('/'))
-            elements.Add(new RelativePathElement { ReferenceTypeId = ReferenceTypeIds.HierarchicalReferences,
-                IncludeSubtypes = true, TargetName = new QualifiedName(name) });
-        var response = (TranslateBrowsePathsToNodeIdsResponse)await _discovery!.TransportChannel.SendRequestAsync(new TranslateBrowsePathsToNodeIdsRequest { RequestHeader = Header(), BrowsePaths = new[] { new BrowsePath {
-            StartingNode = _conditionId, RelativePath = new RelativePath { Elements = elements.ToArray() } } } }, cancellationToken);
+            elements.Add(new RelativePathElement
+            {
+                ReferenceTypeId = ReferenceTypeIds.HierarchicalReferences,
+                IncludeSubtypes = true,
+                TargetName = new QualifiedName(name)
+            });
+        var response = (TranslateBrowsePathsToNodeIdsResponse)await _discovery!.TransportChannel.SendRequestAsync(new TranslateBrowsePathsToNodeIdsRequest
+        {
+            RequestHeader = Header(),
+            BrowsePaths = new[] { new BrowsePath {
+            StartingNode = _conditionId, RelativePath = new RelativePath { Elements = elements.ToArray() } } }
+        }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         if (response.Results.Count != 1) throw new InvalidOperationException("The condition path response is incomplete.");
         var result = response.Results[0]; Good(result.StatusCode);
@@ -165,8 +181,12 @@ internal sealed partial class ReferenceClient
     /// <summary>投影逐列验证并重传完整通知；下一次Publish才确认，保留真实重传队列成本。</summary>
     private async ValueTask<List<ConditionNotice>> ReadConditionEventsAsync(CancellationToken cancellationToken)
     {
-        var response = (PublishResponse)await _discovery!.TransportChannel.SendRequestAsync(new PublishRequest { RequestHeader = Header(), SubscriptionAcknowledgements = _sequence == 0 ? ArrayOf<SubscriptionAcknowledgement>.Empty : new[] {
-            new SubscriptionAcknowledgement { SubscriptionId = _subscription, SequenceNumber = _sequence } } }, cancellationToken);
+        var response = (PublishResponse)await _discovery!.TransportChannel.SendRequestAsync(new PublishRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionAcknowledgements = _sequence == 0 ? ArrayOf<SubscriptionAcknowledgement>.Empty : new[] {
+            new SubscriptionAcknowledgement { SubscriptionId = _subscription, SequenceNumber = _sequence } }
+        }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult); RequireStatuses(response.Results, _sequence == 0 ? 0 : 1);
         var result = new List<ConditionNotice>();
         var message = response.NotificationMessage;

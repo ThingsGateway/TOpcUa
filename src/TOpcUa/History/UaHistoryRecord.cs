@@ -1,7 +1,5 @@
 using System;
 
-using TOpcUa.Protocol;
-
 namespace TOpcUa;
 
 /// <summary>

@@ -43,7 +43,9 @@ internal static class SampleNodeSets
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, cancellationToken);
         await client.OpenSessionAsync(cancellationToken);
-        var namespaces = (await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
+        var namespaces = (await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
             NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.NamespaceArray, AttributeId = UaAttributeIds.Value } }
         }, cancellationToken)).Results!.Single();
         var index = Array.IndexOf((string[])namespaces.Value!.Value.Value!, ModelUri);
@@ -68,7 +70,9 @@ internal static class SampleNodeSets
     /// </summary>
     private static async Task VerifyAsync(UaClient client, UaNodeId id, uint status, int value, CancellationToken cancellationToken)
     {
-        var result = (await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
+        var result = (await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
             NodesToRead = new[] { new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.Value } }
         }, cancellationToken)).Results!.Single();
         if (result.StatusCode != status || status == UaStatusCodes.Good && result.Value!.Value.GetInt32() != value)

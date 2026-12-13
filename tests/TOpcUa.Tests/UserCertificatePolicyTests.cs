@@ -71,8 +71,12 @@ public sealed class UserCertificatePolicyTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var first = new UserTokenPolicy { PolicyId = "first", TokenType = UserTokenType.Certificate };
-        var fallback = new UserTokenPolicy { PolicyId = "fallback", TokenType = UserTokenType.Certificate,
-            SecurityPolicyUri = UaSecurityPolicies.Aes128_Sha256_RsaOaep };
+        var fallback = new UserTokenPolicy
+        {
+            PolicyId = "fallback",
+            TokenType = UserTokenType.Certificate,
+            SecurityPolicyUri = UaSecurityPolicies.Aes128_Sha256_RsaOaep
+        };
         if (scenario is "unsupportedFirst" or "unsupportedOnly")
             first.SecurityPolicyUri = UnsupportedPolicy;
         if (scenario is "noneFirst" or "noneOnly")

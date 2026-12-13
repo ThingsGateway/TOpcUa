@@ -1,5 +1,3 @@
-using Opc.Ua;
-
 namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>业务输入适配官方条件状态机，仅补充设备激活及报告入口，不替换任何标准方法。</summary>

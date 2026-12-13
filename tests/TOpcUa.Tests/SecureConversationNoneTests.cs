@@ -329,7 +329,7 @@ public sealed class SecureConversationNoneTests
             Assert.That(() => sender.EncodeSingleChunk(UaTcpMessageType.Message, Request, buffer),
                 Throws.TypeOf<UaException>().With.Property(nameof(UaException.StatusCode)).EqualTo(UaStatusCodes.BadTcpMessageTooLarge));
             Assert.That(buffer.Memory.ToArray(), Is.EqualTo(body));
-            sender.SendChunkLength = UaTcpDevice.DefaultMaximumChunkLength;
+            sender.SendChunkLength = UaTcpHeader.DefaultMaximumChunkLength;
             var frame = sender.EncodeSingleChunk(UaTcpMessageType.Message, Request, buffer);
             Assert.That(frame.ToArray(), Is.EqualTo(Wire((byte)'F', 1, body)));
         }

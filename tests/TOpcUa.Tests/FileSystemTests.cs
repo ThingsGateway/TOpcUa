@@ -6,8 +6,6 @@ using System.Threading.Tasks;
 
 using NUnit.Framework;
 
-using TOpcUa.Protocol;
-
 namespace TOpcUa.Tests;
 
 /// <summary>
@@ -192,8 +190,15 @@ public sealed class FileSystemTests
     public async Task QuotasRejectBeforeTruncationWritingOrCreatingNewEntries()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        var options = new UaFileSystemOptions { MaximumEntries = 3, MaximumDepth = 1, MaximumOpenFiles = 1,
-            MaximumOpenFilesPerSession = 1, MaximumByteStringLength = 8, MaximumFileSize = 10 };
+        var options = new UaFileSystemOptions
+        {
+            MaximumEntries = 3,
+            MaximumDepth = 1,
+            MaximumOpenFiles = 1,
+            MaximumOpenFilesPerSession = 1,
+            MaximumByteStringLength = 8,
+            MaximumFileSize = 10
+        };
         await using var fixture = await FileSystemFixture.CreateAsync(timeout.Token, options);
         var file = await fixture.Files.CreateFileAsync(fixture.Mount.RootId, "quota.bin", true, timeout.Token);
         await fixture.Files.WriteFileAsync(file.FileNodeId, file.FileHandle, new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }, timeout.Token);

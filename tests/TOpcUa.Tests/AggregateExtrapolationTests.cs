@@ -200,14 +200,20 @@ public sealed class AggregateExtrapolationTests
         {
             AggregateConfiguration = new UaAggregateOptions { UseSlopedExtrapolation = true }
         });
-        var update = await history.UpdateAsync(new UpdateDataDetails { NodeId = _node.NodeId, PerformInsertReplace = PerformUpdateType.Insert,
-            UpdateValues = new[] { Value(0, 0), Value(1, 10) } }, new UaHistoryUpdateContext("user", _origin));
+        var update = await history.UpdateAsync(new UpdateDataDetails
+        {
+            NodeId = _node.NodeId,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            UpdateValues = new[] { Value(0, 0), Value(1, 10) }
+        }, new UaHistoryUpdateContext("user", _origin));
         Assert.That(update.OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good }));
         var end = _origin.AddSeconds(truncated ? 5 : 6);
         using var reader = await history.OpenReaderAsync(_node.NodeId, new ReadProcessedDetails
         {
-            StartTime = reverse ? end : _origin.AddSeconds(2), EndTime = reverse ? _origin.AddSeconds(2) : end,
-            ProcessingInterval = 2000, AggregateType = new[] { new UaNodeId(function) },
+            StartTime = reverse ? end : _origin.AddSeconds(2),
+            EndTime = reverse ? _origin.AddSeconds(2) : end,
+            ProcessingInterval = 2000,
+            AggregateType = new[] { new UaNodeId(function) },
             AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
         });
         var page = await reader.ReadAsync(2);
@@ -228,19 +234,26 @@ public sealed class AggregateExtrapolationTests
     /// </summary>
     private UaMonitoredItemState Create(uint function, bool stepped, bool slope) => new(1, _node, _space, new MonitoredItemCreateRequest
     {
-        ItemToMonitor = new ReadValueId { NodeId = _node.NodeId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
+        ItemToMonitor = new ReadValueId { NodeId = _node.NodeId, AttributeId = UaAttributeIds.Value },
+        MonitoringMode = MonitoringMode.Reporting,
         RequestedParameters = new MonitoringParameters
         {
-            ClientHandle = 7, SamplingInterval = 1000, QueueSize = 4, DiscardOldest = true,
+            ClientHandle = 7,
+            SamplingInterval = 1000,
+            QueueSize = 4,
+            DiscardOldest = true,
             Filter = UaMessageEncoding.EncodeExtension(new AggregateFilter
             {
-                AggregateType = new UaNodeId(function), StartTime = _origin, ProcessingInterval = 2000,
+                AggregateType = new UaNodeId(function),
+                StartTime = _origin,
+                ProcessingInterval = 2000,
                 AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
             })
         }
     }, TimestampsToReturn.Both, 20, new UaSubscriptionOptions
     {
-        AggregateStepped = stepped, AggregateConfiguration = new UaAggregateOptions { UseSlopedExtrapolation = slope }
+        AggregateStepped = stepped,
+        AggregateConfiguration = new UaAggregateOptions { UseSlopedExtrapolation = slope }
     }, _clock);
 
     /// <summary>

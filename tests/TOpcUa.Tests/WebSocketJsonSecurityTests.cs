@@ -60,8 +60,11 @@ public sealed class WebSocketJsonSecurityTests
     {
         await using var fixture = new WebSocketFixture(timeProvider: TimeProvider.System);
         var calls = 0; const int requests = 16;
-        await fixture.StartJsonAsync(options: new() { SubProtocol = UaWebSocketProfiles.OpenApiSubProtocol,
-            BearerValidator = (_, _) => { Interlocked.Increment(ref calls); throw new InvalidOperationException("The identity provider failed."); } });
+        await fixture.StartJsonAsync(options: new()
+        {
+            SubProtocol = UaWebSocketProfiles.OpenApiSubProtocol,
+            BearerValidator = (_, _) => { Interlocked.Increment(ref calls); throw new InvalidOperationException("The identity provider failed."); }
+        });
         await Task.WhenAll(Enumerable.Range(0, requests).Select(async _ =>
         {
             await using var wire = new HttpsWireConnection();
@@ -89,13 +92,20 @@ public sealed class WebSocketJsonSecurityTests
             SubProtocol = UaWebSocketProfiles.OpenApiSubProtocol,
             BearerValidator = (token, _) => ValueTask.FromResult<UaSessionlessIdentity?>(token == "trusted-token"
                 ? new(UserTokenType.IssuedToken, "operator", DateTimeOffset.MaxValue) : null),
-            Transport = new() { MessageEncoding = UaServiceMessageEncoding.Json, Sessionless = new()
-            { ValidateAccessToken = (_, _) => ValueTask.FromResult<UaSessionlessIdentity?>(new(UserTokenType.IssuedToken, "intruder", DateTimeOffset.MaxValue)) } }
+            Transport = new()
+            {
+                MessageEncoding = UaServiceMessageEncoding.Json,
+                Sessionless = new()
+                { ValidateAccessToken = (_, _) => ValueTask.FromResult<UaSessionlessIdentity?>(new(UserTokenType.IssuedToken, "intruder", DateTimeOffset.MaxValue)) }
+            }
         });
         await using var transport = new UaWebSocketJsonTransport(fixture.Endpoint.AbsoluteUri, fixture.JsonOptions,
             new() { TrustedRoot = fixture.Root }, UaWebSocketProfiles.OpenApiSubProtocol, "trusted-token");
-        Assert.That((await transport.CallAsync(new() { MethodsToCall = new[] { new CallMethodRequest { ObjectId = UaNodeIds.Server,
-            MethodId = HoldId } } }, fixture.Token)).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        Assert.That((await transport.CallAsync(new()
+        {
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = UaNodeIds.Server,
+            MethodId = HoldId } }
+        }, fixture.Token)).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(observed!.Value.TokenType, Is.EqualTo(UserTokenType.IssuedToken));
         Assert.That(observed.Value.Subject, Is.EqualTo("operator")); Assert.That(observed.Value.SessionToken.IsNull, Is.True);
         await using var substitute = new UaWebSocketJsonTransport(fixture.Endpoint.AbsoluteUri,
@@ -172,8 +182,12 @@ public sealed class WebSocketJsonSecurityTests
         fixture.Server.AddressSpace.AddNode(new(nodeId, NodeClass.Variable, new(1, "ResponseBudget"), default, UaNodeIds.String,
             new(new(UaBuiltInType.String, text))));
         var limits = new UaEncodingLimits(retainedLimit, retainedLimit);
-        await fixture.StartJsonAsync(options: new() { SubProtocol = protocol, MaximumRetainedMessageBytes = retainedLimit,
-            Transport = new() { MessageEncoding = UaServiceMessageEncoding.Json, Limits = limits } });
+        await fixture.StartJsonAsync(options: new()
+        {
+            SubProtocol = protocol,
+            MaximumRetainedMessageBytes = retainedLimit,
+            Transport = new() { MessageEncoding = UaServiceMessageEncoding.Json, Limits = limits }
+        });
         var client = fixture.CreateJsonClient(); await client.OpenSessionAsync(fixture.Token);
         using (var socket = await fixture.ConnectIndependentAsync(protocol))
         {

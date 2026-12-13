@@ -84,8 +84,12 @@ public sealed class SdkEndpointIntegrationTests
         await using var writer = new UaClient
         {
             ApplicationUri = SecurityHandshakeFixture.ClientUri,
-            ApplicationName = "Combined client", ProductUri = "urn:combined:product", SessionName = "Combined session",
-            RequestedSessionTimeout = 12345, Security = security, TimeProvider = _fixture.Clock,
+            ApplicationName = "Combined client",
+            ProductUri = "urn:combined:product",
+            SessionName = "Combined session",
+            RequestedSessionTimeout = 12345,
+            Security = security,
+            TimeProvider = _fixture.Clock,
             UserIdentity = new UaUserNameIdentity { UserName = "operator", PasswordUtf8 = "password"u8.ToArray() }
         };
         await writer.ConnectAsync(first, timeout.Token);
@@ -99,10 +103,13 @@ public sealed class SdkEndpointIntegrationTests
         Assert.That(diagnostic.ClientDescription.ApplicationName.Text, Is.EqualTo("Combined client"));
         Assert.That(diagnostic.ClientDescription.ProductUri, Is.EqualTo("urn:combined:product"));
         Assert.That(diagnostic.SessionName, Is.EqualTo("Combined session"));
-        Assert.That((await writer.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue
+        Assert.That((await writer.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue
         {
             NodeId = ValueId, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromInt32(42))
-        } } }, timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        } }
+        }, timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         await writer.RenewSecureChannelAsync(timeout.Token);
         var token = writer.AuthenticationToken;
         await using var restored = await writer.ReconnectAsync(timeout.Token);
@@ -111,15 +118,20 @@ public sealed class SdkEndpointIntegrationTests
         Assert.That(restored.SessionName, Is.EqualTo(writer.SessionName));
         await using var reader = new UaClient
         {
-            ApplicationUri = SecurityHandshakeFixture.ClientUri, Security = security, TimeProvider = _fixture.Clock,
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            Security = security,
+            TimeProvider = _fixture.Clock,
             UserIdentity = writer.UserIdentity
         };
         await reader.ConnectAsync(second, timeout.Token);
         await reader.OpenSessionAsync(timeout.Token);
-        var values = (await reader.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
+        var values = (await reader.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
         {
             NodeId = ValueId, AttributeId = UaAttributeIds.Value
-        } } }, timeout.Token)).Results!;
+        } }
+        }, timeout.Token)).Results!;
         Assert.That(values[0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(values[0].Value!.Value.GetInt32(), Is.EqualTo(42));
         if (acceptUntrusted) Assert.That(validator.ExportTrustList().TrustedCertificates, Is.Empty);

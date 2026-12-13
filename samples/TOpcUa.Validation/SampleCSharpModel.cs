@@ -43,7 +43,9 @@ internal static class SampleCSharpModel
             StructureType = StructureType.StructureWithOptionalFields,
             Fields = descriptor.Fields.Select(field => new StructureField
             {
-                Name = field.Name, DataType = field.DataTypeId, IsOptional = field.IsOptional,
+                Name = field.Name,
+                DataType = field.DataTypeId,
+                IsOptional = field.IsOptional,
                 ValueRank = field.IsArray ? field.ArrayRank : UaValueRanks.Scalar
             }).ToArray()
         };

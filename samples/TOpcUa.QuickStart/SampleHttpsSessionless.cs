@@ -23,13 +23,20 @@ internal static class SampleHttpsSessionless
         var endpoint = new Uri(endpointUrl, UriKind.Absolute);
         using var root = trustRootPath == null ? null : X509CertificateLoader.LoadCertificateFromFile(trustRootPath);
         using var http = new UaHttpsConnectionPool(endpoint, new() { TrustedRoot = root, ServiceMapping = UaHttpServiceMapping.WebApi });
-        await using var client = new UaHttpsTransport(endpoint, http, new() { MessageEncoding = UaServiceMessageEncoding.Json,
-            ServiceMapping = UaHttpServiceMapping.WebApi, JsonContext = Context });
+        await using var client = new UaHttpsTransport(endpoint, http, new()
+        {
+            MessageEncoding = UaServiceMessageEncoding.Json,
+            ServiceMapping = UaHttpServiceMapping.WebApi,
+            JsonContext = Context
+        });
         var request = new ReadRequest { NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } } };
         var before = ReadValue(await client.ReadAsync(request, cancellationToken));
         var expected = checked(before + 1);
-        var write = await client.WriteAsync(new() { NodesToWrite = new[] { new WriteValue
-            { NodeId = ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(expected)) } } }, cancellationToken);
+        var write = await client.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue
+            { NodeId = ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(expected)) } }
+        }, cancellationToken);
         if (write.Results is not { Length: 1 } || write.Results[0] != UaStatusCodes.Good)
             throw new InvalidOperationException("The sessionless WebApi write did not succeed.");
         var after = ReadValue(await client.ReadAsync(request, cancellationToken));

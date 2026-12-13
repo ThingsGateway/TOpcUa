@@ -6,8 +6,6 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-
 using OfficialCertificate = Opc.Ua.Security.Certificates.Certificate;
 
 namespace TOpcUa.InteropReference;

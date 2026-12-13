@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
 
@@ -85,13 +84,23 @@ public sealed class RoleIdentityTests
     {
         await using var server = new UaServer(); var role = server.Roles.AddRole("Endpoints"); var variable = Variable(server.AddressSpace, role);
         var identity = Identity(MessageSecurityMode.Sign, true, "urn:proven"); var context = Context(server, UserTokenType.UserName, identity);
-        var endpoint = field switch { "url" => new EndpointType { EndpointUrl = identity.Endpoint.EndpointUrl }, "mode" => new() { SecurityMode = MessageSecurityMode.Sign },
-            "policy" => new() { SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256 }, _ => new() { TransportProfileUri = UaEndpointSelector.TcpBinaryTransportProfile } };
+        var endpoint = field switch
+        {
+            "url" => new EndpointType { EndpointUrl = identity.Endpoint.EndpointUrl },
+            "mode" => new() { SecurityMode = MessageSecurityMode.Sign },
+            "policy" => new() { SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256 },
+            _ => new() { TransportProfileUri = UaEndpointSelector.TcpBinaryTransportProfile }
+        };
         var configuration = new UaRoleConfiguration { Identities = new[] { RoleManagementTests.Rule("reader") }, Endpoints = new[] { endpoint }, EndpointsExclude = false };
         server.Roles.Configure(role, configuration); Assert.That(context.Check(variable, PermissionType.Read), Is.EqualTo(UaStatusCodes.Good));
         server.Roles.Configure(role, configuration with { EndpointsExclude = true }); Assert.That(context.Check(variable, PermissionType.Read), Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
-        var mismatched = field switch { "url" => new EndpointType { EndpointUrl = "opc.tcp://other:4840" }, "mode" => new() { SecurityMode = MessageSecurityMode.SignAndEncrypt },
-            "policy" => new() { SecurityPolicyUri = UaSecurityPolicies.None }, _ => new() { TransportProfileUri = "urn:other:transport" } };
+        var mismatched = field switch
+        {
+            "url" => new EndpointType { EndpointUrl = "opc.tcp://other:4840" },
+            "mode" => new() { SecurityMode = MessageSecurityMode.SignAndEncrypt },
+            "policy" => new() { SecurityPolicyUri = UaSecurityPolicies.None },
+            _ => new() { TransportProfileUri = "urn:other:transport" }
+        };
         server.Roles.Configure(role, configuration with { Endpoints = new[] { mismatched } }); Assert.That(context.Check(variable, PermissionType.Read), Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         var wider = new EndpointType { SecurityMode = MessageSecurityMode.Sign }; var narrower = new EndpointType { SecurityMode = MessageSecurityMode.Sign, SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256 };
         server.Roles.Configure(role, configuration with { Endpoints = new[] { wider, narrower } });
@@ -158,9 +167,21 @@ public sealed class RoleIdentityTests
     public async Task InvalidClaimsFailClosedAndRecoverWithoutReactivation(string fault)
     {
         var broken = false;
-        await using var server = new UaServer { RoleOptions = new() { MaximumMappings = 4, ResolveClaims = _ => !broken ? new() { Roles = new[] { "reader" } }
-            : fault switch { "throws" => throw new InvalidOperationException("Claims unavailable."), "too-many" => new() { Groups = new string[5] },
-                "null-role" => new() { Roles = new string[] { null! } }, _ => new() { Roles = new[] { "\ud800" } } } } };
+        await using var server = new UaServer
+        {
+            RoleOptions = new()
+            {
+                MaximumMappings = 4,
+                ResolveClaims = _ => !broken ? new() { Roles = new[] { "reader" } }
+            : fault switch
+            {
+                "throws" => throw new InvalidOperationException("Claims unavailable."),
+                "too-many" => new() { Groups = new string[5] },
+                "null-role" => new() { Roles = new string[] { null! } },
+                _ => new() { Roles = new[] { "\ud800" } }
+            }
+            }
+        };
         var role = server.Roles.AddRole("ClaimsFailure"); server.Roles.Configure(UaNodeIds.WellKnownRoleObserver, new());
         var variable = Variable(server.AddressSpace, role, anonymous: true);
         var context = Context(server, UserTokenType.Anonymous); Assert.That(context.Check(variable, PermissionType.Read), Is.EqualTo(UaStatusCodes.Good));
@@ -179,8 +200,13 @@ public sealed class RoleIdentityTests
     {
         using var fixture = new SecurityHandshakeFixture();
         using var user = fixture.Certificates.CreateApplication(uri: null, host: null, usage: X509KeyUsageFlags.DigitalSignature, server: false);
-        var validator = new UaCertificateValidator(new() { TrustedCertificates = new[] { fixture.Certificates.Root }, IssuerCertificates = new[] { fixture.Certificates.Issuer },
-            RevocationLists = new ReadOnlyMemory<byte>[] { CertificateFixture.CreateCrl(fixture.Certificates.Root), CertificateFixture.CreateCrl(fixture.Certificates.Issuer) }, TimeProvider = fixture.Clock });
+        var validator = new UaCertificateValidator(new()
+        {
+            TrustedCertificates = new[] { fixture.Certificates.Root },
+            IssuerCertificates = new[] { fixture.Certificates.Issuer },
+            RevocationLists = new ReadOnlyMemory<byte>[] { CertificateFixture.CreateCrl(fixture.Certificates.Root), CertificateFixture.CreateCrl(fixture.Certificates.Issuer) },
+            TimeProvider = fixture.Clock
+        });
         var proven = new List<UaRoleCertificateIdentity>(); validator.ValidateUserCertificate(user, UaSecurityPolicies.Basic256Sha256,
             certificate => proven.Add(new(certificate.Thumbprint, UaRoleSessionIdentity.Subject(certificate))));
         Assert.That(proven, Has.Count.EqualTo(3)); var expected = source == "leaf" ? user : source == "issuer" ? fixture.Certificates.Issuer : fixture.Certificates.Root;
@@ -207,6 +233,11 @@ public sealed class RoleIdentityTests
             server.TimeProvider, roleIdentity: identity);
     /// <summary>固定监听信息用于单元匹配；真正认证证明的来源另由TCP用例验证。</summary>
     private static UaRoleSessionIdentity Identity(MessageSecurityMode mode, bool trusted, string application)
-        => new(new() { EndpointUrl = "opc.tcp://localhost:4840/roles", SecurityMode = mode, SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256,
-            TransportProfileUri = UaEndpointSelector.TcpBinaryTransportProfile }, trusted, application);
+        => new(new()
+        {
+            EndpointUrl = "opc.tcp://localhost:4840/roles",
+            SecurityMode = mode,
+            SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256,
+            TransportProfileUri = UaEndpointSelector.TcpBinaryTransportProfile
+        }, trusted, application);
 }

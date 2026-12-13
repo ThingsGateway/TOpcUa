@@ -92,9 +92,13 @@ public sealed class CertificateGroupAlarmTests
     public async Task InstallationBudgetFailureLeavesNeitherModelNorReservedCapacity(string budget)
     {
         using var fixture = new SecurityHandshakeFixture();
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock) { Security = fixture.ServerOptions(MessageSecurityMode.SignAndEncrypt),
-            MaximumConditions = budget == "Conditions" ? 1 : 10, MaximumConditionBranches = budget == "Branches" ? 1 : 10,
-            MaximumConditionEventIds = budget == "EventIds" ? 255 : 1024 };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock)
+        {
+            Security = fixture.ServerOptions(MessageSecurityMode.SignAndEncrypt),
+            MaximumConditions = budget == "Conditions" ? 1 : 10,
+            MaximumConditionBranches = budget == "Branches" ? 1 : 10,
+            MaximumConditionEventIds = budget == "EventIds" ? 255 : 1024
+        };
         Assert.That(Assert.Throws<UaException>(() => server.EnableServerConfiguration())!.StatusCode, Is.EqualTo(UaStatusCodes.BadResourceUnavailable));
         Assert.That(server.Configuration, Is.Null); Assert.That(server.Conditions.Count, Is.Zero);
         Assert.That(server.AddressSpace.TryGetNode(UaServerConfigurationIds.InstanceId, out _), Is.False);
@@ -110,8 +114,12 @@ public sealed class CertificateGroupAlarmTests
     {
         using var fixture = new SecurityHandshakeFixture(); var clock = new HandshakeClock();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, clock) { Security = fixture.ServerOptions(MessageSecurityMode.SignAndEncrypt),
-            MaximumConditionBranches = budget == "Branches" ? 2 : 10, MaximumConditionEventIds = budget == "EventIds" ? 256 : 1024 };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, clock)
+        {
+            Security = fixture.ServerOptions(MessageSecurityMode.SignAndEncrypt),
+            MaximumConditionBranches = budget == "Branches" ? 2 : 10,
+            MaximumConditionEventIds = budget == "EventIds" ? 256 : 1024
+        };
         var configuration = server.EnableServerConfiguration();
         await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), timeout.Token);
         configuration.TrustList.Update(configuration.TrustList.Read()); configuration.ApplyChanges(timeout.Token);
@@ -261,10 +269,20 @@ public sealed class CertificateGroupAlarmTests
         using var fixture = new SecurityHandshakeFixture(); var clock = new HandshakeClock(); await using var server = Server(fixture, clock);
         var configuration = server.EnableServerConfiguration(); var condition = Condition(server, UaCertificateGroupAlarmIds.ApplicationCertificateExpired);
         var before = condition.Current; var id = UaCertificateGroupAlarmIds.ApplicationCertificateExpiredExpirationLimit; var original = Node(server, id);
-        var relation = server.AddressSpace.Browse(new BrowseDescription { NodeId = condition.NodeId, BrowseDirection = BrowseDirection.Forward,
-            ResultMask = UaBrowseResultMasks.All }).Single(reference => reference.NodeId.NodeId == id);
-        Assert.That(server.AddressSpace.DeleteReference(new() { SourceNodeId = condition.NodeId, IsForward = true,
-            ReferenceTypeId = relation.ReferenceTypeId, TargetNodeId = relation.NodeId, DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+        var relation = server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = condition.NodeId,
+            BrowseDirection = BrowseDirection.Forward,
+            ResultMask = UaBrowseResultMasks.All
+        }).Single(reference => reference.NodeId.NodeId == id);
+        Assert.That(server.AddressSpace.DeleteReference(new()
+        {
+            SourceNodeId = condition.NodeId,
+            IsForward = true,
+            ReferenceTypeId = relation.ReferenceTypeId,
+            TargetNodeId = relation.NodeId,
+            DeleteBidirectional = true
+        }), Is.EqualTo(UaStatusCodes.Good));
         clock.Advance(fixture.ServerCertificate.NotAfter.ToUniversalTime() - clock.GetUtcNow().UtcDateTime);
         Assert.That(Assert.Throws<UaException>(() => configuration.Alarms.Evaluate())!.StatusCode, Is.EqualTo(UaStatusCodes.BadNodeIdUnknown));
         Assert.That(Assert.Throws<UaException>(() => original.Write(new(UaVariant.FromDouble(1)), clock.GetUtcNow().UtcDateTime))!.StatusCode,

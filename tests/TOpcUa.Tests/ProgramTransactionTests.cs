@@ -24,9 +24,16 @@ public sealed class ProgramTransactionTests
         await using var server = new UaServer();
         var type = ProgramTestModel.Define(server, array: fault == "dimension");
         var reject = true;
-        var program = server.Programs.Create(new UaProgramOptions { NodeId = new("invalid-values", 1), Name = "Values", TypeDefinition = type,
-            TransitionHandler = context => !reject ? new() { FinalResults = context.TargetStateId == UaNodeIds.ProgramStateMachineTypeHalted
-                ? new[] { fault == "dimension" ? new UaVariant(UaBuiltInType.UInt32, new uint[] { 4, 9 }, true) : UaVariant.FromUInt32(73) } : null }
+        var program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("invalid-values", 1),
+            Name = "Values",
+            TypeDefinition = type,
+            TransitionHandler = context => !reject ? new()
+            {
+                FinalResults = context.TargetStateId == UaNodeIds.ProgramStateMachineTypeHalted
+                ? new[] { fault == "dimension" ? new UaVariant(UaBuiltInType.UInt32, new uint[] { 4, 9 }, true) : UaVariant.FromUInt32(73) } : null
+            }
                 : fault switch
                 {
                     "intermediate" => new() { IntermediateResult = new(UaBuiltInType.UInt32, "invalid"), FinalResults = new[] { UaVariant.FromUInt32(73) } },
@@ -35,7 +42,8 @@ public sealed class ProgramTransactionTests
                     "extra" => new() { FinalResults = new[] { UaVariant.FromUInt32(73), UaVariant.FromUInt32(74) } },
                     "rank" => new() { FinalResults = new[] { new UaVariant(UaBuiltInType.UInt32, new uint[] { 73 }, true) } },
                     _ => new() { FinalResults = new[] { new UaVariant(UaBuiltInType.UInt32, new uint[] { 73, 74, 75 }, true) } }
-                } });
+                }
+        });
         var before = program.Current;
         var method = fault == "nonterminal" ? UaNodeIds.ProgramStateMachineTypeStart : UaNodeIds.ProgramStateMachineTypeHalt;
         var result = await ProgramTestModel.Call(server, program, method);
@@ -68,9 +76,21 @@ public sealed class ProgramTransactionTests
         }
         server.AddressSpace.ApplyUpdate(new UaAddressSpaceUpdate(nodes, addedReferences: references));
         var invalidOutput = true; var output = new uint[] { 4, 9 }; var handled = 0;
-        var program = server.Programs.Create(new UaProgramOptions { NodeId = new("derived-signature", 1), Name = "Signature", TypeDefinition = type,
-            MethodHandler = _ => { handled++; return new() { OutputArguments = new[] { invalidOutput ? UaVariant.FromBoolean(true)
-                : new UaVariant(UaBuiltInType.UInt32, output, true, new[] { 2 }) } }; }, TransitionHandler = ProgramTestModel.Results });
+        var program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("derived-signature", 1),
+            Name = "Signature",
+            TypeDefinition = type,
+            MethodHandler = _ =>
+            {
+                handled++; return new()
+                {
+                    OutputArguments = new[] { invalidOutput ? UaVariant.FromBoolean(true)
+                : new UaVariant(UaBuiltInType.UInt32, output, true, new[] { 2 }) }
+                };
+            },
+            TransitionHandler = ProgramTestModel.Results
+        });
         var badInput = await ProgramTestModel.Call(server, program, UaNodeIds.ProgramStateMachineTypeStart, new[] { UaVariant.FromBoolean(true) });
         Assert.That(badInput.StatusCode, Is.EqualTo(UaStatusCodes.BadInvalidArgument));
         Assert.That(handled, Is.Zero);
@@ -110,9 +130,17 @@ public sealed class ProgramTransactionTests
         var method = new UaMethod(inputs, null, static (_, _) => ValueTask.FromResult(new CallMethodResult()), optionalInputCount: 1) { Executable = false };
         server.AddressSpace.AddMethod(type, new UaNode(new("optional-program-start", 1), NodeClass.Method, new(0, "Start"), default, method: method),
             new("optional-program-inputs", 1), optionalInputDescriptionIds: new[] { new UaNodeId("optional-program-offset", 1) });
-        var program = server.Programs.Create(new UaProgramOptions { NodeId = new("optional-program", 1), Name = "Optional", TypeDefinition = type,
-            MethodHandler = context => new() { InputArgumentResults = new uint[context.InputArguments.Length == 0 ? 0
-                : context.InputArguments.Span[1].Type == UaBuiltInType.Null ? 1 : 2] } });
+        var program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("optional-program", 1),
+            Name = "Optional",
+            TypeDefinition = type,
+            MethodHandler = context => new()
+            {
+                InputArgumentResults = new uint[context.InputArguments.Length == 0 ? 0
+                : context.InputArguments.Span[1].Type == UaBuiltInType.Null ? 1 : 2]
+            }
+        });
         var result = await ProgramTestModel.Call(server, program, UaNodeIds.ProgramStateMachineTypeStart, new[] { UaVariant.FromUInt32(17) });
         Assert.That(result.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(result.InputArgumentResults, Is.EqualTo(new[] { UaStatusCodes.Good }));
@@ -135,8 +163,12 @@ public sealed class ProgramTransactionTests
     {
         await using var server = new UaServer();
         var prepared = 0;
-        var program = server.Programs.Create(new UaProgramOptions { NodeId = new("concurrent-program", 1), Name = "Concurrent",
-            TransitionHandler = _ => { prepared++; return new(); } });
+        var program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("concurrent-program", 1),
+            Name = "Concurrent",
+            TransitionHandler = _ => { prepared++; return new(); }
+        });
         var requests = Enumerable.Range(0, 16).Select(_ => Task.Run(async () => await ProgramTestModel.Call(server, program, UaNodeIds.ProgramStateMachineTypeStart))).ToArray();
         var results = await Task.WhenAll(requests);
         Assert.That(results.Count(item => item.StatusCode == UaStatusCodes.Good), Is.EqualTo(1));
@@ -160,8 +192,14 @@ public sealed class ProgramTransactionTests
         server.AddressSpace.ApplyUpdate(new UaAddressSpaceUpdate(new[] { new UaNode(method, NodeClass.Method, new(1, "Inspect"), default,
             method: new UaMethod(null, null, static (_, _) => ValueTask.FromResult(new CallMethodResult())) { Executable = false }) },
             addedReferences: new[] { new UaModelReference(type, UaNodeIds.HasComponent, method) }));
-        var program = server.Programs.Create(new UaProgramOptions { NodeId = new("program-inspect", 1), Name = "Inspect", TypeDefinition = type,
-            MethodHandler = _ => new(), TransitionHandler = ProgramTestModel.Results });
+        var program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("program-inspect", 1),
+            Name = "Inspect",
+            TypeDefinition = type,
+            MethodHandler = _ => new(),
+            TransitionHandler = ProgramTestModel.Results
+        });
         await ProgramTestModel.Call(server, program, UaNodeIds.ProgramStateMachineTypeStart);
         var before = program.Current;
         var result = await server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = program.NodeId, MethodId = method });
@@ -191,7 +229,10 @@ public sealed class ProgramTransactionTests
             UaNodeIds.LocalizedText, typeDefinition: UaNodeIds.GuardVariableType) }, addedReferences: new[] {
             new UaModelReference(UaNodeIds.ProgramStateMachineTypeReadyToRunning, UaNodeIds.HasGuard, guard) }));
         var fail = true;
-        var program = server.Programs.Create(new UaProgramOptions { NodeId = new("guarded-program", 1), Name = "Guarded",
+        var program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("guarded-program", 1),
+            Name = "Guarded",
             GuardEvaluator = _ =>
             {
                 if (!fail) return true;
@@ -205,7 +246,8 @@ public sealed class ProgramTransactionTests
                 if (fault == "reference") server.AddressSpace.AddReference(UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, side);
                 if (fault == "namespace") server.AddressSpace.RegisterNamespace("urn:invalid-program-guard-mutation");
                 return fault != "false";
-            } });
+            }
+        });
         var before = program.Current;
         var result = await ProgramTestModel.Call(server, program, UaNodeIds.ProgramStateMachineTypeStart);
         Assert.That(result.StatusCode, Is.EqualTo(fault == "throw" ? UaStatusCodes.BadUnexpectedError : UaStatusCodes.BadInvalidState));
@@ -231,8 +273,13 @@ public sealed class ProgramTransactionTests
         server.AddressSpace.ApplyUpdate(new UaAddressSpaceUpdate(new[] { new UaNode(declaration, NodeClass.Object, name, default, typeDefinition: child.TypeId) },
             addedReferences: new[] { new UaModelReference(type, UaNodeIds.HasComponent, declaration),
                 new(UaNodeIds.ProgramStateMachineTypeRunning, UaNodeIds.HasSubStateMachine, declaration) }));
-        var program = server.Programs.Create(new UaProgramOptions { NodeId = new("program-with-child", 1), Name = "WithChild", TypeDefinition = type,
-            TransitionHandler = ProgramTestModel.Results });
+        var program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("program-with-child", 1),
+            Name = "WithChild",
+            TypeDefinition = type,
+            TransitionHandler = ProgramTestModel.Results
+        });
         var machine = program.GetSubmachine(name);
         Assert.That(machine.Current.Active, Is.False);
         await ProgramTestModel.Call(server, program, UaNodeIds.ProgramStateMachineTypeStart);

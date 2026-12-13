@@ -57,8 +57,10 @@ internal static class SampleUserManagement
     /// <summary>连接与会话激活分别等待，业务断言不以TCP成功替代实际认证。</summary>
     private static async Task Open(UaClient client, string endpoint, CancellationToken token) { await client.ConnectAsync(endpoint, token); await client.OpenSessionAsync(token); }
     /// <summary>以准确逐项结果验证权限及业务值。</summary>
-    private static async Task<UaDataValue> Read(UaClient client, CancellationToken token) => (await client.ReadAsync(new() {
-        NodesToRead = new[] { new ReadValueId { NodeId = Signal, AttributeId = UaAttributeIds.Value } } }, token)).Results!.Single();
+    private static async Task<UaDataValue> Read(UaClient client, CancellationToken token) => (await client.ReadAsync(new()
+    {
+        NodesToRead = new[] { new ReadValueId { NodeId = Signal, AttributeId = UaAttributeIds.Value } }
+    }, token)).Results!.Single();
     /// <summary>拒绝不携带旧正文，正常读取必须返回准确数值。</summary>
     private static void Require(UaDataValue value, uint status)
     {

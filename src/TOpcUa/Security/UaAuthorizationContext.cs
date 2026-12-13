@@ -195,8 +195,11 @@ internal sealed class UaAuthorizationContext
         var seen = new HashSet<UaNodeId>();
         var implicitRole = ImplicitRole();
         seen.Add(implicitRole);
-        result.Add(UaMessageEncoding.EncodeExtension(new RolePermissionType { RoleId = implicitRole,
-            Permissions = ForRole(implicitRole, declared, user) }));
+        result.Add(UaMessageEncoding.EncodeExtension(new RolePermissionType
+        {
+            RoleId = implicitRole,
+            Permissions = ForRole(implicitRole, declared, user)
+        }));
         foreach (var role in roles.Span)
             if (seen.Add(role))
                 result.Add(UaMessageEncoding.EncodeExtension(new RolePermissionType { RoleId = role, Permissions = ForRole(role, declared, user) }));

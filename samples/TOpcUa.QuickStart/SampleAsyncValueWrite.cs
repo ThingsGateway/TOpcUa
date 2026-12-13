@@ -68,8 +68,11 @@ internal static class SampleAsyncValueWrite
     /// <summary>通过真实Read结果观察服务器缓存，品质失败不能当作正常旧值。</summary>
     private static async Task<int> ReadAsync(UaClient client, CancellationToken cancellationToken)
     {
-        var response = await client.ReadAsync(new ReadRequest { NodesToRead = new[] {
-            new ReadValueId { NodeId = SetpointId, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var response = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] {
+            new ReadValueId { NodeId = SetpointId, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         if (response.Results is not [{ StatusCode: UaStatusCodes.Good }])
             throw new InvalidOperationException("The asynchronous variable could not be read.");
         return response.Results[0].Value!.Value.GetInt32();

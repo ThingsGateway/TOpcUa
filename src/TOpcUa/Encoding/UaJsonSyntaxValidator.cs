@@ -150,8 +150,12 @@ internal ref struct UaJsonSyntaxValidator
                 slot = _next++;
             _members[slot] = new UaJsonMember
             {
-                Hash = hash, Scope = scope, Offset = (int)reader.TokenStartIndex, Length = reader.ValueSpan.Length + 2,
-                NextHash = _buckets[bucket], NextScope = head
+                Hash = hash,
+                Scope = scope,
+                Offset = (int)reader.TokenStartIndex,
+                Length = reader.ValueSpan.Length + 2,
+                NextHash = _buckets[bucket],
+                NextScope = head
             };
             _buckets[bucket] = slot;
             head = slot;

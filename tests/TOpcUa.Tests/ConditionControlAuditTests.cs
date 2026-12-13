@@ -39,29 +39,48 @@ public sealed class ConditionControlAuditTests
         var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("control-audit", 1), Name = "control-audit", Latching = true });
         var active = condition.SetActive(true);
         condition.SetActive(false);
-        Assert.That((await server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = condition.NodeId,
-            MethodId = UaNodeIds.AcknowledgeableConditionTypeAcknowledge, InputArguments = new[]
+        Assert.That((await server.AddressSpace.CallAsync(new CallMethodRequest
+        {
+            ObjectId = condition.NodeId,
+            MethodId = UaNodeIds.AcknowledgeableConditionTypeAcknowledge,
+            InputArguments = new[]
             {
                 new UaVariant(UaBuiltInType.ByteString, active.EventId.ToArray()), new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("prepared"))
-            } })).StatusCode, Is.EqualTo(UaStatusCodes.Good));
+            }
+        })).StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 20,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, timeout.Token);
-        var filter = new EventFilter { SelectClauses = new[] { Field(UaNodeIds.BaseEventType, "EventType"),
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, timeout.Token);
+        var filter = new EventFilter
+        {
+            SelectClauses = new[] { Field(UaNodeIds.BaseEventType, "EventType"),
             Field(UaNodeIds.AuditUpdateMethodEventType, "MethodId"), Field(UaNodeIds.AuditUpdateMethodEventType, "StatusCodeId"),
             Field(UaNodeIds.AuditEventType, "ClientAuditEntryId"), Field(UaNodeIds.AuditEventType, "ClientApplicationUri") },
-            WhereClause = new ContentFilter { Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.OfType,
-                FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, UaNodeIds.AuditConditionEventType) }) } } } } };
-        var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
-            TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = new[] { new MonitoredItemCreateRequest
+            WhereClause = new ContentFilter
+            {
+                Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.OfType,
+                FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, UaNodeIds.AuditConditionEventType) }) } } }
+            }
+        };
+        var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier }, MonitoringMode = MonitoringMode.Reporting,
                 RequestedParameters = new MonitoringParameters { ClientHandle = 101, QueueSize = 8, DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) }
-            } } }, timeout.Token);
+            } }
+        }, timeout.Token);
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var inputs = comment ? new[] { new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("checked control")) } : Array.Empty<UaVariant>();
         var good = await Call(client, condition.NodeId, method, "control-ok", inputs, timeout.Token);
@@ -91,8 +110,12 @@ public sealed class ConditionControlAuditTests
     /// <summary>关联身份由实际RequestHeader传入，不能用直接调用审计帮助函数代替线上Call。</summary>
     private static async Task<CallMethodResult> Call(UaClient client, UaNodeId conditionId, UaNodeId method, string auditId, UaVariant[] inputs, CancellationToken token)
     {
-        var response = await client.CallAsync(new CallRequest { RequestHeader = new RequestHeader { AuditEntryId = auditId }, MethodsToCall = new[]
-            { new CallMethodRequest { ObjectId = conditionId, MethodId = method, InputArguments = inputs } } }, token);
+        var response = await client.CallAsync(new CallRequest
+        {
+            RequestHeader = new RequestHeader { AuditEntryId = auditId },
+            MethodsToCall = new[]
+            { new CallMethodRequest { ObjectId = conditionId, MethodId = method, InputArguments = inputs } }
+        }, token);
         return response.Results!.Single();
     }
 

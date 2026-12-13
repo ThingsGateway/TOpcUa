@@ -237,10 +237,16 @@ public sealed class UaFileHistoryStore : UaMemoryHistoryStore
     /// </summary>
     private void ValidateNamespace(HistoryUpdateDetails details)
     {
-        var id = details switch { UpdateDataDetails value => value.NodeId, UpdateStructureDataDetails value => value.NodeId,
-            UpdateEventDetails value => value.NodeId, DeleteEventDetails value => value.NodeId,
-            DeleteAtTimeDetails value => value.NodeId, DeleteRawModifiedDetails value => value.NodeId,
-            _ => throw new UaException(UaStatusCodes.BadHistoryOperationUnsupported, "The journal update type is not supported.") };
+        var id = details switch
+        {
+            UpdateDataDetails value => value.NodeId,
+            UpdateStructureDataDetails value => value.NodeId,
+            UpdateEventDetails value => value.NodeId,
+            DeleteEventDetails value => value.NodeId,
+            DeleteAtTimeDetails value => value.NodeId,
+            DeleteRawModifiedDetails value => value.NodeId,
+            _ => throw new UaException(UaStatusCodes.BadHistoryOperationUnsupported, "The journal update type is not supported.")
+        };
         ValidateNamespace(id);
     }
 

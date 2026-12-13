@@ -298,7 +298,9 @@ public sealed class RsaDhEncryptedSecretTests
         var encoded = unsigned.Concat(signature).ToArray();
         return new UserNameIdentityToken
         {
-            UserName = "independent-rsa-dh", PolicyId = "username", Password = fault == "truncated" ? encoded[..^1] : encoded,
+            UserName = "independent-rsa-dh",
+            PolicyId = "username",
+            Password = fault == "truncated" ? encoded[..^1] : encoded,
             EncryptionAlgorithm = fault == "algorithm" ? UaBasic256Sha256Parameters.AsymmetricEncryptionUri : null
         };
     }

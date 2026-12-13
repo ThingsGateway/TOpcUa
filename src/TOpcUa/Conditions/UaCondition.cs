@@ -142,9 +142,12 @@ public sealed class UaCondition
             if (field.Path == "ShelvingState/UnshelveTime" && standardLayout is not { Instance: false })
                 fieldOptions = (fieldOptions ?? new UaNodeOptions()) with { ValueReader = ReadUnshelveTime };
             var writable = standardLayout is { Instance: true } && field.Path is "ExpirationLimit" or "UpdateFrequency";
-            if (writable) fieldOptions = (fieldOptions ?? new UaNodeOptions()) with {
-                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite, UserAccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite,
-                ContextValueWriter = WriteStandardDuration };
+            if (writable) fieldOptions = (fieldOptions ?? new UaNodeOptions()) with
+            {
+                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite,
+                UserAccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite,
+                ContextValueWriter = WriteStandardDuration
+            };
             var node = new UaNode(FieldId(field.Path), field.Class, new UaQualifiedName(0, field.Name), new UaLocalizedText(field.Name),
                 field.Class == NodeClass.Variable ? field.DataType : default, valueRank: field.Rank,
                 typeDefinition: field.TypeDefinition, writable: writable, options: fieldOptions);
@@ -377,57 +380,57 @@ public sealed class UaCondition
             throw Failure(UaStatusCodes.BadInvalidArgument);
         cancellationToken.ThrowIfCancellationRequested();
         lock (_manager.Gate)
-        lock (_manager.Server.EventReportGate)
-        {
-            _manager.Server.RequireEventReports();
-            RequireAlarmControl();
-            var branch = eventId.IsEmpty ? _current : EventBranch(eventId);
-            var current = ReferenceEquals(branch, _current);
-            if (update.Active && (!current || !eventId.IsEmpty && !branch.Active)) throw Failure(UaStatusCodes.BadInvalidState);
-            var confirmed = update.Confirmed ?? !_options.RequiresConfirmation;
-            if (!_options.RequiresConfirmation && !confirmed)
-                throw Failure(UaStatusCodes.BadInvalidState);
-            var starting = current && eventId.IsEmpty && update.Active && !_inputActive;
-            var latched = (!starting && branch.Latched) || update.Active && _options.Latching;
-            var requiredRetention = update.Active || !update.Acked || !confirmed || current && latched;
-            if (!update.Retain && requiredRetention) throw Failure(UaStatusCodes.BadInvalidState);
-            var preservePrevious = !_current.Acked || !_current.Confirmed || _current.ManualRetain;
-            if (starting) EnsureActivationBudget(true);
-            var space = _manager.Server.AddressSpace;
-            if (!space.TryGetNode(_options.SourceNode, out _)) throw Failure(UaStatusCodes.BadNodeIdUnknown);
-            if (!space.TryGetNode(_options.EventType, out var type) || type!.NodeClass != NodeClass.ObjectType
-                || !space.IsSubtypeOf(_options.EventType, UaNodeIds.BaseEventType)) throw Failure(UaStatusCodes.BadTypeDefinitionInvalid);
-            cancellationToken.ThrowIfCancellationRequested();
-            _approvingOperation = true;
-            try
+            lock (_manager.Server.EventReportGate)
             {
-                var previous = starting ? StartActivation(preservePrevious, false) : null;
-                if (starting) branch = _current;
-                if (current) _inputActive = update.Active;
-                branch.Active = update.Active;
-                branch.Acked = update.Acked;
-                branch.Confirmed = confirmed;
-                branch.Latched = latched;
-                branch.ManualRetain = update.Retain && !requiredRetention;
-                branch.SourceName = update.SourceName;
-                branch.Message = update.Message;
-                if (starting || branch.Comment != update.Comment) branch.CommentTime = update.Time;
-                branch.Comment = update.Comment;
-                if (starting || branch.Quality != update.Quality) branch.QualityTime = update.Time;
-                branch.Quality = update.Quality;
-                if (branch.Severity != update.Severity) branch.LastSeverity = branch.Severity;
-                if (starting || branch.Severity != update.Severity) branch.SeverityTime = update.Time;
-                branch.Severity = update.Severity;
-                if (current && !update.Active) ClearOneShot();
-                var value = CaptureReport(branch, eventTime: update.Time, receiveTime: update.ReceiveTime);
-                if (previous != null) Report(previous, _enabled);
-                if (_enabled) _manager.Server.ReportEvent(value);
-                var snapshot = Snapshot(branch);
-                if (!current && !NeedsRetention(branch)) RemoveBranch(branch);
-                return snapshot;
+                _manager.Server.RequireEventReports();
+                RequireAlarmControl();
+                var branch = eventId.IsEmpty ? _current : EventBranch(eventId);
+                var current = ReferenceEquals(branch, _current);
+                if (update.Active && (!current || !eventId.IsEmpty && !branch.Active)) throw Failure(UaStatusCodes.BadInvalidState);
+                var confirmed = update.Confirmed ?? !_options.RequiresConfirmation;
+                if (!_options.RequiresConfirmation && !confirmed)
+                    throw Failure(UaStatusCodes.BadInvalidState);
+                var starting = current && eventId.IsEmpty && update.Active && !_inputActive;
+                var latched = (!starting && branch.Latched) || update.Active && _options.Latching;
+                var requiredRetention = update.Active || !update.Acked || !confirmed || current && latched;
+                if (!update.Retain && requiredRetention) throw Failure(UaStatusCodes.BadInvalidState);
+                var preservePrevious = !_current.Acked || !_current.Confirmed || _current.ManualRetain;
+                if (starting) EnsureActivationBudget(true);
+                var space = _manager.Server.AddressSpace;
+                if (!space.TryGetNode(_options.SourceNode, out _)) throw Failure(UaStatusCodes.BadNodeIdUnknown);
+                if (!space.TryGetNode(_options.EventType, out var type) || type!.NodeClass != NodeClass.ObjectType
+                    || !space.IsSubtypeOf(_options.EventType, UaNodeIds.BaseEventType)) throw Failure(UaStatusCodes.BadTypeDefinitionInvalid);
+                cancellationToken.ThrowIfCancellationRequested();
+                _approvingOperation = true;
+                try
+                {
+                    var previous = starting ? StartActivation(preservePrevious, false) : null;
+                    if (starting) branch = _current;
+                    if (current) _inputActive = update.Active;
+                    branch.Active = update.Active;
+                    branch.Acked = update.Acked;
+                    branch.Confirmed = confirmed;
+                    branch.Latched = latched;
+                    branch.ManualRetain = update.Retain && !requiredRetention;
+                    branch.SourceName = update.SourceName;
+                    branch.Message = update.Message;
+                    if (starting || branch.Comment != update.Comment) branch.CommentTime = update.Time;
+                    branch.Comment = update.Comment;
+                    if (starting || branch.Quality != update.Quality) branch.QualityTime = update.Time;
+                    branch.Quality = update.Quality;
+                    if (branch.Severity != update.Severity) branch.LastSeverity = branch.Severity;
+                    if (starting || branch.Severity != update.Severity) branch.SeverityTime = update.Time;
+                    branch.Severity = update.Severity;
+                    if (current && !update.Active) ClearOneShot();
+                    var value = CaptureReport(branch, eventTime: update.Time, receiveTime: update.ReceiveTime);
+                    if (previous != null) Report(previous, _enabled);
+                    if (_enabled) _manager.Server.ReportEvent(value);
+                    var snapshot = Snapshot(branch);
+                    if (!current && !NeedsRetention(branch)) RemoveBranch(branch);
+                    return snapshot;
+                }
+                finally { _approvingOperation = false; }
             }
-            finally { _approvingOperation = false; }
-        }
     }
 
     /// <summary>更新普通条件或可确认条件的保留周期，纯条件不伪造告警ActiveState；对话使用独立BeginDialog。</summary>
@@ -669,8 +672,14 @@ public sealed class UaCondition
             _manager.Require(this);
             var space = _manager.Server.AddressSpace;
             var groups = new HashSet<UaNodeId>();
-            foreach (var reference in space.Browse(new BrowseDescription { NodeId = NodeId, BrowseDirection = BrowseDirection.Inverse,
-                ReferenceTypeId = UaNodeIds.AlarmGroupMember, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All }))
+            foreach (var reference in space.Browse(new BrowseDescription
+            {
+                NodeId = NodeId,
+                BrowseDirection = BrowseDirection.Inverse,
+                ReferenceTypeId = UaNodeIds.AlarmGroupMember,
+                IncludeSubtypes = true,
+                ResultMask = UaBrowseResultMasks.All
+            }))
                 if (reference.NodeId.ServerIndex == 0 && reference.NodeId.NamespaceUri == null && reference.NodeClass == NodeClass.Object
                     && space.IsSubtypeOf(reference.TypeDefinition.NodeId, UaNodeIds.AlarmGroupType)) groups.Add(reference.NodeId.NodeId);
             var result = new UaNodeId[groups.Count];
@@ -951,7 +960,8 @@ public sealed class UaCondition
         {
             cancellation.ThrowIfCancellationRequested();
             lock (_manager.Gate) return ValueTask.FromResult(Execute(descriptor.Id, context, cancellation));
-        }) { Executable = !declaration };
+        })
+        { Executable = !declaration };
         var options = UaFileModel.ReadOnlyOptions(_options.NodeOptions);
         _nodes.Add(new UaNode(id, NodeClass.Method, new UaQualifiedName(0, descriptor.Name), new UaLocalizedText(descriptor.Name), method: method, options: options));
         _references.Add(new(owner, UaNodeIds.HasComponent, id));
@@ -1049,8 +1059,13 @@ public sealed class UaCondition
     /// <summary>每个新代次从一致的空闲品质和时间开始，不继承上一轮的用户注释或确认。</summary>
     private UaConditionBranch NewBranch() => new()
     {
-        Severity = _options.Severity, LastSeverity = _options.Severity, Message = new UaLocalizedText(_options.Name),
-        QualityTime = Now, SeverityTime = Now, CommentTime = Now, StateValues = new UaConditionStateValue[_statePaths.Count]
+        Severity = _options.Severity,
+        LastSeverity = _options.Severity,
+        Message = new UaLocalizedText(_options.Name),
+        QualityTime = Now,
+        SeverityTime = Now,
+        CommentTime = Now,
+        StateValues = new UaConditionStateValue[_statePaths.Count]
     };
 
     /// <summary>单次搁置在实际ActiveState恢复正常时解除，不等待独立锁存状态复位。</summary>
@@ -1140,84 +1155,84 @@ public sealed class UaCondition
             return branch.LimitMachine.Read(UaNodeIds.ExclusiveLimitStateMachineType, path.AsSpan("LimitState/".Length));
         return path switch
         {
-        "ConditionName" => new(UaBuiltInType.String, _options.Name),
-        "ConditionClassId" => new(UaBuiltInType.NodeId, _options.ConditionClassId),
-        "ConditionClassName" => new(UaBuiltInType.LocalizedText, _options.ConditionClassName),
-        "BranchId" => new(UaBuiltInType.NodeId, branch.Id),
-        "Retain" => UaVariant.FromBoolean(Retain(branch)),
-        "EnabledState" => Text(_enabled, "Enabled", "Disabled"),
-        "EnabledState/Id" => UaVariant.FromBoolean(_enabled),
-        "EnabledState/TransitionTime" => UaVariant.FromDateTime(_enabledTime),
-        "EnabledState/TrueState" => new(UaBuiltInType.LocalizedText, new UaLocalizedText("Enabled")),
-        "EnabledState/FalseState" => new(UaBuiltInType.LocalizedText, new UaLocalizedText("Disabled")),
-        "Quality" => new(UaBuiltInType.StatusCode, branch.Quality),
-        "Quality/SourceTimestamp" => UaVariant.FromDateTime(branch.QualityTime),
-        "LastSeverity" => UaVariant.FromUInt16(branch.LastSeverity),
-        "LastSeverity/SourceTimestamp" => UaVariant.FromDateTime(branch.SeverityTime),
-        "Comment" => new(UaBuiltInType.LocalizedText, branch.Comment),
-        "Comment/SourceTimestamp" => UaVariant.FromDateTime(branch.CommentTime),
-        "ClientUserId" => new(UaBuiltInType.String, branch.ClientUserId),
-        "AckedState" => Text(branch.Acked, "Acknowledged", "Unacknowledged"),
-        "AckedState/Id" => UaVariant.FromBoolean(branch.Acked),
-        "ConfirmedState" => Text(branch.Confirmed, "Confirmed", "Unconfirmed"),
-        "ConfirmedState/Id" => UaVariant.FromBoolean(branch.Confirmed),
-        "ActiveState" => Text(branch.Active, "Active", "Inactive"),
-        "ActiveState/Id" => UaVariant.FromBoolean(branch.Active),
-        "SuppressedState" => Text(_suppressed, "Suppressed", "Unsuppressed"),
-        "SuppressedState/Id" => UaVariant.FromBoolean(_suppressed),
-        "OutOfServiceState" => Text(_outOfService, "Out of service", "In service"),
-        "OutOfServiceState/Id" => UaVariant.FromBoolean(_outOfService),
-        "SilenceState" => Text(_silenced, "Silenced", "Unsilenced"),
-        "SilenceState/Id" => UaVariant.FromBoolean(_silenced),
-        "LatchedState" => Text(branch.Latched, "Latched", "Unlatched"),
-        "LatchedState/Id" => UaVariant.FromBoolean(branch.Latched),
-        "SuppressedOrShelved" => UaVariant.FromBoolean(_suppressed || _outOfService || _shelvingState != UaNodeIds.ShelvedStateMachineTypeUnshelved),
-        "ShelvingState/UnshelveTime" => UaVariant.FromDouble(_shelvingState == UaNodeIds.ShelvedStateMachineTypeUnshelved ? 0 : RemainingShelving(_manager.Server.TimeProvider.GetTimestamp())),
-        "MaxTimeShelved" => UaVariant.FromDouble(_options.MaximumShelvingTime.TotalMilliseconds),
-        "AudibleEnabled" => UaVariant.FromBoolean(_options.AudibleEnabled),
-        "AudibleSound" => BinaryValue(_audibleSound, copyBinary),
-        "AudibleSound/ListId" => new(UaBuiltInType.String, _options.AudibleSound?.ListId),
-        "AudibleSound/AgencyId" => new(UaBuiltInType.String, _options.AudibleSound?.AgencyId),
-        "AudibleSound/VersionId" => new(UaBuiltInType.String, _options.AudibleSound?.VersionId),
-        "OnDelay" => UaVariant.FromDouble(_options.OnDelay.TotalMilliseconds),
-        "OffDelay" => UaVariant.FromDouble(_options.OffDelay.TotalMilliseconds),
-        "ExpirationDate" => UaVariant.FromDateTime(_certificateAlarm?.ExpirationDate ?? DateTime.MinValue),
-        "ExpirationLimit" => UaVariant.FromDouble(_standardLayout != null ? _standardDuration : _certificateAlarm?.ExpirationLimit.TotalMilliseconds ?? 0),
-        "CertificateType" => new(UaBuiltInType.NodeId, _certificateAlarm?.CertificateType ?? default),
-        "TrustListId" => new(UaBuiltInType.NodeId, _trustListAlarm?.TrustListId ?? default),
-        "LastUpdateTime" => UaVariant.FromDateTime(_trustListAlarm?.LastUpdateTime ?? DateTime.MinValue),
-        "UpdateFrequency" => UaVariant.FromDouble(_standardLayout != null ? _standardDuration : _trustListAlarm?.UpdateFrequency.TotalMilliseconds ?? 0),
-        "Certificate" => BinaryValue(_certificateAlarm?.Certificate ?? ReadOnlyMemory<byte>.Empty, copyBinary),
-        "TargetValueNode" => new(UaBuiltInType.NodeId, _options.DiscrepancyAlarm?.TargetValueNode ?? default),
-        "ExpectedTime" => UaVariant.FromDouble(_options.DiscrepancyAlarm?.ExpectedTime.TotalMilliseconds ?? 0),
-        "Tolerance" => UaVariant.FromDouble(_options.DiscrepancyAlarm?.Tolerance ?? 0),
-        "FirstInGroupFlag" => UaVariant.FromBoolean(_firstInGroup),
-        "ReAlarmTime" => UaVariant.FromDouble(_options.ReAlarmTime.TotalMilliseconds),
-        "ReAlarmRepeatCount" => UaVariant.FromInt16(branch.ReAlarmRepeatCount),
-        "InputNode" => new(UaBuiltInType.NodeId, _options.InputNode),
-        "HighHighLimit" => UaVariant.FromDouble(_options.Limits?.HighHigh ?? double.NaN),
-        "HighLimit" => UaVariant.FromDouble(_options.Limits?.High ?? double.NaN),
-        "LowLimit" => UaVariant.FromDouble(_options.Limits?.Low ?? double.NaN),
-        "LowLowLimit" => UaVariant.FromDouble(_options.Limits?.LowLow ?? double.NaN),
-        "HighHighState" => Text(branch.Limits.HighHigh, "HighHigh active", "HighHigh inactive"),
-        "HighHighState/Id" => UaVariant.FromBoolean(branch.Limits.HighHigh),
-        "HighState" => Text(branch.Limits.High, "High active", "High inactive"),
-        "HighState/Id" => UaVariant.FromBoolean(branch.Limits.High),
-        "LowState" => Text(branch.Limits.Low, "Low active", "Low inactive"),
-        "LowState/Id" => UaVariant.FromBoolean(branch.Limits.Low),
-        "LowLowState" => Text(branch.Limits.LowLow, "LowLow active", "LowLow inactive"),
-        "LowLowState/Id" => UaVariant.FromBoolean(branch.Limits.LowLow),
-        "SetpointNode" => new(UaBuiltInType.NodeId, _options.SetpointNode),
-        "NormalState" => new(UaBuiltInType.NodeId, _options.NormalStateNode),
-        "DialogState" => Text(_dialogActive, "Active", "Inactive"),
-        "DialogState/Id" => UaVariant.FromBoolean(_dialogActive),
-        "Prompt" => new(UaBuiltInType.LocalizedText, _prompt),
-        "ResponseOptionSet" => new(UaBuiltInType.LocalizedText, _responses, true),
-        "DefaultResponse" => UaVariant.FromInt32(_defaultResponse),
-        "OkResponse" => UaVariant.FromInt32(_okResponse),
-        "CancelResponse" => UaVariant.FromInt32(_cancelResponse),
-        "LastResponse" => UaVariant.FromInt32(_lastResponse),
-        _ => default
+            "ConditionName" => new(UaBuiltInType.String, _options.Name),
+            "ConditionClassId" => new(UaBuiltInType.NodeId, _options.ConditionClassId),
+            "ConditionClassName" => new(UaBuiltInType.LocalizedText, _options.ConditionClassName),
+            "BranchId" => new(UaBuiltInType.NodeId, branch.Id),
+            "Retain" => UaVariant.FromBoolean(Retain(branch)),
+            "EnabledState" => Text(_enabled, "Enabled", "Disabled"),
+            "EnabledState/Id" => UaVariant.FromBoolean(_enabled),
+            "EnabledState/TransitionTime" => UaVariant.FromDateTime(_enabledTime),
+            "EnabledState/TrueState" => new(UaBuiltInType.LocalizedText, new UaLocalizedText("Enabled")),
+            "EnabledState/FalseState" => new(UaBuiltInType.LocalizedText, new UaLocalizedText("Disabled")),
+            "Quality" => new(UaBuiltInType.StatusCode, branch.Quality),
+            "Quality/SourceTimestamp" => UaVariant.FromDateTime(branch.QualityTime),
+            "LastSeverity" => UaVariant.FromUInt16(branch.LastSeverity),
+            "LastSeverity/SourceTimestamp" => UaVariant.FromDateTime(branch.SeverityTime),
+            "Comment" => new(UaBuiltInType.LocalizedText, branch.Comment),
+            "Comment/SourceTimestamp" => UaVariant.FromDateTime(branch.CommentTime),
+            "ClientUserId" => new(UaBuiltInType.String, branch.ClientUserId),
+            "AckedState" => Text(branch.Acked, "Acknowledged", "Unacknowledged"),
+            "AckedState/Id" => UaVariant.FromBoolean(branch.Acked),
+            "ConfirmedState" => Text(branch.Confirmed, "Confirmed", "Unconfirmed"),
+            "ConfirmedState/Id" => UaVariant.FromBoolean(branch.Confirmed),
+            "ActiveState" => Text(branch.Active, "Active", "Inactive"),
+            "ActiveState/Id" => UaVariant.FromBoolean(branch.Active),
+            "SuppressedState" => Text(_suppressed, "Suppressed", "Unsuppressed"),
+            "SuppressedState/Id" => UaVariant.FromBoolean(_suppressed),
+            "OutOfServiceState" => Text(_outOfService, "Out of service", "In service"),
+            "OutOfServiceState/Id" => UaVariant.FromBoolean(_outOfService),
+            "SilenceState" => Text(_silenced, "Silenced", "Unsilenced"),
+            "SilenceState/Id" => UaVariant.FromBoolean(_silenced),
+            "LatchedState" => Text(branch.Latched, "Latched", "Unlatched"),
+            "LatchedState/Id" => UaVariant.FromBoolean(branch.Latched),
+            "SuppressedOrShelved" => UaVariant.FromBoolean(_suppressed || _outOfService || _shelvingState != UaNodeIds.ShelvedStateMachineTypeUnshelved),
+            "ShelvingState/UnshelveTime" => UaVariant.FromDouble(_shelvingState == UaNodeIds.ShelvedStateMachineTypeUnshelved ? 0 : RemainingShelving(_manager.Server.TimeProvider.GetTimestamp())),
+            "MaxTimeShelved" => UaVariant.FromDouble(_options.MaximumShelvingTime.TotalMilliseconds),
+            "AudibleEnabled" => UaVariant.FromBoolean(_options.AudibleEnabled),
+            "AudibleSound" => BinaryValue(_audibleSound, copyBinary),
+            "AudibleSound/ListId" => new(UaBuiltInType.String, _options.AudibleSound?.ListId),
+            "AudibleSound/AgencyId" => new(UaBuiltInType.String, _options.AudibleSound?.AgencyId),
+            "AudibleSound/VersionId" => new(UaBuiltInType.String, _options.AudibleSound?.VersionId),
+            "OnDelay" => UaVariant.FromDouble(_options.OnDelay.TotalMilliseconds),
+            "OffDelay" => UaVariant.FromDouble(_options.OffDelay.TotalMilliseconds),
+            "ExpirationDate" => UaVariant.FromDateTime(_certificateAlarm?.ExpirationDate ?? DateTime.MinValue),
+            "ExpirationLimit" => UaVariant.FromDouble(_standardLayout != null ? _standardDuration : _certificateAlarm?.ExpirationLimit.TotalMilliseconds ?? 0),
+            "CertificateType" => new(UaBuiltInType.NodeId, _certificateAlarm?.CertificateType ?? default),
+            "TrustListId" => new(UaBuiltInType.NodeId, _trustListAlarm?.TrustListId ?? default),
+            "LastUpdateTime" => UaVariant.FromDateTime(_trustListAlarm?.LastUpdateTime ?? DateTime.MinValue),
+            "UpdateFrequency" => UaVariant.FromDouble(_standardLayout != null ? _standardDuration : _trustListAlarm?.UpdateFrequency.TotalMilliseconds ?? 0),
+            "Certificate" => BinaryValue(_certificateAlarm?.Certificate ?? ReadOnlyMemory<byte>.Empty, copyBinary),
+            "TargetValueNode" => new(UaBuiltInType.NodeId, _options.DiscrepancyAlarm?.TargetValueNode ?? default),
+            "ExpectedTime" => UaVariant.FromDouble(_options.DiscrepancyAlarm?.ExpectedTime.TotalMilliseconds ?? 0),
+            "Tolerance" => UaVariant.FromDouble(_options.DiscrepancyAlarm?.Tolerance ?? 0),
+            "FirstInGroupFlag" => UaVariant.FromBoolean(_firstInGroup),
+            "ReAlarmTime" => UaVariant.FromDouble(_options.ReAlarmTime.TotalMilliseconds),
+            "ReAlarmRepeatCount" => UaVariant.FromInt16(branch.ReAlarmRepeatCount),
+            "InputNode" => new(UaBuiltInType.NodeId, _options.InputNode),
+            "HighHighLimit" => UaVariant.FromDouble(_options.Limits?.HighHigh ?? double.NaN),
+            "HighLimit" => UaVariant.FromDouble(_options.Limits?.High ?? double.NaN),
+            "LowLimit" => UaVariant.FromDouble(_options.Limits?.Low ?? double.NaN),
+            "LowLowLimit" => UaVariant.FromDouble(_options.Limits?.LowLow ?? double.NaN),
+            "HighHighState" => Text(branch.Limits.HighHigh, "HighHigh active", "HighHigh inactive"),
+            "HighHighState/Id" => UaVariant.FromBoolean(branch.Limits.HighHigh),
+            "HighState" => Text(branch.Limits.High, "High active", "High inactive"),
+            "HighState/Id" => UaVariant.FromBoolean(branch.Limits.High),
+            "LowState" => Text(branch.Limits.Low, "Low active", "Low inactive"),
+            "LowState/Id" => UaVariant.FromBoolean(branch.Limits.Low),
+            "LowLowState" => Text(branch.Limits.LowLow, "LowLow active", "LowLow inactive"),
+            "LowLowState/Id" => UaVariant.FromBoolean(branch.Limits.LowLow),
+            "SetpointNode" => new(UaBuiltInType.NodeId, _options.SetpointNode),
+            "NormalState" => new(UaBuiltInType.NodeId, _options.NormalStateNode),
+            "DialogState" => Text(_dialogActive, "Active", "Inactive"),
+            "DialogState/Id" => UaVariant.FromBoolean(_dialogActive),
+            "Prompt" => new(UaBuiltInType.LocalizedText, _prompt),
+            "ResponseOptionSet" => new(UaBuiltInType.LocalizedText, _responses, true),
+            "DefaultResponse" => UaVariant.FromInt32(_defaultResponse),
+            "OkResponse" => UaVariant.FromInt32(_okResponse),
+            "CancelResponse" => UaVariant.FromInt32(_cancelResponse),
+            "LastResponse" => UaVariant.FromInt32(_lastResponse),
+            _ => default
         };
     }
 
@@ -1256,11 +1271,20 @@ public sealed class UaCondition
     /// <summary>两态Id直接读取其实际所有者，不从最后报告的正文反推新状态。</summary>
     private bool StateIdentity(string path, UaConditionBranch branch) => path switch
     {
-        "EnabledState" => _enabled, "AckedState" => branch.Acked, "ConfirmedState" => branch.Confirmed,
-        "ActiveState" => branch.Active, "LatchedState" => branch.Latched, "SuppressedState" => _suppressed,
-        "OutOfServiceState" => _outOfService, "SilenceState" => _silenced, "DialogState" => _dialogActive,
-        "HighHighState" => branch.Limits.HighHigh, "HighState" => branch.Limits.High,
-        "LowState" => branch.Limits.Low, "LowLowState" => branch.Limits.LowLow, _ => false
+        "EnabledState" => _enabled,
+        "AckedState" => branch.Acked,
+        "ConfirmedState" => branch.Confirmed,
+        "ActiveState" => branch.Active,
+        "LatchedState" => branch.Latched,
+        "SuppressedState" => _suppressed,
+        "OutOfServiceState" => _outOfService,
+        "SilenceState" => _silenced,
+        "DialogState" => _dialogActive,
+        "HighHighState" => branch.Limits.HighHigh,
+        "HighState" => branch.Limits.High,
+        "LowState" => branch.Limits.Low,
+        "LowLowState" => branch.Limits.LowLow,
+        _ => false
     };
 
     /// <summary>只处理生成目录中真实两态的属性，路径切片使用跨度，事件报告不创建临时名称字符串。</summary>
@@ -1283,12 +1307,19 @@ public sealed class UaCondition
         {
             var labels = root switch
             {
-                "EnabledState" => ("Enabled", "Disabled"), "AckedState" => ("Acknowledged", "Unacknowledged"),
-                "ConfirmedState" => ("Confirmed", "Unconfirmed"), "ActiveState" or "DialogState" => ("Active", "Inactive"),
-                "SuppressedState" => ("Suppressed", "Unsuppressed"), "OutOfServiceState" => ("Out of service", "In service"),
-                "SilenceState" => ("Silenced", "Unsilenced"), "LatchedState" => ("Latched", "Unlatched"),
-                "HighHighState" => ("HighHigh active", "HighHigh inactive"), "HighState" => ("High active", "High inactive"),
-                "LowState" => ("Low active", "Low inactive"), "LowLowState" => ("LowLow active", "LowLow inactive"), _ => (string.Empty, string.Empty)
+                "EnabledState" => ("Enabled", "Disabled"),
+                "AckedState" => ("Acknowledged", "Unacknowledged"),
+                "ConfirmedState" => ("Confirmed", "Unconfirmed"),
+                "ActiveState" or "DialogState" => ("Active", "Inactive"),
+                "SuppressedState" => ("Suppressed", "Unsuppressed"),
+                "OutOfServiceState" => ("Out of service", "In service"),
+                "SilenceState" => ("Silenced", "Unsilenced"),
+                "LatchedState" => ("Latched", "Unlatched"),
+                "HighHighState" => ("HighHigh active", "HighHigh inactive"),
+                "HighState" => ("High active", "High inactive"),
+                "LowState" => ("Low active", "Low inactive"),
+                "LowLowState" => ("LowLow active", "LowLow inactive"),
+                _ => (string.Empty, string.Empty)
             };
             value = new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText(property.SequenceEqual("TrueState") ? labels.Item1 : labels.Item2));
         }

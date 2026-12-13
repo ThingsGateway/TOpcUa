@@ -33,8 +33,12 @@ internal static class SampleHistoricalConfiguration
     {
         DataConfigurations = new Dictionary<UaNodeId, UaHistoricalDataConfiguration>
         {
-            [SteppedId] = new() { ConfigurationId = ConfigurationId, Stepped = true,
-                AggregateConfiguration = new UaAggregateOptions { PercentDataGood = 50 } }
+            [SteppedId] = new()
+            {
+                ConfigurationId = ConfigurationId,
+                Stepped = true,
+                AggregateConfiguration = new UaAggregateOptions { PercentDataGood = 50 }
+            }
         }
     };
 
@@ -59,7 +63,8 @@ internal static class SampleHistoricalConfiguration
         {
             HistoryUpdateDetails = nodes.Select(id => UaMessageEncoding.EncodeExtension(new UpdateDataDetails
             {
-                NodeId = id, PerformInsertReplace = PerformUpdateType.Insert,
+                NodeId = id,
+                PerformInsertReplace = PerformUpdateType.Insert,
                 UpdateValues = new[] { new UaDataValue(UaVariant.FromInt32(0), SourceTimestamp: Origin),
                     new UaDataValue(UaVariant.FromInt32(100), SourceTimestamp: Origin.AddSeconds(10)) }
             })).ToArray()
@@ -78,15 +83,23 @@ internal static class SampleHistoricalConfiguration
         var processed = await client.HistoryReadAsync(new HistoryReadRequest
         {
             TimestampsToReturn = TimestampsToReturn.Source,
-            HistoryReadDetails = UaMessageEncoding.EncodeExtension(new ReadProcessedDetails { StartTime = Origin, EndTime = Origin.AddSeconds(10),
-                ProcessingInterval = 10000, AggregateType = new[] { UaNodeIds.AggregateFunctionTimeAverage2, UaNodeIds.AggregateFunctionTimeAverage2 },
-                AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true } }),
+            HistoryReadDetails = UaMessageEncoding.EncodeExtension(new ReadProcessedDetails
+            {
+                StartTime = Origin,
+                EndTime = Origin.AddSeconds(10),
+                ProcessingInterval = 10000,
+                AggregateType = new[] { UaNodeIds.AggregateFunctionTimeAverage2, UaNodeIds.AggregateFunctionTimeAverage2 },
+                AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
+            }),
             NodesToRead = nodes.Select(id => new HistoryReadValueId { NodeId = id }).ToArray()
         }, cancellationToken);
         CheckValues(processed, new[] { 50.0, 0.0 }, UaBuiltInType.Double,
             UaStatusCodeMasks.DataValueInfoType | UaStatusCodeMasks.HistorianCalculated, Origin);
-        var configurations = await client.BrowseAsync(new BrowseRequest { NodesToBrowse = nodes.Select(id => new BrowseDescription
-            { NodeId = id, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasHistoricalConfiguration, ResultMask = UaBrowseResultMasks.All }).ToArray() }, cancellationToken);
+        var configurations = await client.BrowseAsync(new BrowseRequest
+        {
+            NodesToBrowse = nodes.Select(id => new BrowseDescription
+            { NodeId = id, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasHistoricalConfiguration, ResultMask = UaBrowseResultMasks.All }).ToArray()
+        }, cancellationToken);
         if (configurations.Results is not { Length: 2 } bindings
             || bindings.Any(value => value.StatusCode != UaStatusCodes.Good || value.References is not { Length: 1 })
             || bindings[0].References![0].NodeId.NodeId != UaNodeIds.HAConfiguration

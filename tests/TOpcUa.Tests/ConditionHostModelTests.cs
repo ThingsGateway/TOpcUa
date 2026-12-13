@@ -1,7 +1,9 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+
 using NUnit.Framework;
+
 using TOpcUa.Protocol;
 
 namespace TOpcUa.Tests;
@@ -41,28 +43,57 @@ public sealed class ConditionHostModelTests
         server.AddressSpace.AddReference(UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, parent);
         var condition = server.Conditions.Create(new()
         {
-            NodeId = id, Name = "host", EventType = UaNodeIds.AlarmConditionType,
-            SourceNode = id, ParentNode = parent, ConditionSourceNode = input, InputNode = input,
-            AllowZeroSeverity = true, Severity = 0, SupportsConfirmation = false
+            NodeId = id,
+            Name = "host",
+            EventType = UaNodeIds.AlarmConditionType,
+            SourceNode = id,
+            ParentNode = parent,
+            ConditionSourceNode = input,
+            InputNode = input,
+            AllowZeroSeverity = true,
+            Severity = 0,
+            SupportsConfirmation = false
         });
         server.AddressSpace.AddReference(parent, UaNodeIds.HasEventSource, id);
         var now = DateTime.UtcNow;
-        var update = new UaConditionUpdate { Active = true, Acked = false, Retain = true, Severity = 0,
-            Time = now.AddMinutes(-1), ReceiveTime = now, SourceName = "device.input", Message = new("alarm", "zh-CN") };
+        var update = new UaConditionUpdate
+        {
+            Active = true,
+            Acked = false,
+            Retain = true,
+            Severity = 0,
+            Time = now.AddMinutes(-1),
+            ReceiveTime = now,
+            SourceName = "device.input",
+            Message = new("alarm", "zh-CN")
+        };
         var active = condition.ImportState(update);
         Assert.That(active.Event.EventType, Is.EqualTo(UaNodeIds.AlarmConditionType));
         Assert.That(active.Event.SourceNode, Is.EqualTo(id));
         Assert.That(active.Severity, Is.Zero);
         Assert.That(server.AddressSpace.TryGetNode(id, out var node), Is.True);
         Assert.That(node!.TypeDefinition, Is.EqualTo(UaNodeIds.AlarmConditionType));
-        var children = server.AddressSpace.Browse(new() { NodeId = id, BrowseDirection = BrowseDirection.Forward,
-            ReferenceTypeId = UaNodeIds.HierarchicalReferences, IncludeSubtypes = true });
+        var children = server.AddressSpace.Browse(new()
+        {
+            NodeId = id,
+            BrowseDirection = BrowseDirection.Forward,
+            ReferenceTypeId = UaNodeIds.HierarchicalReferences,
+            IncludeSubtypes = true
+        });
         Assert.That(children.Any(static item => item.BrowseName.Name is "ConfirmedState" or "Confirm"), Is.False);
-        var parents = server.AddressSpace.Browse(new() { NodeId = id, BrowseDirection = BrowseDirection.Inverse,
-            ReferenceTypeId = UaNodeIds.HasComponent });
+        var parents = server.AddressSpace.Browse(new()
+        {
+            NodeId = id,
+            BrowseDirection = BrowseDirection.Inverse,
+            ReferenceTypeId = UaNodeIds.HasComponent
+        });
         Assert.That(parents.Select(static item => item.NodeId.NodeId), Is.EqualTo(new[] { parent }));
-        var related = server.AddressSpace.Browse(new() { NodeId = input, BrowseDirection = BrowseDirection.Forward,
-            ReferenceTypeId = UaNodeIds.HasCondition });
+        var related = server.AddressSpace.Browse(new()
+        {
+            NodeId = input,
+            BrowseDirection = BrowseDirection.Forward,
+            ReferenceTypeId = UaNodeIds.HasCondition
+        });
         Assert.That(related.Select(static item => item.NodeId.NodeId), Is.EqualTo(new[] { id }));
         var completed = condition.ImportState(update with { Active = false, Acked = true, Retain = false }, active.EventId.Span);
         Assert.That(completed.Retain, Is.False);

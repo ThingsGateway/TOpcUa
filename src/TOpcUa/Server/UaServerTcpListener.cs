@@ -1,15 +1,12 @@
-using System;
 using System.Threading;
 using System.Threading.Tasks;
 
 using TUtility;
 
-using TouchSocket.Sockets;
-
 namespace TOpcUa;
 
 /// <summary>独占一个额外的 TCP 物理监听，连接及服务状态仍归所属服务器。</summary>
-internal sealed class UaServerTcpListener : UaTcpDevice
+internal sealed class UaServerTcpListener : SafetyDestructionAsyncDisposableObject
 {
     /// <summary>所有监听共用的协议和会话拥有者。</summary>
     private readonly UaServer _server;
@@ -26,30 +23,26 @@ internal sealed class UaServerTcpListener : UaTcpDevice
     /// <summary>使用共用的 TCP 帧适配器和接收生命周期启动监听。</summary>
     internal async ValueTask StartAsync(string bindUrl, CancellationToken cancellationToken)
     {
-        _options = new ChannelOptions { ChannelType = ChannelTypeEnum.TcpService, BindUrl = bindUrl,
-            MaxClientCount = _server.MaximumListenerClients };
-        _listener = (TcpServiceChannel<TcpSessionClientChannel>)CreateChannel(_options);
-        InitChannel(_listener);
+        _options = new ChannelOptions
+        {
+            MaximumChunkLength = _server.MaximumChunkLength,
+            BindUrl = bindUrl,
+            MaxClientCount = _server.MaximumListenerClients
+        };
+        _listener = _options.CreateListener(_server);
         await _listener.SetupAsync(_options.Config).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         await _listener.StartAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>全部物理监听进入服务器已有连接目录。</summary>
-    protected override ValueTask OnFrameAsync(IClientChannel client, UaTcpMessage message)
-        => _server.ReceiveConnectionFrameAsync(client, message);
-
-    /// <summary>退出只移除本物理连接，服务器逻辑会话按原期限保留。</summary>
-    protected override async ValueTask<bool> ChannelStopped(IClientChannel channel, bool last)
-    {
-        await _server.ConnectionStoppedAsync(channel).ConfigureAwait(false);
-        return await base.ChannelStopped(channel, last).ConfigureAwait(false);
-    }
-
     /// <summary>先排空接收和监听，再回收本实例拥有的通道及配置。</summary>
     protected override async Task SafetyDisposeAsync(bool disposing)
     {
-        try { await base.SafetyDisposeAsync(disposing).ConfigureAwait(false); }
+        try
+        {
+            if (disposing && _listener != null)
+                await _listener.CloseAsync("The UA device is stopping.", CancellationToken.None).ConfigureAwait(false);
+        }
         finally
         {
             try { _listener?.Dispose(); }

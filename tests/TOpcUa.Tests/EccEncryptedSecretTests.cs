@@ -299,11 +299,21 @@ public sealed class EccEncryptedSecretTests
         var lengthOffset = writer.WrittenCount;
         writer.WriteInt32(0);
         writer.WriteString(fault == "policy" ? UaSecurityPolicies.ECC_nistP384 : uri);
-        writer.WriteByteString(fault switch { "noCertificate" => null, "emptyCertificate" => Array.Empty<byte>(),
-            "certificate" => new byte[] { 1, 2, 3 }, _ => certificate.RawData });
-        var time = fault switch { "old" => CertificateFixture.Now.AddHours(-1).AddTicks(-1),
-            "oldBoundary" => CertificateFixture.Now.AddHours(-1), "future" => CertificateFixture.Now.AddMinutes(5).AddTicks(1),
-            "futureBoundary" => CertificateFixture.Now.AddMinutes(5), _ => CertificateFixture.Now };
+        writer.WriteByteString(fault switch
+        {
+            "noCertificate" => null,
+            "emptyCertificate" => Array.Empty<byte>(),
+            "certificate" => new byte[] { 1, 2, 3 },
+            _ => certificate.RawData
+        });
+        var time = fault switch
+        {
+            "old" => CertificateFixture.Now.AddHours(-1).AddTicks(-1),
+            "oldBoundary" => CertificateFixture.Now.AddHours(-1),
+            "future" => CertificateFixture.Now.AddMinutes(5).AddTicks(1),
+            "futureBoundary" => CertificateFixture.Now.AddMinutes(5),
+            _ => CertificateFixture.Now
+        };
         writer.WriteDateTime(time.UtcDateTime);
         writer.WriteUInt16(checked((ushort)(sender.Length + receiver.Length + sizeof(int) * 2 + (fault == "keyLength" ? 1 : 0))));
         writer.WriteByteString(fault == "senderPoint" ? new byte[sender.Length] : sender);
@@ -332,8 +342,13 @@ public sealed class EccEncryptedSecretTests
         if (fault == "signature") signature[0] ^= 1;
         var encoded = unsigned.Concat(signature).ToArray();
         if (fault == "truncated") encoded = encoded[..^1];
-        return new UserNameIdentityToken { UserName = "independent-user", PolicyId = "username", Password = encoded,
-            EncryptionAlgorithm = fault == "algorithm" ? UaRsaSecurityPolicies.Basic256Sha256.EncryptionUri : null };
+        return new UserNameIdentityToken
+        {
+            UserName = "independent-user",
+            PolicyId = "username",
+            Password = encoded,
+            EncryptionAlgorithm = fault == "algorithm" ? UaRsaSecurityPolicies.Basic256Sha256.EncryptionUri : null
+        };
     }
 
     /// <summary>
@@ -341,8 +356,12 @@ public sealed class EccEncryptedSecretTests
     /// </summary>
     private static byte[] Derive(ECDiffieHellman local, byte[] remote, byte[] sender, byte[] receiver, string uri)
     {
-        using var peer = ECDiffieHellman.Create(new ECParameters { Curve = Curve(uri), Q = new ECPoint
-            { X = remote[..(remote.Length / 2)], Y = remote[(remote.Length / 2)..] } });
+        using var peer = ECDiffieHellman.Create(new ECParameters
+        {
+            Curve = Curve(uri),
+            Q = new ECPoint
+            { X = remote[..(remote.Length / 2)], Y = remote[(remote.Length / 2)..] }
+        });
         using var publicKey = peer.PublicKey;
         var secret = local.DeriveRawSecretAgreement(publicKey);
         var length = IsAead(uri) ? (Hash(uri) == HashAlgorithmName.SHA384 || uri.EndsWith("_ChaChaPoly", StringComparison.Ordinal) ? 32 : 16) + AeadNonceLength

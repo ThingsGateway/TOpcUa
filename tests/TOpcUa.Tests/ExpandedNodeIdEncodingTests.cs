@@ -34,34 +34,34 @@ public sealed class ExpandedNodeIdEncodingTests
     {
         var node = UaNodeId.Parse(identity);
         foreach (var uri in new string?[] { null, string.Empty, "urn:x" })
-        foreach (var server in new[] { 0u, uint.MaxValue })
-        {
-            var bodyHex = uri == null ? localHex : absoluteHex;
-            var header = Convert.ToByte(bodyHex[..2], 16);
-            header |= (byte)((uri != null ? NamespaceUriFlag : 0) | (server != 0 ? ServerIndexFlag : 0));
-            var uriHex = uri == null ? string.Empty : uri.Length == 0 ? "00000000" : "0500000075726E3A78";
-            var serverHex = server == 0 ? string.Empty : "FFFFFFFF";
-            var expected = Convert.FromHexString(header.ToString("X2") + bodyHex[2..] + uriHex + serverHex + localHex);
-            var expanded = new UaExpandedNodeId(node, uri, server);
-            var output = new ArrayBufferWriter<byte>();
-            var writer = new UaBinaryWriter(output);
-            writer.WriteExpandedNodeId(expanded);
-            writer.WriteNodeId(node);
-            Assert.That(output.WrittenSpan.ToArray(), Is.EqualTo(expected));
-            Assert.That(writer.WrittenCount, Is.EqualTo(expected.Length));
-            using var segmented = new SegmentedByteWriter();
-            var segmentedWriter = new UaBinaryWriter(segmented);
-            segmentedWriter.WriteExpandedNodeId(expanded);
-            segmentedWriter.WriteNodeId(node);
-            Assert.That(segmented.ToArray(), Is.EqualTo(expected));
-            Assert.That(segmentedWriter.WrittenCount, Is.EqualTo(expected.Length));
-            var reader = new UaBinaryReader(expected);
-            var expectedNode = uri == null ? node : UaNodeId.Parse(identity[(identity.IndexOf(';') + 1)..]);
-            Assert.That(reader.ReadExpandedNodeId(), Is.EqualTo(new UaExpandedNodeId(expectedNode, uri, server)));
-            Assert.That(reader.ReadNodeId(), Is.EqualTo(node));
-            reader.EnsureEnd();
-            Assert.That(expanded.NodeId, Is.EqualTo(UaNodeId.Parse(identity)));
-        }
+            foreach (var server in new[] { 0u, uint.MaxValue })
+            {
+                var bodyHex = uri == null ? localHex : absoluteHex;
+                var header = Convert.ToByte(bodyHex[..2], 16);
+                header |= (byte)((uri != null ? NamespaceUriFlag : 0) | (server != 0 ? ServerIndexFlag : 0));
+                var uriHex = uri == null ? string.Empty : uri.Length == 0 ? "00000000" : "0500000075726E3A78";
+                var serverHex = server == 0 ? string.Empty : "FFFFFFFF";
+                var expected = Convert.FromHexString(header.ToString("X2") + bodyHex[2..] + uriHex + serverHex + localHex);
+                var expanded = new UaExpandedNodeId(node, uri, server);
+                var output = new ArrayBufferWriter<byte>();
+                var writer = new UaBinaryWriter(output);
+                writer.WriteExpandedNodeId(expanded);
+                writer.WriteNodeId(node);
+                Assert.That(output.WrittenSpan.ToArray(), Is.EqualTo(expected));
+                Assert.That(writer.WrittenCount, Is.EqualTo(expected.Length));
+                using var segmented = new SegmentedByteWriter();
+                var segmentedWriter = new UaBinaryWriter(segmented);
+                segmentedWriter.WriteExpandedNodeId(expanded);
+                segmentedWriter.WriteNodeId(node);
+                Assert.That(segmented.ToArray(), Is.EqualTo(expected));
+                Assert.That(segmentedWriter.WrittenCount, Is.EqualTo(expected.Length));
+                var reader = new UaBinaryReader(expected);
+                var expectedNode = uri == null ? node : UaNodeId.Parse(identity[(identity.IndexOf(';') + 1)..]);
+                Assert.That(reader.ReadExpandedNodeId(), Is.EqualTo(new UaExpandedNodeId(expectedNode, uri, server)));
+                Assert.That(reader.ReadNodeId(), Is.EqualTo(node));
+                reader.EnsureEnd();
+                Assert.That(expanded.NodeId, Is.EqualTo(UaNodeId.Parse(identity)));
+            }
     }
 
     /// <summary>

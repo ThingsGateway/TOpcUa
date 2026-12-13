@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -48,8 +48,13 @@ public sealed class AllocationHotspotTests
         }
         foreach (var source in sources) Assert.That(affected.Contains(source), Is.True);
         Assert.That(affected.Contains(target), Is.True);
-        Assert.That(space.AddReference(new AddReferencesItem { SourceNodeId = sources[0],
-            ReferenceTypeId = UaNodeIds.Organizes, IsForward = true, TargetNodeId = new UaExpandedNodeId(sources[1]) }),
+        Assert.That(space.AddReference(new AddReferencesItem
+        {
+            SourceNodeId = sources[0],
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = true,
+            TargetNodeId = new UaExpandedNodeId(sources[1])
+        }),
             Is.EqualTo(UaStatusCodes.Good));
         Assert.That(notifications, Is.EqualTo(2));
         Assert.That(previous!.Changes.Count, Is.EqualTo(count + 1));
@@ -188,9 +193,14 @@ public sealed class AllocationHotspotTests
         }));
         Assert.That(space.EventNotifiers(source), Is.EquivalentTo(new[] { source, first, second, UaNodeIds.Server }));
         Assert.That(original, Is.EquivalentTo(new[] { source, first, UaNodeIds.Server }));
-        Assert.That(space.DeleteReference(new DeleteReferencesItem { SourceNodeId = first,
-            TargetNodeId = new UaExpandedNodeId(source), ReferenceTypeId = UaNodeIds.HasEventSource,
-            IsForward = true, DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.DeleteReference(new DeleteReferencesItem
+        {
+            SourceNodeId = first,
+            TargetNodeId = new UaExpandedNodeId(source),
+            ReferenceTypeId = UaNodeIds.HasEventSource,
+            IsForward = true,
+            DeleteBidirectional = true
+        }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(space.EventNotifiers(source), Is.EquivalentTo(new[] { source, UaNodeIds.Server }));
         Assert.Throws<UaException>(() => space.ApplyUpdate(new UaAddressSpaceUpdate(addedReferences: new[]
         {
@@ -224,8 +234,12 @@ public sealed class AllocationHotspotTests
         var names = new[] { "EventId", "EventType", "Time", "SourceNode", "SourceName", "ReceiveTime", "Message", "Severity", "Values" };
         var clauses = new SimpleAttributeOperand[names.Length];
         for (var index = 0; index < clauses.Length; index++)
-            clauses[index] = new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType,
-                BrowsePath = new[] { new UaQualifiedName(0, names[index]) }, AttributeId = UaAttributeIds.Value };
+            clauses[index] = new SimpleAttributeOperand
+            {
+                TypeDefinitionId = UaNodeIds.BaseEventType,
+                BrowsePath = new[] { new UaQualifiedName(0, names[index]) },
+                AttributeId = UaAttributeIds.Value
+            };
         var schema = new UaHistoryEventSchema(new EventFilter { SelectClauses = clauses }, PerformUpdateType.Insert);
         var time = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var payload = new[] { 1, 2, 3, 4 };
@@ -235,9 +249,13 @@ public sealed class AllocationHotspotTests
             UaVariant.FromDateTime(time), new UaVariant(UaBuiltInType.NodeId, UaNodeIds.Server), new UaVariant(UaBuiltInType.String, "server"),
             UaVariant.FromDateTime(time), new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("event", "en")),
             UaVariant.FromUInt16(500), new UaVariant(UaBuiltInType.Int32, payload, true, dimensions) };
-        var expected = UaMessageEncoding.EncodeExtension(new UpdateEventDetails { NodeId = UaNodeIds.Server,
-            PerformInsertReplace = PerformUpdateType.Insert, Filter = new EventFilter { SelectClauses = clauses },
-            EventData = new[] { new HistoryEventFieldList { EventFields = values } } });
+        var expected = UaMessageEncoding.EncodeExtension(new UpdateEventDetails
+        {
+            NodeId = UaNodeIds.Server,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            Filter = new EventFilter { SelectClauses = clauses },
+            EventData = new[] { new HistoryEventFieldList { EventFields = values } }
+        });
         var record = new UaHistoryEventRecord(UaNodeIds.Server, schema, new HistoryEventFieldList { EventFields = values },
             id, "0102", null, new UaHistoryUpdateContext("operator", time), null);
         Assert.That(UaMessageEncoding.EncodeExtension(record.Decode()).Body, Is.EqualTo(expected.Body));
@@ -262,7 +280,7 @@ public sealed class AllocationHotspotTests
         var clock = new HandshakeClock();
         var options = new UaSubscriptionOptions();
         var state = new UaSubscriptionState(1, new UaNodeId("session"), new CreateSubscriptionRequest
-            { PublishingEnabled = true, MaxNotificationsPerPublish = 2 }, options, clock.GetTimestamp());
+        { PublishingEnabled = true, MaxNotificationsPerPublish = 2 }, options, clock.GetTimestamp());
         var role = new UaNodeId("reader", 1);
         var armed = false;
         NotificationMessage? nested = null;
@@ -289,7 +307,8 @@ public sealed class AllocationHotspotTests
                             nested = state.Publish(clock.GetUtcNow().UtcDateTime, options);
                         }
                         return UaStatusCodes.Good;
-                    } : null
+                    }
+                    : null
                 });
             space.AddNode(nodes[index]);
             var item = new UaMonitoredItemState((uint)index + 1, nodes[index], space, new MonitoredItemCreateRequest
@@ -331,7 +350,7 @@ public sealed class AllocationHotspotTests
         var clock = new HandshakeClock();
         var options = new UaSubscriptionOptions { MaximumQueueSize = 8 };
         var state = new UaSubscriptionState(1, new UaNodeId("session"), new CreateSubscriptionRequest
-            { PublishingEnabled = true, MaxNotificationsPerPublish = 8 }, options, clock.GetTimestamp());
+        { PublishingEnabled = true, MaxNotificationsPerPublish = 8 }, options, clock.GetTimestamp());
         var node = new UaNode(new UaNodeId("source", 1), NodeClass.Variable, new UaQualifiedName(1, "source"), default,
             UaNodeIds.Int32, new UaDataValue(UaVariant.FromInt32(0)));
         space.AddNode(node);
@@ -390,25 +409,36 @@ public sealed class AllocationHotspotTests
         var clock = new HandshakeClock();
         var options = new UaSubscriptionOptions { MaximumQueueSize = count };
         var state = new UaSubscriptionState(1, new UaNodeId("session"), new CreateSubscriptionRequest
-            { PublishingEnabled = true, MaxNotificationsPerPublish = (uint)count }, options, clock.GetTimestamp());
+        { PublishingEnabled = true, MaxNotificationsPerPublish = (uint)count }, options, clock.GetTimestamp());
         var node = new UaNode(new UaNodeId("source", 1), events ? NodeClass.Object : NodeClass.Variable,
             new UaQualifiedName(1, "source"), default, UaNodeIds.Int32, new UaDataValue(UaVariant.FromInt32(0)),
             eventNotifier: events ? EventNotifierType.SubscribeToEvents : default);
         space.AddNode(node);
-        var filter = events ? UaMessageEncoding.EncodeExtension(new EventFilter { SelectClauses = new[]
+        var filter = events ? UaMessageEncoding.EncodeExtension(new EventFilter
+        {
+            SelectClauses = new[]
         {
             new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value,
                 BrowsePath = new[] { new UaQualifiedName(0, "Message") } },
             new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value,
                 BrowsePath = new[] { new UaQualifiedName(0, "Severity") } }
-        } }) : default;
+        }
+        }) : default;
         var item = new UaMonitoredItemState(1, node, space, new MonitoredItemCreateRequest
         {
-            ItemToMonitor = new ReadValueId { NodeId = node.NodeId,
-                AttributeId = events ? UaAttributeIds.EventNotifier : UaAttributeIds.Value },
+            ItemToMonitor = new ReadValueId
+            {
+                NodeId = node.NodeId,
+                AttributeId = events ? UaAttributeIds.EventNotifier : UaAttributeIds.Value
+            },
             MonitoringMode = MonitoringMode.Reporting,
-            RequestedParameters = new MonitoringParameters { ClientHandle = 23, QueueSize = (uint)count,
-                SamplingInterval = 20, Filter = filter }
+            RequestedParameters = new MonitoringParameters
+            {
+                ClientHandle = 23,
+                QueueSize = (uint)count,
+                SamplingInterval = 20,
+                Filter = filter
+            }
         }, TimestampsToReturn.Both, 20, options, clock);
         state.Items.Add(item.Id, item);
         for (var index = 0; index < count; index++)
@@ -545,7 +575,7 @@ public sealed class AllocationHotspotTests
         var clock = new HandshakeClock();
         var options = new UaSubscriptionOptions { MaximumQueueSize = count };
         var state = new UaSubscriptionState(1, new UaNodeId("session"), new CreateSubscriptionRequest
-            { PublishingEnabled = true, MaxNotificationsPerPublish = (uint)count }, options, clock.GetTimestamp());
+        { PublishingEnabled = true, MaxNotificationsPerPublish = (uint)count }, options, clock.GetTimestamp());
         var node = new UaNode(new UaNodeId("value", 1), NodeClass.Variable, new UaQualifiedName(1, "value"), default,
             UaNodeIds.BaseDataType, new UaDataValue(UaVariant.FromInt32(0)));
         space.AddNode(node);

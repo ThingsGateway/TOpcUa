@@ -60,8 +60,10 @@ internal static class SampleEvents
     {
         var subscription = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
         {
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 10,
-            RequestedLifetimeCount = 300, PublishingEnabled = true
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
         }, token)).SubscriptionId;
         try
         {
@@ -86,7 +88,8 @@ internal static class SampleEvents
             };
             var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
             {
-                SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Both,
+                SubscriptionId = subscription,
+                TimestampsToReturn = TimestampsToReturn.Both,
                 ItemsToCreate = new[]
                 {
                     new MonitoredItemCreateRequest
@@ -163,7 +166,8 @@ internal static class SampleEvents
     /// </summary>
     private static SimpleAttributeOperand Field(string name) => new()
     {
-        TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value,
+        TypeDefinitionId = UaNodeIds.BaseEventType,
+        AttributeId = UaAttributeIds.Value,
         BrowsePath = new[] { new UaQualifiedName(0, name) }
     };
 }

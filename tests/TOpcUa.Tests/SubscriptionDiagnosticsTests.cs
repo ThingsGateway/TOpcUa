@@ -69,32 +69,61 @@ public sealed class SubscriptionDiagnosticsTests
         RequireSummary(manager, 4, 4, 3);
         var full = Assert.Throws<UaException>(() => CreateSummarySubscription(manager, 41));
         Assert.That(full!.StatusCode, Is.EqualTo(UaStatusCodes.BadTooManySubscriptions));
-        var denied = Assert.Throws<UaException>(() => manager.Modify(new ModifySubscriptionRequest {
+        var denied = Assert.Throws<UaException>(() => manager.Modify(new ModifySubscriptionRequest
+        {
             RequestHeader = new() { AuthenticationToken = new UaNodeId("summary-foreign-owner") },
-            SubscriptionId = third.SubscriptionId, RequestedPublishingInterval = 70 }));
+            SubscriptionId = third.SubscriptionId,
+            RequestedPublishingInterval = 70
+        }));
         Assert.That(denied!.StatusCode, Is.EqualTo(UaStatusCodes.BadSubscriptionIdInvalid));
         RequireSummary(manager, 4, 4, 3);
-        var unchanged = manager.Modify(new ModifySubscriptionRequest { RequestHeader = Header(),
-            SubscriptionId = first.SubscriptionId, RequestedPublishingInterval = 19,
-            RequestedLifetimeCount = 100, RequestedMaxKeepAliveCount = 2 });
+        var unchanged = manager.Modify(new ModifySubscriptionRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = first.SubscriptionId,
+            RequestedPublishingInterval = 19,
+            RequestedLifetimeCount = 100,
+            RequestedMaxKeepAliveCount = 2
+        });
         Assert.That(unchanged.RevisedPublishingInterval, Is.EqualTo(20));
         RequireSummary(manager, 4, 4, 3);
-        manager.Modify(new ModifySubscriptionRequest { RequestHeader = Header(), SubscriptionId = third.SubscriptionId,
-            RequestedPublishingInterval = 11, RequestedLifetimeCount = 100, RequestedMaxKeepAliveCount = 2 });
+        manager.Modify(new ModifySubscriptionRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = third.SubscriptionId,
+            RequestedPublishingInterval = 11,
+            RequestedLifetimeCount = 100,
+            RequestedMaxKeepAliveCount = 2
+        });
         RequireSummary(manager, 4, 4, 2);
-        manager.Modify(new ModifySubscriptionRequest { RequestHeader = Header(), SubscriptionId = first.SubscriptionId,
-            RequestedPublishingInterval = 31, RequestedLifetimeCount = 100, RequestedMaxKeepAliveCount = 2 });
+        manager.Modify(new ModifySubscriptionRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = first.SubscriptionId,
+            RequestedPublishingInterval = 31,
+            RequestedLifetimeCount = 100,
+            RequestedMaxKeepAliveCount = 2
+        });
         RequireSummary(manager, 4, 4, 3);
-        var removed = manager.Delete(new DeleteSubscriptionsRequest { RequestHeader = Header(),
-            SubscriptionIds = new[] { first.SubscriptionId, first.SubscriptionId } });
+        var removed = manager.Delete(new DeleteSubscriptionsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionIds = new[] { first.SubscriptionId, first.SubscriptionId }
+        });
         Assert.That(removed.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadSubscriptionIdInvalid }));
         RequireSummary(manager, 3, 4, 2);
-        Assert.That(manager.Delete(new DeleteSubscriptionsRequest { RequestHeader = Header(),
-            SubscriptionIds = new[] { second.SubscriptionId, third.SubscriptionId } }).Results,
+        Assert.That(manager.Delete(new DeleteSubscriptionsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionIds = new[] { second.SubscriptionId, third.SubscriptionId }
+        }).Results,
             Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good }));
         RequireSummary(manager, 1, 4, 1);
-        Assert.That(manager.Delete(new DeleteSubscriptionsRequest { RequestHeader = Header(),
-            SubscriptionIds = new[] { fourth.SubscriptionId } }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Assert.That(manager.Delete(new DeleteSubscriptionsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionIds = new[] { fourth.SubscriptionId }
+        }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         RequireSummary(manager, 0, 4, 0);
         Assert.That(CreateSummarySubscription(manager, 41).RevisedPublishingInterval, Is.EqualTo(50));
         RequireSummary(manager, 1, 5, 1);
@@ -115,8 +144,11 @@ public sealed class SubscriptionDiagnosticsTests
         CreateSummarySubscription(manager, 40, 3, principal);
         RequireSummary(manager, 3, 3, 2);
         var target = new UaNodeId("summary-transfer-target");
-        var transfer = new TransferSubscriptionsRequest { RequestHeader = new() { AuthenticationToken = target },
-            SubscriptionIds = new[] { first.SubscriptionId } };
+        var transfer = new TransferSubscriptionsRequest
+        {
+            RequestHeader = new() { AuthenticationToken = target },
+            SubscriptionIds = new[] { first.SubscriptionId }
+        };
         Assert.That(manager.Transfer(transfer, principal with { Key = "foreign" }).Results!.Single().StatusCode,
             Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         RequireSummary(manager, 3, 3, 2);
@@ -176,15 +208,24 @@ public sealed class SubscriptionDiagnosticsTests
         Assert.That(restoredIds, Is.EquivalentTo(expireFirstInterval ? new[] { third.SubscriptionId }
             : new[] { first.SubscriptionId, second.SubscriptionId, third.SubscriptionId }));
         var target = new UaNodeId("summary-durable-target");
-        Assert.That(recovered.Transfer(new TransferSubscriptionsRequest { RequestHeader = new() { AuthenticationToken = target },
-            SubscriptionIds = restoredIds }, principal).Results!.Select(item => item.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
+        Assert.That(recovered.Transfer(new TransferSubscriptionsRequest
+        {
+            RequestHeader = new() { AuthenticationToken = target },
+            SubscriptionIds = restoredIds
+        }, principal).Results!.Select(item => item.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         if (!expireFirstInterval)
         {
-            Assert.That(recovered.Delete(new DeleteSubscriptionsRequest { RequestHeader = new() { AuthenticationToken = target },
-                SubscriptionIds = new[] { first.SubscriptionId } }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+            Assert.That(recovered.Delete(new DeleteSubscriptionsRequest
+            {
+                RequestHeader = new() { AuthenticationToken = target },
+                SubscriptionIds = new[] { first.SubscriptionId }
+            }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
             RequireSummary(recovered, 2, 3, 2);
-            Assert.That(recovered.Delete(new DeleteSubscriptionsRequest { RequestHeader = new() { AuthenticationToken = target },
-                SubscriptionIds = new[] { second.SubscriptionId } }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+            Assert.That(recovered.Delete(new DeleteSubscriptionsRequest
+            {
+                RequestHeader = new() { AuthenticationToken = target },
+                SubscriptionIds = new[] { second.SubscriptionId }
+            }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
             RequireSummary(recovered, 1, 3, 1);
         }
         recovered.Dispose();
@@ -200,10 +241,21 @@ public sealed class SubscriptionDiagnosticsTests
         var id = Subscribe();
         var state = State(id);
         Assert.That(Capture(state).ModifyCount, Is.Zero);
-        _server.Subscriptions.Modify(new ModifySubscriptionRequest { RequestHeader = Header(), SubscriptionId = id,
-            RequestedPublishingInterval = 31, RequestedLifetimeCount = 90, RequestedMaxKeepAliveCount = 3, MaxNotificationsPerPublish = 5, Priority = 7 });
-        var failed = Assert.Throws<UaException>(() => _server.Subscriptions.Modify(new ModifySubscriptionRequest {
-            RequestHeader = new() { AuthenticationToken = new UaNodeId("other") }, SubscriptionId = id }));
+        _server.Subscriptions.Modify(new ModifySubscriptionRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            RequestedPublishingInterval = 31,
+            RequestedLifetimeCount = 90,
+            RequestedMaxKeepAliveCount = 3,
+            MaxNotificationsPerPublish = 5,
+            Priority = 7
+        });
+        var failed = Assert.Throws<UaException>(() => _server.Subscriptions.Modify(new ModifySubscriptionRequest
+        {
+            RequestHeader = new() { AuthenticationToken = new UaNodeId("other") },
+            SubscriptionId = id
+        }));
         Assert.That(failed!.StatusCode, Is.EqualTo(UaStatusCodes.BadSubscriptionIdInvalid));
         SetPublishing(id, false); SetPublishing(id, false); SetPublishing(id, true); SetPublishing(id, true);
         var value = Capture(state);
@@ -235,13 +287,21 @@ public sealed class SubscriptionDiagnosticsTests
         Assert.That(initial.DataChangeNotificationsCount, Is.EqualTo(3)); Assert.That(initial.EventNotificationsCount, Is.Zero);
         Assert.That(initial.DiscardedMessageCount, Is.EqualTo(1)); Assert.That(initial.UnacknowledgedMessageCount, Is.EqualTo(2));
         Assert.That(initial.NextSequenceNumber, Is.EqualTo(4));
-        var unavailable = Assert.Throws<UaException>(() => _server.Subscriptions.Republish(new RepublishRequest {
-            RequestHeader = Header(), SubscriptionId = id, RetransmitSequenceNumber = 1 }));
+        var unavailable = Assert.Throws<UaException>(() => _server.Subscriptions.Republish(new RepublishRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            RetransmitSequenceNumber = 1
+        }));
         Assert.That(unavailable!.StatusCode, Is.EqualTo(UaStatusCodes.BadMessageNotAvailable));
         var replay = _server.Subscriptions.Republish(new RepublishRequest { RequestHeader = Header(), SubscriptionId = id, RetransmitSequenceNumber = 3 });
         Assert.That(replay.NotificationMessage.SequenceNumber, Is.EqualTo(3));
-        var acknowledged = _server.Subscriptions.Publish(new PublishRequest { RequestHeader = Header(), SubscriptionAcknowledgements = new[] {
-            new SubscriptionAcknowledgement { SubscriptionId = id, SequenceNumber = 2 } } }, default).AsTask();
+        var acknowledged = _server.Subscriptions.Publish(new PublishRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionAcknowledgements = new[] {
+            new SubscriptionAcknowledgement { SubscriptionId = id, SequenceNumber = 2 } }
+        }, default).AsTask();
         Advance(40); var keepAlive = await acknowledged;
         Assert.That(keepAlive.Results, Is.EqualTo(new[] { UaStatusCodes.Good })); Assert.That(keepAlive.NotificationMessage.NotificationData, Is.Empty);
         Assert.That(keepAlive.NotificationMessage.SequenceNumber, Is.EqualTo(4));
@@ -285,8 +345,13 @@ public sealed class SubscriptionDiagnosticsTests
         var value = Capture(state);
         Assert.That(value.MonitoringQueueOverflowCount, Is.EqualTo(2)); Assert.That(value.EventQueueOverflowCount, Is.Zero);
         Assert.That(value.MonitoredItemCount, Is.EqualTo(1)); Assert.That(value.DisabledMonitoredItemCount, Is.Zero);
-        var disabled = _server.Subscriptions.SetMonitoring(new SetMonitoringModeRequest { RequestHeader = Header(), SubscriptionId = id,
-            MonitoringMode = MonitoringMode.Disabled, MonitoredItemIds = new[] { item } });
+        var disabled = _server.Subscriptions.SetMonitoring(new SetMonitoringModeRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            MonitoringMode = MonitoringMode.Disabled,
+            MonitoredItemIds = new[] { item }
+        });
         Assert.That(disabled.Results, Is.EqualTo(new[] { UaStatusCodes.Good })); Assert.That(Capture(state).DisabledMonitoredItemCount, Is.EqualTo(1));
         _server.Subscriptions.DeleteItems(new DeleteMonitoredItemsRequest { RequestHeader = Header(), SubscriptionId = id, MonitoredItemIds = new[] { item } });
         Assert.That(Capture(state).MonitoredItemCount, Is.Zero); Assert.That(Capture(state).DisabledMonitoredItemCount, Is.Zero);
@@ -302,11 +367,15 @@ public sealed class SubscriptionDiagnosticsTests
     {
         var id = Subscribe(); var state = State(id); var origin = new UaNodeId("diagnostic-origin", 1);
         _server.AddressSpace.AddNode(new UaNode(origin, NodeClass.Object, new(1, "Origin"), new("Origin"), eventNotifier: EventNotifierType.SubscribeToEvents));
-        var created = _server.Subscriptions.CreateItems(new CreateMonitoredItemsRequest { RequestHeader = Header(), SubscriptionId = id,
+        var created = _server.Subscriptions.CreateItems(new CreateMonitoredItemsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = origin, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { QueueSize = 2, DiscardOldest = discardOldest,
                     Filter = UaMessageEncoding.EncodeExtension(new EventFilter { SelectClauses = new[] { new SimpleAttributeOperand {
-                        TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, "EventType") } } } }) } } } });
+                        TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, "EventType") } } } }) } } }
+        });
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         for (var index = 0; index < 4; index++)
             _server.Subscriptions.ReportEvent(new UaEvent(UaNodeIds.BaseEventType, origin, "Origin", _clock.GetUtcNow().UtcDateTime, new("Event sample"), 1));
@@ -330,8 +399,14 @@ public sealed class SubscriptionDiagnosticsTests
         _server.Diagnostics.Enabled = false;
         Assert.That(old.Read(UaAttributeIds.Value).StatusCode, Is.EqualTo(UaStatusCodes.BadNodeIdUnknown));
         SetPublishing(id, true);
-        _server.Subscriptions.Modify(new ModifySubscriptionRequest { RequestHeader = Header(), SubscriptionId = id,
-            RequestedPublishingInterval = 40, RequestedLifetimeCount = 100, RequestedMaxKeepAliveCount = 2 });
+        _server.Subscriptions.Modify(new ModifySubscriptionRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            RequestedPublishingInterval = 40,
+            RequestedLifetimeCount = 100,
+            RequestedMaxKeepAliveCount = 2
+        });
         _server.Diagnostics.Enabled = true;
         var current = DiagnosticNode(); var after = Capture(state);
         Assert.That(current.NodeId, Is.EqualTo(old.NodeId)); Assert.That(current, Is.Not.SameAs(old));
@@ -392,8 +467,14 @@ public sealed class SubscriptionDiagnosticsTests
         await source.RestoreAsync();
         var principal = new UaSubscriptionOwner(UserTokenType.UserName, "operator", true);
         var original = Context(Owner, "urn:diagnostic:original");
-        var id = source.Create(new CreateSubscriptionRequest { RequestHeader = Header(), RequestedPublishingInterval = 20,
-            RequestedLifetimeCount = 100, RequestedMaxKeepAliveCount = 2, PublishingEnabled = true }, principal, original).SubscriptionId;
+        var id = source.Create(new CreateSubscriptionRequest
+        {
+            RequestHeader = Header(),
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 100,
+            RequestedMaxKeepAliveCount = 2,
+            PublishingEnabled = true
+        }, principal, original).SubscriptionId;
         source.SetDurable(Owner, id, 1);
         using var recovered = new UaSubscriptionManager(_server.AddressSpace, _clock, options, durableOptions: durable);
         var manager = source;
@@ -429,8 +510,13 @@ public sealed class SubscriptionDiagnosticsTests
     public void ConflictingSubscriptionRestorationRollsBackTheWholeDirectory()
     {
         Subscribe(); Subscribe(); _server.Diagnostics.SynchronizeSubscriptions();
-        var old = _server.AddressSpace.Browse(new BrowseDescription { NodeId = UaNodeIds.SubscriptionDiagnosticsArray, BrowseDirection = BrowseDirection.Forward,
-            ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = UaBrowseResultMasks.All }).Select(value => value.NodeId.NodeId).ToArray();
+        var old = _server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = UaNodeIds.SubscriptionDiagnosticsArray,
+            BrowseDirection = BrowseDirection.Forward,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            ResultMask = UaBrowseResultMasks.All
+        }).Select(value => value.NodeId.NodeId).ToArray();
         Assert.That(old, Has.Length.EqualTo(2)); _server.Diagnostics.Enabled = false;
         var foreign = new UaNode(old[0], NodeClass.Variable, new(1, "Foreign"), new("Foreign"), UaNodeIds.String, new(new UaVariant(UaBuiltInType.String, "host-owned")));
         _server.AddressSpace.AddNode(foreign);
@@ -453,18 +539,27 @@ public sealed class SubscriptionDiagnosticsTests
     /// <summary>
     /// 请求只建立真实订阅配置，创建详细计数不预加启用或修改次数。
     /// </summary>
-    private uint Subscribe(uint lifetime = 100, uint keepAlive = 2) => _server.Subscriptions.Create(new CreateSubscriptionRequest {
-        RequestHeader = Header(), RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = keepAlive,
-        RequestedLifetimeCount = lifetime, PublishingEnabled = true }).SubscriptionId;
+    private uint Subscribe(uint lifetime = 100, uint keepAlive = 2) => _server.Subscriptions.Create(new CreateSubscriptionRequest
+    {
+        RequestHeader = Header(),
+        RequestedPublishingInterval = 20,
+        RequestedMaxKeepAliveCount = keepAlive,
+        RequestedLifetimeCount = lifetime,
+        PublishingEnabled = true
+    }).SubscriptionId;
 
     /// <summary>
     /// 标准创建服务完成后才返回有效监控项句柄，初始值参与真实队列容量。
     /// </summary>
     private uint Monitor(uint subscription, bool discardOldest = true)
     {
-        var response = _server.Subscriptions.CreateItems(new CreateMonitoredItemsRequest { RequestHeader = Header(), SubscriptionId = subscription,
+        var response = _server.Subscriptions.CreateItems(new CreateMonitoredItemsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value },
-                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { SamplingInterval = 20, QueueSize = 2, DiscardOldest = discardOldest } } } });
+                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { SamplingInterval = 20, QueueSize = 2, DiscardOldest = discardOldest } } }
+        });
         Assert.That(response.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good)); return response.Results![0].MonitoredItemId;
     }
 
@@ -483,8 +578,13 @@ public sealed class SubscriptionDiagnosticsTests
     /// </summary>
     private UaNode DiagnosticNode()
     {
-        var reference = _server.AddressSpace.Browse(new BrowseDescription { NodeId = UaNodeIds.SubscriptionDiagnosticsArray,
-            BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = UaBrowseResultMasks.All }).Single();
+        var reference = _server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = UaNodeIds.SubscriptionDiagnosticsArray,
+            BrowseDirection = BrowseDirection.Forward,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            ResultMask = UaBrowseResultMasks.All
+        }).Single();
         Assert.That(_server.AddressSpace.TryGetNode(reference.NodeId.NodeId, out var node), Is.True); return node!;
     }
 
@@ -497,9 +597,14 @@ public sealed class SubscriptionDiagnosticsTests
     /// 周期摘要用真实创建和修订结果建立状态，短寿命用例保留三个保活周期的规范下界。
     /// </summary>
     private static CreateSubscriptionResponse CreateSummarySubscription(UaSubscriptionManager manager, double interval,
-        uint lifetime = 100, UaSubscriptionOwner principal = default) => manager.Create(new CreateSubscriptionRequest {
-            RequestHeader = Header(), RequestedPublishingInterval = interval, RequestedMaxKeepAliveCount = 1,
-            RequestedLifetimeCount = lifetime, PublishingEnabled = true }, principal);
+        uint lifetime = 100, UaSubscriptionOwner principal = default) => manager.Create(new CreateSubscriptionRequest
+        {
+            RequestHeader = Header(),
+            RequestedPublishingInterval = interval,
+            RequestedMaxKeepAliveCount = 1,
+            RequestedLifetimeCount = lifetime,
+            PublishingEnabled = true
+        }, principal);
 
     /// <summary>
     /// 三个计数按每个生命周期阶段的明确期望核对，不从被测目录重新计算期望值。
@@ -510,8 +615,12 @@ public sealed class SubscriptionDiagnosticsTests
     /// <summary>
     /// 重复开关也走真实服务准入，以区分成功调用与实际状态转换。
     /// </summary>
-    private void SetPublishing(uint id, bool enabled) => Assert.That(_server.Subscriptions.SetPublishing(new SetPublishingModeRequest {
-        RequestHeader = Header(), SubscriptionIds = new[] { id }, PublishingEnabled = enabled }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+    private void SetPublishing(uint id, bool enabled) => Assert.That(_server.Subscriptions.SetPublishing(new SetPublishingModeRequest
+    {
+        RequestHeader = Header(),
+        SubscriptionIds = new[] { id },
+        PublishingEnabled = enabled
+    }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
 
     /// <summary>
     /// 同一时钟与调度入口驱动精确周期，真实TimerX重复进入不会再消费已经推进的时间。

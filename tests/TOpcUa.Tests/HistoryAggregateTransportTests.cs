@@ -75,12 +75,15 @@ public sealed class HistoryAggregateTransportTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var update = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[]
+        var update = await client.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[]
         {
             UaMessageEncoding.EncodeExtension(new UpdateStructureDataDetails { NodeId = AnnotationId, PerformInsertReplace = PerformUpdateType.Insert,
                 UpdateValues = new[] { HistoryAnnotationTests.AnnotationValue(0, 100, "one"), HistoryStoreTests.Value(0, 999),
                     HistoryAnnotationTests.AnnotationValue(5, 100, "two") } })
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(update.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(update.Results![0].OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadTypeMismatch, UaStatusCodes.Good }));
         var request = Request(HistoryStoreTests.Range(0, 10), AnnotationId);
@@ -118,7 +121,8 @@ public sealed class HistoryAggregateTransportTests
     /// </summary>
     private static HistoryReadRequest Request(HistoryReadDetails details, params UaNodeId[] nodes) => new()
     {
-        HistoryReadDetails = UaMessageEncoding.EncodeExtension(details), TimestampsToReturn = TimestampsToReturn.Both,
+        HistoryReadDetails = UaMessageEncoding.EncodeExtension(details),
+        TimestampsToReturn = TimestampsToReturn.Both,
         NodesToRead = nodes.Select(id => new HistoryReadValueId { NodeId = id }).ToArray()
     };
 

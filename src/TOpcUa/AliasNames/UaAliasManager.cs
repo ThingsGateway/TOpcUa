@@ -86,8 +86,12 @@ public sealed class UaAliasManager
         space.AddNode(new UaNode(UaNodeIds.AliasNameCategoryTypeAliasPlaceholder, NodeClass.Object, new(0, "<Alias>"), new("<Alias>"), typeDefinition: UaNodeIds.AliasNameType));
         space.AddReference(UaNodeIds.AliasNameCategoryType, UaNodeIds.Organizes, UaNodeIds.AliasNameCategoryTypeAliasPlaceholder);
         space.AddReference(UaNodeIds.AliasNameCategoryTypeAliasPlaceholder, UaNodeIds.HasModellingRule, UaNodeIds.ModellingRuleOptionalPlaceholder);
-        var placeholderOptions = new UaAliasCategoryOptions { Id = UaNodeIds.AliasNameCategoryTypeSubAliasNameCategoriesPlaceholder,
-            BrowseName = new(0, "<SubAliasNameCategories>"), ParentId = UaNodeIds.AliasNameCategoryType };
+        var placeholderOptions = new UaAliasCategoryOptions
+        {
+            Id = UaNodeIds.AliasNameCategoryTypeSubAliasNameCategoriesPlaceholder,
+            BrowseName = new(0, "<SubAliasNameCategories>"),
+            ParentId = UaNodeIds.AliasNameCategoryType
+        };
         var placeholderReferences = new List<UaModelReference>();
         var placeholder = CreateCategory(placeholderOptions, UaNodeIds.AliasNameCategoryTypeSubAliasNameCategoriesPlaceholderLastChange,
             UaAliasDeclarations.PlaceholderMethods, placeholderReferences);
@@ -96,8 +100,13 @@ public sealed class UaAliasManager
         var categories = new Dictionary<UaNodeId, UaAliasCategoryState>();
         foreach (var declaration in UaAliasDeclarations.Categories)
         {
-            var options = new UaAliasCategoryOptions { Id = declaration.Id, BrowseName = new(0, declaration.Name),
-                ParentId = declaration.ParentId, MaterializeNodes = false };
+            var options = new UaAliasCategoryOptions
+            {
+                Id = declaration.Id,
+                BrowseName = new(0, declaration.Name),
+                ParentId = declaration.ParentId,
+                MaterializeNodes = false
+            };
             var references = new List<UaModelReference>();
             var state = CreateCategory(options, declaration.LastChangeId, declaration.Methods, references);
             InstallInitialCategory(space, state, references);
@@ -140,7 +149,8 @@ public sealed class UaAliasManager
         if (options.Id.IsNull || options.Id.NamespaceIndex == 0 || !ValidName(options.BrowseName.Name, limits.MaximumNameLength))
             throw new UaException(UaStatusCodes.BadNodeIdInvalid, "A custom alias category requires a valid nonstandard identity and browse name.");
         UaAliasCatalog? candidate = null;
-        _server.AddressSpace.ApplyManagedUpdate(space => {
+        _server.AddressSpace.ApplyManagedUpdate(space =>
+        {
             ThrowIfStopped();
             var current = Volatile.Read(ref _catalog);
             var parent = Category(current, options.ParentId, space);
@@ -171,7 +181,8 @@ public sealed class UaAliasManager
     {
         if (IsStandard(categoryId)) throw new UaException(UaStatusCodes.BadNoDeleteRights, "Standard alias categories cannot be removed.");
         UaAliasCatalog? candidate = null; var removed = false;
-        _server.AddressSpace.ApplyManagedUpdate(space => {
+        _server.AddressSpace.ApplyManagedUpdate(space =>
+        {
             ThrowIfStopped(); var current = Volatile.Read(ref _catalog);
             if (!current.Categories.ContainsKey(categoryId)) { candidate = current; return new(); }
             var categories = new Dictionary<UaNodeId, UaAliasCategoryState>(current.Categories);
@@ -242,8 +253,13 @@ public sealed class UaAliasManager
         for (var index = 0; index < result.Length; index++)
         {
             var item = matches[index];
-            result[index] = new() { AliasName = item.Entry.Name, ReferencedNodes = item.Entry.Targets.AsSpan().ToArray(),
-                ServerUris = item.Entry.Servers.AsSpan().ToArray(), AliasNameCategoryId = item.CategoryId };
+            result[index] = new()
+            {
+                AliasName = item.Entry.Name,
+                ReferencedNodes = item.Entry.Targets.AsSpan().ToArray(),
+                ServerUris = item.Entry.Servers.AsSpan().ToArray(),
+                AliasNameCategoryId = item.CategoryId
+            };
         }
         return result;
     }
@@ -254,7 +270,8 @@ public sealed class UaAliasManager
     public void RefreshNodes(UaNodeId categoryId, CancellationToken cancellationToken = default)
     {
         UaAliasCatalog? candidate = null;
-        _server.AddressSpace.ApplyManagedUpdate(space => {
+        _server.AddressSpace.ApplyManagedUpdate(space =>
+        {
             ThrowIfStopped(); var current = Volatile.Read(ref _catalog); var category = Category(current, categoryId, space);
             var entries = new Dictionary<UaQualifiedName, UaAliasEntry>(category.Entries);
             var browsed = new Dictionary<UaQualifiedName, UaAliasEntry>(category.BrowseEntries);
@@ -265,8 +282,10 @@ public sealed class UaAliasManager
                 foreach (var name in names) Materialize(space, category, name, entries, browsed, added, removed, references);
                 ValidateBrowseBudget(current, categoryId, browsed.Values);
             }
-            var categories = new Dictionary<UaNodeId, UaAliasCategoryState>(current.Categories) {
-                [categoryId] = category with { Entries = entries, BrowseEntries = browsed, Materialized = category.Options.MaterializeNodes } };
+            var categories = new Dictionary<UaNodeId, UaAliasCategoryState>(current.Categories)
+            {
+                [categoryId] = category with { Entries = entries, BrowseEntries = browsed, Materialized = category.Options.MaterializeNodes }
+            };
             candidate = new(categories, current.MappingCount);
             return new(added, removed, references);
         }, () => Volatile.Write(ref _catalog, candidate!), cancellationToken);
@@ -285,7 +304,8 @@ public sealed class UaAliasManager
         if (names.Length > limits.MaximumBatchSize) throw new UaException(UaStatusCodes.BadTooManyOperations, "The alias mutation batch exceeds its budget.");
         names = names.AsSpan().ToArray(); targets = targets.AsSpan().ToArray(); servers = servers?.AsSpan().ToArray();
         var now = _server.TimeProvider.GetUtcNow(); var statuses = new uint[names.Length]; UaAliasCatalog? candidate = null;
-        _server.AddressSpace.ApplyManagedUpdate(space => {
+        _server.AddressSpace.ApplyManagedUpdate(space =>
+        {
             ThrowIfStopped(); var current = Volatile.Read(ref _catalog); var category = Category(current, categoryId, space);
             if (deleting ? !category.Options.DeleteAliases : !category.Options.AddAliases)
                 throw new UaException(UaStatusCodes.BadNotSupported, "The alias category does not support this mutation.");
@@ -340,8 +360,10 @@ public sealed class UaAliasManager
                 ValidateBrowseBudget(current, categoryId, browsed.Values);
                 materialized = true;
             }
-            var categories = new Dictionary<UaNodeId, UaAliasCategoryState>(current.Categories) {
-                [categoryId] = category with { Entries = entries, BrowseEntries = browsed, Version = NextVersion(category.Version, now), Materialized = materialized } };
+            var categories = new Dictionary<UaNodeId, UaAliasCategoryState>(current.Categories)
+            {
+                [categoryId] = category with { Entries = entries, BrowseEntries = browsed, Version = NextVersion(category.Version, now), Materialized = materialized }
+            };
             candidate = new(categories, count);
             return new(addedNodes, removedNodes, references);
         }, () => Volatile.Write(ref _catalog, candidate!), cancellationToken);
@@ -423,8 +445,13 @@ public sealed class UaAliasManager
         for (var index = 0; index < matches.Count; index++)
         {
             var item = matches[index]; var targets = item.Entry.Targets.AsSpan().ToArray();
-            if (verbose) details[index] = new() { AliasName = item.Entry.Name, ReferencedNodes = targets,
-                ServerUris = item.Entry.Servers.AsSpan().ToArray(), AliasNameCategoryId = item.CategoryId };
+            if (verbose) details[index] = new()
+            {
+                AliasName = item.Entry.Name,
+                ReferencedNodes = targets,
+                ServerUris = item.Entry.Servers.AsSpan().ToArray(),
+                AliasNameCategoryId = item.CategoryId
+            };
             else simple[index] = new() { AliasName = item.Entry.Name, ReferencedNodes = targets };
         }
         return (simple, details);
@@ -528,7 +555,8 @@ public sealed class UaAliasManager
     internal void PublishStoreVersion(UaNodeId categoryId, uint version, UaNode expected, Func<bool> current)
     {
         UaAliasCatalog? candidate = null;
-        _server.AddressSpace.ApplyManagedUpdate(space => {
+        _server.AddressSpace.ApplyManagedUpdate(space =>
+        {
             var catalog = Volatile.Read(ref _catalog); candidate = catalog;
             if (Volatile.Read(ref _stopped) != 0 || !current() || !catalog.Categories.TryGetValue(categoryId, out var category)
                 || !ReferenceEquals(category.Nodes[0], expected) || !Owned(space, expected)) return new();
@@ -544,7 +572,8 @@ public sealed class UaAliasManager
         Func<bool> current, Func<bool> snapshotCurrent, CancellationToken token)
     {
         UaAliasCatalog? candidate = null;
-        _server.AddressSpace.ApplyManagedUpdate(space => {
+        _server.AddressSpace.ApplyManagedUpdate(space =>
+        {
             ThrowIfStopped(); var catalog = Volatile.Read(ref _catalog); var category = Category(catalog, categoryId, space);
             if (!current() || !ReferenceEquals(category.Nodes[0], expected)) throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The alias store registration was replaced.");
             if (!snapshotCurrent()) throw new UaException(UaStatusCodes.BadInvalidState, "The alias store changed while its snapshot was being refreshed.");
@@ -557,8 +586,10 @@ public sealed class UaAliasManager
                 var names = new HashSet<UaQualifiedName>(browsed.Keys); names.UnionWith(entries.Keys);
                 foreach (var name in names) { token.ThrowIfCancellationRequested(); Materialize(space, category, name, entries, browsed, added, removed, references); }
             }
-            var categories = new Dictionary<UaNodeId, UaAliasCategoryState>(catalog.Categories) {
-                [categoryId] = category with { BrowseEntries = browsed, Materialized = category.Options.MaterializeNodes, Version = version ?? category.Version } };
+            var categories = new Dictionary<UaNodeId, UaAliasCategoryState>(catalog.Categories)
+            {
+                [categoryId] = category with { BrowseEntries = browsed, Materialized = category.Options.MaterializeNodes, Version = version ?? category.Version }
+            };
             candidate = new(categories, catalog.MappingCount); return new(added, removed, references);
         }, () => Volatile.Write(ref _catalog, candidate!), token);
     }
@@ -587,11 +618,15 @@ public sealed class UaAliasManager
         if (options.LastChange)
         {
             nodes.Add(new UaNode(lastChangeId, NodeClass.Variable, new(0, "LastChange"), new("LastChange"), UaNodeIds.VersionTime,
-                typeDefinition: UaNodeIds.PropertyType, options: new UaNodeOptions { ValueReader = () => {
-                    var current = Volatile.Read(ref _catalog);
-                    return current.Categories.TryGetValue(options.Id, out var category)
-                        ? new(UaVariant.FromUInt32(category.Version)) : new(null, UaStatusCodes.BadNodeIdUnknown);
-                } }));
+                typeDefinition: UaNodeIds.PropertyType, options: new UaNodeOptions
+                {
+                    ValueReader = () =>
+                    {
+                        var current = Volatile.Read(ref _catalog);
+                        return current.Categories.TryGetValue(options.Id, out var category)
+                            ? new(UaVariant.FromUInt32(category.Version)) : new(null, UaStatusCodes.BadNodeIdUnknown);
+                    }
+                }));
             references.Add(new(options.Id, UaNodeIds.HasProperty, lastChangeId));
         }
         foreach (var binding in bindings)
@@ -610,14 +645,18 @@ public sealed class UaAliasManager
     private UaNode MethodNode(UaNodeId id, UaAliasMethod declaration, UaAliasCategoryOptions options)
     {
         var mutation = declaration.Id == UaNodeIds.AliasNameCategoryTypeAddAliasesToCategory || declaration.Id == UaNodeIds.AliasNameCategoryTypeDeleteAliasesFromCategory;
-        var protection = mutation && options.RequireSecurityAdminForMutations ? new UaNodeOptions {
+        var protection = mutation && options.RequireSecurityAdminForMutations ? new UaNodeOptions
+        {
             AccessRestrictions = AccessRestrictionType.EncryptionRequired,
             RolePermissions = new[] {
                 new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleAnonymous, Permissions = PermissionType.Browse },
                 new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleAuthenticatedUser, Permissions = PermissionType.Browse },
-                new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleSecurityAdmin, Permissions = PermissionType.Browse | PermissionType.Call } } } : null;
-        var method = new UaMethod(declaration.Inputs, declaration.Outputs, HandleMethod) {
-            Executable = options.Id != UaNodeIds.AliasNameCategoryType && options.Id != UaNodeIds.AliasNameCategoryTypeSubAliasNameCategoriesPlaceholder };
+                new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleSecurityAdmin, Permissions = PermissionType.Browse | PermissionType.Call } }
+        } : null;
+        var method = new UaMethod(declaration.Inputs, declaration.Outputs, HandleMethod)
+        {
+            Executable = options.Id != UaNodeIds.AliasNameCategoryType && options.Id != UaNodeIds.AliasNameCategoryTypeSubAliasNameCategoriesPlaceholder
+        };
         return new(id, NodeClass.Method, new(0, declaration.Name), new(declaration.Name), method: method, options: protection);
     }
 
@@ -641,8 +680,13 @@ public sealed class UaAliasManager
         for (var index = 0; index < entry.Targets.Length; index++)
         {
             var target = entry.Targets[index];
-            references.Add(new(node.NodeId, entry.ReferenceType, target.NodeId) { TargetNamespaceUri = target.NamespaceUri,
-                TargetServerIndex = target.ServerIndex, TargetServerUri = entry.Servers[index], AllowUnresolvedAliasTarget = true });
+            references.Add(new(node.NodeId, entry.ReferenceType, target.NodeId)
+            {
+                TargetNamespaceUri = target.NamespaceUri,
+                TargetServerIndex = target.ServerIndex,
+                TargetServerUri = entry.Servers[index],
+                AllowUnresolvedAliasTarget = true
+            });
         }
     }
 

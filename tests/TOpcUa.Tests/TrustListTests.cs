@@ -1,9 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -44,8 +41,11 @@ public sealed class TrustListTests
         await new UaServerConfigurationClient(admin).ApplyChangesAsync(timeout.Token);
         Assert.That(server.CertificateValidator.ExportTrustList().TrustedCertificates, Has.Length.EqualTo(2));
         await remote.RemoveCertificateAsync(additional.Thumbprint.ToLowerInvariant(), true, timeout.Token);
-        Assert.That(await remote.WriteAsync(new TrustListDataType { SpecifiedLists = (uint)TrustListMasks.TrustedCertificates,
-            TrustedCertificates = new[] { fixture.Certificates.Root.RawData, additional.RawData } }, timeout.Token), Is.True);
+        Assert.That(await remote.WriteAsync(new TrustListDataType
+        {
+            SpecifiedLists = (uint)TrustListMasks.TrustedCertificates,
+            TrustedCertificates = new[] { fixture.Certificates.Root.RawData, additional.RawData }
+        }, timeout.Token), Is.True);
         var updated = await remote.ReadAsync(cancellationToken: timeout.Token);
         Assert.That(updated.IssuerCertificates, Is.EqualTo(original.IssuerCertificates)); Assert.That(updated.TrustedCrls, Is.EqualTo(original.TrustedCrls));
         await new UaServerConfigurationClient(admin).ApplyChangesAsync(timeout.Token); Assert.That(configuration.TrustList.OpenCount, Is.Zero);
@@ -61,8 +61,11 @@ public sealed class TrustListTests
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var admin = ServerConfigurationTests.Client(fixture); await ServerConfigurationTests.Open(admin, endpoint, timeout.Token);
         var closed = admin.Channel!.ClosedToken; var remote = new UaTrustListClient(admin);
-        Assert.That(await remote.WriteAsync(new() { SpecifiedLists = (uint)TrustListMasks.IssuerCertificates,
-            IssuerCertificates = new[] { fixture.Certificates.Issuer.RawData, fixture.Certificates.Root.RawData } }, timeout.Token), Is.True);
+        Assert.That(await remote.WriteAsync(new()
+        {
+            SpecifiedLists = (uint)TrustListMasks.IssuerCertificates,
+            IssuerCertificates = new[] { fixture.Certificates.Issuer.RawData, fixture.Certificates.Root.RawData }
+        }, timeout.Token), Is.True);
         await remote.RemoveCertificateAsync(fixture.Certificates.Root.Thumbprint, true, timeout.Token);
         Assert.That(closed.IsCancellationRequested, Is.False);
         await using (var before = ServerConfigurationTests.Client(fixture)) { await ServerConfigurationTests.Open(before, endpoint, timeout.Token); }
@@ -87,8 +90,11 @@ public sealed class TrustListTests
             var error = await Assert.ThrowsAsync<UaException>(async () => await incomplete.ConnectAsync(endpoint, timeout.Token));
             Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecureChannelClosed));
         }
-        configuration.TrustList.Update(new() { SpecifiedLists = (uint)TrustListMasks.TrustedCrls,
-            TrustedCrls = configuration.TrustList.Read().TrustedCrls!.Append(CertificateFixture.CreateCrl(fixture.Certificates.Root)).ToArray() });
+        configuration.TrustList.Update(new()
+        {
+            SpecifiedLists = (uint)TrustListMasks.TrustedCrls,
+            TrustedCrls = configuration.TrustList.Read().TrustedCrls!.Append(CertificateFixture.CreateCrl(fixture.Certificates.Root)).ToArray()
+        });
         configuration.ApplyChanges();
         await using var recovered = ServerConfigurationTests.Client(fixture); await ServerConfigurationTests.Open(recovered, endpoint, timeout.Token);
         Assert.That((await new UaTrustListClient(recovered).ReadAsync(cancellationToken: timeout.Token)).TrustedCertificates!.Single(), Is.EqualTo(fixture.Certificates.Root.RawData));
@@ -113,8 +119,11 @@ public sealed class TrustListTests
         error = await Assert.ThrowsAsync<UaException>(async () => await remote.CloseAndUpdateAsync(handle, timeout.Token));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadDecodingError)); Assert.That(configuration.TrustList.OpenCount, Is.EqualTo(1));
         await remote.Files.SetPositionAsync(remote.NodeId, handle, 0, timeout.Token);
-        var bytes = UaMessageEncoding.EncodeExtension(new TrustListDataType { SpecifiedLists = (uint)TrustListMasks.TrustedCertificates,
-            TrustedCertificates = new[] { fixture.Certificates.Root.RawData } }).Body!;
+        var bytes = UaMessageEncoding.EncodeExtension(new TrustListDataType
+        {
+            SpecifiedLists = (uint)TrustListMasks.TrustedCertificates,
+            TrustedCertificates = new[] { fixture.Certificates.Root.RawData }
+        }).Body!;
         await remote.Files.WriteFileAsync(remote.NodeId, handle, bytes, timeout.Token); Assert.That(await remote.CloseAndUpdateAsync(handle, timeout.Token), Is.True);
         Assert.That(configuration.TrustList.OpenCount, Is.Zero);
         handle = await remote.Files.OpenFileAsync(remote.NodeId, UaFileOpenMode.Write | UaFileOpenMode.EraseExisting, timeout.Token);
@@ -143,9 +152,19 @@ public sealed class TrustListTests
         {
             if (fault == "null-add") configuration.TrustList.AddCertificate(null!, true);
             else if (fault == "bad-thumbprint") configuration.TrustList.RemoveCertificate("bad", true);
-            else configuration.TrustList.Update(new() { SpecifiedLists = fault == "mask" ? uint.MaxValue : fault == "crl" ? (uint)TrustListMasks.TrustedCrls : (uint)TrustListMasks.TrustedCertificates,
-                TrustedCertificates = fault switch { "certificate" => new[] { new byte[] { 1 } }, "certificate-tail" => new[] { fixture.Certificates.Root.RawData.Concat(new byte[] { 0 }).ToArray() },
-                    "empty-item" => new[] { Array.Empty<byte>() }, "duplicate" => new[] { fixture.Certificates.Root.RawData, fixture.Certificates.Root.RawData }, _ => null }, TrustedCrls = new[] { new byte[] { 1 } } });
+            else configuration.TrustList.Update(new()
+            {
+                SpecifiedLists = fault == "mask" ? uint.MaxValue : fault == "crl" ? (uint)TrustListMasks.TrustedCrls : (uint)TrustListMasks.TrustedCertificates,
+                TrustedCertificates = fault switch
+                {
+                    "certificate" => new[] { new byte[] { 1 } },
+                    "certificate-tail" => new[] { fixture.Certificates.Root.RawData.Concat(new byte[] { 0 }).ToArray() },
+                    "empty-item" => new[] { Array.Empty<byte>() },
+                    "duplicate" => new[] { fixture.Certificates.Root.RawData, fixture.Certificates.Root.RawData },
+                    _ => null
+                },
+                TrustedCrls = new[] { new byte[] { 1 } }
+            });
         });
         Assert.That(error!.StatusCode, Is.EqualTo(expected)); Assert.That(configuration.TrustList.Read().TrustedCertificates, Is.EqualTo(original.TrustedCertificates));
         error = Assert.Throws<UaException>(() => configuration.ApplyChanges()); Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadNothingToDo));
@@ -202,14 +221,16 @@ public sealed class TrustListTests
         {
             if (fault == "add-issuer") configuration.TrustList.AddCertificate(other.RawData, false);
             else if (fault == "add-missing-issuer") configuration.TrustList.AddCertificate(unlistedLeaf.RawData, true);
-            else configuration.TrustList.Update(fault switch {
+            else configuration.TrustList.Update(fault switch
+            {
                 "missing-issuer" => new() { SpecifiedLists = (uint)TrustListMasks.TrustedCertificates, TrustedCertificates = Array.Empty<byte[]>() },
                 "non-ca-issuer" => new() { SpecifiedLists = (uint)TrustListMasks.IssuerCertificates, IssuerCertificates = new[] { fixture.ClientCertificate.RawData } },
                 "certificate-signature" => new() { SpecifiedLists = (uint)TrustListMasks.TrustedCertificates, TrustedCertificates = new[] { badSignature } },
                 "crl-signature" => new() { SpecifiedLists = (uint)TrustListMasks.TrustedCrls, TrustedCrls = new[] { CertificateFixture.CreateCrl(fixture.Certificates.Root, signingIdentity: other) } },
                 "crl-unknown-issuer" => new() { SpecifiedLists = (uint)TrustListMasks.IssuerCrls, IssuerCrls = new[] { CertificateFixture.CreateCrl(other) } },
                 "crl-revokes-issuer" => new() { SpecifiedLists = (uint)TrustListMasks.TrustedCrls, TrustedCrls = new[] { CertificateFixture.CreateCrl(fixture.Certificates.Root, fixture.Certificates.Issuer) } },
-                _ => throw new InvalidOperationException("Unknown directory validation fault.") });
+                _ => throw new InvalidOperationException("Unknown directory validation fault.")
+            });
         });
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadCertificateInvalid));
         Assert.That(configuration.TrustList.Read().TrustedCertificates, Is.EqualTo(original.TrustedCertificates));
@@ -228,10 +249,17 @@ public sealed class TrustListTests
         await using var server = Server(fixture); var configuration = server.EnableServerConfiguration(); await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint());
         var error = Assert.Throws<UaException>(() => configuration.TrustList.RemoveCertificate(fixture.Certificates.Root.Thumbprint, true));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadCertificateChainIncomplete), error.ToString());
-        configuration.TrustList.Update(new() { SpecifiedLists = (uint)(TrustListMasks.TrustedCertificates | TrustListMasks.TrustedCrls),
-            TrustedCertificates = new[] { fixture.Certificates.Root.RawData, extra.RawData }, TrustedCrls = new[] { CertificateFixture.CreateCrl(extra) } });
-        error = Assert.Throws<UaException>(() => configuration.TrustList.Update(new() { SpecifiedLists = (uint)TrustListMasks.TrustedCertificates,
-            TrustedCertificates = new[] { fixture.Certificates.Root.RawData } }));
+        configuration.TrustList.Update(new()
+        {
+            SpecifiedLists = (uint)(TrustListMasks.TrustedCertificates | TrustListMasks.TrustedCrls),
+            TrustedCertificates = new[] { fixture.Certificates.Root.RawData, extra.RawData },
+            TrustedCrls = new[] { CertificateFixture.CreateCrl(extra) }
+        });
+        error = Assert.Throws<UaException>(() => configuration.TrustList.Update(new()
+        {
+            SpecifiedLists = (uint)TrustListMasks.TrustedCertificates,
+            TrustedCertificates = new[] { fixture.Certificates.Root.RawData }
+        }));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadCertificateInvalid));
         Assert.That(configuration.TrustList.Read().TrustedCertificates, Has.Length.EqualTo(2)); Assert.That(configuration.TrustList.Read().TrustedCrls, Has.Length.EqualTo(1));
         configuration.TrustList.RemoveCertificate(extra.Thumbprint, true); configuration.ApplyChanges();

@@ -54,8 +54,11 @@ public class ChannelMessageBenchmarks
         {
             "Issue" or "Renew" => new Official.OpenSecureChannelRequest
             {
-                RequestHeader = header, RequestType = Message == "Issue" ? Official.SecurityTokenRequestType.Issue : Official.SecurityTokenRequestType.Renew,
-                SecurityMode = Official.MessageSecurityMode.SignAndEncrypt, ClientNonce = new Official.ByteString(_nonce), RequestedLifetime = 600000
+                RequestHeader = header,
+                RequestType = Message == "Issue" ? Official.SecurityTokenRequestType.Issue : Official.SecurityTokenRequestType.Renew,
+                SecurityMode = Official.MessageSecurityMode.SignAndEncrypt,
+                ClientNonce = new Official.ByteString(_nonce),
+                RequestedLifetime = 600000
             },
             "TokenResponse" => new Official.OpenSecureChannelResponse
             {
@@ -88,8 +91,11 @@ public class ChannelMessageBenchmarks
         {
             "Issue" or "Renew" => new Protocol.OpenSecureChannelRequest
             {
-                RequestHeader = header, RequestType = Message == "Issue" ? Protocol.SecurityTokenRequestType.Issue : Protocol.SecurityTokenRequestType.Renew,
-                SecurityMode = Protocol.MessageSecurityMode.SignAndEncrypt, ClientNonce = _nonce, RequestedLifetime = 600000
+                RequestHeader = header,
+                RequestType = Message == "Issue" ? Protocol.SecurityTokenRequestType.Issue : Protocol.SecurityTokenRequestType.Renew,
+                SecurityMode = Protocol.MessageSecurityMode.SignAndEncrypt,
+                ClientNonce = _nonce,
+                RequestedLifetime = 600000
             },
             "TokenResponse" => new Protocol.OpenSecureChannelResponse
             {

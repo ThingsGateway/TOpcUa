@@ -33,14 +33,21 @@ public sealed class UaConditionCache
             UaNodeIds.RefreshRequiredEventType, UaNodeIds.EventQueueOverflowEventType };
         var elements = new ContentFilterElement[types.Length * 2 - 1];
         for (var index = 0; index < types.Length - 1; index++)
-            elements[index] = new ContentFilterElement { FilterOperator = FilterOperator.Or, FilterOperands = new[]
+            elements[index] = new ContentFilterElement
+            {
+                FilterOperator = FilterOperator.Or,
+                FilterOperands = new[]
             {
                 UaMessageEncoding.EncodeExtension(new ElementOperand { Index = (uint)(types.Length - 1 + index) }),
                 UaMessageEncoding.EncodeExtension(new ElementOperand { Index = (uint)(index == types.Length - 2 ? elements.Length - 1 : index + 1) })
-            } };
+            }
+            };
         for (var index = 0; index < types.Length; index++)
-            elements[types.Length - 1 + index] = new ContentFilterElement { FilterOperator = FilterOperator.OfType,
-                FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, types[index]) }) } };
+            elements[types.Length - 1 + index] = new ContentFilterElement
+            {
+                FilterOperator = FilterOperator.OfType,
+                FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, types[index]) }) }
+            };
         return new EventFilter { SelectClauses = UaConditionEventLayout.CreateClauses(), WhereClause = new ContentFilter { Elements = elements } };
     }
 

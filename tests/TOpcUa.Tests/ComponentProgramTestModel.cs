@@ -1,7 +1,3 @@
-using System;
-
-using TOpcUa.Protocol;
-
 namespace TOpcUa.Tests;
 
 /// <summary>普通业务容器中的两个程序声明复用真实注册类型，默认准备器和生命周期由程序类型独立拥有。</summary>
@@ -22,8 +18,12 @@ internal sealed class ComponentProgramTestModel
     {
         _server = server; Outer = new(server);
         TypeId = ProgramTestModel.Define(server, "component-program", capacity, recycles,
-            defaults: defaults ?? new UaProgramOptions { NodeId = new("unused-default", 1), Name = "Default",
-                TransitionHandler = ProgramTestModel.Results });
+            defaults: defaults ?? new UaProgramOptions
+            {
+                NodeId = new("unused-default", 1),
+                Name = "Default",
+                TransitionHandler = ProgramTestModel.Results
+            });
         DeclarationId = ComponentMachineTests.AddController(server, Outer.BaseType, TypeId);
     }
 

@@ -2,8 +2,6 @@ using System;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
-using System.Net.Http;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -110,7 +108,7 @@ public sealed class HttpsJsonLifecycleTests
         await client.OpenSessionAsync(fixture.Budget.Token);
         var original = client.AuthenticationToken;
         Assert.That((await Assert.ThrowsAsync<UaException>(async () => await client.ReadAsync(new()
-            { NodesToRead = new[] { new ReadValueId { NodeId = largeId, AttributeId = UaAttributeIds.Value } } }, fixture.Budget.Token)))!.StatusCode,
+        { NodesToRead = new[] { new ReadValueId { NodeId = largeId, AttributeId = UaAttributeIds.Value } } }, fixture.Budget.Token)))!.StatusCode,
             Is.EqualTo(UaStatusCodes.BadResponseTooLarge));
         Assert.That(client.AuthenticationToken, Is.EqualTo(original));
         Assert.That(HttpsClientTests.Value(await client.ReadAsync(HttpsServerFixture.ReadValue(), fixture.Budget.Token)), Is.EqualTo(10));

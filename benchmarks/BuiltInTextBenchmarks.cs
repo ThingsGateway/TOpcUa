@@ -171,7 +171,10 @@ public class BuiltInTextBenchmarks
             using var output = new MemoryStream();
             using var xml = XmlWriter.Create(output, new XmlWriterSettings
             {
-                Encoding = StrictUtf8, OmitXmlDeclaration = true, NewLineHandling = NewLineHandling.Entitize, CloseOutput = false
+                Encoding = StrictUtf8,
+                OmitXmlDeclaration = true,
+                NewLineHandling = NewLineHandling.Entitize,
+                CloseOutput = false
             });
             using var writer = new Opc.Ua.XmlEncoder(new XmlQualifiedName(XmlRoot, Opc.Ua.Namespaces.OpcUaXsd), xml, _context);
             writer.WriteVariant(ValueField, Input.Value.Official);

@@ -41,8 +41,12 @@ public sealed class HistoryRequestValidationTests
         Assert.That(provider.Validations, Is.EqualTo(2));
         Assert.That(next.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(((HistoryData)UaMessageEncoding.DecodeExtension(next.Results[0].HistoryData)!).DataValues![0].Value!.Value.GetInt32(), Is.EqualTo(1));
-        var release = new HistoryReadRequest { ReleaseContinuationPoints = true, TimestampsToReturn = TimestampsToReturn.Both,
-            NodesToRead = [new() { NodeId = Accepted, ContinuationPoint = next.Results[0].ContinuationPoint }] };
+        var release = new HistoryReadRequest
+        {
+            ReleaseContinuationPoints = true,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = [new() { NodeId = Accepted, ContinuationPoint = next.Results[0].ContinuationPoint }]
+        };
         await history.ReadAsync(release, default);
         Assert.That(provider.Validations, Is.EqualTo(2));
         Assert.That((await history.ReadAsync(Request(false), default)).Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
@@ -80,8 +84,12 @@ public sealed class HistoryRequestValidationTests
     {
         using var inner = new UaMemoryHistoryStore();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var provider = new ValidatingHistoryStore(inner) { WaitForCancellation = true, ValidationStarted = started,
-            SuppressCancellation = suppressCancellation };
+        var provider = new ValidatingHistoryStore(inner)
+        {
+            WaitForCancellation = true,
+            ValidationStarted = started,
+            SuppressCancellation = suppressCancellation
+        };
         await using var server = Server(provider);
         using var history = new UaHistorySession(server, static (value, _, _) => value);
         using var cancellation = new CancellationTokenSource();
@@ -121,8 +129,12 @@ public sealed class HistoryRequestValidationTests
     /// <summary>创建带实际续页的三条归档记录。</summary>
     private static async Task Insert(UaMemoryHistoryStore store)
     {
-        var response = await store.UpdateAsync(new UpdateDataDetails { NodeId = Accepted, PerformInsertReplace = PerformUpdateType.Insert,
-            UpdateValues = Enumerable.Range(0, 3).Select(static index => ExternalHistoryProcessingTests.Value(index, index)).ToArray() },
+        var response = await store.UpdateAsync(new UpdateDataDetails
+        {
+            NodeId = Accepted,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            UpdateValues = Enumerable.Range(0, 3).Select(static index => ExternalHistoryProcessingTests.Value(index, index)).ToArray()
+        },
             new("validation-test", ExternalHistoryProcessingTests.Origin.AddDays(1)));
         Assert.That(response.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
     }
@@ -132,7 +144,8 @@ public sealed class HistoryRequestValidationTests
         TimestampsToReturn = TimestampsToReturn.Both,
         HistoryReadDetails = UaMessageEncoding.EncodeExtension(new ReadRawModifiedDetails
         {
-            StartTime = ExternalHistoryProcessingTests.Origin, EndTime = ExternalHistoryProcessingTests.Origin.AddSeconds(invalid ? 100 : 10)
+            StartTime = ExternalHistoryProcessingTests.Origin,
+            EndTime = ExternalHistoryProcessingTests.Origin.AddSeconds(invalid ? 100 : 10)
         }),
         NodesToRead = two ? [new() { NodeId = Accepted }, new() { NodeId = Denied }]
             : [new() { NodeId = Accepted, ContinuationPoint = token }]

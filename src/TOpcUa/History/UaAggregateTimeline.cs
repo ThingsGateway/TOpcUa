@@ -274,9 +274,14 @@ internal sealed class UaAggregateTimeline
             uncertain |= (last.StatusCode & UaStatusCodeMasks.Severity) != UaStatusCodes.Good;
         }
         uncertain |= (left.StatusCode & UaStatusCodeMasks.Severity) != UaStatusCodes.Good;
-        return new UaDataValue { Value = value, SourceTimestamp = time, ServerTimestamp = time,
+        return new UaDataValue
+        {
+            Value = value,
+            SourceTimestamp = time,
+            ServerTimestamp = time,
             StatusCode = (uncertain ? UaStatusCodes.UncertainDataSubNormal : UaStatusCodes.Good)
-                | UaStatusCodeMasks.DataValueInfoType | UaStatusCodeMasks.HistorianInterpolated };
+                | UaStatusCodeMasks.DataValueInfoType | UaStatusCodeMasks.HistorianInterpolated
+        };
     }
 
     /// <summary>

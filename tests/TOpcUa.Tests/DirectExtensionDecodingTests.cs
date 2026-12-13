@@ -31,7 +31,8 @@ public sealed class DirectExtensionDecodingTests
         server.AddressSpace.AddNode(new UaNode(HistoryStoreTests.NodeId, NodeClass.Variable, new UaQualifiedName(1, "HistoryBytes"),
             new UaLocalizedText("HistoryBytes"), UaNodeIds.ByteString, values[0], options: new UaNodeOptions
             {
-                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead, Historizing = true
+                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead,
+                Historizing = true
             }));
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);

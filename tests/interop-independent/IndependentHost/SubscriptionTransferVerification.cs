@@ -24,16 +24,25 @@ internal static class SubscriptionTransferVerification
     internal static async Task VerifyAsync(UaClient original, UaNodeId nodeId, CancellationToken cancellationToken)
     {
         await ReadAsync(original, nodeId, OriginalValue, cancellationToken);
-        var created = await original.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20,
-            RequestedLifetimeCount = 1000, RequestedMaxKeepAliveCount = 2, PublishingEnabled = true }, cancellationToken);
+        var created = await original.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 1000,
+            RequestedMaxKeepAliveCount = 2,
+            PublishingEnabled = true
+        }, cancellationToken);
         RequireGood(created.ResponseHeader.ServiceResult);
         var id = created.SubscriptionId;
         if (id == 0 || id == UnknownId)
             throw new InvalidOperationException("The official transfer fixture returned an invalid subscription identity.");
-        var monitored = await original.CreateMonitoredItemsAsync(new() { SubscriptionId = id, TimestampsToReturn = TimestampsToReturn.Both,
+        var monitored = await original.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = id,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters {
-                    ClientHandle = ClientHandle, SamplingInterval = 0, QueueSize = 4, DiscardOldest = true } } } }, cancellationToken);
+                    ClientHandle = ClientHandle, SamplingInterval = 0, QueueSize = 4, DiscardOldest = true } } }
+        }, cancellationToken);
         RequireGood(monitored.ResponseHeader.ServiceResult);
         if (monitored.Results is not { Length: 1 } || monitored.Results[0].StatusCode != UaStatusCodes.Good || monitored.Results[0].MonitoredItemId == 0)
             throw new InvalidOperationException("The official transfer monitored item was not established.");
@@ -71,8 +80,11 @@ internal static class SubscriptionTransferVerification
         var changed = await NextDataAsync(target, id, ChangedValue, cancellationToken);
         if (changed.SequenceNumber != resent.SequenceNumber + 1)
             throw new InvalidOperationException("The official transferred subscription did not preserve its next sequence.");
-        var acknowledged = await target.PublishAsync(new() { SubscriptionAcknowledgements = new[] {
-            new SubscriptionAcknowledgement { SubscriptionId = id, SequenceNumber = first.SequenceNumber } } }, cancellationToken);
+        var acknowledged = await target.PublishAsync(new()
+        {
+            SubscriptionAcknowledgements = new[] {
+            new SubscriptionAcknowledgement { SubscriptionId = id, SequenceNumber = first.SequenceNumber } }
+        }, cancellationToken);
         RequireGood(acknowledged.ResponseHeader.ServiceResult);
         if (acknowledged.SubscriptionId != id || acknowledged.Results is not { Length: 1 } || acknowledged.Results[0] != UaStatusCodes.Good)
             throw new InvalidOperationException("The official transferred subscription did not acknowledge its original message.");
@@ -104,9 +116,15 @@ internal static class SubscriptionTransferVerification
 
     /// <summary>目标应用和合法用户均与原Session一致；负向分支只选择服务器也允许的匿名身份。</summary>
     private static UaClient NewClient(UaClient original, bool anonymous = false)
-        => new() { ApplicationUri = original.ApplicationUri, Security = original.Security, TimeProvider = original.TimeProvider,
-            OperationTimeout = original.OperationTimeout, UserIdentity = anonymous ? null : original.UserIdentity,
-            CertificateIdentity = anonymous ? null : original.CertificateIdentity };
+        => new()
+        {
+            ApplicationUri = original.ApplicationUri,
+            Security = original.Security,
+            TimeProvider = original.TimeProvider,
+            OperationTimeout = original.OperationTimeout,
+            UserIdentity = anonymous ? null : original.UserIdentity,
+            CertificateIdentity = anonymous ? null : original.CertificateIdentity
+        };
 
     /// <summary>真实存在和错误ID混合转移，逐项检查且失败不能伪装成服务整体成功。</summary>
     private static async Task<TransferResult> TransferAsync(UaClient client, uint id, bool initial, uint expected, CancellationToken cancellationToken)
@@ -177,8 +195,11 @@ internal static class SubscriptionTransferVerification
     /// <summary>每次读取都核对逐项品质及准确Double，以正常后继排除整体会话失效造成的假拒绝。</summary>
     private static async Task ReadAsync(UaClient client, UaNodeId nodeId, double expected, CancellationToken cancellationToken)
     {
-        var response = await client.ReadAsync(new() { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var response = await client.ReadAsync(new()
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         RequireGood(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } || response.Results[0].StatusCode != UaStatusCodes.Good
             || response.Results[0].Value is not { Type: UaBuiltInType.Double, IsArray: false } value || value.GetDouble() != expected)
@@ -188,8 +209,11 @@ internal static class SubscriptionTransferVerification
     /// <summary>真实写入只提交一次，后继通知及独立读取共同确认副作用。</summary>
     private static async Task WriteAsync(UaClient client, UaNodeId nodeId, double value, CancellationToken cancellationToken)
     {
-        var response = await client.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = nodeId,
-            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromDouble(value)) } } }, cancellationToken);
+        var response = await client.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = nodeId,
+            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromDouble(value)) } }
+        }, cancellationToken);
         RequireGood(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } || response.Results[0] != UaStatusCodes.Good)
             throw new InvalidOperationException("The official transfer session did not commit its expected write.");

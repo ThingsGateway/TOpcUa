@@ -23,16 +23,25 @@ internal static class EventVerification
     {
         var source = new UaNodeId("EventSource", namespaceIndex);
         var method = new UaNodeId("RaiseEvent", namespaceIndex);
-        var created = await client.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 2, RequestedLifetimeCount = 1000, PublishingEnabled = true }, cancellationToken);
+        var created = await client.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 2,
+            RequestedLifetimeCount = 1000,
+            PublishingEnabled = true
+        }, cancellationToken);
         RequireGood(created.ResponseHeader.ServiceResult);
         var id = created.SubscriptionId;
         if (id == 0) throw new InvalidOperationException("The official event subscription has an invalid identity.");
-        var monitored = await client.CreateMonitoredItemsAsync(new() { SubscriptionId = id, TimestampsToReturn = TimestampsToReturn.Both,
+        var monitored = await client.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = id,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId {
                 NodeId = source, AttributeId = UaAttributeIds.EventNotifier }, MonitoringMode = MonitoringMode.Reporting,
                 RequestedParameters = new MonitoringParameters { ClientHandle = ClientHandle, QueueSize = 8, DiscardOldest = true,
-                    Filter = UaMessageEncoding.EncodeExtension(Filter(InitialThreshold)) } } } }, cancellationToken);
+                    Filter = UaMessageEncoding.EncodeExtension(Filter(InitialThreshold)) } } }
+        }, cancellationToken);
         RequireGood(monitored.ResponseHeader.ServiceResult);
         if (monitored.Results is not { Length: 1 } || monitored.Results[0].StatusCode != UaStatusCodes.Good || monitored.Results[0].MonitoredItemId == 0)
             throw new InvalidOperationException("The official event monitor was not created exactly.");
@@ -44,10 +53,14 @@ internal static class EventVerification
         var second = await NextAsync(client, id, source, secondId, 800, cancellationToken);
         if (second.SequenceNumber != first.SequenceNumber + 1)
             throw new InvalidOperationException("The official event subscription did not preserve its notification order.");
-        var modified = await client.ModifyMonitoredItemsAsync(new() { SubscriptionId = id, TimestampsToReturn = TimestampsToReturn.Both,
+        var modified = await client.ModifyMonitoredItemsAsync(new()
+        {
+            SubscriptionId = id,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToModify = new[] { new MonitoredItemModifyRequest { MonitoredItemId = monitored.Results[0].MonitoredItemId,
                 RequestedParameters = new MonitoringParameters { ClientHandle = ClientHandle, QueueSize = 8, DiscardOldest = true,
-                    Filter = UaMessageEncoding.EncodeExtension(Filter(ModifiedThreshold)) } } } }, cancellationToken);
+                    Filter = UaMessageEncoding.EncodeExtension(Filter(ModifiedThreshold)) } } }
+        }, cancellationToken);
         RequireGood(modified.ResponseHeader.ServiceResult);
         if (modified.Results is not { Length: 1 } || modified.Results[0].StatusCode != UaStatusCodes.Good)
             throw new InvalidOperationException("The official event filter was not modified successfully.");
@@ -56,8 +69,11 @@ internal static class EventVerification
         var third = await NextAsync(client, id, source, thirdId, 950, cancellationToken);
         if (third.SequenceNumber != second.SequenceNumber + 1)
             throw new InvalidOperationException("The official modified event monitor restarted its notification order.");
-        var acknowledged = await client.PublishAsync(new() { SubscriptionAcknowledgements = new[] {
-            new SubscriptionAcknowledgement { SubscriptionId = id, SequenceNumber = first.SequenceNumber } } }, cancellationToken);
+        var acknowledged = await client.PublishAsync(new()
+        {
+            SubscriptionAcknowledgements = new[] {
+            new SubscriptionAcknowledgement { SubscriptionId = id, SequenceNumber = first.SequenceNumber } }
+        }, cancellationToken);
         RequireGood(acknowledged.ResponseHeader.ServiceResult);
         if (acknowledged.SubscriptionId != id || acknowledged.Results is not { Length: 1 } || acknowledged.Results[0] != UaStatusCodes.Good)
             throw new InvalidOperationException("The official event subscription did not acknowledge its original message.");
@@ -72,26 +88,40 @@ internal static class EventVerification
     }
 
     /// <summary>选择字段保留标准顺序，WhereClause由标准结构扩展对象编码。</summary>
-    private static EventFilter Filter(ushort threshold) => new() {
+    private static EventFilter Filter(ushort threshold) => new()
+    {
         SelectClauses = new[] { Field("EventId"), Field("EventType"), Field("SourceNode"), Field("Time"), Field("Message"), Field("Severity") },
-        WhereClause = new ContentFilter { Elements = new[] { new ContentFilterElement {
+        WhereClause = new ContentFilter
+        {
+            Elements = new[] { new ContentFilterElement {
             FilterOperator = FilterOperator.GreaterThanOrEqual, FilterOperands = new[] {
                 UaMessageEncoding.EncodeExtension(Field("Severity")),
-                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(threshold) }) } } } } };
+                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(threshold) }) } } }
+        }
+    };
 
     /// <summary>所有字段均解析标准BaseEventType的Value属性，不使用厂商固定数字编号。</summary>
-    private static SimpleAttributeOperand Field(string name) => new() { TypeDefinitionId = UaNodeIds.BaseEventType,
-        AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, name) } };
+    private static SimpleAttributeOperand Field(string name) => new()
+    {
+        TypeDefinitionId = UaNodeIds.BaseEventType,
+        AttributeId = UaAttributeIds.Value,
+        BrowsePath = new[] { new UaQualifiedName(0, name) }
+    };
 
     /// <summary>通过真实Call产生远端随机EventId，后继通知必须逐字节匹配。</summary>
     private static async Task<byte[]> RaiseAsync(UaClient client, UaNodeId source, UaNodeId method, ushort severity, CancellationToken cancellationToken)
     {
-        var response = await client.CallAsync(new() { MethodsToCall = new[] { new CallMethodRequest { ObjectId = source, MethodId = method,
-            InputArguments = new[] { UaVariant.FromUInt16(severity) } } } }, cancellationToken);
+        var response = await client.CallAsync(new()
+        {
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = source, MethodId = method,
+            InputArguments = new[] { UaVariant.FromUInt16(severity) } } }
+        }, cancellationToken);
         RequireGood(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } || response.Results[0].StatusCode != UaStatusCodes.Good
-            || response.Results[0].OutputArguments is not { Length: 1 } outputs || outputs[0] is not {
-                Type: UaBuiltInType.ByteString, IsArray: false, Value: byte[] id } || id.Length != EventIdLength)
+            || response.Results[0].OutputArguments is not { Length: 1 } outputs || outputs[0] is not
+            {
+                Type: UaBuiltInType.ByteString, IsArray: false, Value: byte[] id
+            } || id.Length != EventIdLength)
             throw new InvalidOperationException("The official event method did not return the expected identity.");
         return id;
     }
@@ -108,8 +138,10 @@ internal static class EventVerification
             if (response.SubscriptionId != id || message.SequenceNumber == 0 || message.PublishTime == default)
                 throw new InvalidOperationException("The official event notification metadata is invalid.");
             if (message.NotificationData is not { Length: > 0 }) continue;
-            if (message.NotificationData.Length != 1 || UaMessageEncoding.DecodeExtension(message.NotificationData[0]) is not EventNotificationList {
-                    Events.Length: 1 } events || events.Events[0].ClientHandle != ClientHandle || events.Events[0].EventFields is not { Length: 6 } fields
+            if (message.NotificationData.Length != 1 || UaMessageEncoding.DecodeExtension(message.NotificationData[0]) is not EventNotificationList
+                {
+                    Events.Length: 1
+                } events || events.Events[0].ClientHandle != ClientHandle || events.Events[0].EventFields is not { Length: 6 } fields
                 || fields[0] is not { Type: UaBuiltInType.ByteString, IsArray: false, Value: byte[] actualId } || !actualId.AsSpan().SequenceEqual(eventId)
                 || fields[1] is not { Type: UaBuiltInType.NodeId, IsArray: false, Value: UaNodeId eventType } || eventType != UaNodeIds.BaseEventType
                 || fields[2] is not { Type: UaBuiltInType.NodeId, IsArray: false, Value: UaNodeId actualSource } || actualSource != source

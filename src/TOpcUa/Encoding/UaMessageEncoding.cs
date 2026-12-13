@@ -29,6 +29,10 @@ public static class UaMessageEncoding
     /// </summary>
     private static ByteBlock? _cachedBuffer;
 
+    /// <summary>仅识别标准命名空间中已有静态编解码器的数据类型，编码节点和厂商同号节点不属于此范围。</summary>
+    public static bool HasStandardDataType(UaNodeId dataTypeId) => dataTypeId.NamespaceIndex == 0
+        && dataTypeId.Kind == 0 && UaJsonProtocolCodec.BinaryEncodingForDataType(dataTypeId.NumericIdentifier) != 0;
+
     /// <summary>仅在自定义解码结果为坏状态时复核原始标准消息，完整正文及响应头一致才确认对端错误。</summary>
     internal static bool MatchesServiceError(ref UaBinaryReader source, uint encodingId, uint handle, uint status)
     {

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -109,13 +108,20 @@ public sealed class UaTrustList : IUaOpenFileOwner
             if (NodeId == UaTrustListIds.UserInstance ? layout.Name != "UserInstance"
                 : NodeId == UaTrustListIds.HttpsInstance ? layout.Name != "HttpsInstance" : layout.Name is "UserInstance" or "HttpsInstance") continue;
             var type = layout.Name == "Type"; var instance = layout.Id == NodeId;
-            var parent = layout.Name switch { "Group" => UaServerConfigurationIds.CertificateGroupType, "Declaration" => UaServerConfigurationIds.DefaultApplicationGroupDeclaration,
+            var parent = layout.Name switch
+            {
+                "Group" => UaServerConfigurationIds.CertificateGroupType,
+                "Declaration" => UaServerConfigurationIds.DefaultApplicationGroupDeclaration,
                 "Folder" => UaServerConfigurationIds.DefaultApplicationGroupFolderDeclaration,
-                "UserFolder" => UaServerConfigurationIds.DefaultUserTokenGroupFolderDeclaration, "UserDeclaration" => UaServerConfigurationIds.DefaultUserTokenGroupDeclaration,
+                "UserFolder" => UaServerConfigurationIds.DefaultUserTokenGroupFolderDeclaration,
+                "UserDeclaration" => UaServerConfigurationIds.DefaultUserTokenGroupDeclaration,
                 "UserInstance" => UaServerConfigurationIds.DefaultUserTokenGroup,
-                "HttpsFolder" => UaServerConfigurationIds.DefaultHttpsGroupFolderDeclaration, "HttpsDeclaration" => UaServerConfigurationIds.DefaultHttpsGroupDeclaration,
+                "HttpsFolder" => UaServerConfigurationIds.DefaultHttpsGroupFolderDeclaration,
+                "HttpsDeclaration" => UaServerConfigurationIds.DefaultHttpsGroupDeclaration,
                 "HttpsInstance" => UaServerConfigurationIds.DefaultHttpsGroup,
-                "Instance" => UaServerConfigurationIds.DefaultApplicationGroup, _ => UaNodeIds.FileType };
+                "Instance" => UaServerConfigurationIds.DefaultApplicationGroup,
+                _ => UaNodeIds.FileType
+            };
             var access = Access();
             var root = new UaNode(layout.Id, type ? NodeClass.ObjectType : NodeClass.Object, new(0, type ? "TrustListType" : "TrustList"),
                 new(type ? "TrustListType" : "TrustList"), typeDefinition: type ? default : UaTrustListIds.Type, options: access);
@@ -134,7 +140,8 @@ public sealed class UaTrustList : IUaOpenFileOwner
             foreach (var method in layout.Methods)
             {
                 var bound = new UaMethod(method.Inputs, method.Outputs, instance ? (context, token) => Invoke(method, context, token)
-                    : static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable })) { Executable = instance };
+                    : static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable }))
+                { Executable = instance };
                 UaFileModel.AppendMethod(nodes, references, layout.Id, method.Id, method.InputId, method.OutputId, method.Name, bound, access);
                 if (!instance) references.Add(new(method.Id, UaNodeIds.HasModellingRule, UaNodeIds.ModellingRuleMandatory));
             }
@@ -142,14 +149,20 @@ public sealed class UaTrustList : IUaOpenFileOwner
     }
 
     /// <summary>标准属性使用准确的文件快照和真实资源计数，不公布尚未成功提交的时间。</summary>
-    private UaVariant ReadProperty(string name, bool instance) => name switch {
+    private UaVariant ReadProperty(string name, bool instance) => name switch
+    {
         "Size" => UaVariant.FromUInt64(instance ? (ulong)_configuration.ReadTrustList(this).Encoded.Length : 0),
-        "Writable" or "UserWritable" => UaVariant.FromBoolean(true), "OpenCount" => UaVariant.FromUInt16(instance ? checked((ushort)OpenCount) : (ushort)0),
+        "Writable" or "UserWritable" => UaVariant.FromBoolean(true),
+        "OpenCount" => UaVariant.FromUInt16(instance ? checked((ushort)OpenCount) : (ushort)0),
         "LastUpdateTime" => UaVariant.FromDateTime(instance ? Active.UpdatedAt : DateTime.MinValue),
-        _ => throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The trust list property is unknown.") };
+        _ => throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The trust list property is unknown.")
+    };
     /// <summary>标准信任目录要求真实SecurityAdmin、签名及Session，保持已有宿主默认安全策略。</summary>
-    private static UaNodeOptions Access() => new() { AccessRestrictions = AccessRestrictionType.SessionRequired | AccessRestrictionType.SigningRequired,
-        RolePermissions = new[] { new RolePermissionType { RoleId = UaRoleIds.SecurityAdmin, Permissions = UaRolePermissions.All } } };
+    private static UaNodeOptions Access() => new()
+    {
+        AccessRestrictions = AccessRestrictionType.SessionRequired | AccessRestrictionType.SigningRequired,
+        RolePermissions = new[] { new RolePermissionType { RoleId = UaRoleIds.SecurityAdmin, Permissions = UaRolePermissions.All } }
+    };
 
     /// <summary>所有实例方法先复核原模型及Session；文件句柄始终沿原真实Session生命周期。</summary>
     private async ValueTask<CallMethodResult> Invoke(UaTrustListMethod method, UaMethodContext context, CancellationToken token)
@@ -213,9 +226,15 @@ public sealed class UaTrustList : IUaOpenFileOwner
             }, token).ConfigureAwait(false);
             return new() { OutputArguments = new[] { UaVariant.FromBoolean(true) } };
         }
-        var standard = method.Name switch { "Close" => UaNodeIds.FileTypeClose, "Read" => UaNodeIds.FileTypeRead, "Write" => UaNodeIds.FileTypeWrite,
-            "GetPosition" => UaNodeIds.FileTypeGetPosition, "SetPosition" => UaNodeIds.FileTypeSetPosition,
-            _ => throw new UaException(UaStatusCodes.BadMethodInvalid, "The trust list operation is unknown.") };
+        var standard = method.Name switch
+        {
+            "Close" => UaNodeIds.FileTypeClose,
+            "Read" => UaNodeIds.FileTypeRead,
+            "Write" => UaNodeIds.FileTypeWrite,
+            "GetPosition" => UaNodeIds.FileTypeGetPosition,
+            "SetPosition" => UaNodeIds.FileTypeSetPosition,
+            _ => throw new UaException(UaStatusCodes.BadMethodInvalid, "The trust list operation is unknown.")
+        };
         return await file.InvokeAsync(standard, args, _options.MaximumTrustListBlockBytes, _options.MaximumTrustListBytes, token).ConfigureAwait(false);
     }
 
@@ -242,11 +261,14 @@ public sealed class UaTrustList : IUaOpenFileOwner
     {
         RequireMasks(value.SpecifiedLists);
         var old = baseline?.Data; var mask = value.SpecifiedLists;
-        var merged = new TrustListDataType { SpecifiedLists = (uint)TrustListMasks.All,
+        var merged = new TrustListDataType
+        {
+            SpecifiedLists = (uint)TrustListMasks.All,
             TrustedCertificates = Copy((mask & (uint)TrustListMasks.TrustedCertificates) != 0 ? value.TrustedCertificates : old?.TrustedCertificates),
             TrustedCrls = Copy((mask & (uint)TrustListMasks.TrustedCrls) != 0 ? value.TrustedCrls : old?.TrustedCrls),
             IssuerCertificates = Copy((mask & (uint)TrustListMasks.IssuerCertificates) != 0 ? value.IssuerCertificates : old?.IssuerCertificates),
-            IssuerCrls = Copy((mask & (uint)TrustListMasks.IssuerCrls) != 0 ? value.IssuerCrls : old?.IssuerCrls) };
+            IssuerCrls = Copy((mask & (uint)TrustListMasks.IssuerCrls) != 0 ? value.IssuerCrls : old?.IssuerCrls)
+        };
         token.ThrowIfCancellationRequested(); var encoded = Encode(merged);
         try { return new(merged, (baseline?.Validator ?? _initialValidator).WithTrustList(merged, token), encoded); }
         catch (UaException error) when (error.StatusCode == UaStatusCodes.BadCertificateChainIncomplete)
@@ -296,10 +318,14 @@ public sealed class UaTrustList : IUaOpenFileOwner
     private TrustListDataType Select(TrustListDataType data, uint masks)
     {
         RequireMasks(masks);
-        return new() { SpecifiedLists = masks, TrustedCertificates = (masks & (uint)TrustListMasks.TrustedCertificates) == 0 ? null : Copy(data.TrustedCertificates),
+        return new()
+        {
+            SpecifiedLists = masks,
+            TrustedCertificates = (masks & (uint)TrustListMasks.TrustedCertificates) == 0 ? null : Copy(data.TrustedCertificates),
             TrustedCrls = (masks & (uint)TrustListMasks.TrustedCrls) == 0 ? null : Copy(data.TrustedCrls),
             IssuerCertificates = (masks & (uint)TrustListMasks.IssuerCertificates) == 0 ? null : Copy(data.IssuerCertificates),
-            IssuerCrls = (masks & (uint)TrustListMasks.IssuerCrls) == 0 ? null : Copy(data.IssuerCrls) };
+            IssuerCrls = (masks & (uint)TrustListMasks.IssuerCrls) == 0 ? null : Copy(data.IssuerCrls)
+        };
     }
     /// <summary>流在保留真实句柄后创建，读者使用独立快照，写者从空文件开始且Close默认放弃。</summary>
     ValueTask<Stream> IUaOpenFileOwner.OpenStreamAsync(UaOpenFile file, CancellationToken token)

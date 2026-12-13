@@ -179,9 +179,15 @@ internal static class UaServerCapabilitiesModel
     /// </summary>
     internal static void AddProperty(List<UaNode> nodes, List<UaModelReference> references, UaNodeId id, string name, UaVariant value, UaNodeId parent)
     {
-        var type = value.Type switch { UaBuiltInType.Boolean => UaNodeIds.Boolean, UaBuiltInType.Byte => UaNodeIds.Byte,
-            UaBuiltInType.UInt16 => UaNodeIds.UInt16, UaBuiltInType.UInt32 => UaNodeIds.UInt32, UaBuiltInType.Double => UaNodeIds.Double,
-            _ => throw new ArgumentException("Unsupported standard capability property type.", nameof(value)) };
+        var type = value.Type switch
+        {
+            UaBuiltInType.Boolean => UaNodeIds.Boolean,
+            UaBuiltInType.Byte => UaNodeIds.Byte,
+            UaBuiltInType.UInt16 => UaNodeIds.UInt16,
+            UaBuiltInType.UInt32 => UaNodeIds.UInt32,
+            UaBuiltInType.Double => UaNodeIds.Double,
+            _ => throw new ArgumentException("Unsupported standard capability property type.", nameof(value))
+        };
         nodes.Add(new UaNode(id, NodeClass.Variable, new UaQualifiedName(0, name), new UaLocalizedText(name), type,
             new UaDataValue(value), typeDefinition: UaNodeIds.PropertyType));
         references.Add(new(parent, UaNodeIds.HasProperty, id));

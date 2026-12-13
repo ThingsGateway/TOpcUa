@@ -43,22 +43,33 @@ public sealed class RoleValidationTests
         await using var server = new UaServer(); var id = server.Roles.AddRole("Validation"); server.Roles.AddIdentity(id, RoleManagementTests.Rule("original"));
         var configuration = partition switch
         {
-            "unknown-kind" => WithRule((IdentityCriteriaType)int.MaxValue, "x"), "username-empty" => WithRule(IdentityCriteriaType.UserName, string.Empty),
-            "role-empty" => WithRule(IdentityCriteriaType.Role, string.Empty), "group-empty" => WithRule(IdentityCriteriaType.GroupId, string.Empty),
-            "application-relative" => WithRule(IdentityCriteriaType.Application, "relative"), "anonymous-text" => WithRule(IdentityCriteriaType.Anonymous, "x"),
-            "authenticated-text" => WithRule(IdentityCriteriaType.AuthenticatedUser, "x"), "trusted-text" => WithRule(IdentityCriteriaType.TrustedApplication, "x"),
-            "hex-lowercase" => WithRule(IdentityCriteriaType.Thumbprint, "aa"), "hex-spaces" => WithRule(IdentityCriteriaType.Thumbprint, "AA BB"),
-            "hex-odd" => WithRule(IdentityCriteriaType.Thumbprint, "A"), "subject-unknown" => WithRule(IdentityCriteriaType.X509Subject, "Unknown=\"x\""),
-            "subject-unterminated" => WithRule(IdentityCriteriaType.X509Subject, "CN=\"x"), "subject-tail" => WithRule(IdentityCriteriaType.X509Subject, "CN=\"x\"tail"),
+            "unknown-kind" => WithRule((IdentityCriteriaType)int.MaxValue, "x"),
+            "username-empty" => WithRule(IdentityCriteriaType.UserName, string.Empty),
+            "role-empty" => WithRule(IdentityCriteriaType.Role, string.Empty),
+            "group-empty" => WithRule(IdentityCriteriaType.GroupId, string.Empty),
+            "application-relative" => WithRule(IdentityCriteriaType.Application, "relative"),
+            "anonymous-text" => WithRule(IdentityCriteriaType.Anonymous, "x"),
+            "authenticated-text" => WithRule(IdentityCriteriaType.AuthenticatedUser, "x"),
+            "trusted-text" => WithRule(IdentityCriteriaType.TrustedApplication, "x"),
+            "hex-lowercase" => WithRule(IdentityCriteriaType.Thumbprint, "aa"),
+            "hex-spaces" => WithRule(IdentityCriteriaType.Thumbprint, "AA BB"),
+            "hex-odd" => WithRule(IdentityCriteriaType.Thumbprint, "A"),
+            "subject-unknown" => WithRule(IdentityCriteriaType.X509Subject, "Unknown=\"x\""),
+            "subject-unterminated" => WithRule(IdentityCriteriaType.X509Subject, "CN=\"x"),
+            "subject-tail" => WithRule(IdentityCriteriaType.X509Subject, "CN=\"x\"tail"),
             "subject-empty-segment" => WithRule(IdentityCriteriaType.X509Subject, "CN=\"x\"/"),
-            "endpoint-empty" => new() { Endpoints = new[] { new EndpointType() } }, "endpoint-mode" => new() { Endpoints = new[] { new EndpointType { SecurityMode = (MessageSecurityMode)int.MaxValue } } },
+            "endpoint-empty" => new() { Endpoints = new[] { new EndpointType() } },
+            "endpoint-mode" => new() { Endpoints = new[] { new EndpointType { SecurityMode = (MessageSecurityMode)int.MaxValue } } },
             "endpoint-relative" => new() { Endpoints = new[] { new EndpointType { EndpointUrl = "relative" } } },
             "application-case-duplicate" => new() { Applications = new[] { "urn:app", "urn:app" } },
             "identity-duplicate" => new() { Identities = new[] { RoleManagementTests.Rule("same"), RoleManagementTests.Rule("same") } },
             "endpoint-duplicate" => new() { Endpoints = new[] { new EndpointType { SecurityMode = MessageSecurityMode.None }, new EndpointType { SecurityMode = MessageSecurityMode.None, EndpointUrl = string.Empty } } },
-            "identity-null" => new() { Identities = new IdentityMappingRuleType[] { null! } }, "endpoint-null" => new() { Endpoints = new EndpointType[] { null! } },
-            "application-null" => new() { Applications = new string[] { null! } }, "array-null" => new() { Identities = null! },
-            "unicode-surrogate" => WithRule(IdentityCriteriaType.UserName, "\ud800"), _ => WithRule(IdentityCriteriaType.UserName, "user\u0000")
+            "identity-null" => new() { Identities = new IdentityMappingRuleType[] { null! } },
+            "endpoint-null" => new() { Endpoints = new EndpointType[] { null! } },
+            "application-null" => new() { Applications = new string[] { null! } },
+            "array-null" => new() { Identities = null! },
+            "unicode-surrogate" => WithRule(IdentityCriteriaType.UserName, "\ud800"),
+            _ => WithRule(IdentityCriteriaType.UserName, "user\u0000")
         };
         var version = server.AddressSpace.ModelVersion; RoleManagementTests.Failure(() => server.Roles.Configure(id, configuration), expected);
         Assert.That(server.AddressSpace.ModelVersion, Is.EqualTo(version)); Assert.That(server.Roles.TryGet(id, out var original), Is.True);
@@ -89,9 +100,15 @@ public sealed class RoleValidationTests
     [TestCase("text-high")]
     public async Task InvalidOptionsAreRejectedBeforeCreatingAnyCustomRole(string partition)
     {
-        var options = partition switch { "roles-low" => new UaRoleOptions { MaximumRoles = 8 }, "roles-high" => new() { MaximumRoles = 1025 },
-            "mappings-low" => new() { MaximumMappings = 3 }, "mappings-high" => new() { MaximumMappings = 65537 },
-            "text-low" => new() { MaximumTextBytes = 0 }, _ => new() { MaximumTextBytes = 1024 * 1024 + 1 } };
+        var options = partition switch
+        {
+            "roles-low" => new UaRoleOptions { MaximumRoles = 8 },
+            "roles-high" => new() { MaximumRoles = 1025 },
+            "mappings-low" => new() { MaximumMappings = 3 },
+            "mappings-high" => new() { MaximumMappings = 65537 },
+            "text-low" => new() { MaximumTextBytes = 0 },
+            _ => new() { MaximumTextBytes = 1024 * 1024 + 1 }
+        };
         await using var server = new UaServer { RoleOptions = options }; var before = server.AddressSpace.ModelVersion;
         Assert.Throws<ArgumentOutOfRangeException>(() => server.Roles.AddRole("NoPartial"));
         Assert.That(server.Roles.GetRoles(), Has.Length.EqualTo(9)); Assert.That(server.AddressSpace.ModelVersion, Is.EqualTo(before));

@@ -183,7 +183,8 @@ public sealed class NodeDeclarationWriteTests
             "wrong-class" => new UaVariant(UaBuiltInType.NodeId, Encoding),
             "rank-below" => UaVariant.FromInt32(UaValueRanks.ScalarOrOneDimension - 1),
             "rank-above" => UaVariant.FromInt32(UaEncodingLimits.Default.MaxDepth + 1),
-            "dimension-rank" => Dimensions(2, 2), _ => UaVariant.FromUInt32(2)
+            "dimension-rank" => Dimensions(2, 2),
+            _ => UaVariant.FromUInt32(2)
         };
         var before = await Read(Vector, attribute);
         Assert.That(await Write(Vector, attribute, next), Is.EqualTo(expected));
@@ -201,8 +202,11 @@ public sealed class NodeDeclarationWriteTests
         Assert.That((await Read(VariableType, UaAttributeIds.DataType)).Value!.Value.Value, Is.EqualTo(UaNodeIds.Number));
         Assert.That(await Write(ChildType, UaAttributeIds.DataType, new UaVariant(UaBuiltInType.NodeId, UaNodeIds.BaseDataType)), Is.EqualTo(UaStatusCodes.BadTypeMismatch));
         Assert.That((await Read(ChildType, UaAttributeIds.DataType)).Value!.Value.Value, Is.EqualTo(UaNodeIds.Double));
-        Assert.That((await _client.DeleteNodesAsync(new DeleteNodesRequest { NodesToDelete = new[]
-            { new DeleteNodesItem { NodeId = ChildType, DeleteTargetReferences = true } } }, _timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Assert.That((await _client.DeleteNodesAsync(new DeleteNodesRequest
+        {
+            NodesToDelete = new[]
+            { new DeleteNodesItem { NodeId = ChildType, DeleteTargetReferences = true } }
+        }, _timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(await Write(VariableType, UaAttributeIds.DataType, new UaVariant(UaBuiltInType.NodeId, UaNodeIds.Integer)), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(await Write(VariableType, UaAttributeIds.Value, UaVariant.FromDouble(1.25)), Is.EqualTo(UaStatusCodes.BadTypeMismatch));
         Assert.That(await Write(VariableType, UaAttributeIds.Value, UaVariant.FromInt32(12)), Is.EqualTo(UaStatusCodes.Good));
@@ -226,10 +230,13 @@ public sealed class NodeDeclarationWriteTests
         Assert.That(await Write(VariableType, UaAttributeIds.WriteMask, UaVariant.FromUInt32((uint)Writable)), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(await Write(VariableType, UaAttributeIds.Value, UaVariant.FromInt32(77)), Is.EqualTo(UaStatusCodes.Good));
         var id = new UaNodeId("inherited-default", 1);
-        var created = await _client.AddNodesAsync(new AddNodesRequest { NodesToAdd = new[] { new AddNodesItem
+        var created = await _client.AddNodesAsync(new AddNodesRequest
+        {
+            NodesToAdd = new[] { new AddNodesItem
             { ParentNodeId = new UaExpandedNodeId(UaNodeIds.ObjectsFolder), ReferenceTypeId = UaNodeIds.Organizes,
                 RequestedNewNodeId = new UaExpandedNodeId(id), BrowseName = new UaQualifiedName(1, "Inherited"), NodeClass = NodeClass.Variable,
-                TypeDefinition = new UaExpandedNodeId(VariableType), NodeAttributes = UaMessageEncoding.EncodeExtension(new VariableAttributes()) } } }, _timeout.Token);
+                TypeDefinition = new UaExpandedNodeId(VariableType), NodeAttributes = UaMessageEncoding.EncodeExtension(new VariableAttributes()) } }
+        }, _timeout.Token);
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That((await Read(id, UaAttributeIds.Value)).Value!.Value.GetInt32(), Is.EqualTo(77));
         Assert.That((await Read(id, UaAttributeIds.DataType)).Value!.Value.Value, Is.EqualTo(UaNodeIds.Number));
@@ -239,8 +246,11 @@ public sealed class NodeDeclarationWriteTests
     [Test]
     public async Task VariableTypeValuesKeepTheirStandardWriteSemantics()
     {
-        var request = new WriteRequest { NodesToWrite = new[] { new WriteValue { NodeId = VariableType, AttributeId = UaAttributeIds.Value,
-            Value = new UaDataValue(UaVariant.FromInt32(91), UaStatusCodes.Uncertain, DateTime.UnixEpoch), IndexRange = "0" } } };
+        var request = new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = VariableType, AttributeId = UaAttributeIds.Value,
+            Value = new UaDataValue(UaVariant.FromInt32(91), UaStatusCodes.Uncertain, DateTime.UnixEpoch), IndexRange = "0" } }
+        };
         Assert.That((await _client.WriteAsync(request, _timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.BadWriteNotSupported }));
         request.NodesToWrite[0].IndexRange = null;
         request.NodesToWrite[0].Value = request.NodesToWrite[0].Value with { ServerTimestamp = DateTime.UnixEpoch };
@@ -286,11 +296,14 @@ public sealed class NodeDeclarationWriteTests
         var before = await loader.LoadAsync(Structure, _timeout.Token);
         var old = new UaStructureValue(before) { ["Payload"] = 7 };
         var subscription = (await _client.CreateSubscriptionAsync(new CreateSubscriptionRequest
-            { RequestedPublishingInterval = 10, RequestedMaxKeepAliveCount = 100, RequestedLifetimeCount = 300, PublishingEnabled = true }, _timeout.Token)).SubscriptionId;
-        var monitored = await _client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription,
+        { RequestedPublishingInterval = 10, RequestedMaxKeepAliveCount = 100, RequestedLifetimeCount = 300, PublishingEnabled = true }, _timeout.Token)).SubscriptionId;
+        var monitored = await _client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters { ClientHandle = 1, QueueSize = 4,
-                    Filter = UaMessageEncoding.EncodeExtension(UaPublishStream.CreateModelChangeFilter(includeChanges: true)) } } } }, _timeout.Token);
+                    Filter = UaMessageEncoding.EncodeExtension(UaPublishStream.CreateModelChangeFilter(includeChanges: true)) } } }
+        }, _timeout.Token);
         Assert.That(monitored.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var version = _server.AddressSpace.ModelVersion;
         Assert.That(await Write(Structure, UaAttributeIds.DataTypeDefinition, default), Is.EqualTo(UaStatusCodes.BadTypeMismatch));
@@ -363,7 +376,7 @@ public sealed class NodeDeclarationWriteTests
         {
             definition.StructureType = StructureType.StructureWithOptionalFields;
             definition.Fields = Enumerable.Range(0, sizeof(uint) * 8 + 1).Select(index => new StructureField
-                { Name = "Optional" + index, DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar, IsOptional = true }).ToArray();
+            { Name = "Optional" + index, DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar, IsOptional = true }).ToArray();
         }
         Assert.That(await Write(Structure, UaAttributeIds.DataTypeDefinition, new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(definition))),
             Is.EqualTo(UaStatusCodes.BadTypeMismatch));
@@ -420,8 +433,11 @@ public sealed class NodeDeclarationWriteTests
         Assert.That(await Write(Structure, UaAttributeIds.DataTypeDefinition, default), Is.EqualTo(UaStatusCodes.BadTypeMismatch));
         using (var loader = new UaComplexTypeLoader(_client))
             Assert.That((await loader.LoadAsync(derived, _timeout.Token)).Fields[0].Name, Is.EqualTo("Payload"));
-        Assert.That((await _client.DeleteNodesAsync(new DeleteNodesRequest { NodesToDelete = new[]
-            { new DeleteNodesItem { NodeId = derived, DeleteTargetReferences = true } } }, _timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Assert.That((await _client.DeleteNodesAsync(new DeleteNodesRequest
+        {
+            NodesToDelete = new[]
+            { new DeleteNodesItem { NodeId = derived, DeleteTargetReferences = true } }
+        }, _timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(await Write(Structure, UaAttributeIds.DataTypeDefinition,
             new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(next))), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(await Write(Structure, UaAttributeIds.IsAbstract, UaVariant.FromBoolean(false)), Is.EqualTo(UaStatusCodes.Good));
@@ -438,7 +454,7 @@ public sealed class NodeDeclarationWriteTests
         var definition = Definition();
         definition.StructureType = StructureType.StructureWithOptionalFields;
         definition.Fields = Enumerable.Range(0, count).Select(index => new StructureField
-            { Name = "Optional" + index, DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar, IsOptional = true }).ToArray();
+        { Name = "Optional" + index, DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar, IsOptional = true }).ToArray();
         Assert.That(await Write(Structure, UaAttributeIds.DataTypeDefinition,
             new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(definition))), Is.EqualTo(UaStatusCodes.Good));
         using var loader = new UaComplexTypeLoader(_client);
@@ -484,14 +500,17 @@ public sealed class NodeDeclarationWriteTests
     [Test]
     public async Task DefinitionKindsAndEnumerationValuesMatchTheActualStorage()
     {
-        var edges = new EnumDefinition { Fields = new[] { new EnumField { Name = "Low", Value = int.MinValue }, new EnumField { Name = "High", Value = int.MaxValue },
-            new EnumField { Name = "HighAlias", Value = int.MaxValue } } };
+        var edges = new EnumDefinition
+        {
+            Fields = new[] { new EnumField { Name = "Low", Value = int.MinValue }, new EnumField { Name = "High", Value = int.MaxValue },
+            new EnumField { Name = "HighAlias", Value = int.MaxValue } }
+        };
         Assert.That(await Write(Enumeration, UaAttributeIds.DataTypeDefinition,
             new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(edges))), Is.EqualTo(UaStatusCodes.Good));
         foreach (var outside in new[] { (long)int.MinValue - 1, (long)int.MaxValue + 1 })
             Assert.That(await Write(Enumeration, UaAttributeIds.DataTypeDefinition,
                 new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(new EnumDefinition
-                    { Fields = new[] { new EnumField { Name = "Outside", Value = outside } } }))), Is.EqualTo(UaStatusCodes.BadTypeMismatch));
+                { Fields = new[] { new EnumField { Name = "Outside", Value = outside } } }))), Is.EqualTo(UaStatusCodes.BadTypeMismatch));
         foreach (var parent in new[] { UaNodeIds.Boolean, UaNodeIds.Int32 })
         {
             var id = AddDefinitionType("ScalarAlias" + parent, parent, null);
@@ -598,14 +617,22 @@ public sealed class NodeDeclarationWriteTests
     }
 
     /// <summary>派生类型把父字段放在首位，局部Byte尾字段使字段错序产生可观察的不同正文。</summary>
-    private static StructureDefinition DerivedDefinition() => new() { BaseDataType = Structure,
-        DefaultEncodingId = new UaNodeId("declaration-derived-binary", 1), Fields = new[]
+    private static StructureDefinition DerivedDefinition() => new()
+    {
+        BaseDataType = Structure,
+        DefaultEncodingId = new UaNodeId("declaration-derived-binary", 1),
+        Fields = new[]
         { new StructureField { Name = "Payload", DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar },
-            new StructureField { Name = "Tail", DataType = UaNodeIds.Byte, ValueRank = UaValueRanks.Scalar } } };
+            new StructureField { Name = "Tail", DataType = UaNodeIds.Byte, ValueRank = UaValueRanks.Scalar } }
+    };
 
     /// <summary>结构定义使用真实可发现的HasEncoding对象及具名标准字段声明。</summary>
-    private static StructureDefinition Definition(string name = "Payload") => new() { BaseDataType = UaNodeIds.Structure, DefaultEncodingId = Encoding,
-        Fields = new[] { new StructureField { Name = name, DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar } } };
+    private static StructureDefinition Definition(string name = "Payload") => new()
+    {
+        BaseDataType = UaNodeIds.Structure,
+        DefaultEncodingId = Encoding,
+        Fields = new[] { new StructureField { Name = name, DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar } }
+    };
 
     /// <summary>枚举字段保留标准Int64数值与名称，不借用任意业务模型冒充定义。</summary>
     private static EnumDefinition EnumDefinition() => new() { Fields = new[] { new EnumField { Name = "Ready", Value = 1 } } };
@@ -614,17 +641,24 @@ public sealed class NodeDeclarationWriteTests
     private static UaVariant Dimensions(params uint[] limits) => new(UaBuiltInType.UInt32, limits, true);
 
     /// <summary>普通值操作与声明编辑分开，删除子类型只用于真实继承冲突解除。</summary>
-    private static UaNodeOptions Options() => new() { WriteMask = (uint)Writable, UserWriteMask = (uint)Writable,
+    private static UaNodeOptions Options() => new()
+    {
+        WriteMask = (uint)Writable,
+        UserWriteMask = (uint)Writable,
         RolePermissions = new[] { new RolePermissionType { RoleId = Reader, Permissions = PermissionType.Browse | PermissionType.Read | PermissionType.Write | PermissionType.DeleteNode },
-            new RolePermissionType { RoleId = Editor, Permissions = PermissionType.WriteAttribute } } };
+            new RolePermissionType { RoleId = Editor, Permissions = PermissionType.WriteAttribute } }
+    };
 
     /// <summary>所有声明写经过实际TCP服务和标准源生成正文。</summary>
     private async Task<uint> Write(UaNodeId node, uint attribute, UaVariant value) => (await _client.WriteAsync(new WriteRequest
-        { NodesToWrite = new[] { new WriteValue { NodeId = node, AttributeId = attribute, Value = new UaDataValue(value) } } }, _timeout.Token)).Results!.Single();
+    { NodesToWrite = new[] { new WriteValue { NodeId = node, AttributeId = attribute, Value = new UaDataValue(value) } } }, _timeout.Token)).Results!.Single();
 
     /// <summary>原值比较去除服务器响应时标，保留实际属性的精确类型及正文。</summary>
-    private async Task<UaDataValue> Read(UaNodeId node, uint attribute) => (await _client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-        NodesToRead = new[] { new ReadValueId { NodeId = node, AttributeId = attribute } } }, _timeout.Token)).Results!.Single();
+    private async Task<UaDataValue> Read(UaNodeId node, uint attribute) => (await _client.ReadAsync(new ReadRequest
+    {
+        TimestampsToReturn = TimestampsToReturn.Neither,
+        NodesToRead = new[] { new ReadValueId { NodeId = node, AttributeId = attribute } }
+    }, _timeout.Token)).Results!.Single();
 
     /// <summary>结构属性比较真实编码身份与字节内容，数组比较内容，避免依赖记录中数组的引用相等。</summary>
     private static void AssertValueEqual(UaVariant actual, UaVariant expected)

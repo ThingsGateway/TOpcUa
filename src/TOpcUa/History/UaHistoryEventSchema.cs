@@ -60,7 +60,9 @@ internal sealed class UaHistoryEventSchema
                 throw new UaException(UaStatusCodes.BadIndexRangeInvalid, "Only event replacement accepts an index range.");
             StoredClauses[index] = clause.IndexRange == null ? clause : new SimpleAttributeOperand
             {
-                TypeDefinitionId = clause.TypeDefinitionId, BrowsePath = clause.BrowsePath, AttributeId = clause.AttributeId
+                TypeDefinitionId = clause.TypeDefinitionId,
+                BrowsePath = clause.BrowsePath,
+                AttributeId = clause.AttributeId
             };
         }
         EventIdIndex = Find("EventId");

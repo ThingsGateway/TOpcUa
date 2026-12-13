@@ -147,8 +147,11 @@ public sealed class UaConfigurationFileClient
     /// <summary>属性与方法都要求唯一且本地完整路径，不接受远端服务器或部分解析结果。</summary>
     private async ValueTask<UaNodeId> ResolveAsync(string name, UaNodeId reference, CancellationToken token)
     {
-        var paths = await _transport.TranslateBrowsePathsToNodeIdsAsync(new() { BrowsePaths = new[] { new BrowsePath { StartingNode = NodeId,
-            RelativePath = new() { Elements = new[] { new RelativePathElement { ReferenceTypeId = reference, TargetName = new(0, name) } } } } } }, token).ConfigureAwait(false);
+        var paths = await _transport.TranslateBrowsePathsToNodeIdsAsync(new()
+        {
+            BrowsePaths = new[] { new BrowsePath { StartingNode = NodeId,
+            RelativePath = new() { Elements = new[] { new RelativePathElement { ReferenceTypeId = reference, TargetName = new(0, name) } } } } }
+        }, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested(); if (paths.ResponseHeader == null) throw InvalidResponse(); Good(paths.ResponseHeader.ServiceResult);
         if (paths.Results is not { Length: 1 } results || results[0] == null) throw InvalidResponse(); Good(results[0].StatusCode);
         if (results[0].Targets is not { Length: 1 } targets || targets[0] == null || targets[0].RemainingPathIndex != uint.MaxValue

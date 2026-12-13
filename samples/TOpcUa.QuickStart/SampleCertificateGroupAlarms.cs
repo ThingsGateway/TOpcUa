@@ -16,22 +16,31 @@ internal static class SampleCertificateGroupAlarms
         var fields = new[] { UaCertificateGroupAlarmIds.ApplicationCertificateExpiredExpirationDate,
             UaCertificateGroupAlarmIds.ApplicationCertificateExpiredCertificateType, UaCertificateGroupAlarmIds.ApplicationCertificateExpiredCertificate,
             UaCertificateGroupAlarmIds.ApplicationTrustListOutOfDateTrustListId, UaCertificateGroupAlarmIds.ApplicationTrustListOutOfDateLastUpdateTime };
-        var read = await administrator.ReadAsync(new() { TimestampsToReturn = TimestampsToReturn.Both,
-            NodesToRead = fields.Select(id => new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.Value }).ToArray() }, token);
+        var read = await administrator.ReadAsync(new()
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = fields.Select(id => new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.Value }).ToArray()
+        }, token);
         if (read.Results is not { Length: 5 } values || values.Any(value => value.StatusCode != UaStatusCodes.Good)
             || values[0].Value?.Type != UaBuiltInType.DateTime || values[1].Value?.Type != UaBuiltInType.NodeId
             || values[2].Value?.Value is not byte[] { Length: > 0 } || values[3].Value?.Value is not UaNodeId trust || trust != UaTrustListIds.Instance)
             throw new InvalidOperationException("The certificate group alarm inputs are incomplete.");
         var window = TimeSpan.FromDays(14).TotalMilliseconds;
         var frequency = TimeSpan.FromDays(30).TotalMilliseconds;
-        var write = await administrator.WriteAsync(new() { NodesToWrite = new[] {
+        var write = await administrator.WriteAsync(new()
+        {
+            NodesToWrite = new[] {
             Duration(UaCertificateGroupAlarmIds.ApplicationCertificateExpiredExpirationLimit, window),
-            Duration(UaCertificateGroupAlarmIds.ApplicationTrustListOutOfDateUpdateFrequency, frequency) } }, token);
+            Duration(UaCertificateGroupAlarmIds.ApplicationTrustListOutOfDateUpdateFrequency, frequency) }
+        }, token);
         if (write.Results is not { Length: 2 } statuses || statuses.Any(status => status != UaStatusCodes.Good))
             throw new InvalidOperationException("The certificate group alarm durations could not be configured.");
-        var configured = await administrator.ReadAsync(new() { NodesToRead = new[] {
+        var configured = await administrator.ReadAsync(new()
+        {
+            NodesToRead = new[] {
             new ReadValueId { NodeId = UaCertificateGroupAlarmIds.ApplicationCertificateExpiredExpirationLimit, AttributeId = UaAttributeIds.Value },
-            new ReadValueId { NodeId = UaCertificateGroupAlarmIds.ApplicationTrustListOutOfDateUpdateFrequency, AttributeId = UaAttributeIds.Value } } }, token);
+            new ReadValueId { NodeId = UaCertificateGroupAlarmIds.ApplicationTrustListOutOfDateUpdateFrequency, AttributeId = UaAttributeIds.Value } }
+        }, token);
         if (configured.Results is not { Length: 2 } durations || durations.Any(value => value.StatusCode != UaStatusCodes.Good)
             || durations[0].Value?.GetDouble() != window || durations[1].Value?.GetDouble() != frequency)
             throw new InvalidOperationException("The configured alarm durations did not round-trip.");

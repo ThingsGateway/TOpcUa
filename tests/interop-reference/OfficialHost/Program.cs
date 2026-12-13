@@ -7,11 +7,6 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Configuration;
-using Opc.Ua.Server;
-using Opc.Ua.Bindings;
-
 using OfficialCertificate = Opc.Ua.Security.Certificates.Certificate;
 
 namespace TOpcUa.InteropReference;
@@ -216,9 +211,12 @@ internal static class Program
                 throw new InvalidOperationException("The independent server application signature is invalid.");
             using var local = localCertificate.AsX509Certificate2();
             using var privateKey = local.GetRSAPrivateKey()!;
-            clientSignature = new SignatureData { Algorithm = signatureUri,
+            clientSignature = new SignatureData
+            {
+                Algorithm = signatureUri,
                 Signature = ByteString.Create(privateKey.SignData(created.ServerCertificate.Memory.ToArray().Concat(created.ServerNonce.Memory.ToArray()).ToArray(),
-                    HashAlgorithmName.SHA256, signaturePadding)) };
+                    HashAlgorithmName.SHA256, signaturePadding))
+            };
         }
         token = created.AuthenticationToken;
         var certificateIdentity = OfficialCertificateUsers.Enabled

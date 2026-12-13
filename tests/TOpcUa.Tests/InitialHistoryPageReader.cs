@@ -58,18 +58,22 @@ internal sealed class InitialHistoryPageReader : IUaHistoryReader
         var page = _page++;
         var time = _partition switch
         {
-            "descending" => _origin.AddSeconds(1 - page), "duplicate" => _origin,
-            "future-stream" => _end.AddTicks(page + 1), _ => _origin
+            "descending" => _origin.AddSeconds(1 - page),
+            "duplicate" => _origin,
+            "future-stream" => _end.AddTicks(page + 1),
+            _ => _origin
         };
         var value = new UaDataValue(UaVariant.FromInt32(10), SourceTimestamp: _partition == "missing-time" ? null : time);
         var values = _partition switch
         {
-            "empty-continuation" => Array.Empty<UaDataValue>(), "null-values" => null!,
-            "oversized-page" => new[] { value, value with { SourceTimestamp = time.AddSeconds(1) } }, _ => new[] { value }
+            "empty-continuation" => Array.Empty<UaDataValue>(),
+            "null-values" => null!,
+            "oversized-page" => new[] { value, value with { SourceTimestamp = time.AddSeconds(1) } },
+            _ => new[] { value }
         };
         var more = _partition is "descending" or "duplicate" or "future-stream" or "empty-continuation";
         var result = new UaHistoryPage(values, _partition == "modified-page" ? Array.Empty<ModificationInfo>() : null, more)
-            { Events = _partition == "event-page" ? Array.Empty<HistoryEventFieldList>() : null };
+        { Events = _partition == "event-page" ? Array.Empty<HistoryEventFieldList>() : null };
         return ValueTask.FromResult(result);
     }
 

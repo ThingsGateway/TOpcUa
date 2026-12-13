@@ -28,15 +28,25 @@ public sealed class DiagnosticFieldReadTests
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
         var locales = locale == null ? null : locale.Length == 0 ? Array.Empty<string>() : new[] { locale, "en-US" };
-        await client.ActivateSessionAsync(new ActivateSessionRequest { LocaleIds = locales,
-            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" }) }, timeout.Token);
+        await client.ActivateSessionAsync(new ActivateSessionRequest
+        {
+            LocaleIds = locales,
+            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" })
+        }, timeout.Token);
         var session = server.FindSession(client.AuthenticationToken).Diagnostics!;
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 100,
-            RequestedMaxKeepAliveCount = 100, RequestedLifetimeCount = 1000 }, timeout.Token);
-        var monitor = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 100,
+            RequestedMaxKeepAliveCount = 100,
+            RequestedLifetimeCount = 1000
+        }, timeout.Token);
+        var monitor = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = UaNodeIds.NamespaceArray,
                 AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Disabled,
-                RequestedParameters = new() { QueueSize = 1 } } } }, timeout.Token);
+                RequestedParameters = new() { QueueSize = 1 } } }
+        }, timeout.Token);
         Assert.That(monitor.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var requests = new IUaServiceRequest[] { new ReadRequest(), new HistoryReadRequest(), new WriteRequest(), new HistoryUpdateRequest(),
             new CallRequest(), new CreateMonitoredItemsRequest(), new ModifyMonitoredItemsRequest(), new SetMonitoringModeRequest(),
@@ -99,12 +109,18 @@ public sealed class DiagnosticFieldReadTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         using var certificates = new SecurityHandshakeFixture();
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, certificates.Clock) {
-            Security = certificates.ServerOptions(MessageSecurityMode.SignAndEncrypt) };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, certificates.Clock)
+        {
+            Security = certificates.ServerOptions(MessageSecurityMode.SignAndEncrypt)
+        };
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
-        await using var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = certificates.Clock,
-            Security = certificates.ClientOptions(MessageSecurityMode.SignAndEncrypt) };
+        await using var client = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = certificates.Clock,
+            Security = certificates.ClientOptions(MessageSecurityMode.SignAndEncrypt)
+        };
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
         var session = server.FindSession(client.AuthenticationToken).Diagnostics!;
@@ -123,8 +139,11 @@ public sealed class DiagnosticFieldReadTests
         var structure = (UaExtensionObject)ReadValue(root).Value!;
         structure.Body!.AsSpan().Clear();
         RequireFields(server, root.NodeId, UaNodeIds.SessionSecurityDiagnosticsType, snapshot);
-        var result = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId { NodeId = certificate.NodeId,
-            AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var result = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId { NodeId = certificate.NodeId,
+            AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         var value = result.Results!.Single();
         Assert.That(value.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(value.Value!.Value.Value, Is.EqualTo(snapshot.ClientCertificate));
@@ -145,16 +164,38 @@ public sealed class DiagnosticFieldReadTests
         await using var client = new UaClient { TimeProvider = clock };
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var created = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 2, RequestedLifetimeCount = 1000, MaxNotificationsPerPublish = 4,
-            PublishingEnabled = true, Priority = 3 }, timeout.Token);
+        var created = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 2,
+            RequestedLifetimeCount = 1000,
+            MaxNotificationsPerPublish = 4,
+            PublishingEnabled = true,
+            Priority = 3
+        }, timeout.Token);
         var subscriptionId = created.SubscriptionId;
         var modes = new[] { MonitoringMode.Disabled, MonitoringMode.Sampling, MonitoringMode.Reporting };
-        var requests = modes.Select(mode => new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = valueId,
-            AttributeId = UaAttributeIds.Value }, MonitoringMode = mode, RequestedParameters = new() {
-                ClientHandle = (uint)mode + 1, SamplingInterval = 20, QueueSize = 4, DiscardOldest = true } }).ToArray();
-        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscriptionId,
-            ItemsToCreate = requests }, timeout.Token);
+        var requests = modes.Select(mode => new MonitoredItemCreateRequest
+        {
+            ItemToMonitor = new()
+            {
+                NodeId = valueId,
+                AttributeId = UaAttributeIds.Value
+            },
+            MonitoringMode = mode,
+            RequestedParameters = new()
+            {
+                ClientHandle = (uint)mode + 1,
+                SamplingInterval = 20,
+                QueueSize = 4,
+                DiscardOldest = true
+            }
+        }).ToArray();
+        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscriptionId,
+            ItemsToCreate = requests
+        }, timeout.Token);
         var monitors = monitored.Results!;
         Assert.That(monitors.Select(result => result.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         var root = Resolve(server, UaNodeIds.SubscriptionDiagnosticsArray, "SubscriptionDiagnostics");
@@ -171,25 +212,44 @@ public sealed class DiagnosticFieldReadTests
         var afterPublish = RequireSubscriptionFields(server, root, 3, 1, true);
         Assert.That(afterPublish.UnacknowledgedMessageCount, Is.EqualTo(1));
         Assert.That(afterPublish.NextSequenceNumber, Is.EqualTo(published.NotificationMessage.SequenceNumber + 1));
-        var replay = await client.RepublishAsync(new RepublishRequest { SubscriptionId = subscriptionId,
-            RetransmitSequenceNumber = published.NotificationMessage.SequenceNumber }, timeout.Token);
+        var replay = await client.RepublishAsync(new RepublishRequest
+        {
+            SubscriptionId = subscriptionId,
+            RetransmitSequenceNumber = published.NotificationMessage.SequenceNumber
+        }, timeout.Token);
         Assert.That(replay.NotificationMessage.SequenceNumber, Is.EqualTo(published.NotificationMessage.SequenceNumber));
         var afterReplay = RequireSubscriptionFields(server, root, 3, 1, true);
         Assert.That(afterReplay.RepublishRequestCount, Is.EqualTo(1));
         Assert.That(afterReplay.RepublishMessageCount, Is.EqualTo(1));
-        var changed = await client.SetMonitoringModeAsync(new SetMonitoringModeRequest { SubscriptionId = subscriptionId,
-            MonitoringMode = MonitoringMode.Disabled, MonitoredItemIds = new[] { monitors[1].MonitoredItemId } }, timeout.Token);
+        var changed = await client.SetMonitoringModeAsync(new SetMonitoringModeRequest
+        {
+            SubscriptionId = subscriptionId,
+            MonitoringMode = MonitoringMode.Disabled,
+            MonitoredItemIds = new[] { monitors[1].MonitoredItemId }
+        }, timeout.Token);
         Assert.That(changed.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         RequireSubscriptionFields(server, root, 3, 2, true);
-        var deletedItem = await client.DeleteMonitoredItemsAsync(new DeleteMonitoredItemsRequest { SubscriptionId = subscriptionId,
-            MonitoredItemIds = new[] { monitors[0].MonitoredItemId } }, timeout.Token);
+        var deletedItem = await client.DeleteMonitoredItemsAsync(new DeleteMonitoredItemsRequest
+        {
+            SubscriptionId = subscriptionId,
+            MonitoredItemIds = new[] { monitors[0].MonitoredItemId }
+        }, timeout.Token);
         Assert.That(deletedItem.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         RequireSubscriptionFields(server, root, 2, 1, true);
-        var modified = await client.ModifySubscriptionAsync(new ModifySubscriptionRequest { SubscriptionId = subscriptionId,
-            RequestedPublishingInterval = 40, RequestedMaxKeepAliveCount = 4, RequestedLifetimeCount = 1000,
-            MaxNotificationsPerPublish = 3, Priority = 9 }, timeout.Token);
-        var disabled = await client.SetPublishingModeAsync(new SetPublishingModeRequest { PublishingEnabled = false,
-            SubscriptionIds = new[] { subscriptionId } }, timeout.Token);
+        var modified = await client.ModifySubscriptionAsync(new ModifySubscriptionRequest
+        {
+            SubscriptionId = subscriptionId,
+            RequestedPublishingInterval = 40,
+            RequestedMaxKeepAliveCount = 4,
+            RequestedLifetimeCount = 1000,
+            MaxNotificationsPerPublish = 3,
+            Priority = 9
+        }, timeout.Token);
+        var disabled = await client.SetPublishingModeAsync(new SetPublishingModeRequest
+        {
+            PublishingEnabled = false,
+            SubscriptionIds = new[] { subscriptionId }
+        }, timeout.Token);
         Assert.That(disabled.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         var afterModify = RequireSubscriptionFields(server, root, 2, 1, false);
         Assert.That(afterModify.PublishingInterval, Is.EqualTo(modified.RevisedPublishingInterval));
@@ -199,8 +259,11 @@ public sealed class DiagnosticFieldReadTests
         Assert.That(afterModify.MaxNotificationsPerPublish, Is.EqualTo(3));
         Assert.That(afterModify.ModifyCount, Is.EqualTo(1));
         Assert.That(afterModify.DisableCount, Is.EqualTo(1));
-        var enabled = await client.SetPublishingModeAsync(new SetPublishingModeRequest { PublishingEnabled = true,
-            SubscriptionIds = new[] { subscriptionId } }, timeout.Token);
+        var enabled = await client.SetPublishingModeAsync(new SetPublishingModeRequest
+        {
+            PublishingEnabled = true,
+            SubscriptionIds = new[] { subscriptionId }
+        }, timeout.Token);
         Assert.That(enabled.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(RequireSubscriptionFields(server, root, 2, 1, true).EnableCount, Is.EqualTo(1));
         var countNode = Resolve(server, root.NodeId, nameof(SubscriptionDiagnosticsDataType.MonitoredItemCount));
@@ -239,8 +302,14 @@ public sealed class DiagnosticFieldReadTests
     /// <summary>沿真实组件引用定位字段，避免将私有编号格式作为测试契约。</summary>
     private static UaNode Resolve(UaServer server, UaNodeId parent, string name)
     {
-        var references = server.AddressSpace.Browse(new BrowseDescription { NodeId = parent, BrowseDirection = BrowseDirection.Forward,
-            ReferenceTypeId = UaNodeIds.HasComponent, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All });
+        var references = server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = parent,
+            BrowseDirection = BrowseDirection.Forward,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            IncludeSubtypes = true,
+            ResultMask = UaBrowseResultMasks.All
+        });
         var id = references.Single(reference => reference.BrowseName == new UaQualifiedName(0, name)).NodeId.NodeId;
         Assert.That(server.AddressSpace.TryGetNode(id, out var node), Is.True);
         return node!;

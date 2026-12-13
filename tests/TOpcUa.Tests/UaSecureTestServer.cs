@@ -1,6 +1,5 @@
 using System;
 using System.Buffers.Binary;
-using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -103,7 +102,8 @@ internal sealed class UaSecureTestServer : IDisposable
         _secure = new UaSecureConversation(UaEncodingLimits.Default.MaxMessageLength,
             policy.CreateProtection(mode, serverCertificate, clientCertificate,
                 CertificateFixture.EncodeChain(serverCertificate, fixture.Certificates.Issuer),
-                CertificateFixture.EncodeChain(clientCertificate, fixture.Certificates.Issuer))) { SendChunkLength = ChunkLength };
+                CertificateFixture.EncodeChain(clientCertificate, fixture.Certificates.Issuer)))
+        { SendChunkLength = ChunkLength };
         _listener.Start();
         Endpoint = $"opc.tcp://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}/security";
     }
@@ -131,8 +131,11 @@ internal sealed class UaSecureTestServer : IDisposable
             RevisedSessionTimeout = create.RequestedSessionTimeout,
             ServerCertificate = certificate,
             ServerNonce = sessionNonce,
-            ServerSignature = new SignatureData { Algorithm = corruption == 1 ? UaSecurityPolicies.None : UaBasic256Sha256Parameters.AsymmetricSignatureUri,
-                Signature = signature },
+            ServerSignature = new SignatureData
+            {
+                Algorithm = corruption == 1 ? UaSecurityPolicies.None : UaBasic256Sha256Parameters.AsymmetricSignatureUri,
+                Signature = signature
+            },
             ServerEndpoints = new[] { new EndpointDescription
             {
                 EndpointUrl = Endpoint,
@@ -206,7 +209,8 @@ internal sealed class UaSecureTestServer : IDisposable
         {
             await ReplyAsync(UaTcpMessageType.Message, creating.Id, new GetEndpointsResponse
             {
-                ResponseHeader = new ResponseHeader { RequestHandle = creating.Request.RequestHeader.RequestHandle }, Endpoints = endpoints
+                ResponseHeader = new ResponseHeader { RequestHandle = creating.Request.RequestHeader.RequestHandle },
+                Endpoints = endpoints
             }, cancellationToken);
             if (expectedPolicyId == null)
             {
@@ -307,14 +311,21 @@ internal sealed class UaSecureTestServer : IDisposable
         await AcceptChannelAsync(cancellationToken);
         var certificate = CertificateFixture.EncodeChain(_serverCertificate, _fixture.Certificates.Issuer);
         var token = new UserTokenPolicy { PolicyId = "ecc-override", TokenType = UserTokenType.UserName, SecurityPolicyUri = userPolicy.Uri };
-        var endpoint = new EndpointDescription { EndpointUrl = Endpoint, SecurityMode = _mode, SecurityPolicyUri = _policy.Uri,
-            ServerCertificate = certificate, Server = new ApplicationDescription { ApplicationUri = SecurityHandshakeFixture.ServerUri },
-            UserIdentityTokens = new[] { token } };
+        var endpoint = new EndpointDescription
+        {
+            EndpointUrl = Endpoint,
+            SecurityMode = _mode,
+            SecurityPolicyUri = _policy.Uri,
+            ServerCertificate = certificate,
+            Server = new ApplicationDescription { ApplicationUri = SecurityHandshakeFixture.ServerUri },
+            UserIdentityTokens = new[] { token }
+        };
         var discovery = await ReadRequestAsync(cancellationToken);
         Assert.That(discovery.Request, Is.TypeOf<GetEndpointsRequest>());
         await ReplyAsync(UaTcpMessageType.Message, discovery.Id, new GetEndpointsResponse
         {
-            ResponseHeader = new ResponseHeader { RequestHandle = discovery.Request.RequestHeader.RequestHandle }, Endpoints = new[] { endpoint }
+            ResponseHeader = new ResponseHeader { RequestHandle = discovery.Request.RequestHeader.RequestHandle },
+            Endpoints = new[] { endpoint }
         }, cancellationToken);
         var creating = await ReadRequestAsync(cancellationToken);
         var create = (CreateSessionRequest)creating.Request;
@@ -334,9 +345,12 @@ internal sealed class UaSecureTestServer : IDisposable
             await ReplyAsync(UaTcpMessageType.Message, creating.Id, new CreateSessionResponse
             {
                 ResponseHeader = new ResponseHeader { RequestHandle = create.RequestHeader.RequestHandle, AdditionalHeader = additional },
-                AuthenticationToken = authentication, SessionId = new UaNodeId("EccOverrideSession", 1), ServerCertificate = certificate,
+                AuthenticationToken = authentication,
+                SessionId = new UaNodeId("EccOverrideSession", 1),
+                ServerCertificate = certificate,
                 RevisedSessionTimeout = create.RequestedSessionTimeout,
-                ServerNonce = nonce, ServerEndpoints = new[] { endpoint },
+                ServerNonce = nonce,
+                ServerEndpoints = new[] { endpoint },
                 ServerSignature = _policy.SignApplication(_serverCertificate, create.ClientCertificate, create.ClientNonce)
             }, cancellationToken);
             if (!changePolicy)

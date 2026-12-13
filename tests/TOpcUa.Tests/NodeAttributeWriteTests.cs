@@ -121,10 +121,12 @@ public sealed class NodeAttributeWriteTests
         Assert.That(await Write(node, UaAttributeIds.WriteMask, UaVariant.FromUInt32((uint)Writable)), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(await Write(node, attribute, UaVariant.FromInt32(7)), Is.EqualTo(UaStatusCodes.BadTypeMismatch));
         Assert.That(await Write(node, attribute, new UaVariant(next.Type, next.Type switch
-            {
-                UaBuiltInType.Byte => new byte[] { 1 }, UaBuiltInType.Double => new double[] { 1 },
-                UaBuiltInType.Boolean => new[] { true }, _ => new[] { new UaLocalizedText("Array") }
-            }, true)),
+        {
+            UaBuiltInType.Byte => new byte[] { 1 },
+            UaBuiltInType.Double => new double[] { 1 },
+            UaBuiltInType.Boolean => new[] { true },
+            _ => new[] { new UaLocalizedText("Array") }
+        }, true)),
             Is.EqualTo(UaStatusCodes.BadTypeMismatch));
         Assert.That(await Read(node, attribute), Is.EqualTo(before));
         Assert.That(await Write(node, attribute, next), Is.EqualTo(UaStatusCodes.Good));
@@ -195,9 +197,12 @@ public sealed class NodeAttributeWriteTests
     [TestCase(true)]
     public async Task AccessChangesControlQualityAndSourceTimestampWrites(bool timestamp)
     {
-        var request = new WriteRequest { NodesToWrite = new[] { new WriteValue { NodeId = Signal, AttributeId = UaAttributeIds.Value,
+        var request = new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = Signal, AttributeId = UaAttributeIds.Value,
             Value = new UaDataValue(UaVariant.FromInt32(71), timestamp ? UaStatusCodes.Good : UaStatusCodes.Uncertain,
-                SourceTimestamp: timestamp ? _clock.GetUtcNow().UtcDateTime : null) } } };
+                SourceTimestamp: timestamp ? _clock.GetUtcNow().UtcDateTime : null) } }
+        };
         Assert.That((await _client.WriteAsync(request, _timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.BadWriteNotSupported }));
         Assert.That((await Read(Signal, UaAttributeIds.Value)).Value!.Value.GetInt32(), Is.EqualTo(42));
         var access = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite | (timestamp ? AccessLevelType.TimestampWrite : AccessLevelType.StatusWrite);
@@ -208,8 +213,11 @@ public sealed class NodeAttributeWriteTests
         Assert.That((await Read(Signal, UaAttributeIds.Value)).Value!.Value.GetInt32(), Is.EqualTo(42));
         Assert.That(await Write(Signal, UaAttributeIds.UserAccessLevel, UaVariant.FromByte((byte)access)), Is.EqualTo(UaStatusCodes.Good));
         Assert.That((await _client.WriteAsync(request, _timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
-        var actual = (await _client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Both,
-            NodesToRead = new[] { new ReadValueId { NodeId = Signal, AttributeId = UaAttributeIds.Value } } }, _timeout.Token)).Results!.Single();
+        var actual = (await _client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = new[] { new ReadValueId { NodeId = Signal, AttributeId = UaAttributeIds.Value } }
+        }, _timeout.Token)).Results!.Single();
         Assert.That(actual.StatusCode, Is.EqualTo(request.NodesToWrite[0].Value.StatusCode));
         Assert.That(actual.Value!.Value.GetInt32(), Is.EqualTo(71));
         if (timestamp) Assert.That(actual.SourceTimestamp, Is.EqualTo(request.NodesToWrite[0].Value.SourceTimestamp));
@@ -271,7 +279,7 @@ public sealed class NodeAttributeWriteTests
         Assert.That(Change(sent)!.Value.Value!.Value.GetInt32(), Is.EqualTo(42));
         Assert.That(await Write(Signal, UaAttributeIds.UserAccessLevel, UaVariant.FromByte((byte)AccessLevelType.CurrentWrite)), Is.EqualTo(UaStatusCodes.Good));
         var error = await Assert.ThrowsAsync<UaException>(async () => await _client.RepublishAsync(new RepublishRequest
-            { SubscriptionId = subscription, RetransmitSequenceNumber = sent.NotificationMessage.SequenceNumber }, _timeout.Token));
+        { SubscriptionId = subscription, RetransmitSequenceNumber = sent.NotificationMessage.SequenceNumber }, _timeout.Token));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
     }
 
@@ -280,14 +288,20 @@ public sealed class NodeAttributeWriteTests
     public async Task AbstractReferenceChangesControlReferenceAdmission()
     {
         var type = Id(NodeClass.ReferenceType);
-        var request = new AddReferencesRequest { ReferencesToAdd = new[] { new AddReferencesItem
-            { SourceNodeId = UaNodeIds.Server, ReferenceTypeId = type, IsForward = true, TargetNodeId = new UaExpandedNodeId(Signal), TargetNodeClass = NodeClass.Variable } } };
+        var request = new AddReferencesRequest
+        {
+            ReferencesToAdd = new[] { new AddReferencesItem
+            { SourceNodeId = UaNodeIds.Server, ReferenceTypeId = type, IsForward = true, TargetNodeId = new UaExpandedNodeId(Signal), TargetNodeClass = NodeClass.Variable } }
+        };
         Assert.That(await Write(type, UaAttributeIds.IsAbstract, UaVariant.FromBoolean(true)), Is.EqualTo(UaStatusCodes.Good));
         Assert.That((await _client.AddReferencesAsync(request, _timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.BadReferenceTypeIdInvalid }));
         Assert.That(await Write(type, UaAttributeIds.IsAbstract, UaVariant.FromBoolean(false)), Is.EqualTo(UaStatusCodes.Good));
         Assert.That((await _client.AddReferencesAsync(request, _timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
-        var browse = await _client.BrowseAsync(new BrowseRequest { NodesToBrowse = new[] { new BrowseDescription
-            { NodeId = Signal, BrowseDirection = BrowseDirection.Inverse, ReferenceTypeId = type } } }, _timeout.Token);
+        var browse = await _client.BrowseAsync(new BrowseRequest
+        {
+            NodesToBrowse = new[] { new BrowseDescription
+            { NodeId = Signal, BrowseDirection = BrowseDirection.Inverse, ReferenceTypeId = type } }
+        }, _timeout.Token);
         Assert.That(browse.Results!.Single().References!.Single().NodeId.NodeId, Is.EqualTo(UaNodeIds.Server));
     }
 
@@ -313,12 +327,15 @@ public sealed class NodeAttributeWriteTests
     {
         var type = Id(NodeClass.ObjectType);
         var instance = new UaNodeId("new-instance", 1);
-        var request = new AddNodesRequest { NodesToAdd = new[] { new AddNodesItem
+        var request = new AddNodesRequest
+        {
+            NodesToAdd = new[] { new AddNodesItem
         {
             ParentNodeId = new UaExpandedNodeId(UaNodeIds.ObjectsFolder), ReferenceTypeId = UaNodeIds.Organizes,
             RequestedNewNodeId = new UaExpandedNodeId(instance), BrowseName = new UaQualifiedName(1, "Instance"), NodeClass = NodeClass.Object,
             NodeAttributes = UaMessageEncoding.EncodeExtension(new ObjectAttributes()), TypeDefinition = new UaExpandedNodeId(type)
-        } } };
+        } }
+        };
         Assert.That(await Write(type, UaAttributeIds.IsAbstract, UaVariant.FromBoolean(true)), Is.EqualTo(UaStatusCodes.Good));
         Assert.That((await _client.AddNodesAsync(request, _timeout.Token)).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.BadTypeDefinitionInvalid));
         Assert.That(_server.AddressSpace.TryGetNode(instance, out _), Is.False);
@@ -412,7 +429,7 @@ public sealed class NodeAttributeWriteTests
         Assert.That(metadata.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(metadata.RevisedSamplingInterval, Is.EqualTo(10));
         Assert.That((await _client.DeleteMonitoredItemsAsync(new DeleteMonitoredItemsRequest
-            { SubscriptionId = subscription, MonitoredItemIds = new[] { metadata.MonitoredItemId } }, _timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        { SubscriptionId = subscription, MonitoredItemIds = new[] { metadata.MonitoredItemId } }, _timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(await Write(Signal, UaAttributeIds.MinimumSamplingInterval, UaVariant.FromDouble(0)), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(await Write(Signal, UaAttributeIds.Value, UaVariant.FromInt32(51)), Is.EqualTo(UaStatusCodes.Good));
         var change = Change(await PublishAfter(10))!;
@@ -444,7 +461,8 @@ public sealed class NodeAttributeWriteTests
     /// <summary>角色模板将数值业务和元数据编辑分开，所有数组只在节点安装时复制。</summary>
     private static UaNodeOptions Options() => new()
     {
-        WriteMask = (uint)Writable, UserWriteMask = (uint)Writable,
+        WriteMask = (uint)Writable,
+        UserWriteMask = (uint)Writable,
         RolePermissions = new[]
         {
             new RolePermissionType { RoleId = Operator, Permissions = PermissionType.Browse | PermissionType.Read | PermissionType.Write | PermissionType.Call },
@@ -454,35 +472,53 @@ public sealed class NodeAttributeWriteTests
 
     /// <summary>写请求不附加质量和时标，使逐项状态准确指向被测合同。</summary>
     private async Task<uint> Write(UaNodeId node, uint attribute, UaVariant value)
-        => (await _client.WriteAsync(new WriteRequest { NodesToWrite = new[]
-            { new WriteValue { NodeId = node, AttributeId = attribute, Value = new UaDataValue(value) } } }, _timeout.Token)).Results!.Single();
+        => (await _client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[]
+            { new WriteValue { NodeId = node, AttributeId = attribute, Value = new UaDataValue(value) } }
+        }, _timeout.Token)).Results!.Single();
 
     /// <summary>不请求响应时标，避免属性原子性断言被服务器读取时刻影响。</summary>
     private async Task<UaDataValue> Read(UaNodeId node, uint attribute)
-        => (await _client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = new[]
-            { new ReadValueId { NodeId = node, AttributeId = attribute } } }, _timeout.Token)).Results!.Single();
+        => (await _client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[]
+            { new ReadValueId { NodeId = node, AttributeId = attribute } }
+        }, _timeout.Token)).Results!.Single();
 
     /// <summary>真实Call请求核对绑定业务处理器的执行状态。</summary>
-    private async Task<uint> Call() => (await _client.CallAsync(new CallRequest { MethodsToCall = new[]
-        { new CallMethodRequest { ObjectId = UaNodeIds.Server, MethodId = Method } } }, _timeout.Token)).Results!.Single().StatusCode;
+    private async Task<uint> Call() => (await _client.CallAsync(new CallRequest
+    {
+        MethodsToCall = new[]
+        { new CallMethodRequest { ObjectId = UaNodeIds.Server, MethodId = Method } }
+    }, _timeout.Token)).Results!.Single().StatusCode;
 
     /// <summary>单周期保活允许用空通知证明采样尚未到期，生命周期仍留出足够预算。</summary>
     private async Task<uint> Subscribe() => (await _client.CreateSubscriptionAsync(new CreateSubscriptionRequest
-        { RequestedPublishingInterval = 10, RequestedMaxKeepAliveCount = 1, RequestedLifetimeCount = 300, PublishingEnabled = true }, _timeout.Token)).SubscriptionId;
+    { RequestedPublishingInterval = 10, RequestedMaxKeepAliveCount = 1, RequestedLifetimeCount = 300, PublishingEnabled = true }, _timeout.Token)).SubscriptionId;
 
     /// <summary>每次创建返回服务器分配的真实身份，事件和非Value属性不受变量采样能力约束。</summary>
     private async Task<MonitoredItemCreateResult> Monitor(uint subscription, uint attribute = UaAttributeIds.Value)
-        => (await _client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription,
-            TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] { new MonitoredItemCreateRequest
+        => (await _client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest
             { ItemToMonitor = new ReadValueId { NodeId = Signal, AttributeId = attribute }, MonitoringMode = MonitoringMode.Reporting,
-                RequestedParameters = new MonitoringParameters { ClientHandle = 1, SamplingInterval = 10, QueueSize = 4, DiscardOldest = true } } } }, _timeout.Token)).Results!.Single();
+                RequestedParameters = new MonitoringParameters { ClientHandle = 1, SamplingInterval = 10, QueueSize = 4, DiscardOldest = true } } }
+        }, _timeout.Token)).Results!.Single();
 
     /// <summary>修改请求改变句柄以检出失败时部分提交，成功时同时核对修订周期。</summary>
     private async Task<MonitoredItemModifyResult> Modify(uint subscription, uint item, double interval, uint handle)
-        => (await _client.ModifyMonitoredItemsAsync(new ModifyMonitoredItemsRequest { SubscriptionId = subscription,
-            TimestampsToReturn = TimestampsToReturn.Both, ItemsToModify = new[] { new MonitoredItemModifyRequest
+        => (await _client.ModifyMonitoredItemsAsync(new ModifyMonitoredItemsRequest
+        {
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToModify = new[] { new MonitoredItemModifyRequest
             { MonitoredItemId = item, RequestedParameters = new MonitoringParameters
-                { ClientHandle = handle, SamplingInterval = interval, QueueSize = 4, DiscardOldest = true } } } }, _timeout.Token)).Results!.Single();
+                { ClientHandle = handle, SamplingInterval = interval, QueueSize = 4, DiscardOldest = true } } }
+        }, _timeout.Token)).Results!.Single();
 
     /// <summary>同连接读取先确认Publish已入服务处理，再推进唯一生产调度入口。</summary>
     private async Task<PublishResponse> PublishAfter(int milliseconds)

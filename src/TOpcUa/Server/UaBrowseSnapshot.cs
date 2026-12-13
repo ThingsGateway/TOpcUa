@@ -62,14 +62,23 @@ internal readonly struct UaBrowseSnapshot
             ref readonly var value = ref Local(index);
             return new ReferenceDescription
             {
-                NodeId = new UaExpandedNodeId(value.NodeId), ReferenceTypeId = value.ReferenceTypeId,
-                IsForward = value.IsForward, BrowseName = value.BrowseName, DisplayName = value.DisplayName,
-                NodeClass = value.NodeClass, TypeDefinition = new UaExpandedNodeId(value.TypeDefinition)
+                NodeId = new UaExpandedNodeId(value.NodeId),
+                ReferenceTypeId = value.ReferenceTypeId,
+                IsForward = value.IsForward,
+                BrowseName = value.BrowseName,
+                DisplayName = value.DisplayName,
+                NodeClass = value.NodeClass,
+                TypeDefinition = new UaExpandedNodeId(value.TypeDefinition)
             };
         }
         ref readonly var remote = ref Remote(index - _localCount);
-        return new ReferenceDescription { NodeId = remote.TargetId, ReferenceTypeId = remote.ReferenceTypeId,
-            IsForward = remote.IsForward, NodeClass = remote.NodeClass };
+        return new ReferenceDescription
+        {
+            NodeId = remote.TargetId,
+            ReferenceTypeId = remote.ReferenceTypeId,
+            IsForward = remote.IsForward,
+            NodeClass = remote.NodeClass
+        };
     }
 }
 

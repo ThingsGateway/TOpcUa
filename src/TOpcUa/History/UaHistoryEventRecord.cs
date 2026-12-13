@@ -311,8 +311,12 @@ internal sealed class UaHistoryEventRecord
         var result = new Dictionary<string, (string Key, SimpleAttributeOperand Clause)>(StringComparer.Ordinal);
         foreach (var name in new[] { "EventId", "EventType", "Time", "SourceNode", "SourceName", "ReceiveTime", "Message", "Severity" })
         {
-            var clause = new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType,
-                BrowsePath = new[] { new UaQualifiedName(0, name) }, AttributeId = UaAttributeIds.Value };
+            var clause = new SimpleAttributeOperand
+            {
+                TypeDefinitionId = UaNodeIds.BaseEventType,
+                BrowsePath = new[] { new UaQualifiedName(0, name) },
+                AttributeId = UaAttributeIds.Value
+            };
             result.Add(name, (UaEvent.FieldKey(clause.BrowsePath, clause.AttributeId), clause));
         }
         return result;

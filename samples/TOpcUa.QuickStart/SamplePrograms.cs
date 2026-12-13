@@ -22,25 +22,50 @@ internal static class SamplePrograms
     internal static async Task RunAsync(string endpoint, CancellationToken cancellationToken)
     {
         await using var server = new UaServer();
-        server.Programs.DefineType(new UaProgramTypeOptions { NodeId = TypeId, Name = "BatchProgramType", MaximumInstances = 1,
-            MaximumRecycleCount = 1, FinalResultFields = new[] { new Argument { Name = OutputName.Name, DataType = UaNodeIds.UInt32,
-                ValueRank = UaValueRanks.Scalar, Description = new("Processed work items") } } });
-        var program = server.Programs.Create(new UaProgramOptions { NodeId = ProgramId, Name = "BatchProgram", TypeDefinition = TypeId,
-            TransitionHandler = Prepare });
+        server.Programs.DefineType(new UaProgramTypeOptions
+        {
+            NodeId = TypeId,
+            Name = "BatchProgramType",
+            MaximumInstances = 1,
+            MaximumRecycleCount = 1,
+            FinalResultFields = new[] { new Argument { Name = OutputName.Name, DataType = UaNodeIds.UInt32,
+                ValueRank = UaValueRanks.Scalar, Description = new("Processed work items") } }
+        });
+        var program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = ProgramId,
+            Name = "BatchProgram",
+            TypeDefinition = TypeId,
+            TransitionHandler = Prepare
+        });
         await server.StartAsync(endpoint, cancellationToken);
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, cancellationToken);
         await client.OpenSessionAsync(cancellationToken);
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 10,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, cancellationToken);
-        var filter = new EventFilter { WhereClause = new ContentFilter { Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.OfType,
-            FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, UaNodeIds.ProgramTransitionEventType) }) } } } },
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 10,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, cancellationToken);
+        var filter = new EventFilter
+        {
+            WhereClause = new ContentFilter
+            {
+                Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.OfType,
+            FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, UaNodeIds.ProgramTransitionEventType) }) } } }
+            },
             SelectClauses = new[] { Field(UaNodeIds.BaseEventType, "SourceNode"), Field(UaNodeIds.ProgramTransitionEventType, "IntermediateResult"),
-                Field(UaNodeIds.TransitionEventType, "Transition", "Number") } };
-        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
+                Field(UaNodeIds.TransitionEventType, "Transition", "Number") }
+        };
+        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { ClientHandle = 37, QueueSize = 16, DiscardOldest = true,
-                    Filter = UaMessageEncoding.EncodeExtension(filter) } } } }, cancellationToken);
+                    Filter = UaMessageEncoding.EncodeExtension(filter) } } }
+        }, cancellationToken);
         if (monitored.Results!.Single().StatusCode != UaStatusCodes.Good) throw new InvalidOperationException("The program event monitor could not be created.");
         var output = await ResolveAsync(client, new[] { new UaQualifiedName(0, "FinalResultData"), OutputName }, cancellationToken);
         var controls = new UaProgramClient(client);
@@ -73,8 +98,11 @@ internal static class SamplePrograms
             || item.EventFields[1].GetUInt32() != IntermediateCount)
             || !events.Select(item => item.EventFields![2].GetUInt32()).SequenceEqual(new uint[] { 2, 5, 6, 3, 1, 2, 3 }))
             throw new InvalidOperationException("The program transition sequence or intermediate values were incorrect.");
-        var removed = await client.DeleteNodesAsync(new DeleteNodesRequest { NodesToDelete = new[] { new DeleteNodesItem { NodeId = ProgramId,
-            DeleteTargetReferences = true } } }, cancellationToken);
+        var removed = await client.DeleteNodesAsync(new DeleteNodesRequest
+        {
+            NodesToDelete = new[] { new DeleteNodesItem { NodeId = ProgramId,
+            DeleteTargetReferences = true } }
+        }, cancellationToken);
         if (removed.Results!.Single() != UaStatusCodes.Good || server.Programs.Count != 0)
             throw new InvalidOperationException("The completed program could not be deleted.");
         Console.WriteLine("PASS: source-generated program controls, final-result lifetime, real session diagnostics, seven TCP events and completed deletion.");
@@ -95,8 +123,11 @@ internal static class SamplePrograms
     /// <summary>每个读取都验证服务包络和单项长度，坏品质留给具体业务边界判断。</summary>
     private static async Task<UaDataValue> ReadAsync(UaClient client, UaNodeId node, CancellationToken cancellationToken)
     {
-        var response = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Both,
-            NodesToRead = new[] { new ReadValueId { NodeId = node, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var response = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = new[] { new ReadValueId { NodeId = node, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         if (response.ResponseHeader.ServiceResult != UaStatusCodes.Good || response.Results is not { Length: 1 })
             throw new InvalidOperationException("The program read response was invalid.");
         return response.Results[0];
@@ -104,14 +135,21 @@ internal static class SamplePrograms
     /// <summary>客户端按公开限定路径发现结果和诊断，不依赖服务器生成实例节点的私有字符串格式。</summary>
     private static async Task<UaNodeId> ResolveAsync(UaClient client, UaQualifiedName[] path, CancellationToken cancellationToken)
     {
-        var response = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest { BrowsePaths = new[] {
+        var response = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest
+        {
+            BrowsePaths = new[] {
             new BrowsePath { StartingNode = ProgramId, RelativePath = new() { Elements = path.Select(name => new RelativePathElement {
-                ReferenceTypeId = UaNodeIds.Aggregates, IncludeSubtypes = true, TargetName = name }).ToArray() } } } }, cancellationToken);
+                ReferenceTypeId = UaNodeIds.Aggregates, IncludeSubtypes = true, TargetName = name }).ToArray() } } }
+        }, cancellationToken);
         var result = response.Results!.Single();
         if (result.StatusCode != UaStatusCodes.Good || result.Targets is not { Length: 1 }) throw new InvalidOperationException("The program path is missing or ambiguous.");
         return result.Targets[0].TargetId.NodeId;
     }
     /// <summary>程序事件的标准字段和继承字段都通过同一限定路径投影。</summary>
-    private static SimpleAttributeOperand Field(UaNodeId type, params string[] names) => new() { TypeDefinitionId = type, AttributeId = UaAttributeIds.Value,
-        BrowsePath = names.Select(name => new UaQualifiedName(0, name)).ToArray() };
+    private static SimpleAttributeOperand Field(UaNodeId type, params string[] names) => new()
+    {
+        TypeDefinitionId = type,
+        AttributeId = UaAttributeIds.Value,
+        BrowsePath = names.Select(name => new UaQualifiedName(0, name)).ToArray()
+    };
 }

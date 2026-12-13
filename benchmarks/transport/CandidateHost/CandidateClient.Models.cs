@@ -144,16 +144,22 @@ internal sealed partial class CandidateClient
         }
         var value = CreateModelValue(iteration);
         var bytes = EncodeModelValue(value);
-        var response = await _client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue
+        var response = await _client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue
         {
             NodeId = _modelVariable, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(value)
-        } } }, cancellationToken);
+        } }
+        }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 }) throw new InvalidOperationException("The model write result is incomplete.");
         Good(response.Results[0]);
         await InjectFaultAsync(cancellationToken);
-        var read = await _client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = _modelVariable, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var read = await _client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = _modelVariable, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         Good(read.ResponseHeader.ServiceResult);
         if (read.Results is not { Length: 1 } || read.Results[0].Value is not { } actual)
             throw new InvalidOperationException("The model read result is incomplete.");
@@ -180,13 +186,19 @@ internal sealed partial class CandidateClient
                 decoded.Decode((UaExtensionObject)value.Value!);
                 if (!expected.ContentEquals(decoded)) throw new InvalidOperationException("The generated model binary round trip failed.");
             }
-            var write = await _client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue
-            { NodeId = _modelVariable, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(value) } } }, cancellationToken);
+            var write = await _client.WriteAsync(new WriteRequest
+            {
+                NodesToWrite = new[] { new WriteValue
+            { NodeId = _modelVariable, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(value) } }
+            }, cancellationToken);
             Good(write.ResponseHeader.ServiceResult);
             RequireStatuses(write.Results, 1);
             await InjectFaultAsync(cancellationToken);
-            var read = await _client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-                NodesToRead = new[] { new ReadValueId { NodeId = _modelVariable, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+            var read = await _client.ReadAsync(new ReadRequest
+            {
+                TimestampsToReturn = TimestampsToReturn.Neither,
+                NodesToRead = new[] { new ReadValueId { NodeId = _modelVariable, AttributeId = UaAttributeIds.Value } }
+            }, cancellationToken);
             Good(read.ResponseHeader.ServiceResult);
             if (read.Results is not { Length: 1 } || read.Results[0].Value is not { IsArray: false } actual)
                 throw new InvalidOperationException("The generated model read response is incomplete.");

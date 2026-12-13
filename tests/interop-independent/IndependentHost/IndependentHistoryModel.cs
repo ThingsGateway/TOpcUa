@@ -10,8 +10,11 @@ internal static class IndependentHistoryModel
     {
         var id = new UaNodeId("History", 1);
         server.AddressSpace.AddNode(new UaNode(id, NodeClass.Variable, new UaQualifiedName(1, "History"), new UaLocalizedText("History"),
-            UaNodeIds.Double, new UaDataValue(UaVariant.FromDouble(0)), options: new UaNodeOptions {
-                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite, Historizing = true }));
+            UaNodeIds.Double, new UaDataValue(UaVariant.FromDouble(0)), options: new UaNodeOptions
+            {
+                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite,
+                Historizing = true
+            }));
         server.AddressSpace.AddReference(UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, id);
         var notifier = new UaNodeId("HistoryEvents", 1);
         server.AddressSpace.AddNode(new UaNode(notifier, NodeClass.Object, new UaQualifiedName(1, "HistoryEvents"),
@@ -19,8 +22,11 @@ internal static class IndependentHistoryModel
         server.AddressSpace.AddReference(UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, notifier);
         var aggregate = new UaNodeId("AggregateHistory", 1);
         server.AddressSpace.AddNode(new UaNode(aggregate, NodeClass.Variable, new UaQualifiedName(1, "AggregateHistory"),
-            new UaLocalizedText("AggregateHistory"), UaNodeIds.Int32, new UaDataValue(UaVariant.FromInt32(0)), options: new UaNodeOptions {
-                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite, Historizing = true }));
+            new UaLocalizedText("AggregateHistory"), UaNodeIds.Int32, new UaDataValue(UaVariant.FromInt32(0)), options: new UaNodeOptions
+            {
+                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite,
+                Historizing = true
+            }));
         server.AddressSpace.AddReference(UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, aggregate);
     }
 }

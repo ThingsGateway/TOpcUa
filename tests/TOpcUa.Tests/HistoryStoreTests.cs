@@ -45,7 +45,10 @@ public sealed class HistoryStoreTests
         await store.UpdateAsync(delete, Context);
         await store.UpdateAsync(new DeleteRawModifiedDetails
         {
-            NodeId = NodeId, IsDeleteModified = true, StartTime = Origin, EndTime = Origin.AddSeconds(count + 1)
+            NodeId = NodeId,
+            IsDeleteModified = true,
+            StartTime = Origin,
+            EndTime = Origin.AddSeconds(count + 1)
         }, Context);
         await store.UpdateAsync(update, Context);
         var before = GC.GetAllocatedBytesForCurrentThread();
@@ -75,8 +78,11 @@ public sealed class HistoryStoreTests
         Assert.That(replacement.OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadNoEntryExists }));
         var upsert = await Update(store, PerformUpdateType.Update, Value(2, 222), Value(4, 40));
         Assert.That(upsert.OperationResults, Is.EqualTo(new[] { UaStatusCodes.GoodEntryReplaced, UaStatusCodes.GoodEntryInserted }));
-        var deleted = await store.UpdateAsync(new DeleteAtTimeDetails { NodeId = NodeId,
-            ReqTimes = new[] { Origin.AddSeconds(1), Origin.AddSeconds(1), Origin.AddSeconds(9) } }, Context);
+        var deleted = await store.UpdateAsync(new DeleteAtTimeDetails
+        {
+            NodeId = NodeId,
+            ReqTimes = new[] { Origin.AddSeconds(1), Origin.AddSeconds(1), Origin.AddSeconds(9) }
+        }, Context);
         Assert.That(deleted.OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadNoEntryExists, UaStatusCodes.BadNoEntryExists }));
         using var raw = await store.OpenReaderAsync(NodeId, Range(0, 5));
         var current = await raw.ReadAsync(20);
@@ -169,12 +175,21 @@ public sealed class HistoryStoreTests
         await Update(store, PerformUpdateType.Replace, Value(1, 11));
         var refused = await Update(store, PerformUpdateType.Insert, Value(2, 20));
         Assert.That(refused.OperationResults, Is.EqualTo(new[] { UaStatusCodes.BadResourceUnavailable }));
-        var purged = await store.UpdateAsync(new DeleteRawModifiedDetails { NodeId = NodeId, IsDeleteModified = true,
-            StartTime = Origin, EndTime = Origin.AddSeconds(2) }, Context);
+        var purged = await store.UpdateAsync(new DeleteRawModifiedDetails
+        {
+            NodeId = NodeId,
+            IsDeleteModified = true,
+            StartTime = Origin,
+            EndTime = Origin.AddSeconds(2)
+        }, Context);
         Assert.That(purged.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That((await Update(store, PerformUpdateType.Insert, Value(2, 20))).OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good }));
-        var other = await store.UpdateAsync(new UpdateDataDetails { NodeId = new UaNodeId("Other", 1),
-            PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = new[] { Value(3, 30) } }, Context);
+        var other = await store.UpdateAsync(new UpdateDataDetails
+        {
+            NodeId = new UaNodeId("Other", 1),
+            PerformInsertReplace = PerformUpdateType.Insert,
+            UpdateValues = new[] { Value(3, 30) }
+        }, Context);
         Assert.That(other.OperationResults, Is.EqualTo(new[] { UaStatusCodes.BadResourceUnavailable }));
         using var reader = await store.OpenReaderAsync(NodeId, Range(0, 3));
         Assert.That((await reader.ReadAsync(10)).DataValues.Select(item => item.Value!.Value.GetInt32()), Is.EqualTo(new[] { 11, 20 }));
@@ -196,7 +211,7 @@ public sealed class HistoryStoreTests
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         await Assert.ThrowsAsync<OperationCanceledException>(async () => await store.UpdateAsync(new DeleteAtTimeDetails
-            { NodeId = NodeId, ReqTimes = new[] { Origin.AddSeconds(1) } }, Context, cancelled.Token));
+        { NodeId = NodeId, ReqTimes = new[] { Origin.AddSeconds(1) } }, Context, cancelled.Token));
         using var reader = await store.OpenReaderAsync(NodeId, Range(0, 2));
         Assert.That((await reader.ReadAsync(10)).DataValues.Single().Value!.Value.GetInt32(), Is.EqualTo(10));
     }
@@ -228,7 +243,7 @@ public sealed class HistoryStoreTests
     /// 构造显式两端范围，读取模式和边界请求各自独立。
     /// </summary>
     internal static ReadRawModifiedDetails Range(int start, int end, bool bounds = false, bool modified = false) => new()
-        { StartTime = Origin.AddSeconds(start), EndTime = Origin.AddSeconds(end), ReturnBounds = bounds, IsReadModified = modified };
+    { StartTime = Origin.AddSeconds(start), EndTime = Origin.AddSeconds(end), ReturnBounds = bounds, IsReadModified = modified };
 
     /// <summary>
     /// 通过生产 provider API 执行一个节点的真实历史更新。

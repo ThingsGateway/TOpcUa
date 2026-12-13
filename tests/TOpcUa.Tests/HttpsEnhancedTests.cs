@@ -53,8 +53,11 @@ public sealed class HttpsEnhancedTests
         await client.ReactivateSessionAsync(fixture.Server.Budget.Token);
         Assert.That(client.AuthenticationToken, Is.EqualTo(original)); Assert.That(client.SessionId, Is.EqualTo(sessionId));
         Assert.That(HttpsClientTests.Value(await captured.ReadAsync(HttpsServerFixture.ReadValue(), fixture.Server.Budget.Token)), Is.EqualTo(10));
-        Assert.That((await captured.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = HttpsServerFixture.ValueId,
-            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(61)) } } }, fixture.Server.Budget.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Assert.That((await captured.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = HttpsServerFixture.ValueId,
+            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(61)) } }
+        }, fixture.Server.Budget.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(HttpsClientTests.Value(await client.ReadAsync(HttpsServerFixture.ReadValue(), fixture.Server.Budget.Token)), Is.EqualTo(61));
         await client.CloseSessionAsync(fixture.Server.Budget.Token);
         Assert.That((await Assert.ThrowsAsync<UaException>(async () => await captured.ReadAsync(HttpsServerFixture.ReadValue(), fixture.Server.Budget.Token)))!.StatusCode,
@@ -288,8 +291,11 @@ public sealed class HttpsEnhancedTests
     private static SignatureData Sign(X509Certificate2 signer, byte[] data)
     {
         using var rsa = signer.GetRSAPrivateKey();
-        if (rsa != null) return new() { Algorithm = UaRsaDhSecurityPolicies.RSA_DH_AesGcm.SignatureUri,
-            Signature = rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1) };
+        if (rsa != null) return new()
+        {
+            Algorithm = UaRsaDhSecurityPolicies.RSA_DH_AesGcm.SignatureUri,
+            Signature = rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+        };
         using var ecc = signer.GetECDsaPrivateKey();
         var hash = ecc!.KeySize == 384 ? HashAlgorithmName.SHA384 : HashAlgorithmName.SHA256;
         return new() { Signature = ecc.SignData(data, hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation) };

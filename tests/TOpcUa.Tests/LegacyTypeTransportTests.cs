@@ -313,8 +313,6 @@ public sealed class LegacyTypeTransportTests
         var payloadEncoding = new UaNodeId("Imported.Frame.Binary", index);
         var payloadDescription = new UaNodeId("Imported.Frame.Description", index);
         var importedDictionary = new UaNodeId("Imported.Dictionary", index);
-        server.AddressSpace.AddNode(new UaNode(UaNodeIds.OPCBinarySchemaTypeSystem, NodeClass.Object,
-            new UaQualifiedName(0, "OPC Binary"), new UaLocalizedText("OPC Binary")));
         server.AddressSpace.AddReference(UaNodeIds.OPCBinarySchemaTypeSystem, UaNodeIds.HasComponent, Dictionary);
         Assert.That(server.AddressSpace.TryGetNode(Dictionary, out var dictionary), Is.True);
         var schema = Schema(server.ApplicationUri).Replace("TargetNamespace=", "xmlns:p=\"" + importedUri + "\" TargetNamespace=", StringComparison.Ordinal)
@@ -426,8 +424,6 @@ public sealed class LegacyTypeTransportTests
         Install(server);
         if (source == "dictionary")
         {
-            server.AddressSpace.AddNode(new UaNode(UaNodeIds.OPCBinarySchemaTypeSystem, NodeClass.Object,
-                new UaQualifiedName(0, "OPC Binary"), new UaLocalizedText("OPC Binary")));
             server.AddressSpace.AddReference(UaNodeIds.OPCBinarySchemaTypeSystem, UaNodeIds.HasComponent, Dictionary);
         }
         else
@@ -492,8 +488,12 @@ public sealed class LegacyTypeTransportTests
         space.AddNode(new UaNode(Frame, NodeClass.DataType, new UaQualifiedName(1, "Frame"), new UaLocalizedText("Frame")));
         space.AddNode(new UaNode(Mode, NodeClass.DataType, new UaQualifiedName(1, "Mode"), new UaLocalizedText("Mode")));
         space.AddNode(new UaNode(Inner, NodeClass.DataType, new UaQualifiedName(1, "Inner"), new UaLocalizedText("Inner"),
-            dataTypeDefinition: new StructureDefinition { DefaultEncodingId = InnerEncoding, BaseDataType = UaNodeIds.Structure,
-                Fields = new[] { new StructureField { Name = "Counter", DataType = UaNodeIds.UInt64, ValueRank = UaValueRanks.Scalar } } }));
+            dataTypeDefinition: new StructureDefinition
+            {
+                DefaultEncodingId = InnerEncoding,
+                BaseDataType = UaNodeIds.Structure,
+                Fields = new[] { new StructureField { Name = "Counter", DataType = UaNodeIds.UInt64, ValueRank = UaValueRanks.Scalar } }
+            }));
         space.AddReference(UaNodeIds.Structure, UaNodeIds.HasSubtype, Frame);
         space.AddReference(UaNodeIds.Structure, UaNodeIds.HasSubtype, Inner);
         space.AddReference(UaNodeIds.Enumeration, UaNodeIds.HasSubtype, Mode);
@@ -543,8 +543,11 @@ public sealed class LegacyTypeTransportTests
     /// </summary>
     private static async Task<UaExtensionObject> ReadValueAsync(UaClient client, CancellationToken cancellationToken)
     {
-        var read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = ValueNode, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = ValueNode, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         Assert.That(read.Results, Has.Length.EqualTo(1));
         Assert.That(read.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         return (UaExtensionObject)read.Results[0].Value!.Value.Value!;

@@ -62,32 +62,53 @@ public sealed class ReverseConnectSecurityTests
         var valueId = new UaNodeId("ReverseSecureValue", 1);
         await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, clock)
         {
-            Security = new UaServerSecurityOptions { ApplicationCertificate = serverCertificate,
+            Security = new UaServerSecurityOptions
+            {
+                ApplicationCertificate = serverCertificate,
                 ApplicationCertificateChain = CertificateFixture.EncodeChain(serverCertificate, _issuer.Issuer),
-                CertificateValidator = validator, SecurityMode = mode, SecurityPolicyUri = policy },
+                CertificateValidator = validator,
+                SecurityMode = mode,
+                SecurityPolicyUri = policy
+            },
             UserNameValidator = (name, password) => { Interlocked.Increment(ref calls); return name == "reverse-user" && password.SequenceEqual("reverse-password"u8); },
-            UserCertificateAuthentication = new UaUserCertificateAuthentication { CertificateValidator = validator,
-                Validator = certificate => { Interlocked.Increment(ref calls); return certificate.RawDataMemory.Span.SequenceEqual(userCertificate.RawDataMemory.Span); } }
+            UserCertificateAuthentication = new UaUserCertificateAuthentication
+            {
+                CertificateValidator = validator,
+                Validator = certificate => { Interlocked.Increment(ref calls); return certificate.RawDataMemory.Span.SequenceEqual(userCertificate.RawDataMemory.Span); }
+            }
         };
         server.AddressSpace.AddNode(new UaNode(valueId, NodeClass.Variable, new UaQualifiedName(1, "Value"), new UaLocalizedText("Value"),
             UaNodeIds.UInt64, new UaDataValue(UaVariant.FromUInt64(ulong.MaxValue)), true));
         await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), timeout.Token);
         await using var listener = new UaReverseConnectListener();
         await listener.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), timeout.Token);
-        await using var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = clock,
-            Security = new UaClientSecurityOptions { ApplicationCertificate = clientCertificate,
+        await using var client = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = clock,
+            Security = new UaClientSecurityOptions
+            {
+                ApplicationCertificate = clientCertificate,
                 ApplicationCertificateChain = CertificateFixture.EncodeChain(clientCertificate, _issuer.Issuer),
-                ServerCertificate = CertificateFixture.EncodeChain(serverCertificate, _issuer.Issuer), ServerApplicationUri = server.ApplicationUri,
-                CertificateValidator = validator, SecurityMode = mode, SecurityPolicyUri = policy },
+                ServerCertificate = CertificateFixture.EncodeChain(serverCertificate, _issuer.Issuer),
+                ServerApplicationUri = server.ApplicationUri,
+                CertificateValidator = validator,
+                SecurityMode = mode,
+                SecurityPolicyUri = policy
+            },
             UserIdentity = identity == UserTokenType.UserName ? new UaUserNameIdentity { UserName = "reverse-user", PasswordUtf8 = "reverse-password"u8.ToArray() } : null,
-            CertificateIdentity = identity == UserTokenType.Certificate ? new UaUserCertificateIdentity { Certificate = userCertificate } : null };
+            CertificateIdentity = identity == UserTokenType.Certificate ? new UaUserCertificateIdentity { Certificate = userCertificate } : null
+        };
         var accepting = client.ConnectReverseAsync(listener, server.Endpoint!.AbsoluteUri, server.ApplicationUri, timeout.Token).AsTask();
         await using var connection = await server.ConnectReverseAsync(listener.Endpoint!.AbsoluteUri, cancellationToken: timeout.Token);
         await accepting;
         await client.OpenSessionAsync(timeout.Token);
         Assert.That(calls, Is.EqualTo(identity == UserTokenType.Anonymous ? 0 : 1));
-        var written = await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue { NodeId = valueId,
-            AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromUInt64(ulong.MaxValue - 1)) } } }, timeout.Token);
+        var written = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = valueId,
+            AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromUInt64(ulong.MaxValue - 1)) } }
+        }, timeout.Token);
         Assert.That(written.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         await client.RenewSecureChannelAsync(timeout.Token);
         var read = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId { NodeId = valueId, AttributeId = UaAttributeIds.Value } } }, timeout.Token);

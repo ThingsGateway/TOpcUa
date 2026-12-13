@@ -22,7 +22,8 @@ internal sealed partial class CandidateClient
         {
             var created = await _client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
             {
-                SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Both,
+                SubscriptionId = subscription,
+                TimestampsToReturn = TimestampsToReturn.Both,
                 ItemsToCreate = new[] { new MonitoredItemCreateRequest
                 {
                     ItemToMonitor = new ReadValueId { NodeId = node, AttributeId = UaAttributeIds.Value },
@@ -74,22 +75,32 @@ internal sealed partial class CandidateClient
                             || item.Value.SourceTimestamp != start.AddMilliseconds(LiveAggregateContract.ExpectedMilliseconds(expected.Milliseconds))
                             || item.Value.ServerTimestamp != start.AddMilliseconds(LiveAggregateContract.Interval))
                             throw new InvalidOperationException($"The live aggregate metadata changed: function={function}, count={count}, handle={item.ClientHandle}, value={item.Value.Value}, quality={item.Value.StatusCode:X8}, source={item.Value.SourceTimestamp:O}, expectedSource={start.AddMilliseconds(LiveAggregateContract.ExpectedMilliseconds(expected.Milliseconds)):O}, server={item.Value.ServerTimestamp:O}, expectedServer={start.AddMilliseconds(LiveAggregateContract.Interval):O}.");
-                        var number = expected.Type switch { UaBuiltInType.Int32 => value.GetInt32(),
-                            UaBuiltInType.StatusCode => value.GetStatusCode(), _ => value.GetDouble() };
+                        var number = expected.Type switch
+                        {
+                            UaBuiltInType.Int32 => value.GetInt32(),
+                            UaBuiltInType.StatusCode => value.GetStatusCode(),
+                            _ => value.GetDouble()
+                        };
                         if (!double.IsFinite(number) || Math.Abs(number - LiveAggregateContract.ExpectedNumber(function, expected.Value)) > 1e-10)
                             throw new InvalidOperationException($"The live aggregate value changed: function={function}, expected={LiveAggregateContract.ExpectedNumber(function, expected.Value)}, actual={number}.");
                     }
                 }
                 if (count == 0) continue;
                 sequence = message.SequenceNumber;
-                var replay = await _client.RepublishAsync(new RepublishRequest { SubscriptionId = subscription,
-                    RetransmitSequenceNumber = sequence }, cancellationToken);
+                var replay = await _client.RepublishAsync(new RepublishRequest
+                {
+                    SubscriptionId = subscription,
+                    RetransmitSequenceNumber = sequence
+                }, cancellationToken);
                 Good(replay.ResponseHeader.ServiceResult);
                 VerifyReplay(message, replay.NotificationMessage);
             }
             if (count != 1) throw new InvalidOperationException("The live aggregate did not deliver its complete interval.");
-            var acknowledged = await _client.PublishAsync(new PublishRequest { SubscriptionAcknowledgements = new[]
-                { new SubscriptionAcknowledgement { SubscriptionId = subscription, SequenceNumber = sequence } } }, cancellationToken);
+            var acknowledged = await _client.PublishAsync(new PublishRequest
+            {
+                SubscriptionAcknowledgements = new[]
+                { new SubscriptionAcknowledgement { SubscriptionId = subscription, SequenceNumber = sequence } }
+            }, cancellationToken);
             Good(acknowledged.ResponseHeader.ServiceResult);
             RequireStatuses(acknowledged.Results, 1);
         }
@@ -109,11 +120,14 @@ internal sealed partial class CandidateClient
             ? new UaVariant(UaBuiltInType.ExtensionObject, new[] { UaMessageEncoding.EncodeExtension(new Annotation
                 { Message = "Live annotation " + number, UserName = "benchmark", AnnotationTime = time }) }, true)
             : UaVariant.FromInt32(number);
-        var response = await _client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue
+        var response = await _client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue
         {
             NodeId = node, AttributeId = UaAttributeIds.Value,
             Value = new UaDataValue(value, SourceTimestamp: time)
-        } } }, cancellationToken);
+        } }
+        }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         RequireStatuses(response.Results, 1);
     }

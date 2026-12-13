@@ -109,8 +109,11 @@ internal sealed partial class CandidateClient
     /// <summary>每个文件方法独立校验服务、方法、输入状态及完整输出形状。</summary>
     private async ValueTask<UaVariant[]> FileCallAsync(UaNodeId target, UaNodeId method, int outputCount, CancellationToken cancellationToken, params UaVariant[] arguments)
     {
-        var response = await _client.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest
-            { ObjectId = target, MethodId = method, InputArguments = arguments } } }, cancellationToken);
+        var response = await _client.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest
+            { ObjectId = target, MethodId = method, InputArguments = arguments } }
+        }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 }) throw new InvalidOperationException("The file method result is incomplete.");
         var result = response.Results[0]; Good(result.StatusCode);

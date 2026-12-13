@@ -9,8 +9,8 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- 完整工作区联调通用工具源码，独立检出时使用同版本工具包。 -->
-    <ProjectReference Include="../../../TUtility/src/TUtility/TUtility.csproj" Condition="'$(UseLocalWorkspaceReferences)' == 'true'" />
-    <PackageReference Include="TUtility" Version="$(TUtilityVersion)" Condition="'$(UseLocalWorkspaceReferences)' != 'true'" />
+    <ProjectReference Include="../../../TUtility/src/TUtility/TUtility.csproj" Condition="Exists('../../../TUtility/src/TUtility/TUtility.csproj')" />
+    <PackageReference Include="TUtility" Version="$(TUtilityVersion)" Condition="!Exists('../../../TUtility/src/TUtility/TUtility.csproj')" />
     <!-- TCP 传输及管道由协议库显式声明，宿主不再隐式提供这些依赖。 -->
     <PackageReference Include="TouchSocket" Version="$(TouchSocketVersion)" />
     <PackageReference Include="TouchSocket.Http" Version="$(TouchSocketVersion)" />

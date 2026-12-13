@@ -301,10 +301,12 @@ public sealed class PublishStreamTests
     {
         return new PublishResponse
         {
-            SubscriptionId = Subscription, Results = Array.Empty<uint>(),
+            SubscriptionId = Subscription,
+            Results = Array.Empty<uint>(),
             NotificationMessage = new NotificationMessage
             {
-                SequenceNumber = sequence, PublishTime = DateTime.UnixEpoch,
+                SequenceNumber = sequence,
+                PublishTime = DateTime.UnixEpoch,
                 NotificationData = data ? new[] { UaMessageEncoding.EncodeExtension(new DataChangeNotification
                 {
                     MonitoredItems = new[] { new MonitoredItemNotification { ClientHandle = 7, Value = new UaDataValue(UaVariant.FromUInt32(sequence)) } }

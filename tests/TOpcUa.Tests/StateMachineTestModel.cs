@@ -63,7 +63,8 @@ internal sealed class StateMachineTestModel
         var signature = optional ? new[] { new Argument { Name = "Mode", DataType = UaNodeIds.UInt32, ValueRank = UaValueRanks.Scalar } } : null;
         var outputs = output ? new[] { new Argument { Name = "Result", DataType = UaNodeIds.UInt32, ValueRank = UaValueRanks.Scalar } } : null;
         var method = new UaMethod(signature, outputs, static (_, _) => ValueTask.FromResult(new CallMethodResult
-            { StatusCode = UaStatusCodes.BadNotExecutable }), optional ? 1 : 0) { Executable = false };
+        { StatusCode = UaStatusCodes.BadNotExecutable }), optional ? 1 : 0)
+        { Executable = false };
         nodes.Add(new(MethodId, NodeClass.Method, ProceedName, new("Proceed"), method: unbound ? null : method));
         references.Add(new(TypeId, UaNodeIds.HasComponent, MethodId));
         if (output)
@@ -113,8 +114,15 @@ internal sealed class StateMachineTestModel
     /// <summary>实例事件类型显式固定；默认NodeId可在多个服务器间复用，不依赖全局计数器。</summary>
     internal UaStateMachine Create(Func<UaStateMachineGuardContext, bool>? guard = null, string name = "Instance",
         Func<UaMethodContext, CallMethodResult>? handler = null)
-        => Server.StateMachines.Create(new UaStateMachineOptions { NodeId = Id(name), Name = name, TypeDefinition = TypeId, EventType = EventId,
-            GuardEvaluator = guard, MethodHandler = handler });
+        => Server.StateMachines.Create(new UaStateMachineOptions
+        {
+            NodeId = Id(name),
+            Name = name,
+            TypeDefinition = TypeId,
+            EventType = EventId,
+            GuardEvaluator = guard,
+            MethodHandler = handler
+        });
 
     /// <summary>业务字符串身份集中构造，数值标准身份只使用具名常量。</summary>
     internal UaNodeId Id(string name) => new(_prefix + "/" + name, 1);
@@ -122,9 +130,19 @@ internal sealed class StateMachineTestModel
     /// <summary>标准字段与业务字段都通过完整限定路径解析，不假定实现的私有身份格式。</summary>
     internal static UaNode Resolve(UaServer server, UaNodeId root, params UaQualifiedName[] path)
     {
-        var result = server.AddressSpace.Translate(new BrowsePath { StartingNode = root, RelativePath = new RelativePath
-            { Elements = path.Select(name => new RelativePathElement { ReferenceTypeId = UaNodeIds.HierarchicalReferences,
-                IncludeSubtypes = true, TargetName = name }).ToArray() } });
+        var result = server.AddressSpace.Translate(new BrowsePath
+        {
+            StartingNode = root,
+            RelativePath = new RelativePath
+            {
+                Elements = path.Select(name => new RelativePathElement
+                {
+                    ReferenceTypeId = UaNodeIds.HierarchicalReferences,
+                    IncludeSubtypes = true,
+                    TargetName = name
+                }).ToArray()
+            }
+        });
         Assert.That(result.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(result.Targets, Has.Length.EqualTo(1));
         Assert.That(server.AddressSpace.TryGetNode(result.Targets![0].TargetId.NodeId, out var node), Is.True);
@@ -137,18 +155,31 @@ internal sealed class StateMachineTestModel
 
     /// <summary>通过真实Guard容器浏览Expression，不借用生产类的私有节点字典。</summary>
     internal static UaNode InstanceExpression(UaServer server, UaStateMachine machine)
-        => server.AddressSpace.Browse(new BrowseDescription { NodeId = machine.NodeId, ReferenceTypeId = UaNodeIds.HierarchicalReferences,
-            IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All })
-            .SelectMany(container => server.AddressSpace.Browse(new BrowseDescription { NodeId = container.NodeId.NodeId,
-                ReferenceTypeId = UaNodeIds.HasComponent, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All }))
+        => server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = machine.NodeId,
+            ReferenceTypeId = UaNodeIds.HierarchicalReferences,
+            IncludeSubtypes = true,
+            ResultMask = UaBrowseResultMasks.All
+        })
+            .SelectMany(container => server.AddressSpace.Browse(new BrowseDescription
+            {
+                NodeId = container.NodeId.NodeId,
+                ReferenceTypeId = UaNodeIds.HasComponent,
+                IncludeSubtypes = true,
+                ResultMask = UaBrowseResultMasks.All
+            }))
             .Where(guard => guard.TypeDefinition.NodeId == UaNodeIds.ExpressionGuardVariableType)
             .Select(guard => Resolve(server, guard.NodeId.NodeId, new UaQualifiedName(0, "Expression"))).Single();
 
     /// <summary>简单表达式比较实例Input与true，类型默认false用于识别误读声明值。</summary>
-    internal static ContentFilter Expression(UaNodeId type) => new() { Elements = new[] { new ContentFilterElement
+    internal static ContentFilter Expression(UaNodeId type) => new()
+    {
+        Elements = new[] { new ContentFilterElement
         { FilterOperator = FilterOperator.Equals, FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new SimpleAttributeOperand
             { TypeDefinitionId = type, AttributeId = UaAttributeIds.Value, BrowsePath = new[] { InputName } }),
-            UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(true) }) } } } };
+            UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(true) }) } } }
+    };
 
     /// <summary>状态编号是真实UInt32属性，派生副本保留限定名和协议类型。</summary>
     internal static void AddState(List<UaNode> nodes, List<UaModelReference> references, UaNodeId owner, UaNodeId id,

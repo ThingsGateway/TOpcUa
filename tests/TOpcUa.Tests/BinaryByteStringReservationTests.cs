@@ -17,8 +17,13 @@ public sealed class BinaryByteStringReservationTests
     {
         var values = new byte[]?[count];
         for (var index = 0; index < values.Length; index++)
-            values[index] = (index % 4) switch { 0 => null, 1 => Array.Empty<byte>(),
-                2 => new byte[] { byte.MinValue, byte.MaxValue, 1, 127 }, _ => new byte[] { 3, 2, 1 } };
+            values[index] = (index % 4) switch
+            {
+                0 => null,
+                1 => Array.Empty<byte>(),
+                2 => new byte[] { byte.MinValue, byte.MaxValue, 1, 127 },
+                _ => new byte[] { 3, 2, 1 }
+            };
         return values;
     }
 

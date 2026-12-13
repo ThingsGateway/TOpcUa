@@ -3,11 +3,6 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Configuration;
-using Opc.Ua.Server;
-using Opc.Ua.Bindings;
-
 namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>冻结官方实现的独立进程入口，和新宿主共享阶段协议而不共享产品实现。</summary>
@@ -32,6 +27,7 @@ internal static class Program
                 for (var index = 0; index < clients.Length; index++) clients[index] = new ReferenceClient(service, batch, security, index);
                 await using (var client = new FanoutClient(clients))
                     await TransportMeasurement.RunAsync(client, args[1], args[2], batch, operations, timeout.Token, security);
+                TransportCertificates.ReleasePrivateCertificates();
                 TransportMeasurement.Write(new TransportMessage("client-closed", TransportMeasurement.Collect()));
             }
             else
@@ -41,8 +37,11 @@ internal static class Program
         catch (Exception exception)
         {
             Console.Error.WriteLine(exception);
+            // 官方服务异常的 ToString 不包含调用栈，失败记录仍需保留实际请求位置。
+            Console.Error.WriteLine(exception.StackTrace);
             return 1;
         }
+        finally { TransportCertificates.ReleasePrivateCertificates(); }
     }
 
     /// <summary>使用官方标准服务器及明确选择的匿名安全端点；证书初始化发生在就绪前。</summary>
@@ -60,7 +59,8 @@ internal static class Program
         if (identity != null) await identity.InitializeStoresAsync(telemetry, cancellationToken);
         await using (var application = new ApplicationInstance(telemetry)
         {
-            ApplicationName = TransportContract.ServerUri, ApplicationType = ApplicationType.Server
+            ApplicationName = TransportContract.ServerUri,
+            ApplicationType = ApplicationType.Server
         })
         {
             var certificates = identity?.Identifiers ?? ApplicationConfigurationBuilder.CreateDefaultApplicationCertificates(
@@ -72,6 +72,8 @@ internal static class Program
             await builder.AddUserTokenPolicy(Enum.Parse<UserTokenType>(security.Identity))
                 .AddSecurityConfiguration(certificates, identity?.StoreRoot ?? pki).CreateAsync(cancellationToken);
             var quotas = application.ApplicationConfiguration!.TransportQuotas!;
+            // 持有会话的慢请求同样受写停滞清理约束，期限须覆盖两端共同请求预算。
+            quotas.ChannelLifetime = Math.Max(quotas.ChannelLifetime, TransportContract.OperationTimeout);
             quotas.MaxMessageSize = TransportContract.MaximumMessageBytes;
             quotas.MaxBufferSize = TransportContract.MaximumChunkBytes;
             quotas.MaxStringLength = TransportContract.MaximumFieldBytes;
@@ -83,15 +85,15 @@ internal static class Program
             subscriptions.DurableSubscriptionsEnabled = persistent;
             subscriptions.MaxSessionCount = TransportContract.SessionCapacity;
             subscriptions.MaxChannelCount = TransportContract.ChannelCapacity;
-            // 规模合同的并发分支必须能进入官方调度器，不由默认接纳额度提前拒绝真实业务。
-            subscriptions.MaxRequestThreadCount = Math.Max(100, FanoutContract.ClientCount * FanoutContract.RequestsPerClient + 16);
-            subscriptions.MaxQueuedRequestCount = Math.Max(200, subscriptions.MaxRequestThreadCount * 2);
+            // 全部客户端分支都能排队，执行槽按处理器数限制，避免同步服务膨胀成数百个工作线程。
+            subscriptions.MaxRequestThreadCount = Math.Max(32, Environment.ProcessorCount * 2);
+            subscriptions.MaxQueuedRequestCount = Math.Max(200, FanoutContract.ClientCount * FanoutContract.RequestsPerClient * 2 + 32);
             // 每轮每个客户端都故意重放一次旧签名；容量覆盖合同上限，真实签名校验与失败计数仍照常执行。
             if (workload == "AuthenticationGeneration")
                 subscriptions.MaxFailedAuthenticationAttempts = checked(FanoutContract.ClientCount * (100000 + TransportContract.WarmupOperations) + 1);
             if (workload is "ReverseConnect" or "ReverseConnectRecovery")
                 subscriptions.ReverseConnect = new ReverseConnectServerConfiguration
-                    { ConnectInterval = 100, ConnectTimeout = 1000, RejectTimeout = 1000 };
+                { ConnectInterval = 100, ConnectTimeout = 1000, RejectTimeout = 1000 };
             if (workload == "SessionExpiration") subscriptions.MinSessionTimeout = 1000;
             subscriptions.MinPublishingInterval = (int)TransportContract.PublishingInterval;
             subscriptions.PublishingResolution = (int)TransportContract.PublishingInterval;
@@ -126,9 +128,7 @@ internal static class Program
                 }
                 instance.AddNodeManager(new ReferenceModelFactory(workload));
                 if (FileSystemContract.RequiresMount(workload))
-                    instance.AddNodeManager((IAsyncNodeManagerFactory)new Opc.Ua.Server.FileSystem.FileSystemNodeManagerFactory(
-                        new Opc.Ua.Server.FileSystem.PhysicalFileSystemProvider(FileSystemContract.PrepareDirectory(), FileSystemContract.MountName, true))
-                        { AllowAnonymousWrite = true });
+                    instance.AddNodeManager(new ReferenceFileSystemFactory());
                 return instance;
             }
             var server = CreateServer();
@@ -151,6 +151,7 @@ internal static class Program
                 await application.StopAsync(shutdown.Token);
             }
         }
+        TransportCertificates.ReleasePrivateCertificates();
         TransportMeasurement.Write(new TransportMessage("server-closed", TransportMeasurement.Collect()));
     }
 }

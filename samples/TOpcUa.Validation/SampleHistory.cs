@@ -33,8 +33,11 @@ internal static class SampleHistory
     {
         server.AddressSpace.AddNode(new UaNode(ValueId, NodeClass.Variable, new UaQualifiedName(1, "HistoryTemperature"),
             new UaLocalizedText("HistoryTemperature"), UaNodeIds.Double, new UaDataValue(UaVariant.FromDouble(0)),
-            options: new UaNodeOptions { AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite,
-                Historizing = true }));
+            options: new UaNodeOptions
+            {
+                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite,
+                Historizing = true
+            }));
         server.AddressSpace.AddNode(new UaNode(AnnotationId, NodeClass.Variable, new UaQualifiedName(0, "Annotations"),
             new UaLocalizedText("Annotations"), new UaNodeId(UaDataTypeIds.Annotation),
             new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, Array.Empty<UaExtensionObject>(), true)),
@@ -49,29 +52,38 @@ internal static class SampleHistory
     /// </summary>
     internal static async Task WriteAsync(UaClient client, CancellationToken cancellationToken)
     {
-        var inserted = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[]
+        var inserted = await client.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[]
         {
             UaExtensionObject.FromModel(new UpdateDataDetails { NodeId = ValueId, PerformInsertReplace = PerformUpdateType.Insert,
                 UpdateValues = new[] { Value(0, 0), Value(10, 100), Value(20, 200) } })
-        } }, cancellationToken);
+        }
+        }, cancellationToken);
         if (inserted.Results is not { Length: 1 } || inserted.Results[0].StatusCode != UaStatusCodes.Good
             || inserted.Results[0].OperationResults is not { Length: 3 } operations
             || operations[0] != UaStatusCodes.Good || operations[1] != UaStatusCodes.Good || operations[2] != UaStatusCodes.Good)
             throw new InvalidOperationException("History sample inserts failed.");
-        var changed = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[]
+        var changed = await client.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[]
         {
             UaExtensionObject.FromModel(new UpdateDataDetails { NodeId = ValueId, PerformInsertReplace = PerformUpdateType.Replace,
                 UpdateValues = new[] { Value(10, 110), Value(0, 999) with { Value = new UaVariant(UaBuiltInType.String, "wrong") } } })
-        } }, cancellationToken);
+        }
+        }, cancellationToken);
         if (changed.Results is not { Length: 1 } || changed.Results[0].StatusCode != UaStatusCodes.Good
             || changed.Results[0].OperationResults is not { Length: 2 } statuses
             || statuses[0] != UaStatusCodes.Good || statuses[1] != UaStatusCodes.BadTypeMismatch)
             throw new InvalidOperationException("History sample partial updates did not retain their exact results.");
-        var annotations = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[]
+        var annotations = await client.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[]
         {
             UaExtensionObject.FromModel(new UpdateStructureDataDetails { NodeId = AnnotationId, PerformInsertReplace = PerformUpdateType.Insert,
                 UpdateValues = new[] { AnnotationValue(0, 30, "start"), AnnotationValue(10, 40, "corrected midpoint") } })
-        } }, cancellationToken);
+        }
+        }, cancellationToken);
         if (annotations.Results is not { Length: 1 } annotationResults || annotationResults[0].StatusCode != UaStatusCodes.Good
             || annotationResults[0].OperationResults is not { Length: 2 } annotationStatuses
             || annotationStatuses[0] != UaStatusCodes.Good || annotationStatuses[1] != UaStatusCodes.Good)
@@ -95,7 +107,7 @@ internal static class SampleHistory
         if (last.DataValues is not { Length: 1 } tail || tail[0].Value?.GetDouble() != 200 || final.ContinuationPoint is { Length: > 0 })
             throw new InvalidOperationException("History sample final page is incorrect.");
         var bounded = await ReadAsync(client, new ReadRawModifiedDetails
-            { StartTime = Origin, EndTime = Origin.AddSeconds(20), NumValuesPerNode = 2 }, null, cancellationToken);
+        { StartTime = Origin, EndTime = Origin.AddSeconds(20), NumValuesPerNode = 2 }, null, cancellationToken);
         var boundedData = (HistoryData)UaMessageEncoding.DecodeExtension(bounded.HistoryData)!;
         if (boundedData.DataValues is not { Length: 2 } interval || interval[0].Value?.GetDouble() != 0
             || interval[1].Value?.GetDouble() != 110 || bounded.ContinuationPoint is { Length: > 0 })
@@ -106,14 +118,16 @@ internal static class SampleHistory
             || modified.ModificationInfos is not { Length: 1 } changes || changes[0].UpdateType != HistoryUpdateType.Replace)
             throw new InvalidOperationException("History sample modification metadata is incorrect.");
         var atTime = (HistoryData)UaMessageEncoding.DecodeExtension((await ReadAsync(client, new ReadAtTimeDetails
-            { ReqTimes = new[] { Origin.AddSeconds(5) }, UseSimpleBounds = true }, null, cancellationToken)).HistoryData)!;
+        { ReqTimes = new[] { Origin.AddSeconds(5) }, UseSimpleBounds = true }, null, cancellationToken)).HistoryData)!;
         if (atTime.DataValues is not { Length: 1 } interpolated || interpolated[0].Value?.GetDouble() != 55
             || interpolated[0].SourceTimestamp != Origin.AddSeconds(5)
             || interpolated[0].StatusCode != (UaStatusCodeMasks.DataValueInfoType | UaStatusCodeMasks.HistorianInterpolated))
             throw new InvalidOperationException("History sample interpolation value, quality or timestamp is incorrect.");
         var processed = (HistoryData)UaMessageEncoding.DecodeExtension((await ReadAsync(client, new ReadProcessedDetails
         {
-            StartTime = Origin, EndTime = Origin.AddSeconds(20), ProcessingInterval = 10000,
+            StartTime = Origin,
+            EndTime = Origin.AddSeconds(20),
+            ProcessingInterval = 10000,
             AggregateType = new[] { UaNodeIds.AggregateFunctionTimeAverage2 },
             AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
         }, null, cancellationToken)).HistoryData)!;
@@ -124,7 +138,9 @@ internal static class SampleHistory
             throw new InvalidOperationException("History sample processed values, quality or timestamps are incorrect.");
         var count = (HistoryData)UaMessageEncoding.DecodeExtension((await ReadAsync(client, new ReadProcessedDetails
         {
-            StartTime = Origin, EndTime = Origin.AddSeconds(20), AggregateType = new[] { UaNodeIds.AggregateFunctionAnnotationCount },
+            StartTime = Origin,
+            EndTime = Origin.AddSeconds(20),
+            AggregateType = new[] { UaNodeIds.AggregateFunctionAnnotationCount },
             AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
         }, null, cancellationToken)).HistoryData)!;
         if (count.DataValues is not { Length: 1 } counted || counted[0].Value?.GetInt32() != 2 || counted[0].StatusCode != calculated)
@@ -181,8 +197,12 @@ internal static class SampleHistory
     /// </summary>
     private static async Task<HistoryReadResult> ReadAsync(UaClient client, HistoryReadDetails details, byte[]? token, CancellationToken cancellationToken, UaNodeId? nodeId = null)
     {
-        var response = await client.HistoryReadAsync(new HistoryReadRequest { HistoryReadDetails = UaExtensionObject.FromModel(details),
-            TimestampsToReturn = TimestampsToReturn.Both, NodesToRead = new[] { new HistoryReadValueId { NodeId = nodeId ?? ValueId, ContinuationPoint = token } } }, cancellationToken);
+        var response = await client.HistoryReadAsync(new HistoryReadRequest
+        {
+            HistoryReadDetails = UaExtensionObject.FromModel(details),
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = new[] { new HistoryReadValueId { NodeId = nodeId ?? ValueId, ContinuationPoint = token } }
+        }, cancellationToken);
         if (response.Results is not { Length: 1 } results || results[0].StatusCode != UaStatusCodes.Good)
             throw new InvalidOperationException("History sample read failed.");
         return results[0];

@@ -86,8 +86,13 @@ public sealed class AuthorizationSubscriptionTests
         var subscription = Subscribe();
         var item = Monitor(subscription);
         Assert.That(Changes(await Publish()).Single().Value.Value!.Value.GetInt32(), Is.EqualTo(42));
-        var mode = new SetMonitoringModeRequest { RequestHeader = Header(), SubscriptionId = subscription,
-            MonitoredItemIds = [item.MonitoredItemId], MonitoringMode = MonitoringMode.Disabled };
+        var mode = new SetMonitoringModeRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            MonitoredItemIds = [item.MonitoredItemId],
+            MonitoringMode = MonitoringMode.Disabled
+        };
         Assert.That(_manager.SetMonitoring(mode).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Volatile.Write(ref _roles, []);
         _value.UpdateValue(new(UaVariant.FromInt32(87)));
@@ -166,8 +171,12 @@ public sealed class AuthorizationSubscriptionTests
         _manager.RemoveSession(Session, false);
         _value.UpdateValue(new UaDataValue(UaVariant.FromInt32(88)));
         Advance();
-        var moved = _manager.Transfer(new TransferSubscriptionsRequest { RequestHeader = Header(OtherSession),
-            SubscriptionIds = new[] { subscription }, SendInitialValues = false }, Owner(), Context(OtherSession));
+        var moved = _manager.Transfer(new TransferSubscriptionsRequest
+        {
+            RequestHeader = Header(OtherSession),
+            SubscriptionIds = new[] { subscription },
+            SendInitialValues = false
+        }, Owner(), Context(OtherSession));
         Assert.That(moved.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var pending = _manager.Publish(new PublishRequest { RequestHeader = Header(OtherSession) }, default);
         Advance();
@@ -188,8 +197,12 @@ public sealed class AuthorizationSubscriptionTests
         Assert.That(denied.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         Assert.That(Replay(subscription, sent.NotificationMessage.SequenceNumber).NotificationMessage.NotificationData![0].Body,
             Is.EqualTo(sent.NotificationMessage.NotificationData![0].Body));
-        RequireStatus(() => _manager.Republish(new RepublishRequest { RequestHeader = Header(OtherSession), SubscriptionId = subscription,
-            RetransmitSequenceNumber = sent.NotificationMessage.SequenceNumber }), UaStatusCodes.BadSubscriptionIdInvalid);
+        RequireStatus(() => _manager.Republish(new RepublishRequest
+        {
+            RequestHeader = Header(OtherSession),
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = sent.NotificationMessage.SequenceNumber
+        }), UaStatusCodes.BadSubscriptionIdInvalid);
         var accepted = _manager.Transfer(transfer, Owner(), Context(OtherSession));
         Assert.That(accepted.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(accepted.Results[0].AvailableSequenceNumbers, Does.Contain(sent.NotificationMessage.SequenceNumber));
@@ -226,8 +239,12 @@ public sealed class AuthorizationSubscriptionTests
         _space.AddNode(range);
         _space.AddReference(_value.NodeId, UaNodeIds.HasProperty, range.NodeId);
         var subscription = Subscribe();
-        Assert.That(Monitor(subscription, new DataChangeFilter { Trigger = DataChangeTrigger.StatusValue,
-            DeadbandType = (uint)DeadbandType.Percent, DeadbandValue = 10 }).StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(Monitor(subscription, new DataChangeFilter
+        {
+            Trigger = DataChangeTrigger.StatusValue,
+            DeadbandType = (uint)DeadbandType.Percent,
+            DeadbandValue = 10
+        }).StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var sent = await Publish();
         Assert.That(Changes(sent).Single().Value.Value!.Value.GetInt32(), Is.EqualTo(42));
         _value.UpdateValue(new UaDataValue(UaVariant.FromInt32(77)));
@@ -261,7 +278,9 @@ public sealed class AuthorizationSubscriptionTests
         var subscription = Subscribe();
         var monitored = _manager.CreateItems(new CreateMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Both,
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
@@ -293,8 +312,11 @@ public sealed class AuthorizationSubscriptionTests
     /// </summary>
     private uint Subscribe(UaAuthorizationContext? authorization = null) => _manager.Create(new CreateSubscriptionRequest
     {
-        RequestHeader = Header(), RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 10,
-        RequestedLifetimeCount = 300, PublishingEnabled = true
+        RequestHeader = Header(),
+        RequestedPublishingInterval = 20,
+        RequestedMaxKeepAliveCount = 10,
+        RequestedLifetimeCount = 300,
+        PublishingEnabled = true
     }, Owner(), authorization ?? Context(Session)).SubscriptionId;
 
     /// <summary>
@@ -302,7 +324,9 @@ public sealed class AuthorizationSubscriptionTests
     /// </summary>
     private MonitoredItemCreateResult Monitor(uint subscription, DataChangeFilter? filter = null) => _manager.CreateItems(new CreateMonitoredItemsRequest
     {
-        RequestHeader = Header(), SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Both,
+        RequestHeader = Header(),
+        SubscriptionId = subscription,
+        TimestampsToReturn = TimestampsToReturn.Both,
         ItemsToCreate = new[] { new MonitoredItemCreateRequest
         {
             ItemToMonitor = new ReadValueId { NodeId = _value.NodeId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
@@ -346,7 +370,7 @@ public sealed class AuthorizationSubscriptionTests
     /// 同一生产Republish路径检查授权失败以及缓存实际退休，不能直接读取内部字典。
     /// </summary>
     private RepublishResponse Replay(uint subscription, uint sequence) => _manager.Republish(new RepublishRequest
-        { RequestHeader = Header(), SubscriptionId = subscription, RetransmitSequenceNumber = sequence });
+    { RequestHeader = Header(), SubscriptionId = subscription, RetransmitSequenceNumber = sequence });
 
     /// <summary>
     /// 精确验证通知扩展类型和字段，保活不能冒充数据变化通知。

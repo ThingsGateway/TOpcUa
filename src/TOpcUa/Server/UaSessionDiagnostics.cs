@@ -118,14 +118,24 @@ internal sealed class UaSessionDiagnostics
         var resources = _server.CaptureSessionSubscriptionSummary(Token);
         lock (_gate)
         {
-            var value = new SessionDiagnosticsDataType {
-                SessionId = SessionId, SessionName = _name, ClientDescription = (ApplicationDescription)UaMessageEncoding.DecodeExtension(_clientDescription)!,
-                ServerUri = _serverUri, EndpointUrl = _endpoint, LocaleIds = _locales?.AsSpan().ToArray(),
-                ActualSessionTimeout = _timeout, MaxResponseMessageSize = _maximumResponse,
-                ClientConnectionTime = _created, ClientLastContactTime = _lastContact,
-                CurrentSubscriptionsCount = resources.Subscriptions, CurrentMonitoredItemsCount = resources.Items,
+            var value = new SessionDiagnosticsDataType
+            {
+                SessionId = SessionId,
+                SessionName = _name,
+                ClientDescription = (ApplicationDescription)UaMessageEncoding.DecodeExtension(_clientDescription)!,
+                ServerUri = _serverUri,
+                EndpointUrl = _endpoint,
+                LocaleIds = _locales?.AsSpan().ToArray(),
+                ActualSessionTimeout = _timeout,
+                MaxResponseMessageSize = _maximumResponse,
+                ClientConnectionTime = _created,
+                ClientLastContactTime = _lastContact,
+                CurrentSubscriptionsCount = resources.Subscriptions,
+                CurrentMonitoredItemsCount = resources.Items,
                 CurrentPublishRequestsInQueue = resources.Publishes,
-                TotalRequestCount = new ServiceCounterDataType { TotalCount = _total, ErrorCount = _totalErrors }, UnauthorizedRequestCount = _unauthorized };
+                TotalRequestCount = new ServiceCounterDataType { TotalCount = _total, ErrorCount = _totalErrors },
+                UnauthorizedRequestCount = _unauthorized
+            };
             UaDiagnosticServices.Fill(value, _counts, _errors);
             return value;
         }
@@ -138,14 +148,17 @@ internal sealed class UaSessionDiagnostics
             or nameof(SessionDiagnosticsDataType.CurrentMonitoredItemsCount) or nameof(SessionDiagnosticsDataType.CurrentPublishRequestsInQueue))
         {
             var resources = _server.CaptureSessionSubscriptionSummary(Token);
-            return UaVariant.FromUInt32(field switch {
+            return UaVariant.FromUInt32(field switch
+            {
                 nameof(SessionDiagnosticsDataType.CurrentSubscriptionsCount) => resources.Subscriptions,
                 nameof(SessionDiagnosticsDataType.CurrentMonitoredItemsCount) => resources.Items,
-                _ => resources.Publishes });
+                _ => resources.Publishes
+            });
         }
         lock (_gate)
         {
-            return field switch {
+            return field switch
+            {
                 nameof(SessionDiagnosticsDataType.SessionId) => new(UaBuiltInType.NodeId, SessionId),
                 nameof(SessionDiagnosticsDataType.SessionName) => new(UaBuiltInType.String, _name),
                 nameof(SessionDiagnosticsDataType.ClientDescription) => new(UaBuiltInType.ExtensionObject,
@@ -159,7 +172,8 @@ internal sealed class UaSessionDiagnostics
                 nameof(SessionDiagnosticsDataType.ClientLastContactTime) => UaVariant.FromDateTime(_lastContact),
                 nameof(SessionDiagnosticsDataType.TotalRequestCount) => ReadCounter(_total, _totalErrors),
                 nameof(SessionDiagnosticsDataType.UnauthorizedRequestCount) => UaVariant.FromUInt32(_unauthorized),
-                _ => ReadServiceCounter(field) };
+                _ => ReadServiceCounter(field)
+            };
         }
     }
 
@@ -179,16 +193,26 @@ internal sealed class UaSessionDiagnostics
     internal SessionSecurityDiagnosticsDataType CaptureSecurity()
     {
         lock (_gate)
-            return new SessionSecurityDiagnosticsDataType { SessionId = SessionId, ClientUserIdOfSession = _user,
-                ClientUserIdHistory = _users.ToArray(), AuthenticationMechanism = _mechanism, Encoding = "UA Binary", TransportProtocol = UaEndpointSelector.TcpBinaryTransportProfile,
-                SecurityMode = _mode, SecurityPolicyUri = _policy, ClientCertificate = _certificate?.AsSpan().ToArray() };
+            return new SessionSecurityDiagnosticsDataType
+            {
+                SessionId = SessionId,
+                ClientUserIdOfSession = _user,
+                ClientUserIdHistory = _users.ToArray(),
+                AuthenticationMechanism = _mechanism,
+                Encoding = "UA Binary",
+                TransportProtocol = UaEndpointSelector.TcpBinaryTransportProfile,
+                SecurityMode = _mode,
+                SecurityPolicyUri = _policy,
+                ClientCertificate = _certificate?.AsSpan().ToArray()
+            };
     }
 
     /// <summary>安全子字段只复制自己的可变存储，仍由节点统一检查加密、角色和会话所有权。</summary>
     internal UaVariant ReadSecurity(string field)
     {
         lock (_gate)
-            return field switch {
+            return field switch
+            {
                 nameof(SessionSecurityDiagnosticsDataType.SessionId) => new(UaBuiltInType.NodeId, SessionId),
                 nameof(SessionSecurityDiagnosticsDataType.ClientUserIdOfSession) => new(UaBuiltInType.String, _user),
                 nameof(SessionSecurityDiagnosticsDataType.ClientUserIdHistory) => new(UaBuiltInType.String, _users.ToArray(), true),
@@ -198,6 +222,7 @@ internal sealed class UaSessionDiagnostics
                 nameof(SessionSecurityDiagnosticsDataType.SecurityMode) => UaVariant.FromInt32((int)_mode),
                 nameof(SessionSecurityDiagnosticsDataType.SecurityPolicyUri) => new(UaBuiltInType.String, _policy),
                 nameof(SessionSecurityDiagnosticsDataType.ClientCertificate) => new(UaBuiltInType.ByteString, _certificate?.AsSpan().ToArray()),
-                _ => throw new UaException(UaStatusCodes.BadAttributeIdInvalid, "Unknown diagnostic field.") };
+                _ => throw new UaException(UaStatusCodes.BadAttributeIdInvalid, "Unknown diagnostic field.")
+            };
     }
 }

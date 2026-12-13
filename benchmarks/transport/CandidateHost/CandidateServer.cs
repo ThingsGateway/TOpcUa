@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using TOpcUa.Https;
+
 using TouchSocket.Core;
 using TouchSocket.Sockets;
 
@@ -60,7 +61,9 @@ internal sealed class CandidateServer : IAsyncDisposable
                 HistoryStore = _history,
                 DurableSubscriptions = _durable == null ? null : new UaDurableSubscriptionOptions
                 {
-                    Store = _durable, MaximumLifetimeInHours = 24, CheckpointInterval = 1000,
+                    Store = _durable,
+                    MaximumLifetimeInHours = 24,
+                    CheckpointInterval = 1000,
                     MaximumSnapshotBytes = 64 * 1024 * 1024
                 },
                 SubscriptionOptions = new UaSubscriptionOptions
@@ -95,7 +98,13 @@ internal sealed class CandidateServer : IAsyncDisposable
             CandidateModel.Install(instance._server, workload);
             if (FileSystemContract.RequiresMount(workload))
                 await instance._server.MountFileSystemAsync(new UaPhysicalFileSystemProvider(FileSystemContract.PrepareDirectory(), writable: true),
-                    new UaFileSystemOptions { Name = FileSystemContract.MountName, NamespaceUri = FileSystemContract.NamespaceUri }, cancellationToken);
+                    // 每个并发会话分支都持有真实文件句柄，挂载容量必须覆盖整组业务峰值。
+                    new UaFileSystemOptions
+                    {
+                        Name = FileSystemContract.MountName,
+                        NamespaceUri = FileSystemContract.NamespaceUri,
+                        MaximumOpenFiles = FileSystemContract.OpenHandleCapacity
+                    }, cancellationToken);
             if (instance._history != null) CandidateHistoryModel.Install(instance._server, workload);
             if (HostingContract.UsesTls)
             {
@@ -122,11 +131,13 @@ internal sealed class CandidateServer : IAsyncDisposable
             else await instance._server.StartAsync(endpoint, cancellationToken).ConfigureAwait(false);
             if (workload is "ReverseConnect" or "ReverseConnectRecovery")
                 for (var clientIndex = 0; clientIndex < FanoutContract.ClientCount; clientIndex++)
-                instance._server.AddReverseConnection(new UaReverseConnectOptions
-                {
-                    ListenerUrl = ChannelContract.ReverseEndpoint(clientIndex), ReconnectInterval = 100,
-                    InitialRetryDelay = 100, MaximumRetryDelay = 1000
-                });
+                    instance._server.AddReverseConnection(new UaReverseConnectOptions
+                    {
+                        ListenerUrl = ChannelContract.ReverseEndpoint(clientIndex),
+                        ReconnectInterval = 100,
+                        InitialRetryDelay = 100,
+                        MaximumRetryDelay = 1000
+                    });
             return instance;
         }
         catch
@@ -134,6 +145,15 @@ internal sealed class CandidateServer : IAsyncDisposable
             await instance.DisposeAsync().ConfigureAwait(false);
             throw;
         }
+    }
+
+    /// <summary>准备阶段按控制器请求记录实际监听容量和登记连接数，供连接拒绝定位。</summary>
+    internal void WriteTransportState()
+    {
+        if (_server.Channel is not ITcpServiceBase listener) return;
+        Console.Error.WriteLine($"TransportState {DateTime.UtcNow:O} count={listener.Count} maximum={listener.MaxCount}");
+        foreach (var monitor in listener.Monitors)
+            Console.Error.WriteLine($"TransportListener endpoint={monitor.Socket.LocalEndPoint} backlog={monitor.Option.Backlog}");
     }
 
     /// <summary>先关闭协议连接，再释放地址空间借用的历史和证书。</summary>

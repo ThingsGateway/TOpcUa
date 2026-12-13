@@ -42,8 +42,11 @@ public sealed class WebSocketJsonTests
         var token = client.AuthenticationToken; var captured = client.CaptureSession();
         var reads = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ => await captured.ReadAsync(WebSocketFixture.Read(), fixture.Token)));
         Assert.That(reads.Select(WebSocketFixture.Value), Is.All.EqualTo(WebSocketFixture.InitialValue));
-        Assert.That((await client.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = WebSocketFixture.ValueId,
-            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(43)) } } }, fixture.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Assert.That((await client.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = WebSocketFixture.ValueId,
+            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(43)) } }
+        }, fixture.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         await client.ReactivateSessionAsync(fixture.Token);
         Assert.That(client.AuthenticationToken, Is.EqualTo(token));
         Assert.That(WebSocketFixture.Value(await client.ReadAsync(WebSocketFixture.Read(), fixture.Token)), Is.EqualTo(43));
@@ -87,12 +90,20 @@ public sealed class WebSocketJsonTests
             Interlocked.Increment(ref upgrades); await fixture.JsonEntry!.OnHttpRequest(session, new(context));
         });
         var client = fixture.CreateJsonClient(); await client.OpenSessionAsync(fixture.Token);
-        var subscription = await client.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 100, RequestedLifetimeCount = 300, PublishingEnabled = true }, fixture.Token);
-        var monitored = await client.CreateMonitoredItemsAsync(new() { SubscriptionId = subscription.SubscriptionId,
+        var subscription = await client.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 100,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
+        }, fixture.Token);
+        var monitored = await client.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = subscription.SubscriptionId,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = WebSocketFixture.ValueId,
                 AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
-                RequestedParameters = new() { ClientHandle = IndependentHandle, SamplingInterval = 10, QueueSize = 2, DiscardOldest = true } } } }, fixture.Token);
+                RequestedParameters = new() { ClientHandle = IndependentHandle, SamplingInterval = 10, QueueSize = 2, DiscardOldest = true } } }
+        }, fixture.Token);
         Assert.That(monitored.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var publish = client.PublishAsync(new(), fixture.Token).AsTask();
         Assert.That(publish.IsCompleted, Is.False);
@@ -105,8 +116,11 @@ public sealed class WebSocketJsonTests
         var change = (DataChangeNotification)UaMessageEncoding.DecodeExtension(extension)!;
         Assert.That(change.MonitoredItems!.Single().ClientHandle, Is.EqualTo(IndependentHandle));
         Assert.That(change.MonitoredItems!.Single().Value.Value!.Value.GetInt32(), Is.EqualTo(WebSocketFixture.InitialValue));
-        var replay = await client.RepublishAsync(new() { SubscriptionId = subscription.SubscriptionId,
-            RetransmitSequenceNumber = delivered.NotificationMessage.SequenceNumber }, fixture.Token);
+        var replay = await client.RepublishAsync(new()
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            RetransmitSequenceNumber = delivered.NotificationMessage.SequenceNumber
+        }, fixture.Token);
         Assert.That(replay.NotificationMessage.NotificationData!.Single().Body, Is.EqualTo(extension.Body).And.Not.SameAs(extension.Body));
         if (protocol == UaWebSocketProfiles.OpenApiSubProtocol) Assert.That(upgrades, Is.EqualTo(1));
         else Assert.That(upgrades, Is.GreaterThan(1));
@@ -129,8 +143,11 @@ public sealed class WebSocketJsonTests
         await fixture.StartJsonAsync(options: new() { SubProtocol = UaWebSocketProfiles.OpenApiSubProtocol });
         var client = fixture.CreateJsonClient(); await client.OpenSessionAsync(fixture.Token);
         using var socket = await fixture.ConnectIndependentAsync(UaWebSocketProfiles.OpenApiSubProtocol);
-        await SendAsync(socket, new CallRequest { RequestHeader = Header(client, HeldHandle),
-            MethodsToCall = new[] { new CallMethodRequest { ObjectId = UaNodeIds.Server, MethodId = HoldId } } }, fixture);
+        await SendAsync(socket, new CallRequest
+        {
+            RequestHeader = Header(client, HeldHandle),
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = UaNodeIds.Server, MethodId = HoldId } }
+        }, fixture);
         await entered.Task.WaitAsync(fixture.Token);
         var read = WebSocketFixture.Read(); read.RequestHeader = Header(client, ReadHandle);
         await SendAsync(socket, read, fixture);

@@ -34,8 +34,10 @@ public sealed class ClientRequestAdmissionTests
     /// <summary>常规测试给予控制请求独立小额空间，业务预算按各测试边界显式指定。</summary>
     private static UaClientRequestLimits Limits(int requests = 4, long bytes = 64 * 1024) => new()
     {
-        MaximumPendingRequests = requests, MaximumPendingBodyBytes = bytes,
-        MaximumControlRequestsPerKind = 1, MaximumControlBodyBytesPerKind = 4096
+        MaximumPendingRequests = requests,
+        MaximumPendingBodyBytes = bytes,
+        MaximumControlRequestsPerKind = 1,
+        MaximumControlBodyBytesPerKind = 4096
     };
 
     /// <summary>第一请求已发出但尚无响应时仍占数量资格，第二请求在公开编码器之前被拒绝。</summary>
@@ -199,8 +201,11 @@ public sealed class ClientRequestAdmissionTests
         var text = new string('x', 4 * 1024);
         var model = new Argument
         {
-            Name = text, DataType = UaNodeIds.String, ValueRank = UaValueRanks.OneDimension,
-            ArrayDimensions = new uint[] { 3 }, Description = new UaLocalizedText("参数", "zh-CN")
+            Name = text,
+            DataType = UaNodeIds.String,
+            ValueRank = UaValueRanks.OneDimension,
+            ArrayDimensions = new uint[] { 3 },
+            Description = new UaLocalizedText("参数", "zh-CN")
         };
         var request = new UaObservedEncodingRequest
         {
@@ -267,8 +272,10 @@ public sealed class ClientRequestAdmissionTests
         using var peer = new UaTcpTestServer();
         var model = new Argument
         {
-            Name = new string('x', 4096), DataType = UaNodeIds.UInt32,
-            ValueRank = UaValueRanks.OneDimension, ArrayDimensions = new uint[] { 3 }
+            Name = new string('x', 4096),
+            DataType = UaNodeIds.UInt32,
+            ValueRank = UaValueRanks.OneDimension,
+            ArrayDimensions = new uint[] { 3 }
         };
         var expectedName = model.Name;
         var inner = new UaObservedEncodingModel(model);
@@ -372,7 +379,8 @@ public sealed class ClientRequestAdmissionTests
         using var peer = new UaTcpTestServer();
         await using var client = new UaClient
         {
-            OperationTimeout = 1000, RequestLimits = Limits(requests: 1, bytes: 4096)
+            OperationTimeout = 1000,
+            RequestLimits = Limits(requests: 1, bytes: 4096)
         };
         await peer.ConnectAsync(client, timeout.Token);
         var request = new UaDeadlineEncodingRequest(timeout.Token);
@@ -648,8 +656,10 @@ public sealed class ClientRequestAdmissionTests
         await client.OpenSessionAsync(timeout.Token);
         var created = await client.CreateSubscriptionAsync(new()
         {
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 3,
-            RequestedLifetimeCount = 30, PublishingEnabled = true
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 3,
+            RequestedLifetimeCount = 30,
+            PublishingEnabled = true
         }, timeout.Token);
         var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, timeout.Token);
         ((TcpClientChannel)client.Channel!).SetDataHandlingAdapter(adapter);
@@ -863,8 +873,10 @@ public sealed class ClientRequestAdmissionTests
         var header = new RequestHeader { AuthenticationToken = authenticationToken, AuditEntryId = string.Empty };
         IUaServiceRequest request = opening ? new OpenSecureChannelRequest
         {
-            RequestHeader = header, RequestType = SecurityTokenRequestType.Renew,
-            SecurityMode = MessageSecurityMode.None, RequestedLifetime = 60000
+            RequestHeader = header,
+            RequestType = SecurityTokenRequestType.Renew,
+            SecurityMode = MessageSecurityMode.None,
+            RequestedLifetime = 60000
         } : new CancelRequest { RequestHeader = header, RequestHandle = uint.MaxValue };
         var overhead = UaMessageEncoding.EncodeMessage(request).Length;
         header.AuditEntryId = new string('x', length - overhead);
@@ -897,7 +909,8 @@ public sealed class ClientRequestAdmissionTests
         var model = new UaObservedEncodingModel(new Argument { Name = new string('r', 4096) });
         var request = new UaObservedEncodingRequest
         {
-            Body = input, RequestHeader = new RequestHeader { AdditionalHeader = UaExtensionObject.FromModel(model) }
+            Body = input,
+            RequestHeader = new RequestHeader { AdditionalHeader = UaExtensionObject.FromModel(model) }
         };
         var pending = client.InvokeAsync(request, UaProtocolCodec.ReadGetEndpointsResponse, token).AsTask();
         return (pending, new WeakReference[] { new(request), new(input), new(model) });
@@ -908,7 +921,8 @@ public sealed class ClientRequestAdmissionTests
     {
         var request = new GetEndpointsRequest
         {
-            EndpointUrl = string.Empty, LocaleIds = locale == null ? null : new[] { locale },
+            EndpointUrl = string.Empty,
+            LocaleIds = locale == null ? null : new[] { locale },
             RequestHeader = new RequestHeader { AuditEntryId = audit }
         };
         var overhead = UaMessageEncoding.EncodeMessage(request).Length;

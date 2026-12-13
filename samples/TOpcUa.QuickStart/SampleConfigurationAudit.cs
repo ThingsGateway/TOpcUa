@@ -58,11 +58,21 @@ internal static class SampleConfigurationAudit
             || !configuration.GetCertificates().Certificates.Single().AsSpan().SequenceEqual(encoded))
             throw new InvalidOperationException("An applied configuration event identified the wrong certificate group or trust list.");
         var security = client.Security!;
-        await using var successor = new UaClient { ApplicationUri = SampleSecurity.ClientApplicationUri, UserIdentity = administrator.ClientIdentity,
-            Security = new() { SecurityMode = security.SecurityMode, SecurityPolicyUri = security.SecurityPolicyUri,
-                ApplicationCertificate = security.ApplicationCertificate, ApplicationCertificateChain = security.ApplicationCertificateChain,
-                ServerCertificate = encoded, ServerApplicationUri = SampleSecurity.ServerApplicationUri,
-                CertificateValidator = new(new() { TrustedCertificates = new[] { certificate } }) } };
+        await using var successor = new UaClient
+        {
+            ApplicationUri = SampleSecurity.ClientApplicationUri,
+            UserIdentity = administrator.ClientIdentity,
+            Security = new()
+            {
+                SecurityMode = security.SecurityMode,
+                SecurityPolicyUri = security.SecurityPolicyUri,
+                ApplicationCertificate = security.ApplicationCertificate,
+                ApplicationCertificateChain = security.ApplicationCertificateChain,
+                ServerCertificate = encoded,
+                ServerApplicationUri = SampleSecurity.ServerApplicationUri,
+                CertificateValidator = new(new() { TrustedCertificates = new[] { certificate } })
+            }
+        };
         await successor.ConnectAsync(endpoint, token); await successor.OpenSessionAsync(token);
         if (!(await new UaServerConfigurationClient(successor).GetCertificatesAsync(default, token)).Certificates.Single().AsSpan().SequenceEqual(encoded))
             throw new InvalidOperationException("The applied certificate did not establish a usable successor session.");
@@ -72,27 +82,40 @@ internal static class SampleConfigurationAudit
     /// <summary>专用字段必须以各自声明类型选择，Server事件路由同时包含配置根及真实TrustList来源。</summary>
     private static async Task Subscribe(UaClient client, CancellationToken token)
     {
-        var subscription = (await client.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20, RequestedLifetimeCount = 300,
-            RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, token)).SubscriptionId;
+        var subscription = (await client.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, token)).SubscriptionId;
         var selected = new[] { Field(UaNodeIds.BaseEventType, "EventType"), Field(UaNodeIds.AuditUpdateMethodEventType, "MethodId"),
             Field(UaNodeIds.AuditEventType, "ClientAuditEntryId"), Field(UaNodeIds.AuditUpdateMethodEventType, "InputArguments"),
             Field(UaNodeIds.CertificateUpdatedAuditEventType, "CertificateGroup"), Field(UaNodeIds.CertificateUpdatedAuditEventType, "CertificateType"),
             Field(UaNodeIds.TrustListUpdatedAuditEventType, "TrustListId"), Field(UaNodeIds.BaseEventType, "SourceNode"),
             Field(UaNodeIds.AuditUpdateMethodEventType, "StatusCodeId"), Field(UaNodeIds.AuditEventType, "ClientUserId") };
-        var created = await client.CreateMonitoredItemsAsync(new() { SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+        var created = await client.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { QueueSize = 32, ClientHandle = 1, DiscardOldest = true,
                     Filter = UaMessageEncoding.EncodeExtension(new EventFilter { SelectClauses = selected, WhereClause = new() { Elements = new[] {
                         new ContentFilterElement { FilterOperator = FilterOperator.OfType, FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand {
-                            Value = new(UaBuiltInType.NodeId, UaNodeIds.AuditUpdateMethodEventType) }) } } } } }) } } } }, token);
+                            Value = new(UaBuiltInType.NodeId, UaNodeIds.AuditUpdateMethodEventType) }) } } } } }) } } }
+        }, token);
         if (created.Results?.Single().StatusCode != UaStatusCodes.Good) throw new InvalidOperationException("The configuration audit subscription was rejected.");
     }
 
     /// <summary>标准Call头的AuditEntryId只关联这次真实调用，不把暂存方法的关联冒充生效关联。</summary>
     private static async Task Call(UaClient client, UaNodeId method, UaVariant[] inputs, string entry, CancellationToken token)
     {
-        var response = await client.CallAsync(new() { RequestHeader = new() { AuditEntryId = entry }, MethodsToCall = new[] {
-            new CallMethodRequest { ObjectId = UaServerConfigurationIds.InstanceId, MethodId = method, InputArguments = inputs } } }, token);
+        var response = await client.CallAsync(new()
+        {
+            RequestHeader = new() { AuditEntryId = entry },
+            MethodsToCall = new[] {
+            new CallMethodRequest { ObjectId = UaServerConfigurationIds.InstanceId, MethodId = method, InputArguments = inputs } }
+        }, token);
         if (response.Results?.Single().StatusCode != UaStatusCodes.Good) throw new InvalidOperationException("The correlated configuration method failed.");
     }
 
@@ -113,6 +136,10 @@ internal static class SampleConfigurationAudit
     /// <summary>只有明确事件身份才参与分类，普通方法成功不能替代专用生效事件。</summary>
     private static bool Is(UaEventFields row, UaNodeId type) => row[0].Value is UaNodeId actual && actual == type;
     /// <summary>字段路径由标准限定名构建，不依赖专用事件字段的数字NodeId。</summary>
-    private static SimpleAttributeOperand Field(UaNodeId owner, string name) => new() { TypeDefinitionId = owner,
-        AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, name) } };
+    private static SimpleAttributeOperand Field(UaNodeId owner, string name) => new()
+    {
+        TypeDefinitionId = owner,
+        AttributeId = UaAttributeIds.Value,
+        BrowsePath = new[] { new UaQualifiedName(0, name) }
+    };
 }

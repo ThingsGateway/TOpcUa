@@ -30,7 +30,8 @@ public sealed class CSharpModelTransportTests
         var serverModel = new CSharpModel((string[])(serverTable!.Read(UaAttributeIds.Value).Value?.Value)!);
         var definition = new StructureDefinition
         {
-            DefaultEncodingId = serverModel.ChoiceBinaryEncodingId, BaseDataType = UaNodeIds.Union,
+            DefaultEncodingId = serverModel.ChoiceBinaryEncodingId,
+            BaseDataType = UaNodeIds.Union,
             StructureType = StructureType.Union,
             Fields = new[]
             {

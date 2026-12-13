@@ -145,8 +145,12 @@ public sealed class UaConditionMethodGenerator : IIncrementalGenerator
     /// <summary>受限输入集合均具有静态CLR类型，ByteString在调用前转为独占正文。</summary>
     private static string ClrType(string type) => type switch
     {
-        "ByteString" => "ReadOnlyMemory<byte>", "LocalizedText" => "UaLocalizedText", "UInt32" => "uint",
-        "Double" => "double", "Int32" => "int", _ => throw new InvalidOperationException("Unsupported condition parameter type.")
+        "ByteString" => "ReadOnlyMemory<byte>",
+        "LocalizedText" => "UaLocalizedText",
+        "UInt32" => "uint",
+        "Double" => "double",
+        "Int32" => "int",
+        _ => throw new InvalidOperationException("Unsupported condition parameter type.")
     };
 
     /// <summary>内联数值使用生成的无装箱工厂，只有引用值使用普通Variant构造。</summary>

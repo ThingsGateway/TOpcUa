@@ -32,8 +32,11 @@ public sealed partial class UaAliasNamesClient
     {
         if (categoryId.IsNull) throw new ArgumentException("An alias category identifier is required.", nameof(categoryId));
         cancellationToken.ThrowIfCancellationRequested();
-        var response = await _transport.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest {
-            ObjectId = categoryId, MethodId = methodId, InputArguments = inputs } } }, cancellationToken).ConfigureAwait(false);
+        var response = await _transport.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest {
+            ObjectId = categoryId, MethodId = methodId, InputArguments = inputs } }
+        }, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (response.ResponseHeader == null) throw InvalidResponse();
         RequireGood(response.ResponseHeader.ServiceResult);

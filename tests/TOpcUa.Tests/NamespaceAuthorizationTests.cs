@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -33,8 +32,12 @@ public sealed class NamespaceAuthorizationTests
         Assert.That(context.Check(ordinary, PermissionType.Read), Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         Assert.That(context.Check(explicitNode, PermissionType.Read), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(context.Check(other, PermissionType.Read), Is.EqualTo(UaStatusCodes.Good));
-        server.NamespaceMetadata.Set(new() { NamespaceUri = ModelUri, DefaultRolePermissions = new[] { Grant(Reader, PermissionType.Read) },
-            DefaultUserRolePermissions = new[] { Grant(Reader, PermissionType.Browse), Grant(OtherRole, PermissionType.Read) } });
+        server.NamespaceMetadata.Set(new()
+        {
+            NamespaceUri = ModelUri,
+            DefaultRolePermissions = new[] { Grant(Reader, PermissionType.Read) },
+            DefaultUserRolePermissions = new[] { Grant(Reader, PermissionType.Browse), Grant(OtherRole, PermissionType.Read) }
+        });
         Assert.That(context.Check(ordinary, PermissionType.Read), Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         Assert.That(context.UserPermissions(ordinary).Select(static item => UaMessageEncoding.DecodeExtension(item)).OfType<RolePermissionType>()
             .Single(role => role.RoleId == Reader).Permissions, Is.EqualTo(default(PermissionType)));
@@ -58,8 +61,11 @@ public sealed class NamespaceAuthorizationTests
         server.NamespaceMetadata.Set(new() { NamespaceUri = ModelUri, DefaultAccessRestrictions = AccessRestrictionType.EncryptionRequired });
         Assert.That(context.Check(explicitZero, PermissionType.Read), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(context.Check(inherited, PermissionType.Browse), Is.EqualTo(UaStatusCodes.Good));
-        server.NamespaceMetadata.Set(new() { NamespaceUri = ModelUri,
-            DefaultAccessRestrictions = AccessRestrictionType.EncryptionRequired | AccessRestrictionType.ApplyRestrictionsToBrowse });
+        server.NamespaceMetadata.Set(new()
+        {
+            NamespaceUri = ModelUri,
+            DefaultAccessRestrictions = AccessRestrictionType.EncryptionRequired | AccessRestrictionType.ApplyRestrictionsToBrowse
+        });
         Assert.That(context.Check(inherited, PermissionType.Browse), Is.EqualTo(mode == MessageSecurityMode.SignAndEncrypt ? UaStatusCodes.Good : UaStatusCodes.BadSecurityModeInsufficient));
     }
 
@@ -88,8 +94,12 @@ public sealed class NamespaceAuthorizationTests
         var context = new UaAuthorizationContext(space, null, new(UserTokenType.Anonymous, "anonymous", "urn:client", Session), MessageSecurityMode.None, TimeProvider.System);
         Assert.That(context.Check(inherited!, PermissionType.Read), Is.EqualTo(UaStatusCodes.BadSecurityModeInsufficient));
         Assert.That(context.Check(explicitNode!, PermissionType.Read), Is.EqualTo(UaStatusCodes.Good));
-        server.NamespaceMetadata.Set(new() { NamespaceUri = ModelUri, DefaultAccessRestrictions = 0,
-            DefaultRolePermissions = new[] { Grant(UaNodeIds.WellKnownRoleAnonymous, PermissionType.Browse) } });
+        server.NamespaceMetadata.Set(new()
+        {
+            NamespaceUri = ModelUri,
+            DefaultAccessRestrictions = 0,
+            DefaultRolePermissions = new[] { Grant(UaNodeIds.WellKnownRoleAnonymous, PermissionType.Browse) }
+        });
         Assert.That(context.Check(inherited!, PermissionType.Read), Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         Assert.That(context.Check(explicitNode!, PermissionType.Read), Is.EqualTo(UaStatusCodes.Good));
         server.NamespaceMetadata.Remove(ModelUri);
@@ -122,9 +132,13 @@ public sealed class NamespaceAuthorizationTests
     {
         await using var server = new UaServer(); var space = server.AddressSpace; var index = space.RegisterNamespace(ModelUri);
         var node = Variable(index, "secret-field"); space.AddNode(node);
-        var metadata = server.NamespaceMetadata.Set(new() { NamespaceUri = ModelUri,
-            DefaultRolePermissions = new[] { Grant(Reader, PermissionType.Read) }, DefaultUserRolePermissions = new[] { Grant(Reader, PermissionType.Read) },
-            DefaultAccessRestrictions = 0 });
+        var metadata = server.NamespaceMetadata.Set(new()
+        {
+            NamespaceUri = ModelUri,
+            DefaultRolePermissions = new[] { Grant(Reader, PermissionType.Read) },
+            DefaultUserRolePermissions = new[] { Grant(Reader, PermissionType.Read) },
+            DefaultAccessRestrictions = 0
+        });
         var context = Context(space, MessageSecurityMode.None, new() { DefaultRolePermissions = new[] { Grant(Reader, PermissionType.Browse) } });
         Assert.That(context.Check(node, PermissionType.Read), Is.EqualTo(UaStatusCodes.Good));
         var field = NamespaceMetadataTests.Field(space, metadata.NodeId, name);
@@ -149,12 +163,22 @@ public sealed class NamespaceAuthorizationTests
         using var manager = new UaSubscriptionManager(space, clock, new UaSubscriptionOptions());
         var owner = new UaSubscriptionOwner(UserTokenType.UserName, "reader", true);
         var authorization = Context(space, MessageSecurityMode.None, new(), clock);
-        var subscription = manager.Create(new CreateSubscriptionRequest { RequestHeader = new() { AuthenticationToken = Session },
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 300, PublishingEnabled = true }, owner, authorization).SubscriptionId;
-        var item = manager.CreateItems(new CreateMonitoredItemsRequest { RequestHeader = new() { AuthenticationToken = Session },
-            SubscriptionId = subscription, ItemsToCreate = new[] { new MonitoredItemCreateRequest {
+        var subscription = manager.Create(new CreateSubscriptionRequest
+        {
+            RequestHeader = new() { AuthenticationToken = Session },
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
+        }, owner, authorization).SubscriptionId;
+        var item = manager.CreateItems(new CreateMonitoredItemsRequest
+        {
+            RequestHeader = new() { AuthenticationToken = Session },
+            SubscriptionId = subscription,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest {
                 ItemToMonitor = new() { NodeId = value.NodeId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
-                RequestedParameters = new() { ClientHandle = 37, SamplingInterval = 0, QueueSize = 8, DiscardOldest = true } } } });
+                RequestedParameters = new() { ClientHandle = 37, SamplingInterval = 0, QueueSize = 8, DiscardOldest = true } } }
+        });
         Assert.That(item.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         clock.Advance(TimeSpan.FromMilliseconds(20)); manager.ProcessDueWork();
         var first = await manager.Publish(new PublishRequest { RequestHeader = new() { AuthenticationToken = Session } }, default).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
@@ -164,8 +188,12 @@ public sealed class NamespaceAuthorizationTests
         server.NamespaceMetadata.Set(configuration with { DefaultRolePermissions = new[] { Grant(Reader, PermissionType.Browse) } });
         var denied = await manager.Publish(new PublishRequest { RequestHeader = new() { AuthenticationToken = Session } }, default).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
         Assert.That(Change(denied).StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied)); Assert.That(Change(denied).Value, Is.Null);
-        var replay = new RepublishRequest { RequestHeader = new() { AuthenticationToken = Session }, SubscriptionId = subscription,
-            RetransmitSequenceNumber = first.NotificationMessage.SequenceNumber };
+        var replay = new RepublishRequest
+        {
+            RequestHeader = new() { AuthenticationToken = Session },
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = first.NotificationMessage.SequenceNumber
+        };
         Assert.That(Assert.Throws<UaException>(() => manager.Republish(replay))!.StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         server.NamespaceMetadata.Set(configuration); value.UpdateValue(new(UaVariant.FromInt32(41)));
         clock.Advance(TimeSpan.FromMilliseconds(20)); manager.ProcessDueWork();
@@ -179,9 +207,13 @@ public sealed class NamespaceAuthorizationTests
         => new(new(name, index), NodeClass.Variable, new(index, name), default, UaNodeIds.Int32, new(UaVariant.FromInt32(17)), writable: true, options: options);
     /// <summary>既有内部授权语义用于直接观察默认值换代，主体在上下文创建前已由宿主确认。</summary>
     private static UaAuthorizationContext Context(UaAddressSpace space, MessageSecurityMode mode, UaAuthorizationOptions options, TimeProvider? clock = null)
-        => new(space, new UaAuthorizationPolicy(new UaAuthorizationOptions { ResolveRoles = _ => new[] { Reader, OtherRole },
-            DefaultRolePermissions = options.DefaultRolePermissions, DefaultUserRolePermissions = options.DefaultUserRolePermissions,
-            DefaultAccessRestrictions = options.DefaultAccessRestrictions }),
+        => new(space, new UaAuthorizationPolicy(new UaAuthorizationOptions
+        {
+            ResolveRoles = _ => new[] { Reader, OtherRole },
+            DefaultRolePermissions = options.DefaultRolePermissions,
+            DefaultUserRolePermissions = options.DefaultUserRolePermissions,
+            DefaultAccessRestrictions = options.DefaultAccessRestrictions
+        }),
             new(UserTokenType.UserName, "reader", "urn:client", Session), mode, clock ?? TimeProvider.System);
     /// <summary>角色声明使用协议源生成DTO，所有权由生产编译边界复制。</summary>
     private static RolePermissionType Grant(UaNodeId role, PermissionType permissions) => new() { RoleId = role, Permissions = permissions };

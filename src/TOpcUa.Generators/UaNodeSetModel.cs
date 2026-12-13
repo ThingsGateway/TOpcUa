@@ -114,16 +114,39 @@ internal sealed class UaNodeSetModel
     /// </summary>
     private static readonly Dictionary<string, uint> StandardIdentifiers = new(StringComparer.Ordinal)
     {
-        ["Boolean"] = 1, ["SByte"] = 2, ["Byte"] = 3, ["Int16"] = 4, ["UInt16"] = 5,
-        ["Int32"] = 6, ["UInt32"] = 7, ["Int64"] = 8, ["UInt64"] = 9, ["Float"] = 10,
-        ["Double"] = 11, ["String"] = 12, ["DateTime"] = 13, ["Guid"] = 14, ["ByteString"] = 15,
-        ["XmlElement"] = 16, ["NodeId"] = 17, ["ExpandedNodeId"] = 18, ["StatusCode"] = 19,
-        ["QualifiedName"] = 20, ["LocalizedText"] = 21, ["Structure"] = StructureIdentifier,
-        ["DataValue"] = 23, ["BaseDataType"] = 24, ["DiagnosticInfo"] = LastBuiltInIdentifier,
-        ["Enumeration"] = EnumerationIdentifier, ["Union"] = UnionIdentifier,
-        ["OptionSet"] = OptionSetIdentifier, ["Decimal"] = DecimalIdentifier,
-        ["HasSubtype"] = HasSubtypeIdentifier, ["HasEncoding"] = HasEncodingIdentifier,
-        ["HasProperty"] = HasPropertyIdentifier, ["EnumValueType"] = EnumValueTypeIdentifier
+        ["Boolean"] = 1,
+        ["SByte"] = 2,
+        ["Byte"] = 3,
+        ["Int16"] = 4,
+        ["UInt16"] = 5,
+        ["Int32"] = 6,
+        ["UInt32"] = 7,
+        ["Int64"] = 8,
+        ["UInt64"] = 9,
+        ["Float"] = 10,
+        ["Double"] = 11,
+        ["String"] = 12,
+        ["DateTime"] = 13,
+        ["Guid"] = 14,
+        ["ByteString"] = 15,
+        ["XmlElement"] = 16,
+        ["NodeId"] = 17,
+        ["ExpandedNodeId"] = 18,
+        ["StatusCode"] = 19,
+        ["QualifiedName"] = 20,
+        ["LocalizedText"] = 21,
+        ["Structure"] = StructureIdentifier,
+        ["DataValue"] = 23,
+        ["BaseDataType"] = 24,
+        ["DiagnosticInfo"] = LastBuiltInIdentifier,
+        ["Enumeration"] = EnumerationIdentifier,
+        ["Union"] = UnionIdentifier,
+        ["OptionSet"] = OptionSetIdentifier,
+        ["Decimal"] = DecimalIdentifier,
+        ["HasSubtype"] = HasSubtypeIdentifier,
+        ["HasEncoding"] = HasEncodingIdentifier,
+        ["HasProperty"] = HasPropertyIdentifier,
+        ["EnumValueType"] = EnumValueTypeIdentifier
     };
 
     /// <summary>
@@ -297,8 +320,12 @@ internal sealed class UaNodeSetModel
     /// <summary>在建立 XML 树前验证全文深度及节点数量，只保留参与后续链接的变量值。</summary>
     private static XElement ReadDocument(string text, CancellationToken cancellationToken)
     {
-        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
-            MaxCharactersInDocument = MaximumXmlCharacters };
+        var settings = new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+            MaxCharactersInDocument = MaximumXmlCharacters
+        };
         using (var input = new StringReader(text))
         using (var preflight = XmlReader.Create(input, settings))
         {

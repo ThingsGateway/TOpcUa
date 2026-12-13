@@ -3,8 +3,8 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
-using TOpcUa.Protocol;
 using TOpcUa.Https;
+using TOpcUa.Protocol;
 
 namespace TOpcUa.QuickStart;
 
@@ -51,10 +51,14 @@ internal static class SampleHttpsBinary
         var session = await transport.CreateSessionAsync(new CreateSessionRequest
         {
             ClientDescription = new() { ApplicationUri = "urn:TOpcUa:HttpsSampleClient", ApplicationType = ApplicationType.Client },
-            EndpointUrl = endpoint, RequestedSessionTimeout = 60000
+            EndpointUrl = endpoint,
+            RequestedSessionTimeout = 60000
         }, token);
-        var read = new ReadRequest { RequestHeader = new() { AuthenticationToken = session.AuthenticationToken },
-            NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } } };
+        var read = new ReadRequest
+        {
+            RequestHeader = new() { AuthenticationToken = session.AuthenticationToken },
+            NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } }
+        };
         try
         {
             await transport.ActivateSessionAsync(new ActivateSessionRequest
@@ -77,8 +81,11 @@ internal static class SampleHttpsBinary
         }
         finally
         {
-            await transport.CloseSessionAsync(new CloseSessionRequest { RequestHeader = new() { AuthenticationToken = session.AuthenticationToken },
-                DeleteSubscriptions = true }, token);
+            await transport.CloseSessionAsync(new CloseSessionRequest
+            {
+                RequestHeader = new() { AuthenticationToken = session.AuthenticationToken },
+                DeleteSubscriptions = true
+            }, token);
         }
         try { await transport.ReadAsync(read, token); }
         catch (UaException error) when (error.StatusCode == UaStatusCodes.BadSessionIdInvalid)
@@ -121,8 +128,11 @@ internal static class SampleHttpsBinary
                 throw new InvalidOperationException("The original HTTPS session handle changed after reactivation.");
             Console.WriteLine($"HTTPS {format} managed reactivation retained the original session and authentication token.");
             var next = checked(before + 1);
-            var write = await captured.WriteAsync(new() { NodesToWrite = new[] {
-                new WriteValue { NodeId = ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(next)) } } }, token);
+            var write = await captured.WriteAsync(new()
+            {
+                NodesToWrite = new[] {
+                new WriteValue { NodeId = ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(next)) } }
+            }, token);
             if (write.Results is not { Length: 1 } || write.Results[0] != UaStatusCodes.Good)
                 throw new InvalidOperationException("The managed HTTPS write did not succeed.");
             var after = await ReadValueAsync(client, read, token);

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -45,7 +44,7 @@ public sealed class ModelChangeStreamTests
             {
                 replays.Add(replay.RetransmitSequenceNumber);
                 return Task.FromResult<IUaServiceResponse>(new RepublishResponse
-                    { NotificationMessage = Response(Subscription, 4, Handle).NotificationMessage });
+                { NotificationMessage = Response(Subscription, 4, Handle).NotificationMessage });
             }
             var publish = (PublishRequest)request;
             var response = responses.Dequeue();
@@ -113,8 +112,11 @@ public sealed class ModelChangeStreamTests
                     "array" => new[] { new UaVariant(UaBuiltInType.NodeId, new[] { UaNodeIds.GeneralModelChangeEventType }, true) },
                     _ => new[] { new UaVariant(UaBuiltInType.NodeId, default(UaNodeId)) }
                 };
-                var body = UaMessageEncoding.EncodeExtension(new EventNotificationList { Events = new[]
-                    { new EventFieldList { ClientHandle = Handle, EventFields = fields } } });
+                var body = UaMessageEncoding.EncodeExtension(new EventNotificationList
+                {
+                    Events = new[]
+                    { new EventFieldList { ClientHandle = Handle, EventFields = fields } }
+                });
                 response.NotificationMessage.NotificationData = new[] { failure == "body" ? body with { Body = new byte[] { 1 } } : body };
             }
             return Task.FromResult<IUaServiceResponse>(response);
@@ -267,9 +269,12 @@ public sealed class ModelChangeStreamTests
     /// </summary>
     private static PublishResponse Response(uint subscription, uint sequence, uint handle, UaNodeId eventType = default) => new()
     {
-        SubscriptionId = subscription, Results = Array.Empty<uint>(), NotificationMessage = new NotificationMessage
+        SubscriptionId = subscription,
+        Results = Array.Empty<uint>(),
+        NotificationMessage = new NotificationMessage
         {
-            SequenceNumber = sequence, NotificationData = new[] { UaMessageEncoding.EncodeExtension(new EventNotificationList
+            SequenceNumber = sequence,
+            NotificationData = new[] { UaMessageEncoding.EncodeExtension(new EventNotificationList
             {
                 Events = new[] { new EventFieldList { ClientHandle = handle, EventFields = new[]
                     { new UaVariant(UaBuiltInType.NodeId, eventType.IsNull ? UaNodeIds.GeneralModelChangeEventType : eventType) } } }

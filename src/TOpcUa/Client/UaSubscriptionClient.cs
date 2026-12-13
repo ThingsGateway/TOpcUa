@@ -69,10 +69,13 @@ public sealed class UaSubscriptionClient
     private async ValueTask<CallMethodResult> CallAsync(UaNodeId method, UaVariant[] inputs, int outputs, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var response = await _transport.CallAsync(new CallRequest { MethodsToCall = new[]
+        var response = await _transport.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[]
         {
             new CallMethodRequest { ObjectId = UaNodeIds.Server, MethodId = method, InputArguments = inputs }
-        } }, cancellationToken).ConfigureAwait(false);
+        }
+        }, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (response.ResponseHeader == null) throw InvalidResponse();
         RequireGood(response.ResponseHeader.ServiceResult);

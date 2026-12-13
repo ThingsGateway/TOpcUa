@@ -23,6 +23,44 @@ public sealed class AddressSpaceUpdateTests
     /// <summary>一次稀疏引用增删包含节点、事务和变更通知，分配预算不随稳定父节点的扇出线性增长。</summary>
     private const int MaximumSparseReferenceAllocation = 128 * 1024;
 
+    /// <summary>批量退役同时清理双向边和残留单向入边，保留其它节点及一次原子变更版本。</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void BatchRemovalCleansPairedAndUnpairedIncomingReferences(bool inverseOnly)
+    {
+        var space = new UaAddressSpace("urn:indexed-batch-removal");
+        var first = new UaNode(ValueId, NodeClass.Object, new(1, "First"), default);
+        var second = new UaNode(OtherId, NodeClass.Object, new(1, "Second"), default);
+        var survivor = new UaNode(TypeId, NodeClass.Object, new(1, "Survivor"), default);
+        space.ApplyUpdate(new UaAddressSpaceUpdate(new[] { first, second, survivor }, addedReferences: new[]
+        {
+            new UaModelReference(TypeId, UaNodeIds.Organizes, ValueId),
+            new UaModelReference(TypeId, UaNodeIds.Organizes, OtherId),
+            new UaModelReference(ValueId, UaNodeIds.Organizes, OtherId),
+            new UaModelReference(UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, TypeId)
+        }));
+        Assert.That(space.DeleteReference(new DeleteReferencesItem
+        {
+            SourceNodeId = inverseOnly ? TypeId : ValueId,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = inverseOnly,
+            TargetNodeId = new UaExpandedNodeId(inverseOnly ? ValueId : TypeId),
+            DeleteBidirectional = false
+        }), Is.EqualTo(UaStatusCodes.Good));
+        var version = space.ModelVersion;
+        var removed = space.ApplyUpdate(new UaAddressSpaceUpdate(removedNodes: new[] { ValueId, OtherId }));
+        Assert.That(removed.Version, Is.EqualTo(version + 1));
+        Assert.That(space.TryGetNode(ValueId, out _), Is.False);
+        Assert.That(space.TryGetNode(OtherId, out _), Is.False);
+        Assert.That(space.TryGetNode(TypeId, out var current), Is.True);
+        Assert.That(current, Is.SameAs(survivor));
+        Assert.That(space.Browse(new BrowseDescription { NodeId = TypeId, ReferenceTypeId = UaNodeIds.Organizes }), Is.Empty);
+        Assert.That(space.Browse(new BrowseDescription { NodeId = UaNodeIds.ObjectsFolder, ReferenceTypeId = UaNodeIds.Organizes })
+            .Any(reference => reference.NodeId.NodeId == TypeId), Is.True);
+        Assert.That(removed.Changes.Where(static change => (change.Verb & ModelChangeStructureVerbMask.NodeDeleted) != 0)
+            .Select(static change => change.Affected), Is.EquivalentTo(new[] { ValueId, OtherId }));
+    }
+
     /// <summary>大目录中的同批删除恢复不报告伪删除，真正的新增与移除仍保留各自节点和方向。</summary>
     [Test]
     public void HighFanoutMixedChangesReportOnlyFinalReferenceDifferences()
@@ -104,8 +142,12 @@ public sealed class AddressSpaceUpdateTests
         Assert.That(result.Version, Is.EqualTo(1));
         Assert.That(space.ModelVersion, Is.EqualTo(1));
         Assert.That(instance.TypeDefinition, Is.EqualTo(TypeId));
-        Assert.That(space.Browse(new BrowseDescription { NodeId = ValueId, ReferenceTypeId = UaNodeIds.HasTypeDefinition,
-            BrowseDirection = BrowseDirection.Forward }).Single().NodeId.NodeId, Is.EqualTo(TypeId));
+        Assert.That(space.Browse(new BrowseDescription
+        {
+            NodeId = ValueId,
+            ReferenceTypeId = UaNodeIds.HasTypeDefinition,
+            BrowseDirection = BrowseDirection.Forward
+        }).Single().NodeId.NodeId, Is.EqualTo(TypeId));
         Assert.That(result.Changes.Single(change => change.Affected == ValueId).AffectedType, Is.EqualTo(TypeId));
         Assert.That(result.Changes.Single(change => change.Affected == ValueId).Verb, Is.EqualTo(ModelChangeStructureVerbMask.NodeAdded));
         Assert.That(result.Changes.Single(change => change.Affected == UaNodeIds.ObjectsFolder).Verb,
@@ -138,8 +180,12 @@ public sealed class AddressSpaceUpdateTests
         Assert.That(other.Read(UaAttributeIds.Value).StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(other.Read(UaAttributeIds.Value).Value!.Value.GetUInt32(), Is.EqualTo(9));
         Assert.That(space.TryGetNode(new UaNodeId("Transient", 1), out _), Is.False);
-        Assert.That(space.Browse(new BrowseDescription { NodeId = ValueId, ReferenceTypeId = UaNodeIds.HasTypeDefinition,
-            BrowseDirection = BrowseDirection.Forward }).Single().NodeId.NodeId, Is.EqualTo(UaNodeIds.BaseDataVariableType));
+        Assert.That(space.Browse(new BrowseDescription
+        {
+            NodeId = ValueId,
+            ReferenceTypeId = UaNodeIds.HasTypeDefinition,
+            BrowseDirection = BrowseDirection.Forward
+        }).Single().NodeId.NodeId, Is.EqualTo(UaNodeIds.BaseDataVariableType));
         var replacement = Variable(OtherId, 12);
         Assert.That(space.ApplyUpdate(new UaAddressSpaceUpdate(new[] { replacement }, new[] { OtherId })).Version, Is.EqualTo(1));
         Assert.That(other.Read(UaAttributeIds.Value).StatusCode, Is.EqualTo(UaStatusCodes.BadNodeIdUnknown));
@@ -289,8 +335,13 @@ public sealed class AddressSpaceUpdateTests
             new UaModelReference(UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, node.NodeId))));
         space.ApplyUpdate(new UaAddressSpaceUpdate(new[] { Variable(ValueId, 1) }, addedReferences: new[]
             { new UaModelReference(UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, ValueId) }));
-        var browse = new BrowseDescription { NodeId = UaNodeIds.ObjectsFolder, ReferenceTypeId = UaNodeIds.Organizes,
-            BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All };
+        var browse = new BrowseDescription
+        {
+            NodeId = UaNodeIds.ObjectsFolder,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            BrowseDirection = BrowseDirection.Forward,
+            ResultMask = UaBrowseResultMasks.All
+        };
         var readers = Task.Run(() =>
         {
             for (var index = 0; index < 300; index++)
@@ -337,8 +388,12 @@ public sealed class AddressSpaceUpdateTests
         var removed = space.ApplyUpdate(new UaAddressSpaceUpdate(removedReferences: new[] { published }));
         Assert.That(removed.Version, Is.EqualTo(2));
         Assert.That(removed.Changes.Single().Verb, Is.EqualTo(ModelChangeStructureVerbMask.ReferenceDeleted));
-        Assert.That(space.Browse(new BrowseDescription { NodeId = UaNodeIds.ObjectsFolder, BrowseDirection = BrowseDirection.Forward,
-            ReferenceTypeId = UaNodeIds.Organizes }).All(item => item.NodeId.ServerIndex == 0), Is.True);
+        Assert.That(space.Browse(new BrowseDescription
+        {
+            NodeId = UaNodeIds.ObjectsFolder,
+            BrowseDirection = BrowseDirection.Forward,
+            ReferenceTypeId = UaNodeIds.Organizes
+        }).All(item => item.NodeId.ServerIndex == 0), Is.True);
     }
 
     /// <summary>已经存在的本地、远程和自引用列表在失败事务中保持原样，后继合法事务仍能修改同一批节点。</summary>
@@ -356,7 +411,7 @@ public sealed class AddressSpaceUpdateTests
         var local = new UaModelReference(ValueId, UaNodeIds.HasComponent, OtherId);
         var self = new UaModelReference(ValueId, UaNodeIds.HasComponent, ValueId);
         var remote = new UaModelReference(ValueId, UaNodeIds.Organizes, new UaNodeId("Remote"))
-            { TargetServerUri = "urn:remote", TargetNamespaceUri = "urn:remote:model" };
+        { TargetServerUri = "urn:remote", TargetNamespaceUri = "urn:remote:model" };
         space.ApplyUpdate(new UaAddressSpaceUpdate(new[] { first, second }, addedReferences: new[] { local, self, remote }));
         var firstBrowse = new BrowseDescription { NodeId = ValueId, BrowseDirection = BrowseDirection.Both };
         var secondBrowse = new BrowseDescription { NodeId = OtherId, BrowseDirection = BrowseDirection.Both };

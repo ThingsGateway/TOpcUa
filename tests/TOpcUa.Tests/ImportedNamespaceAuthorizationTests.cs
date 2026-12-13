@@ -65,8 +65,12 @@ public sealed class ImportedNamespaceAuthorizationTests
             UaMessageEncoding.EncodeExtension(new RolePermissionType { RoleId = Reader, Permissions = PermissionType.Browse }),
             UaMessageEncoding.EncodeExtension(new RolePermissionType { RoleId = Other, Permissions = PermissionType.Read }) }, true), UaValueRanks.OneDimension);
         var restrictions = Property(space, root, "DefaultAccessRestrictions", UaNodeIds.AccessRestrictionType, UaVariant.FromUInt16(0));
-        var node = Variable(space, index); var explicitNode = Variable(space, index, "Explicit", new() { AccessRestrictions = 0,
-            RolePermissions = new[] { Grant(PermissionType.Read) }, UserRolePermissions = new[] { Grant(PermissionType.Read) } });
+        var node = Variable(space, index); var explicitNode = Variable(space, index, "Explicit", new()
+        {
+            AccessRestrictions = 0,
+            RolePermissions = new[] { Grant(PermissionType.Read) },
+            UserRolePermissions = new[] { Grant(PermissionType.Read) }
+        });
         var context = Context(space, AccessRestrictionType.EncryptionRequired);
         Assert.That(context.Check(node, PermissionType.Read), Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         Assert.That(context.Check(explicitNode, PermissionType.Read), Is.EqualTo(UaStatusCodes.Good));
@@ -196,15 +200,21 @@ public sealed class ImportedNamespaceAuthorizationTests
         var root = NamespaceMetadataPublicationTests.Imported(space, "ExternalMetadata", ModelUri);
         var roles = Property(space, root, "DefaultRolePermissions", UaNodeIds.RolePermissionType, new(UaBuiltInType.ExtensionObject, Roles(PermissionType.Read), true), UaValueRanks.OneDimension);
         var node = Variable(space, index); var context = Context(space);
-        var explicitNode = Variable(space, index, "Explicit", new() { AccessRestrictions = 0,
-            RolePermissions = new[] { Grant(PermissionType.Read) }, UserRolePermissions = new[] { Grant(PermissionType.Read) } });
+        var explicitNode = Variable(space, index, "Explicit", new()
+        {
+            AccessRestrictions = 0,
+            RolePermissions = new[] { Grant(PermissionType.Read) },
+            UserRolePermissions = new[] { Grant(PermissionType.Read) }
+        });
         Assert.That(context.Check(node, PermissionType.Read), Is.EqualTo(UaStatusCodes.Good));
-        var invalid = fault switch {
+        var invalid = fault switch
+        {
             "bad-status" => new UaDataValue(null, UaStatusCodes.BadNotReadable),
             "wrong-type" => new(UaVariant.FromInt32(7)),
             "unknown-encoding" => new(new(UaBuiltInType.ExtensionObject, new[] { new UaExtensionObject(new("UnknownEncoding", 1), (byte)UaExtensionObjectEncodings.Binary, new byte[] { 0 }) }, true)),
             "invalid-mask" => new(new(UaBuiltInType.ExtensionObject, Roles((PermissionType)uint.MaxValue), true)),
-            _ => new(new(UaBuiltInType.ExtensionObject, new UaExtensionObject[UaRolePermissions.MaximumRoles + 1], true)) };
+            _ => new(new(UaBuiltInType.ExtensionObject, new UaExtensionObject[UaRolePermissions.MaximumRoles + 1], true))
+        };
         roles.UpdateValue(invalid);
         Assert.That(context.Check(node, PermissionType.Read), Is.EqualTo(status));
         Assert.That(context.Check(explicitNode, PermissionType.Read), Is.EqualTo(UaStatusCodes.Good));
@@ -214,8 +224,12 @@ public sealed class ImportedNamespaceAuthorizationTests
 
     /// <summary>仅在代码模型中未注册默认目录的URI参与导入解析，主体和默认规则均由可信宿主建立。</summary>
     private static UaAuthorizationContext Context(UaAddressSpace space, AccessRestrictionType restrictions = default)
-        => new(space, new UaAuthorizationPolicy(new() { ResolveRoles = _ => new[] { Reader, Other },
-            DefaultRolePermissions = new[] { Grant(PermissionType.Browse) }, DefaultAccessRestrictions = restrictions }),
+        => new(space, new UaAuthorizationPolicy(new()
+        {
+            ResolveRoles = _ => new[] { Reader, Other },
+            DefaultRolePermissions = new[] { Grant(PermissionType.Browse) },
+            DefaultAccessRestrictions = restrictions
+        }),
             new(UserTokenType.UserName, "reader", "urn:client", new("imported-session")), MessageSecurityMode.None, TimeProvider.System);
 
     /// <summary>业务节点本身允许读，拒绝来自授权表或通道限制，避免静态访问位掩盖目标分支。</summary>

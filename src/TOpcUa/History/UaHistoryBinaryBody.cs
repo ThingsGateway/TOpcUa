@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+
 using TOpcUa.Protocol;
 
 namespace TOpcUa;
@@ -81,8 +82,11 @@ internal sealed class UaHistoryBinaryBody
         reader.EnsureEnd();
         var first = new UaDataValue(UaVariant.FromDouble(_numbers[0]), SourceTimestamp: UaBinaryReader.DecodeDateTime(_start),
             ServerTimestamp: UaBinaryReader.DecodeDateTime(_server));
-        return new HistoryModifiedData { DataValues = new UaHistoryValues(_numbers, first, _step),
-            ModificationInfos = new UaHistoryModifications(info, _numbers.Length) };
+        return new HistoryModifiedData
+        {
+            DataValues = new UaHistoryValues(_numbers, first, _step),
+            ModificationInfos = new UaHistoryModifications(info, _numbers.Length)
+        };
     }
 
     /// <summary>重建完整原字节，包括原始服务时间哨兵、浮点位及未解释的事务文本。</summary>

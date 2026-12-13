@@ -98,11 +98,22 @@ public sealed class UaConfigurationFile : IUaOpenFileOwner
         if (capabilities.SupportedDataType.IsNull || capabilities.AvailableNetworks.Length > options.MaximumTargets || capabilities.SecurityPolicyUris.Length > options.MaximumTargets
             || capabilities.UserTokenTypes.Length > options.MaximumTargets || capabilities.CertificateTypes.Length > options.MaximumTargets || capabilities.CertificateGroupPurposes.Length > options.MaximumTargets)
             throw new ArgumentException("The configuration capabilities exceed their limits.", nameof(options));
-        _capabilities = capabilities with { AvailableNetworks = capabilities.AvailableNetworks.ToArray(), SecurityPolicyUris = capabilities.SecurityPolicyUris.ToArray(),
-            CertificateTypes = capabilities.CertificateTypes.ToArray(), CertificateGroupPurposes = capabilities.CertificateGroupPurposes.ToArray(),
+        _capabilities = capabilities with
+        {
+            AvailableNetworks = capabilities.AvailableNetworks.ToArray(),
+            SecurityPolicyUris = capabilities.SecurityPolicyUris.ToArray(),
+            CertificateTypes = capabilities.CertificateTypes.ToArray(),
+            CertificateGroupPurposes = capabilities.CertificateGroupPurposes.ToArray(),
             UserTokenTypes = capabilities.UserTokenTypes.ToArray().Select(static value => value == null ? throw new ArgumentException("A user token policy is null.", nameof(options))
-                : new UserTokenPolicy { PolicyId = value.PolicyId, TokenType = value.TokenType, IssuedTokenType = value.IssuedTokenType,
-                    IssuerEndpointUrl = value.IssuerEndpointUrl, SecurityPolicyUri = value.SecurityPolicyUri }).ToArray() };
+                : new UserTokenPolicy
+                {
+                    PolicyId = value.PolicyId,
+                    TokenType = value.TokenType,
+                    IssuedTokenType = value.IssuedTokenType,
+                    IssuerEndpointUrl = value.IssuerEndpointUrl,
+                    SecurityPolicyUri = value.SecurityPolicyUri
+                }).ToArray()
+        };
         _lifetimeToken = _lifetime.Token;
         _file = new(new(string.Empty, false, 0, true, DateTime.MinValue), "ApplicationConfigurationFile", NodeId);
     }
@@ -120,8 +131,13 @@ public sealed class UaConfigurationFile : IUaOpenFileOwner
         {
             var active = layout.Name == "Instance"; if (active && instance == null) continue;
             var type = layout.Name is "Type" or "ApplicationType"; var name = type ? layout.Name == "Type" ? "ConfigurationFileType" : "ApplicationConfigurationFileType" : "ConfigurationFile";
-            var parent = layout.Name switch { "Type" => UaNodeIds.FileType, "ApplicationType" => UaConfigurationFileIds.Type,
-                "Declaration" => UaServerConfigurationIds.TypeId, _ => UaServerConfigurationIds.InstanceId };
+            var parent = layout.Name switch
+            {
+                "Type" => UaNodeIds.FileType,
+                "ApplicationType" => UaConfigurationFileIds.Type,
+                "Declaration" => UaServerConfigurationIds.TypeId,
+                _ => UaServerConfigurationIds.InstanceId
+            };
             var root = new UaNode(layout.Id, type ? NodeClass.ObjectType : NodeClass.Object, new(0, name), new(name),
                 typeDefinition: type ? default : UaConfigurationFileIds.ApplicationType, options: Access());
             nodes.Add(root); references.Add(new(parent, type ? UaNodeIds.HasSubtype : UaNodeIds.HasComponent, layout.Id));
@@ -154,28 +170,40 @@ public sealed class UaConfigurationFile : IUaOpenFileOwner
 
     /// <summary>类型声明方法不能执行实例副作用。</summary>
     private static UaMethod Declaration(UaConfigurationFileMethod method) => new(method.Inputs, method.Outputs,
-        static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable })) { Executable = false };
+        static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable }))
+    { Executable = false };
     /// <summary>配置正文可能含私钥及凭据，所有文件方法要求真实SecurityAdmin、Session与加密通道。</summary>
-    private static UaNodeOptions Access() => new() { AccessRestrictions = AccessRestrictionType.SessionRequired | AccessRestrictionType.SigningRequired | AccessRestrictionType.EncryptionRequired,
-        RolePermissions = new[] { new RolePermissionType { RoleId = UaRoleIds.SecurityAdmin, Permissions = UaRolePermissions.All } } };
+    private static UaNodeOptions Access() => new()
+    {
+        AccessRestrictions = AccessRestrictionType.SessionRequired | AccessRestrictionType.SigningRequired | AccessRestrictionType.EncryptionRequired,
+        RolePermissions = new[] { new RolePermissionType { RoleId = UaRoleIds.SecurityAdmin, Permissions = UaRolePermissions.All } }
+    };
     /// <summary>无实例的属性只声明合同，不读取宿主配置或制造可用值。</summary>
     private static UaDataValue DeclarationValue() => new(null, UaStatusCodes.BadOutOfService);
     /// <summary>Size按标准明确不支持，其他属性不从未验证的写候选推测当前配置。</summary>
     private UaDataValue ReadProperty(string name)
     {
         if (name == "Size") return new(null, UaStatusCodes.BadNotSupported);
-        var value = name switch {
-            "Writable" or "UserWritable" => UaVariant.FromBoolean(true), "OpenCount" => UaVariant.FromUInt16(checked((ushort)OpenCount)),
-            "MimeType" => new(UaBuiltInType.String, "application/octet-stream"), "MaxByteStringLength" => UaVariant.FromUInt32((uint)_options.MaximumBlockBytes),
-            "LastModifiedTime" or "LastUpdateTime" => UaVariant.FromDateTime(_provider.LastUpdateTime), "CurrentVersion" => UaVariant.FromUInt32(_provider.CurrentVersion),
-            "ActivityTimeout" => new(UaBuiltInType.Double, _options.ActivityTimeout.TotalMilliseconds), "SupportedDataType" => new(UaBuiltInType.NodeId, _capabilities.SupportedDataType),
-            "AvailableNetworks" => new(UaBuiltInType.String, _capabilities.AvailableNetworks.ToArray(), true), "AvailablePorts" => new(UaBuiltInType.String, _capabilities.AvailablePorts),
-            "MaxEndpoints" => UaVariant.FromUInt16(_capabilities.MaxEndpoints), "MaxCertificateGroups" => UaVariant.FromUInt16(_capabilities.MaxCertificateGroups),
+        var value = name switch
+        {
+            "Writable" or "UserWritable" => UaVariant.FromBoolean(true),
+            "OpenCount" => UaVariant.FromUInt16(checked((ushort)OpenCount)),
+            "MimeType" => new(UaBuiltInType.String, "application/octet-stream"),
+            "MaxByteStringLength" => UaVariant.FromUInt32((uint)_options.MaximumBlockBytes),
+            "LastModifiedTime" or "LastUpdateTime" => UaVariant.FromDateTime(_provider.LastUpdateTime),
+            "CurrentVersion" => UaVariant.FromUInt32(_provider.CurrentVersion),
+            "ActivityTimeout" => new(UaBuiltInType.Double, _options.ActivityTimeout.TotalMilliseconds),
+            "SupportedDataType" => new(UaBuiltInType.NodeId, _capabilities.SupportedDataType),
+            "AvailableNetworks" => new(UaBuiltInType.String, _capabilities.AvailableNetworks.ToArray(), true),
+            "AvailablePorts" => new(UaBuiltInType.String, _capabilities.AvailablePorts),
+            "MaxEndpoints" => UaVariant.FromUInt16(_capabilities.MaxEndpoints),
+            "MaxCertificateGroups" => UaVariant.FromUInt16(_capabilities.MaxCertificateGroups),
             "SecurityPolicyUris" => new(UaBuiltInType.String, _capabilities.SecurityPolicyUris.ToArray(), true),
             "UserTokenTypes" => new(UaBuiltInType.ExtensionObject, _capabilities.UserTokenTypes.ToArray().Select(static value => UaMessageEncoding.EncodeExtension(value)).ToArray(), true),
             "CertificateTypes" => new(UaBuiltInType.NodeId, _capabilities.CertificateTypes.ToArray(), true),
             "CertificateGroupPurposes" => new(UaBuiltInType.NodeId, _capabilities.CertificateGroupPurposes.ToArray(), true),
-            _ => throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The configuration file property is unknown.") };
+            _ => throw new UaException(UaStatusCodes.BadNodeIdUnknown, "The configuration file property is unknown.")
+        };
         return new(value);
     }
 
@@ -194,9 +222,15 @@ public sealed class UaConfigurationFile : IUaOpenFileOwner
         try
         {
             if (method.Name == "CloseAndUpdate") return await UpdateAsync(file, context, token).ConfigureAwait(false);
-            var standard = method.Name switch { "Close" => UaNodeIds.FileTypeClose, "Read" => UaNodeIds.FileTypeRead, "Write" => UaNodeIds.FileTypeWrite,
-                "GetPosition" => UaNodeIds.FileTypeGetPosition, "SetPosition" => UaNodeIds.FileTypeSetPosition,
-                _ => throw new UaException(UaStatusCodes.BadMethodInvalid, "The configuration file operation is unknown.") };
+            var standard = method.Name switch
+            {
+                "Close" => UaNodeIds.FileTypeClose,
+                "Read" => UaNodeIds.FileTypeRead,
+                "Write" => UaNodeIds.FileTypeWrite,
+                "GetPosition" => UaNodeIds.FileTypeGetPosition,
+                "SetPosition" => UaNodeIds.FileTypeSetPosition,
+                _ => throw new UaException(UaStatusCodes.BadMethodInvalid, "The configuration file operation is unknown.")
+            };
             return await file.InvokeAsync(standard, context.InputArguments, _options.MaximumBlockBytes, _options.MaximumBytes, token).ConfigureAwait(false);
         }
         finally { ReleaseActivity(file); }
@@ -310,8 +344,11 @@ public sealed class UaConfigurationFile : IUaOpenFileOwner
                         _requiresConfirmation && revert > TimeSpan.Zero ? applyAt + revert : null, false, plan.InterruptsSessions);
                     try { await _recoverable!.StageAsync(pending, bytes, targets, cancellation).ConfigureAwait(false); }
                     catch { await CleanupStagingAsync(pending.UpdateId).ConfigureAwait(false); throw; }
-                    lock (_gate) { _pending = pending; _waitingForResponse = plan.InterruptsSessions; _abandonPending = false; _readyPending = false;
-                        _restartDelay = restart; _revertDelay = revert; _pendingAudit = plan.InterruptsSessions ? context : null; }
+                    lock (_gate)
+                    {
+                        _pending = pending; _waitingForResponse = plan.InterruptsSessions; _abandonPending = false; _readyPending = false;
+                        _restartDelay = restart; _revertDelay = revert; _pendingAudit = plan.InterruptsSessions ? context : null;
+                    }
                     if (!plan.InterruptsSessions)
                     {
                         try { await ApplyPendingAsync(pending, cancellation).ConfigureAwait(false); }
@@ -376,8 +413,11 @@ public sealed class UaConfigurationFile : IUaOpenFileOwner
         return TimeSpan.FromMilliseconds(value);
     }
     /// <summary>三个标准输出保留目标原顺序，拒绝目标时不伪造新版本或更新身份。</summary>
-    private static CallMethodResult Updated(uint[] statuses, uint version, Guid id, uint status = UaStatusCodes.Good) => new() { StatusCode = status,
-        OutputArguments = new[] { new UaVariant(UaBuiltInType.StatusCode, statuses, true), UaVariant.FromUInt32(version), new(UaBuiltInType.Guid, id) } };
+    private static CallMethodResult Updated(uint[] statuses, uint version, Guid id, uint status = UaStatusCodes.Good) => new()
+    {
+        StatusCode = status,
+        OutputArguments = new[] { new UaVariant(UaBuiltInType.StatusCode, statuses, true), UaVariant.FromUInt32(version), new(UaBuiltInType.Guid, id) }
+    };
 
     /// <summary>完整成功响应才允许延迟应用；失败放弃持久候选，不执行会中断会话的更新。</summary>
     private void ResponseCompleted(Guid id, bool sent, UaMethodContext context)

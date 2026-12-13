@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 
-using TOpcUa.Protocol;
-
 namespace TOpcUa;
 
 /// <summary>独立宿主的有界状态机目录，与模型及告警共用写入协调锁，不创建后台轮询器。</summary>

@@ -41,8 +41,11 @@ public sealed class HistoryDataConfigurationTests
         foreach (var id in new[] { HistoryStoreTests.NodeId, SteppedId })
         {
             await Insert(store, id, HistoryStoreTests.Value(0, 0), HistoryStoreTests.Value(10, 100));
-            using var reader = await store.OpenReaderAsync(id, new ReadAtTimeDetails { UseSimpleBounds = true,
-                ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5), HistoryStoreTests.Origin.AddSeconds(10) } });
+            using var reader = await store.OpenReaderAsync(id, new ReadAtTimeDetails
+            {
+                UseSimpleBounds = true,
+                ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5), HistoryStoreTests.Origin.AddSeconds(10) }
+            });
             var values = (await reader.ReadAsync(2)).DataValues;
             Assert.That(values.Select(value => value.Value!.Value.GetInt32()), Is.EqualTo(new[] { id == SteppedId ? 0 : 50, 100 }));
             Assert.That(values.Select(value => value.StatusCode), Is.EqualTo(new[]
@@ -63,10 +66,13 @@ public sealed class HistoryDataConfigurationTests
     [Test]
     public async Task QualityDefaultsAndExplicitOverridesApplyOnlyToTheirOwnNode()
     {
-        using var store = new UaMemoryHistoryStore(new UaHistoryOptions { DataConfigurations = new Dictionary<UaNodeId, UaHistoricalDataConfiguration>
+        using var store = new UaMemoryHistoryStore(new UaHistoryOptions
         {
-            [SteppedId] = new() { ConfigurationId = ConfigurationId, AggregateConfiguration = new UaAggregateOptions { PercentDataGood = 50 } }
-        } });
+            DataConfigurations = new Dictionary<UaNodeId, UaHistoricalDataConfiguration>
+            {
+                [SteppedId] = new() { ConfigurationId = ConfigurationId, AggregateConfiguration = new UaAggregateOptions { PercentDataGood = 50 } }
+            }
+        });
         foreach (var id in new[] { HistoryStoreTests.NodeId, SteppedId })
         {
             await Insert(store, id, HistoryStoreTests.Value(0, 0), HistoryStoreTests.Value(5, 500) with { StatusCode = UaStatusCodes.BadNoData },
@@ -90,11 +96,18 @@ public sealed class HistoryDataConfigurationTests
     [Test]
     public void PublishedBindingsMatchTheProvidersActualDefaultsAndOverrides()
     {
-        using var store = new UaMemoryHistoryStore(new UaHistoryOptions { DataConfigurations = new Dictionary<UaNodeId, UaHistoricalDataConfiguration>
+        using var store = new UaMemoryHistoryStore(new UaHistoryOptions
         {
-            [SteppedId] = new() { ConfigurationId = ConfigurationId, Stepped = true,
-                AggregateConfiguration = new UaAggregateOptions { TreatUncertainAsBad = false, PercentDataBad = 75, PercentDataGood = 50, UseSlopedExtrapolation = true } }
-        } });
+            DataConfigurations = new Dictionary<UaNodeId, UaHistoricalDataConfiguration>
+            {
+                [SteppedId] = new()
+                {
+                    ConfigurationId = ConfigurationId,
+                    Stepped = true,
+                    AggregateConfiguration = new UaAggregateOptions { TreatUncertainAsBad = false, PercentDataBad = 75, PercentDataGood = 50, UseSlopedExtrapolation = true }
+                }
+            }
+        });
         var space = Space();
         UaServerCapabilitiesModel.Install(space, new UaSubscriptionOptions(), new UaHistoryOptions(), store, maximumSessions: 16);
         Assert.That(Browse(space, HistoryStoreTests.NodeId, UaNodeIds.HasHistoricalConfiguration).Single().NodeId.NodeId, Is.EqualTo(UaNodeIds.HAConfiguration));
@@ -122,8 +135,11 @@ public sealed class HistoryDataConfigurationTests
         var first = new UaHistoricalDataConfiguration { ConfigurationId = new UaNodeId("Configuration/Stepped", 1), Stepped = true };
         var second = shared ? first with { AggregateConfiguration = first.AggregateConfiguration with { } }
             : first with { ConfigurationId = new UaNodeId("Configuration/Stepped/Stepped", 1), Stepped = false };
-        using var store = new UaMemoryHistoryStore(new UaHistoryOptions { DataConfigurations = new Dictionary<UaNodeId, UaHistoricalDataConfiguration>
-            { [HistoryStoreTests.NodeId] = first, [SteppedId] = second } });
+        using var store = new UaMemoryHistoryStore(new UaHistoryOptions
+        {
+            DataConfigurations = new Dictionary<UaNodeId, UaHistoricalDataConfiguration>
+            { [HistoryStoreTests.NodeId] = first, [SteppedId] = second }
+        });
         var space = Space();
         UaServerCapabilitiesModel.Install(space, new UaSubscriptionOptions(), new UaHistoryOptions(), store, maximumSessions: 16);
         var firstId = Browse(space, HistoryStoreTests.NodeId, UaNodeIds.HasHistoricalConfiguration).Single().NodeId.NodeId;
@@ -141,8 +157,11 @@ public sealed class HistoryDataConfigurationTests
     [Test]
     public void ConflictingSharedIdentityRejectsTheEntireStartupModel()
     {
-        using var store = new UaMemoryHistoryStore(new UaHistoryOptions { DataConfigurations = new Dictionary<UaNodeId, UaHistoricalDataConfiguration>
-            { [SteppedId] = new() { Stepped = true } } });
+        using var store = new UaMemoryHistoryStore(new UaHistoryOptions
+        {
+            DataConfigurations = new Dictionary<UaNodeId, UaHistoricalDataConfiguration>
+            { [SteppedId] = new() { Stepped = true } }
+        });
         var space = Space();
         var before = space.ModelVersion;
         Assert.Throws<ArgumentException>(() => UaServerCapabilitiesModel.Install(space, new UaSubscriptionOptions(), new UaHistoryOptions(), store, maximumSessions: 16));
@@ -169,7 +188,8 @@ public sealed class HistoryDataConfigurationTests
         {
             [partition == "null-key" ? default : SteppedId] = partition switch
             {
-                "null-value" => null!, "null-id" => configuration with { ConfigurationId = default },
+                "null-value" => null!,
+                "null-id" => configuration with { ConfigurationId = default },
                 "standard-id" => configuration with { ConfigurationId = UaNodeIds.Server },
                 "null-quality" => configuration with { AggregateConfiguration = null! },
                 "bad-quality" => configuration with { AggregateConfiguration = new UaAggregateOptions { PercentDataGood = 101 } },
@@ -211,8 +231,14 @@ public sealed class HistoryDataConfigurationTests
     /// <summary>
     /// 固定0到10秒的独立手算区间，最后精确端点只作为右边界。
     /// </summary>
-    private static ReadProcessedDetails Details(UaNodeId function) => new() { StartTime = HistoryStoreTests.Origin, EndTime = HistoryStoreTests.Origin.AddSeconds(10),
-        ProcessingInterval = 10000, AggregateType = new[] { function }, AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true } };
+    private static ReadProcessedDetails Details(UaNodeId function) => new()
+    {
+        StartTime = HistoryStoreTests.Origin,
+        EndTime = HistoryStoreTests.Origin.AddSeconds(10),
+        ProcessingInterval = 10000,
+        AggregateType = new[] { function },
+        AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
+    };
 
     /// <summary>
     /// 浏览完整身份及类型，反向历史关系用于检查共享配置的消费者数。

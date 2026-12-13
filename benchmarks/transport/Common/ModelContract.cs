@@ -1,7 +1,7 @@
 using System;
-using System.Text;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Xml.Linq;
 
 namespace TOpcUa.TransportBenchmarks;
@@ -103,7 +103,12 @@ internal static class ModelContract
     /// <summary>补充结构使用不同身份及字段定义，每个类型都能被独立发现、注册及导出。</summary>
     internal static string TypeName(int index) => index switch
     {
-        1 => "Record", 2 => "OptionalRecord", 3 => "Container", 4 => "State", 5 => "Flags", _ => "Record" + index.ToString(CultureInfo.InvariantCulture)
+        1 => "Record",
+        2 => "OptionalRecord",
+        3 => "Container",
+        4 => "State",
+        5 => "Flags",
+        _ => "Record" + index.ToString(CultureInfo.InvariantCulture)
     };
 
     /// <summary>从共同业务文档生成完整类型图及标准 BinarySchema 描述链。</summary>

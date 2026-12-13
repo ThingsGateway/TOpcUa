@@ -67,7 +67,7 @@ Console.WriteLine(result.Value!.Value.GetDouble());
 
 ## 文档
 
-开发手册由 CommonDocs 提供：[中文](https://common.thingsgateway.cn/docs/opcua/) · [English](https://common.thingsgateway.cn/en/docs/opcua/)。
+开发手册由 CommonDocs 提供：[中文](https://common.thingsgateway.cn/docs/opcua/) · [English](https://common.thingsgateway.cn/en/docs/opcua/) · [更新日志](https://common.thingsgateway.cn/docs/opcua/changelog/) · [Changelog](https://common.thingsgateway.cn/en/docs/opcua/changelog/)。
 
 | 任务 | 指南 |
 | --- | --- |

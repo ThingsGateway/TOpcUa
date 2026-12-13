@@ -323,7 +323,8 @@ public sealed class EventFilterTests
         return new SimpleAttributeOperand
         {
             TypeDefinitionId = ns == 0 ? UaNodeIds.BaseEventType : EventType,
-            AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(ns, name) }
+            AttributeId = UaAttributeIds.Value,
+            BrowsePath = new[] { new UaQualifiedName(ns, name) }
         };
     }
 

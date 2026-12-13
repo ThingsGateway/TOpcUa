@@ -49,8 +49,11 @@ public sealed class HttpsJsonModelTransportTests
         { Transport = new() { MessageEncoding = UaServiceMessageEncoding.Json, JsonContext = clientContext, ServiceMapping = mapping } });
         await client.OpenSessionAsync(budget.Token);
         var original = clientModel.EncodeChoice(initial);
-        var echo = await client.CallAsync(new() { MethodsToCall = new[] { new CallMethodRequest
-        { ObjectId = UaNodeIds.ObjectsFolder, MethodId = methodId, InputArguments = new[] { new UaVariant(UaBuiltInType.ExtensionObject, original) } } } }, budget.Token);
+        var echo = await client.CallAsync(new()
+        {
+            MethodsToCall = new[] { new CallMethodRequest
+        { ObjectId = UaNodeIds.ObjectsFolder, MethodId = methodId, InputArguments = new[] { new UaVariant(UaBuiltInType.ExtensionObject, original) } } }
+        }, budget.Token);
         var echoResult = echo.Results!.Single();
         Assert.That(echoResult.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var returned = (UaExtensionObject)echoResult.OutputArguments!.Single().Value!;
@@ -65,8 +68,11 @@ public sealed class HttpsJsonModelTransportTests
         var stored = (UaExtensionObject)beforeResult.Value!.Value.Value!;
         Assert.That(clientModel.DecodeChoice(stored).Numbers, Is.EqualTo(new[] { long.MinValue, long.MaxValue }));
         var selected = new CSharpModel.ChoiceValue { Selection = CSharpModel.ChoiceSelection.Text, Text = null };
-        var write = await client.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = valueId, AttributeId = UaAttributeIds.Value,
-            Value = new(new UaVariant(UaBuiltInType.ExtensionObject, clientModel.EncodeChoice(selected))) } } }, budget.Token);
+        var write = await client.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = valueId, AttributeId = UaAttributeIds.Value,
+            Value = new(new UaVariant(UaBuiltInType.ExtensionObject, clientModel.EncodeChoice(selected))) } }
+        }, budget.Token);
         Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         var after = await client.ReadAsync(read, budget.Token);
         var afterResult = after.Results!.Single();
@@ -96,7 +102,8 @@ public sealed class HttpsJsonModelTransportTests
         { RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 100, RequestedLifetimeCount = 300, PublishingEnabled = true }, budget.Token);
         var monitored = await client.CreateMonitoredItemsAsync(new()
         {
-            SubscriptionId = subscription.SubscriptionId, TimestampsToReturn = TimestampsToReturn.Both,
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new() { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
@@ -106,8 +113,11 @@ public sealed class HttpsJsonModelTransportTests
         Assert.That(monitored.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var publish = client.PublishAsync(new(), budget.Token).AsTask();
         Assert.That(publish.IsCompleted, Is.False);
-        var read = await client.ReadAsync(new() { NodesToRead = new[] { new ReadValueId
-        { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value } } }, budget.Token);
+        var read = await client.ReadAsync(new()
+        {
+            NodesToRead = new[] { new ReadValueId
+        { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value } }
+        }, budget.Token);
         Assert.That(HttpsClientTests.Value(read), Is.EqualTo(19));
         clock.Advance(TimeSpan.FromMilliseconds(20));
         fixture.Server.Subscriptions.ProcessDueWork();

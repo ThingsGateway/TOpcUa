@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -117,7 +116,7 @@ public sealed class HttpsTouchSocketClientTests
             using var successorSocket = await listener.AcceptTcpClientAsync(budget.Token);
             await using var stream = new System.Net.Security.SslStream(successorSocket.GetStream());
             await stream.AuthenticateAsServerAsync(new System.Net.Security.SslServerAuthenticationOptions
-                { ServerCertificate = certificates.Certificate }, budget.Token);
+            { ServerCertificate = certificates.Certificate }, budget.Token);
             var request = await HttpsScriptedPeer.ReadRequestAsync(stream, budget.Token);
             Assert.That(request.Body, Is.EqualTo("next"u8.ToArray()));
             await HttpsScriptedPeer.WriteAsync(stream, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok", budget.Token);
@@ -143,8 +142,11 @@ public sealed class HttpsTouchSocketClientTests
         await second.OpenSessionAsync(budget.Token);
         var retainedToken = second.AuthenticationToken;
         await first.DisposeAsync();
-        var response = await second.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
-        { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value } } }, budget.Token);
+        var response = await second.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
+        { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value } }
+        }, budget.Token);
         Assert.That(HttpsClientTests.Value(response), Is.EqualTo(19));
         Assert.That(second.AuthenticationToken, Is.EqualTo(retainedToken));
         lock (fixture.Connections) Assert.That(fixture.Connections, Has.Count.EqualTo(1));
@@ -191,8 +193,11 @@ public sealed class HttpsTouchSocketClientTests
         var read = new ReadRequest { NodesToRead = new[] { new ReadValueId { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value } } };
         var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ => await captured.ReadAsync(read, budget.Token)));
         Assert.That(responses.Select(HttpsClientTests.Value), Is.All.EqualTo(19));
-        var write = await client.WriteAsync(new() { NodesToWrite = new[] { new WriteValue
-        { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(91)) } } }, budget.Token);
+        var write = await client.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue
+        { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(91)) } }
+        }, budget.Token);
         Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         await client.ReactivateSessionAsync(budget.Token);
         Assert.That(client.AuthenticationToken, Is.EqualTo(token));
@@ -221,8 +226,10 @@ public sealed class HttpsTouchSocketClientTests
         using var otherRoot = CertificateFixture.CreateAuthority(null, "CN=Unrelated Native Client Root", notBefore: now.AddMinutes(-1), notAfter: now.AddDays(2));
         var endpoint = invalid == "hostname" ? new UriBuilder(fixture.Endpoint) { Host = "localhost" }.Uri : fixture.Endpoint;
         using (var http = new HttpsTestClient(new HttpsPoolMessageHandler(new UaHttpsConnectionPool(endpoint, new()
-        { TrustedRoot = invalid == "platform" ? null : invalid == "root" ? otherRoot : fixture.Root,
-            ServerCertificateValidation = invalid == "callback" ? (_, _, _, _) => false : (_, _, _, _) => true }))))
+        {
+            TrustedRoot = invalid == "platform" ? null : invalid == "root" ? otherRoot : fixture.Root,
+            ServerCertificateValidation = invalid == "callback" ? (_, _, _, _) => false : (_, _, _, _) => true
+        }))))
         {
             await using var rejected = new UaHttpsTransport(endpoint, http);
             Assert.That((await Assert.ThrowsAsync<UaException>(async () => await rejected.GetEndpointsAsync(new(), budget.Token)))!.StatusCode,

@@ -35,9 +35,10 @@ internal static class Program
                         server = await CandidateServer.StartAsync(args[1], service, security, ct);
                     }
                     await TransportMeasurement.ServeAsync(timeout.Token, security,
-                        PersistenceContract.IsWorkload(service) ? RestartAsync : null);
+                        PersistenceContract.IsWorkload(service) ? RestartAsync : null, server.WriteTransportState);
                 }
                 finally { if (server != null) await server.DisposeAsync(); }
+                TransportCertificates.ReleasePrivateCertificates();
                 TransportMeasurement.Write(new TransportMessage("server-closed", TransportMeasurement.Collect()));
             }
             else if (args.Length == 5 && args[0] == "client")
@@ -50,6 +51,7 @@ internal static class Program
                     ? new CandidateHttpsClient(service, batch, security, index) : new CandidateClient(service, batch, security, index);
                 await using (var client = new FanoutClient(clients))
                     await TransportMeasurement.RunAsync(client, args[1], args[2], batch, operations, timeout.Token, security);
+                TransportCertificates.ReleasePrivateCertificates();
                 TransportMeasurement.Write(new TransportMessage("client-closed", TransportMeasurement.Collect()));
             }
             else
@@ -61,5 +63,6 @@ internal static class Program
             Console.Error.WriteLine(exception);
             return 1;
         }
+        finally { TransportCertificates.ReleasePrivateCertificates(); }
     }
 }

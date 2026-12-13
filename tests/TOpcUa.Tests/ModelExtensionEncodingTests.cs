@@ -22,8 +22,14 @@ public sealed class ModelExtensionEncodingTests
     [TestCase(true)]
     public void ModelEncodingMatchesSnapshotThroughNestedAndGrowingBuffers(bool externalBuffer)
     {
-        var inner = new Argument { Name = new string('a', PayloadLength), DataType = UaNodeIds.Int32,
-            ValueRank = UaValueRanks.OneDimension, ArrayDimensions = new uint[] { 3 }, Description = new UaLocalizedText("参数", "zh") };
+        var inner = new Argument
+        {
+            Name = new string('a', PayloadLength),
+            DataType = UaNodeIds.Int32,
+            ValueRank = UaValueRanks.OneDimension,
+            ArrayDimensions = new uint[] { 3 },
+            Description = new UaLocalizedText("参数", "zh")
+        };
         var outer = new ReadRequest { RequestHeader = new RequestHeader { AdditionalHeader = UaExtensionObject.FromModel(inner) } };
         var model = UaExtensionObject.FromModel(outer);
         var expected = Encode(UaMessageEncoding.EncodeExtension(outer), false);
@@ -97,8 +103,11 @@ public sealed class ModelExtensionEncodingTests
         RequireLimit(extension, externalBuffer, new UaEncodingLimits(length - 1, length - 1));
         RequireLimit(extension, externalBuffer, new UaEncodingLimits(length, PayloadLength));
         RequireLimit(extension, externalBuffer, new UaEncodingLimits(length, length, 2));
-        var nested = UaExtensionObject.FromModel(new ReadRequest { RequestHeader = new RequestHeader
-            { AdditionalHeader = extension } });
+        var nested = UaExtensionObject.FromModel(new ReadRequest
+        {
+            RequestHeader = new RequestHeader
+            { AdditionalHeader = extension }
+        });
         RequireLimit(nested, externalBuffer, new UaEncodingLimits(maxDepth: 2));
         Assert.That(ReadArgument(Encode(extension, externalBuffer)).Name, Is.EqualTo(model.Name));
     }
@@ -215,10 +224,15 @@ public sealed class ModelExtensionEncodingTests
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
         var row = HistoryEventTests.Row(1, 1, 500, new string('e', PayloadLength));
-        var update = new UpdateEventDetails { NodeId = HistoryEventTests.NotifierId, PerformInsertReplace = PerformUpdateType.Insert,
-            Filter = HistoryEventTests.Filter(), EventData = new[] { row } };
+        var update = new UpdateEventDetails
+        {
+            NodeId = HistoryEventTests.NotifierId,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            Filter = HistoryEventTests.Filter(),
+            EventData = new[] { row }
+        };
         var inserted = await client.HistoryUpdateAsync(new HistoryUpdateRequest
-            { HistoryUpdateDetails = new[] { UaExtensionObject.FromModel(update) } }, timeout.Token);
+        { HistoryUpdateDetails = new[] { UaExtensionObject.FromModel(update) } }, timeout.Token);
         Assert.That(inserted.Results![0].OperationResults, Is.EqualTo(new[] { UaStatusCodes.GoodEntryInserted }));
         update.EventData = Array.Empty<HistoryEventFieldList>();
         var response = await client.HistoryReadAsync(new HistoryReadRequest

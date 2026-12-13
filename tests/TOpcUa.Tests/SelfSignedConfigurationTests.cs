@@ -32,9 +32,17 @@ public sealed class SelfSignedConfigurationTests
             : fixture.Certificates.CreateEllipticApplication(ecc.Curve, SecurityHandshakeFixture.ServerUri);
         using var clientCertificate = legacy ? fixture.Certificates.CreateApplication(SecurityHandshakeFixture.ClientUri, keySize: 1024) : ecc == null ? new X509Certificate2(fixture.ClientCertificate)
             : fixture.Certificates.CreateEllipticApplication(ecc.Curve, SecurityHandshakeFixture.ClientUri);
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock) { Security = new() {
-            ApplicationCertificate = initial, ApplicationCertificateChain = CertificateFixture.EncodeChain(initial, fixture.Certificates.Issuer),
-            CertificateValidator = fixture.Validator, SecurityPolicyUri = policy, SecurityMode = MessageSecurityMode.SignAndEncrypt } };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock)
+        {
+            Security = new()
+            {
+                ApplicationCertificate = initial,
+                ApplicationCertificateChain = CertificateFixture.EncodeChain(initial, fixture.Certificates.Issuer),
+                CertificateValidator = fixture.Validator,
+                SecurityPolicyUri = policy,
+                SecurityMode = MessageSecurityMode.SignAndEncrypt
+            }
+        };
         var configuration = server.EnableServerConfiguration(); var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         var type = configuration.GetCertificates().CertificateTypeIds.Single();
         configuration.DeleteCertificate(default, type, timeout.Token);
@@ -50,10 +58,21 @@ public sealed class SelfSignedConfigurationTests
         encoded.AsSpan().Clear(); configuration.ApplyChanges(timeout.Token);
         Assert.That(configuration.GetCertificates().Certificates.Single(), Is.EqualTo(leaf.RawData));
         var validator = new UaCertificateValidator(new() { TrustedCertificates = new[] { leaf }, TimeProvider = fixture.Clock });
-        await using var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock, Security = new() {
-            ApplicationCertificate = clientCertificate, ApplicationCertificateChain = CertificateFixture.EncodeChain(clientCertificate, fixture.Certificates.Issuer),
-            ServerCertificate = leaf.RawData, ServerApplicationUri = SecurityHandshakeFixture.ServerUri, CertificateValidator = validator,
-            SecurityPolicyUri = policy, SecurityMode = MessageSecurityMode.SignAndEncrypt } };
+        await using var client = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
+            Security = new()
+            {
+                ApplicationCertificate = clientCertificate,
+                ApplicationCertificateChain = CertificateFixture.EncodeChain(clientCertificate, fixture.Certificates.Issuer),
+                ServerCertificate = leaf.RawData,
+                ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
+                CertificateValidator = validator,
+                SecurityPolicyUri = policy,
+                SecurityMode = MessageSecurityMode.SignAndEncrypt
+            }
+        };
         await ServerConfigurationTests.Open(client, endpoint, timeout.Token);
         var read = await client.ReadAsync(new() { NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
         Assert.That(read.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));

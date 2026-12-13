@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
@@ -73,8 +72,14 @@ public sealed class UaNamespaceMetadataGenerator : IIncrementalGenerator
                     || description!.IndexOfAny(new[] { '\r', '\n', '\u2028', '\u2029' }) >= 0)
                     throw new InvalidOperationException("A namespace metadata field differs from the standard contract.");
                 var array = rank == "OneDimension"; var nullable = optional == "true";
-                var clr = type switch { "String" or "SemanticVersionString" or "NumericRange" => "string", "Boolean" => "bool",
-                    "DateTime" => "DateTime", "VersionTime" => "uint", _ => type! };
+                var clr = type switch
+                {
+                    "String" or "SemanticVersionString" or "NumericRange" => "string",
+                    "Boolean" => "bool",
+                    "DateTime" => "DateTime",
+                    "VersionTime" => "uint",
+                    _ => type!
+                };
                 model.Append("    /// <summary>").Append(Escape(description!)).Append("</summary>\n    public ").Append(clr)
                     .Append(array ? "[]" : string.Empty).Append(nullable ? "?" : string.Empty).Append(' ').Append(name).Append(" { get; init; }");
                 if (!nullable) model.Append(array ? " = Array.Empty<" + clr + ">();" : clr == "string" ? " = string.Empty;"
@@ -84,9 +89,17 @@ public sealed class UaNamespaceMetadataGenerator : IIncrementalGenerator
                     .Append(", ").Append(optional).Append(", UaNodeIds.NamespaceMetadataType").Append(name)
                     .Append(", UaNodeIds.NamespacesTypeNamespaceIdentifierPlaceholder").Append(name).Append(", UaNodeIds.OPCUANamespaceMetadata").Append(name).Append("),\n");
                 var value = "snapshot.Metadata." + name;
-                var builtIn = type switch { "NumericRange" or "SemanticVersionString" => "String", "IdType" => "Int32",
-                    "RolePermissionType" => "ExtensionObject", "AccessRestrictionType" => "UInt16", "VersionTime" => "UInt32", _ => type! };
-                var expression = type switch {
+                var builtIn = type switch
+                {
+                    "NumericRange" or "SemanticVersionString" => "String",
+                    "IdType" => "Int32",
+                    "RolePermissionType" => "ExtensionObject",
+                    "AccessRestrictionType" => "UInt16",
+                    "VersionTime" => "UInt32",
+                    _ => type!
+                };
+                var expression = type switch
+                {
                     "IdType" => "Array.ConvertAll(" + value + ", static item => (int)item)",
                     "RolePermissionType" => "snapshot." + (name == "DefaultRolePermissions" ? "RolePermissions" : "UserRolePermissions") + "?.Encode()",
                     "AccessRestrictionType" => "(ushort)" + value + ".GetValueOrDefault()",
@@ -96,7 +109,8 @@ public sealed class UaNamespaceMetadataGenerator : IIncrementalGenerator
                 };
                 read.Append("        \"").Append(name).Append("\" => new(UaBuiltInType.").Append(builtIn).Append(", ").Append(expression).Append(array ? ", true" : string.Empty).Append("),\n");
                 present.Append("        \"").Append(name).Append("\" => ").Append(nullable ? "metadata." + name + " != null" : "true").Append(",\n");
-                var decodeValue = type switch {
+                var decodeValue = type switch
+                {
                     "IdType" => "UaNamespaceMetadataClient.Kinds(values[" + index + "])",
                     "RolePermissionType" => "UaNamespaceMetadataClient.Roles(values[" + index + "])",
                     "AccessRestrictionType" => "(AccessRestrictionType)UaNamespaceMetadataClient.Scalar<ushort>(values[" + index + "], UaBuiltInType.UInt16)",

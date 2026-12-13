@@ -25,15 +25,21 @@ internal static class SampleReverseConnect
         var accepting = first.ConnectReverseAsync(listener, serverEndpoint, SampleModel.ApplicationUri, cancellationToken).AsTask();
         await using var target = server.AddReverseConnection(new UaReverseConnectOptions
         {
-            ListenerUrl = listenerEndpoint, ReconnectInterval = 100, InitialRetryDelay = 100, MaximumRetryDelay = 1000
+            ListenerUrl = listenerEndpoint,
+            ReconnectInterval = 100,
+            InitialRetryDelay = 100,
+            MaximumRetryDelay = 1000
         });
         await accepting;
         await first.OpenSessionAsync(cancellationToken);
         var token = first.AuthenticationToken;
-        var write = await first.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue
+        var write = await first.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue
         {
             NodeId = SampleModel.SetpointId, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromDouble(47.5))
-        } } }, cancellationToken);
+        } }
+        }, cancellationToken);
         if (write.Results is not { Length: 1 } || write.Results[0] != UaStatusCodes.Good)
             throw new InvalidOperationException("The reverse client could not write Setpoint.");
         using var recovery = first.CaptureSessionRecovery();
@@ -41,8 +47,11 @@ internal static class SampleReverseConnect
         await using var next = new UaClient();
         await next.ConnectReverseAsync(listener, serverEndpoint, SampleModel.ApplicationUri, cancellationToken);
         await next.RecoverSessionAsync(recovery, cancellationToken);
-        var read = await next.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
-        { NodeId = SampleModel.SetpointId, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var read = await next.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
+        { NodeId = SampleModel.SetpointId, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         if (next.AuthenticationToken != token || read.Results is not { Length: 1 } || read.Results[0].StatusCode != UaStatusCodes.Good
             || read.Results[0].Value?.Type != UaBuiltInType.Double || read.Results[0].Value!.Value.GetDouble() != 47.5)
             throw new InvalidOperationException("The reverse reconnect did not preserve the original session and exact Setpoint.");

@@ -197,8 +197,11 @@ public sealed class UaComplexTypeLoader : IDisposable
             }
             if (namespaces == null)
             {
-                var response = await _transport.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-                    NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.NamespaceArray, AttributeId = UaAttributeIds.Value } } }, linked.Token).ConfigureAwait(false);
+                var response = await _transport.ReadAsync(new ReadRequest
+                {
+                    TimestampsToReturn = TimestampsToReturn.Neither,
+                    NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.NamespaceArray, AttributeId = UaAttributeIds.Value } }
+                }, linked.Token).ConfigureAwait(false);
                 if (response.Results is not { Length: 1 } || (response.Results[0].StatusCode & UaStatusCodeMasks.BadSeverity) != 0
                     || response.Results[0].Value?.Value is not string[] uris || uris.Length == 0
                     || uris.Length > ushort.MaxValue + 1 || uris[0] != UaBinarySchema.UaNamespaceUri)
@@ -620,8 +623,11 @@ public sealed class UaComplexTypeLoader : IDisposable
         {
             return null;
         }
-        var response = await _transport.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = selected, AttributeId = UaAttributeIds.Value } } }, cancellationToken).ConfigureAwait(false);
+        var response = await _transport.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = selected, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken).ConfigureAwait(false);
         if (response.Results is not { Length: 1 } || (response.Results[0].StatusCode & UaStatusCodeMasks.BadSeverity) != 0
             || response.Results[0].Value is not { Type: UaBuiltInType.LocalizedText, IsArray: true } variant
             || variant.Value is not UaLocalizedText[] labels)
@@ -676,8 +682,11 @@ public sealed class UaComplexTypeLoader : IDisposable
         var members = new List<UaEnumMember>();
         if (selected != null)
         {
-            var response = await _transport.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-                NodesToRead = new[] { new ReadValueId { NodeId = selected.NodeId.NodeId, AttributeId = UaAttributeIds.Value } } }, cancellationToken).ConfigureAwait(false);
+            var response = await _transport.ReadAsync(new ReadRequest
+            {
+                TimestampsToReturn = TimestampsToReturn.Neither,
+                NodesToRead = new[] { new ReadValueId { NodeId = selected.NodeId.NodeId, AttributeId = UaAttributeIds.Value } }
+            }, cancellationToken).ConfigureAwait(false);
             if (response.Results is not { Length: 1 })
             {
                 throw new UaException(UaStatusCodes.BadDecodingError, "Incomplete enumeration property response.");

@@ -45,12 +45,20 @@ public sealed class SubscriptionDiagnosticTransportTests
         await using var first = await Client(endpoint, timeout.Token); await using var second = await Client(endpoint, timeout.Token);
         var originalToken = first.AuthenticationToken; var originalId = server.FindSession(originalToken).SessionId;
         var targetId = server.FindSession(second.AuthenticationToken).SessionId;
-        var subscription = await first.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 2, RequestedLifetimeCount = 1000, PublishingEnabled = true }, timeout.Token);
+        var subscription = await first.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 2,
+            RequestedLifetimeCount = 1000,
+            PublishingEnabled = true
+        }, timeout.Token);
         var id = subscription.SubscriptionId;
-        var created = await first.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = id,
+        var created = await first.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = id,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = UaNodeIds.NamespaceArray, AttributeId = UaAttributeIds.Value },
-                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { SamplingInterval = 20, QueueSize = 2 } } } }, timeout.Token);
+                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { SamplingInterval = 20, QueueSize = 2 } } }
+        }, timeout.Token);
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var root = await Resolve(first, UaNodeIds.SubscriptionDiagnosticsArray, "SubscriptionDiagnostics", timeout.Token);
         var sourceArray = await Resolve(first, originalId, "SubscriptionDiagnosticsArray", timeout.Token);
@@ -84,16 +92,22 @@ public sealed class SubscriptionDiagnosticTransportTests
         Assert.That(after.PublishRequestCount, Is.EqualTo(1)); Assert.That(after.UnacknowledgedMessageCount, Is.EqualTo(1));
         Assert.That(server.AddressSpace.TryGetNode(root, out var transferredNode), Is.True); Assert.That(transferredNode, Is.SameAs(originalNode));
         Assert.That(DecodeArray(await Read(second, targetArray, timeout.Token)).Single().SubscriptionId, Is.EqualTo(id));
-        var references = await second.BrowseAsync(new BrowseRequest { NodesToBrowse = new[] { new BrowseDescription {
-            NodeId = targetArray, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = UaBrowseResultMasks.All } } }, timeout.Token);
+        var references = await second.BrowseAsync(new BrowseRequest
+        {
+            NodesToBrowse = new[] { new BrowseDescription {
+            NodeId = targetArray, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = UaBrowseResultMasks.All } }
+        }, timeout.Token);
         Assert.That(references.Results!.Single().References!.Select(value => value.NodeId.NodeId), Is.EqualTo(new[] { root }));
         if (!closeOriginal)
         {
             Assert.That(DecodeArray(await Read(first, sourceArray, timeout.Token)), Is.Empty);
             Assert.That((await Read(first, root, timeout.Token)).StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
             Assert.That((await Read(first, countNode, timeout.Token)).StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
-            Assert.That(await Assert.ThrowsAsync<UaException>(async () => await first.RepublishAsync(new RepublishRequest {
-                SubscriptionId = id, RetransmitSequenceNumber = firstMessage.NotificationMessage.SequenceNumber }, timeout.Token)),
+            Assert.That(await Assert.ThrowsAsync<UaException>(async () => await first.RepublishAsync(new RepublishRequest
+            {
+                SubscriptionId = id,
+                RetransmitSequenceNumber = firstMessage.NotificationMessage.SequenceNumber
+            }, timeout.Token)),
                 Has.Property(nameof(UaException.StatusCode)).EqualTo(UaStatusCodes.BadSubscriptionIdInvalid));
         }
         var replay = await second.RepublishAsync(new RepublishRequest { SubscriptionId = id, RetransmitSequenceNumber = firstMessage.NotificationMessage.SequenceNumber }, timeout.Token);
@@ -118,23 +132,39 @@ public sealed class SubscriptionDiagnosticTransportTests
         await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, clock) { Security = _fixture.ServerOptions(MessageSecurityMode.SignAndEncrypt) };
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var client = await Client(endpoint, timeout.Token);
-        var subscription = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 20,
-            RequestedLifetimeCount = 1000, RequestedMaxKeepAliveCount = 10, PublishingEnabled = true }, timeout.Token)).SubscriptionId;
+        var subscription = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 1000,
+            RequestedMaxKeepAliveCount = 10,
+            PublishingEnabled = true
+        }, timeout.Token)).SubscriptionId;
         var root = await Resolve(client, UaNodeIds.SubscriptionDiagnosticsArray, "SubscriptionDiagnostics", timeout.Token);
         var count = await Resolve(client, root, "PublishRequestCount", timeout.Token);
-        var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription,
+        var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = count, AttributeId = UaAttributeIds.Value },
-                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { SamplingInterval = 20, QueueSize = 8, DiscardOldest = true } } } }, timeout.Token);
+                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { SamplingInterval = 20, QueueSize = 8, DiscardOldest = true } } }
+        }, timeout.Token);
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         clock.Advance(TimeSpan.FromMilliseconds(20)); server.Subscriptions.ProcessDueWork();
         var initial = await client.PublishAsync(new PublishRequest(), timeout.Token);
         Assert.That(((DataChangeNotification)UaMessageEncoding.DecodeExtension(initial.NotificationMessage.NotificationData!.Single())!).MonitoredItems!.Single().Value.StatusCode,
             Is.EqualTo(UaStatusCodes.Good));
-        var sampling = Task.Run(() => { for (var index = 0; index < 40; index++) {
-            clock.Advance(TimeSpan.FromMilliseconds(20)); server.Subscriptions.ProcessDueWork(); } }, timeout.Token);
+        var sampling = Task.Run(() =>
+        {
+            for (var index = 0; index < 40; index++)
+            {
+                clock.Advance(TimeSpan.FromMilliseconds(20)); server.Subscriptions.ProcessDueWork();
+            }
+        }, timeout.Token);
         var transitions = Task.Run(() => { for (var index = 0; index < 8; index++) { server.Diagnostics.Enabled = false; server.Diagnostics.Enabled = true; } }, timeout.Token);
-        var reads = Task.Run(async () => { for (var index = 0; index < 16; index++)
-            Assert.That((await Read(client, UaNodeIds.NamespaceArray, timeout.Token)).StatusCode, Is.EqualTo(UaStatusCodes.Good)); }, timeout.Token);
+        var reads = Task.Run(async () =>
+        {
+            for (var index = 0; index < 16; index++)
+                Assert.That((await Read(client, UaNodeIds.NamespaceArray, timeout.Token)).StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        }, timeout.Token);
         await Task.WhenAll(sampling, transitions, reads).WaitAsync(timeout.Token);
         Assert.That((await Read(client, count, timeout.Token)).StatusCode, Is.EqualTo(UaStatusCodes.Good));
         clock.Advance(TimeSpan.FromMilliseconds(20)); server.Subscriptions.ProcessDueWork();
@@ -150,8 +180,12 @@ public sealed class SubscriptionDiagnosticTransportTests
     /// </summary>
     private async Task<UaClient> Client(string endpoint, CancellationToken cancellation)
     {
-        var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = _fixture.Clock,
-            Security = _fixture.ClientOptions(MessageSecurityMode.SignAndEncrypt) };
+        var client = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = _fixture.Clock,
+            Security = _fixture.ClientOptions(MessageSecurityMode.SignAndEncrypt)
+        };
         try { await client.ConnectAsync(endpoint, cancellation); await client.OpenSessionAsync(cancellation); return client; }
         catch { await client.DisposeAsync(); throw; }
     }
@@ -161,8 +195,11 @@ public sealed class SubscriptionDiagnosticTransportTests
     /// </summary>
     private static async Task<UaNodeId> Resolve(UaClient client, UaNodeId parent, string name, CancellationToken cancellation)
     {
-        var result = await client.BrowseAsync(new BrowseRequest { NodesToBrowse = new[] { new BrowseDescription {
-            NodeId = parent, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = UaBrowseResultMasks.All } } }, cancellation);
+        var result = await client.BrowseAsync(new BrowseRequest
+        {
+            NodesToBrowse = new[] { new BrowseDescription {
+            NodeId = parent, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = UaBrowseResultMasks.All } }
+        }, cancellation);
         Assert.That(result.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good)); Assert.That(result.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         return result.Results!.Single().References!.Single(value => value.BrowseName == new UaQualifiedName(0, name)).NodeId.NodeId;
     }

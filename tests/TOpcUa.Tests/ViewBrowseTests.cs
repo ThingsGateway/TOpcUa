@@ -58,8 +58,15 @@ public sealed class ViewBrowseTests
         Assert.That(Assert.Throws<UaException>(() => space.Browse(Description(Outside), view))!.StatusCode,
             Is.EqualTo(UaStatusCodes.BadNodeNotInView));
         Assert.That(space.Browse(Description(Parent)).Select(item => item.NodeId.NodeId), Does.Contain(Outside));
-        var external = new AddReferencesItem { SourceNodeId = First, ReferenceTypeId = UaNodeIds.Organizes, IsForward = true,
-            TargetServerUri = "urn:remote", TargetNodeId = new UaExpandedNodeId(new UaNodeId("remote"), "urn:remote:model"), TargetNodeClass = NodeClass.Object };
+        var external = new AddReferencesItem
+        {
+            SourceNodeId = First,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = true,
+            TargetServerUri = "urn:remote",
+            TargetNodeId = new UaExpandedNodeId(new UaNodeId("remote"), "urn:remote:model"),
+            TargetNodeClass = NodeClass.Object
+        };
         Assert.That(space.AddReference(external), Is.EqualTo(UaStatusCodes.Good));
         var remote = space.Browse(Description(First), view).Single(item => item.NodeId.ServerIndex != 0);
         Assert.That(remote.NodeId, Is.EqualTo(new UaExpandedNodeId(new UaNodeId("remote"), "urn:remote:model", 1)));
@@ -80,22 +87,35 @@ public sealed class ViewBrowseTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var response = await client.BrowseAsync(new BrowseRequest { View = new ViewDescription { ViewId = View },
-            RequestedMaxReferencesPerNode = 1, NodesToBrowse = new[] { Description(Parent), Description(Outside) } }, timeout.Token);
+        var response = await client.BrowseAsync(new BrowseRequest
+        {
+            View = new ViewDescription { ViewId = View },
+            RequestedMaxReferencesPerNode = 1,
+            NodesToBrowse = new[] { Description(Parent), Description(Outside) }
+        }, timeout.Token);
         Assert.That(response.Results!.Select(item => item.StatusCode), Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadNodeNotInView }));
         Assert.That(response.Results![0].References!.Single().NodeId.NodeId, Is.EqualTo(First));
         var continuation = response.Results[0].ContinuationPoint;
         Assert.That(continuation, Is.Not.Null.And.Not.Empty);
-        Assert.That(server.AddressSpace.DeleteReference(new DeleteReferencesItem { SourceNodeId = Parent, ReferenceTypeId = UaNodeIds.HasComponent,
-            IsForward = true, TargetNodeId = new UaExpandedNodeId(Second), DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(server.AddressSpace.DeleteReference(new DeleteReferencesItem
+        {
+            SourceNodeId = Parent,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            IsForward = true,
+            TargetNodeId = new UaExpandedNodeId(Second),
+            DeleteBidirectional = true
+        }), Is.EqualTo(UaStatusCodes.Good));
         var next = await client.BrowseNextAsync(new BrowseNextRequest { ContinuationPoints = new[] { continuation! } }, timeout.Token);
         Assert.That(next.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(next.Results[0].References!.Single().NodeId.NodeId, Is.EqualTo(Second));
         Assert.That(next.Results[0].ContinuationPoint, Is.Null);
         Assert.That((await client.BrowseNextAsync(new BrowseNextRequest { ContinuationPoints = new[] { continuation! } }, timeout.Token)).Results![0].StatusCode,
             Is.EqualTo(UaStatusCodes.BadContinuationPointInvalid));
-        response = await client.BrowseAsync(new BrowseRequest { View = new ViewDescription { ViewId = View },
-            NodesToBrowse = new[] { Description(Parent), Description(Second) } }, timeout.Token);
+        response = await client.BrowseAsync(new BrowseRequest
+        {
+            View = new ViewDescription { ViewId = View },
+            NodesToBrowse = new[] { Description(Parent), Description(Second) }
+        }, timeout.Token);
         Assert.That(response.Results![0].References!.Select(item => item.NodeId.NodeId), Is.EqualTo(new[] { First }));
         Assert.That(response.Results[1].StatusCode, Is.EqualTo(UaStatusCodes.BadNodeNotInView));
     }
@@ -121,10 +141,17 @@ public sealed class ViewBrowseTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var view = new ViewDescription { ViewId = identity switch { "none" => default, "view" => View, "object" => Parent, _ => new UaNodeId("missing", 1) },
-            Timestamp = time ? DateTime.UnixEpoch : DateTime.MinValue, ViewVersion = version ? 1u : 0 };
-        var error = await Assert.ThrowsAsync<UaException>(async () => await client.BrowseAsync(new BrowseRequest { View = view,
-            NodesToBrowse = new[] { Description(Parent) } }, timeout.Token));
+        var view = new ViewDescription
+        {
+            ViewId = identity switch { "none" => default, "view" => View, "object" => Parent, _ => new UaNodeId("missing", 1) },
+            Timestamp = time ? DateTime.UnixEpoch : DateTime.MinValue,
+            ViewVersion = version ? 1u : 0
+        };
+        var error = await Assert.ThrowsAsync<UaException>(async () => await client.BrowseAsync(new BrowseRequest
+        {
+            View = view,
+            NodesToBrowse = new[] { Description(Parent) }
+        }, timeout.Token));
         Assert.That(error!.StatusCode, Is.EqualTo(expected));
         var ordinary = await client.BrowseAsync(new BrowseRequest { NodesToBrowse = new[] { Description(Parent) } }, timeout.Token);
         Assert.That(ordinary.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
@@ -154,6 +181,8 @@ public sealed class ViewBrowseTests
     /// </summary>
     private static BrowseDescription Description(UaNodeId id) => new()
     {
-        NodeId = id, BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All
+        NodeId = id,
+        BrowseDirection = BrowseDirection.Forward,
+        ResultMask = UaBrowseResultMasks.All
     };
 }

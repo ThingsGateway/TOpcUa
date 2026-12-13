@@ -167,7 +167,8 @@ public sealed class ConditionRefreshQueueTransportTests
             var name = "queue-transport-alarm-" + index;
             var condition = _server.Conditions.Create(new UaConditionOptions
             {
-                NodeId = new(name, 1), Name = name,
+                NodeId = new(name, 1),
+                Name = name,
                 NodeOptions = new UaNodeOptions { ContextAccess = (_, _) => _allowCondition ? UaStatusCodes.Good : UaStatusCodes.BadUserAccessDenied }
             });
             _conditions[index] = condition;
@@ -180,12 +181,16 @@ public sealed class ConditionRefreshQueueTransportTests
         await _client.OpenSessionAsync(_timeout.Token);
         _subscription = (await _client.CreateSubscriptionAsync(new CreateSubscriptionRequest
         {
-            RequestedPublishingInterval = 20, RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1,
-            PublishingEnabled = true, MaxNotificationsPerPublish = MaximumNotifications
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true,
+            MaxNotificationsPerPublish = MaximumNotifications
         }, _timeout.Token)).SubscriptionId;
         var created = (await _client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = _subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+            SubscriptionId = _subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },

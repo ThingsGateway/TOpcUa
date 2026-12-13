@@ -24,8 +24,11 @@ public sealed partial class UaProgramClient
     {
         if (program.IsNull) throw new ArgumentException("A program instance identity is required.", nameof(program));
         cancellationToken.ThrowIfCancellationRequested();
-        var response = await _transport.CallAsync(new CallRequest { MethodsToCall = new[] {
-            new CallMethodRequest { ObjectId = program, MethodId = method, InputArguments = inputs } } }, cancellationToken).ConfigureAwait(false);
+        var response = await _transport.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] {
+            new CallMethodRequest { ObjectId = program, MethodId = method, InputArguments = inputs } }
+        }, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (response.ResponseHeader == null) throw InvalidResponse();
         RequireGood(response.ResponseHeader.ServiceResult);

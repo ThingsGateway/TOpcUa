@@ -5,8 +5,6 @@ using System.Threading.Tasks;
 
 using NUnit.Framework;
 
-using TOpcUa.Protocol;
-
 namespace TOpcUa.Tests;
 
 /// <summary>

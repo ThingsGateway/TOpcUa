@@ -7,9 +7,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 
-using Opc.Ua;
-using Opc.Ua.Encoders;
-using Opc.Ua.Export;
 using Union = Opc.Ua.Encoders.Union;
 
 namespace TOpcUa.TransportBenchmarks;
@@ -48,7 +45,9 @@ internal sealed partial class ReferenceClient
         _modelContext.NamespaceUris = new NamespaceTable(namespaces);
         _modelSystemContext = new SystemContext(new ReferenceTelemetry())
         {
-            NamespaceUris = _modelContext.NamespaceUris, ServerUris = _modelContext.ServerUris, EncodeableFactory = _modelContext.Factory
+            NamespaceUris = _modelContext.NamespaceUris,
+            ServerUris = _modelContext.ServerUris,
+            EncodeableFactory = _modelContext.Factory
         };
         if (_workload == "ModelStaticModels")
         {
@@ -104,9 +103,13 @@ internal sealed partial class ReferenceClient
                 ? new StructureWithOptionalFields(name, id, binary, xml, definition, fields)
                 : new Structure(name, id, binary, xml, definition, fields));
         }
-        var flagsDefinition = new StructureDefinition { BaseDataType = DataTypeIds.OptionSet, StructureType = StructureType.Structure,
+        var flagsDefinition = new StructureDefinition
+        {
+            BaseDataType = DataTypeIds.OptionSet,
+            StructureType = StructureType.Structure,
             Fields = new[] { new StructureField { Name = "Value", DataType = DataTypeIds.ByteString, ValueRank = ValueRanks.Scalar },
-                new StructureField { Name = "ValidBits", DataType = DataTypeIds.ByteString, ValueRank = ValueRanks.Scalar } } };
+                new StructureField { Name = "ValidBits", DataType = DataTypeIds.ByteString, ValueRank = ValueRanks.Scalar } }
+        };
         types.Add(new Structure(new XmlQualifiedName("Flags", ModelContract.NamespaceUri), new ExpandedNodeId(1005u, ns),
             new ExpandedNodeId(2005u, ns), new ExpandedNodeId(3005u, ns), flagsDefinition,
             new Dictionary<string, BuiltInType> { ["Value"] = BuiltInType.ByteString, ["ValidBits"] = BuiltInType.ByteString }));
@@ -137,11 +140,14 @@ internal sealed partial class ReferenceClient
         var requests = new ReadValueId[ModelContract.TypeCount];
         for (var index = 0; index < requests.Length; index++) requests[index] = new ReadValueId
         {
-            NodeId = new NodeId((uint)index + 1001, ns), AttributeId = Attributes.DataTypeDefinition
+            NodeId = new NodeId((uint)index + 1001, ns),
+            AttributeId = Attributes.DataTypeDefinition
         };
         var response = (ReadResponse)await _discovery!.TransportChannel.SendRequestAsync(new ReadRequest
         {
-            RequestHeader = Header(), NodesToRead = requests, TimestampsToReturn = TimestampsToReturn.Neither
+            RequestHeader = Header(),
+            NodesToRead = requests,
+            TimestampsToReturn = TimestampsToReturn.Neither
         }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         if (response.Results.Count != requests.Length) throw new InvalidOperationException("The model discovery response is incomplete.");
@@ -154,7 +160,8 @@ internal sealed partial class ReferenceClient
         }
         var browse = (BrowseResponse)await _discovery.TransportChannel.SendRequestAsync(new BrowseRequest
         {
-            RequestHeader = Header(), NodesToBrowse = new[] { new BrowseDescription { NodeId = requests[0].NodeId,
+            RequestHeader = Header(),
+            NodesToBrowse = new[] { new BrowseDescription { NodeId = requests[0].NodeId,
                 BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = ReferenceTypeIds.HasEncoding, ResultMask = (uint)BrowseResultMask.All } }
         }, cancellationToken);
         Good(browse.ResponseHeader.ServiceResult);
@@ -176,7 +183,8 @@ internal sealed partial class ReferenceClient
         {
             var browsed = (BrowseResponse)await channel.SendRequestAsync(new BrowseRequest
             {
-                RequestHeader = Header(), NodesToBrowse = new[] { new BrowseDescription { NodeId = current,
+                RequestHeader = Header(),
+                NodesToBrowse = new[] { new BrowseDescription { NodeId = current,
                     BrowseDirection = step.Item2, ReferenceTypeId = step.Item1, ResultMask = (uint)BrowseResultMask.All } }
             }, cancellationToken);
             Good(browsed.ResponseHeader.ServiceResult);
@@ -185,8 +193,12 @@ internal sealed partial class ReferenceClient
             var reference = browsed.Results[0].References.ToArray()!.Single(item => item.BrowseName.Name == step.Item3);
             current = ExpandedNodeId.ToNodeId(reference.NodeId, channel.MessageContext.NamespaceUris);
         }
-        var read = (ReadResponse)await channel.SendRequestAsync(new ReadRequest { RequestHeader = Header(),
-            TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = new[] { new ReadValueId { NodeId = current, AttributeId = Attributes.Value } } }, cancellationToken);
+        var read = (ReadResponse)await channel.SendRequestAsync(new ReadRequest
+        {
+            RequestHeader = Header(),
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = current, AttributeId = Attributes.Value } }
+        }, cancellationToken);
         Good(read.ResponseHeader.ServiceResult);
         if (read.Results.Count != 1) throw new InvalidOperationException("The dictionary read response is incomplete.");
         Good(read.Results[0].StatusCode);
@@ -202,13 +214,25 @@ internal sealed partial class ReferenceClient
             foreach (var field in description.Field!)
             {
                 if (description.Field.Any(item => item.LengthField == field.Name)) continue;
-                fields.Add(new StructureField { Name = field.Name, DataType = field.TypeName!.Name switch
-                    { "Int32" => DataTypeIds.Int32, "String" => DataTypeIds.String, "Double" => DataTypeIds.Double,
-                        _ => throw new InvalidOperationException("The dictionary contains an unexpected field type.") },
-                    ValueRank = string.IsNullOrEmpty(field.LengthField) ? ValueRanks.Scalar : ValueRanks.OneDimension });
+                fields.Add(new StructureField
+                {
+                    Name = field.Name,
+                    DataType = field.TypeName!.Name switch
+                    {
+                        "Int32" => DataTypeIds.Int32,
+                        "String" => DataTypeIds.String,
+                        "Double" => DataTypeIds.Double,
+                        _ => throw new InvalidOperationException("The dictionary contains an unexpected field type.")
+                    },
+                    ValueRank = string.IsNullOrEmpty(field.LengthField) ? ValueRanks.Scalar : ValueRanks.OneDimension
+                });
             }
-            node.DataTypeDefinition = new ExtensionObject(new StructureDefinition { BaseDataType = DataTypeIds.Structure,
-                StructureType = StructureType.Structure, Fields = fields.ToArray() });
+            node.DataTypeDefinition = new ExtensionObject(new StructureDefinition
+            {
+                BaseDataType = DataTypeIds.Structure,
+                StructureType = StructureType.Structure,
+                Fields = fields.ToArray()
+            });
         }
     }
 
@@ -251,7 +275,8 @@ internal sealed partial class ReferenceClient
         var bytes = EncodeModelValue(value);
         var writeResponse = await _discovery!.TransportChannel.SendRequestAsync(new WriteRequest
         {
-            RequestHeader = Header(), NodesToWrite = new[] { new WriteValue { NodeId = _modelVariable,
+            RequestHeader = Header(),
+            NodesToWrite = new[] { new WriteValue { NodeId = _modelVariable,
                 AttributeId = Attributes.Value, Value = new DataValue(value) } }
         }, cancellationToken);
         // 先保留服务错误码，不能让响应强转覆盖字典值解码失败的真实原因。
@@ -263,7 +288,8 @@ internal sealed partial class ReferenceClient
         await InjectFaultAsync(cancellationToken);
         var read = (ReadResponse)await _discovery.TransportChannel.SendRequestAsync(new ReadRequest
         {
-            RequestHeader = Header(), TimestampsToReturn = TimestampsToReturn.Neither,
+            RequestHeader = Header(),
+            TimestampsToReturn = TimestampsToReturn.Neither,
             NodesToRead = new[] { new ReadValueId { NodeId = _modelVariable, AttributeId = Attributes.Value } }
         }, cancellationToken);
         Good(read.ResponseHeader.ServiceResult);
@@ -289,7 +315,8 @@ internal sealed partial class ReferenceClient
             var bytes = EncodeModelValue(value);
             var write = (WriteResponse)await _discovery!.TransportChannel.SendRequestAsync(new WriteRequest
             {
-                RequestHeader = Header(), NodesToWrite = new[] { new WriteValue
+                RequestHeader = Header(),
+                NodesToWrite = new[] { new WriteValue
                 { NodeId = _modelVariable, AttributeId = Attributes.Value, Value = new DataValue(value) } }
             }, cancellationToken);
             Good(write.ResponseHeader.ServiceResult);
@@ -297,7 +324,8 @@ internal sealed partial class ReferenceClient
             await InjectFaultAsync(cancellationToken);
             var read = (ReadResponse)await _discovery.TransportChannel.SendRequestAsync(new ReadRequest
             {
-                RequestHeader = Header(), TimestampsToReturn = TimestampsToReturn.Neither,
+                RequestHeader = Header(),
+                TimestampsToReturn = TimestampsToReturn.Neither,
                 NodesToRead = new[] { new ReadValueId { NodeId = _modelVariable, AttributeId = Attributes.Value } }
             }, cancellationToken);
             Good(read.ResponseHeader.ServiceResult);
@@ -462,9 +490,13 @@ internal sealed partial class ReferenceClient
     /// <summary>重建私有模型工厂，同时保持线上命名空间、服务端表和全部编码配额。</summary>
     private static ServiceMessageContext CreateModelContext(IServiceMessageContext source) => new(new ReferenceTelemetry(), EncodeableFactory.Create())
     {
-        NamespaceUris = new NamespaceTable(source.NamespaceUris), ServerUris = new StringTable(source.ServerUris),
-        MaxStringLength = source.MaxStringLength, MaxByteStringLength = source.MaxByteStringLength,
-        MaxArrayLength = source.MaxArrayLength, MaxMessageSize = source.MaxMessageSize,
-        MaxEncodingNestingLevels = source.MaxEncodingNestingLevels, MaxDecoderRecoveries = source.MaxDecoderRecoveries
+        NamespaceUris = new NamespaceTable(source.NamespaceUris),
+        ServerUris = new StringTable(source.ServerUris),
+        MaxStringLength = source.MaxStringLength,
+        MaxByteStringLength = source.MaxByteStringLength,
+        MaxArrayLength = source.MaxArrayLength,
+        MaxMessageSize = source.MaxMessageSize,
+        MaxEncodingNestingLevels = source.MaxEncodingNestingLevels,
+        MaxDecoderRecoveries = source.MaxDecoderRecoveries
     };
 }

@@ -64,8 +64,15 @@ public sealed class UaServerStatus
         get
         {
             var snapshot = Volatile.Read(ref _snapshot);
-            return new() { StartTime = snapshot.StartTime, CurrentTime = CurrentTime, State = snapshot.State, BuildInfo = BuildInfo,
-                SecondsTillShutdown = RemainingSeconds(snapshot), ShutdownReason = snapshot.ShutdownReason };
+            return new()
+            {
+                StartTime = snapshot.StartTime,
+                CurrentTime = CurrentTime,
+                State = snapshot.State,
+                BuildInfo = BuildInfo,
+                SecondsTillShutdown = RemainingSeconds(snapshot),
+                ShutdownReason = snapshot.ShutdownReason
+            };
         }
     }
 
@@ -88,9 +95,13 @@ public sealed class UaServerStatus
         var started = _server.TimeProvider.GetTimestamp();
         var previous = Volatile.Read(ref _snapshot);
         if (previous.State != ServerState.Running) throw new UaException(UaStatusCodes.BadInvalidState, "The server is not running.");
-        var pending = new UaServerStatusSnapshot(previous.StartTime, ServerState.Shutdown) {
-            ShutdownStarted = started, ShutdownDelay = delay, Previous = previous,
-            ShutdownReason = new("The server is resetting to its default configuration. Existing credentials may no longer work after restart.") };
+        var pending = new UaServerStatusSnapshot(previous.StartTime, ServerState.Shutdown)
+        {
+            ShutdownStarted = started,
+            ShutdownDelay = delay,
+            Previous = previous,
+            ShutdownReason = new("The server is resetting to its default configuration. Existing credentials may no longer work after restart.")
+        };
         if (!ReferenceEquals(Interlocked.CompareExchange(ref _snapshot, pending, previous), previous))
             throw new UaException(UaStatusCodes.BadInvalidState, "The server lifecycle changed before reset admission.");
         return pending;

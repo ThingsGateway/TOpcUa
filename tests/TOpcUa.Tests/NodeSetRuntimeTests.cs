@@ -36,11 +36,19 @@ public sealed class NodeSetRuntimeTests
         Assert.That(space.TryGetNode(dictionary, out var node), Is.True);
         Assert.That(node!.TypeDefinition, Is.EqualTo(UaNodeIds.DataTypeDictionaryType));
         Assert.That(node.Read(UaAttributeIds.Value).Value!.Value.Value, Is.TypeOf<byte[]>().And.Not.Empty);
-        var dictionaries = space.Browse(new BrowseDescription { NodeId = UaNodeIds.OPCBinarySchemaTypeSystem,
-            ReferenceTypeId = UaNodeIds.HasComponent, BrowseDirection = BrowseDirection.Forward });
+        var dictionaries = space.Browse(new BrowseDescription
+        {
+            NodeId = UaNodeIds.OPCBinarySchemaTypeSystem,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            BrowseDirection = BrowseDirection.Forward
+        });
         Assert.That(dictionaries.Select(item => item.NodeId.NodeId), Does.Contain(dictionary));
-        var descriptions = space.Browse(new BrowseDescription { NodeId = dictionary,
-            ReferenceTypeId = UaNodeIds.HasComponent, BrowseDirection = BrowseDirection.Forward });
+        var descriptions = space.Browse(new BrowseDescription
+        {
+            NodeId = dictionary,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            BrowseDirection = BrowseDirection.Forward
+        });
         Assert.That(descriptions, Is.Not.Empty);
         foreach (var description in descriptions)
         {
@@ -75,8 +83,12 @@ public sealed class NodeSetRuntimeTests
         Assert.That(variable.Write(new UaDataValue(UaVariant.FromInt32(8)), DateTime.UtcNow), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(variable.Read(UaAttributeIds.Value).Value!.Value.GetInt32(), Is.EqualTo(8));
         Assert.That(variable.DisplayName, Is.EqualTo(new UaLocalizedText("Value Display", "en")));
-        Assert.That(space.Browse(new BrowseDescription { NodeId = new UaNodeId("Folder", 2), ReferenceTypeId = UaNodeIds.HasComponent,
-            BrowseDirection = BrowseDirection.Forward }).Select(item => item.NodeId.NodeId), Is.EqualTo(new[] { id }));
+        Assert.That(space.Browse(new BrowseDescription
+        {
+            NodeId = new UaNodeId("Folder", 2),
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            BrowseDirection = BrowseDirection.Forward
+        }).Select(item => item.NodeId.NodeId), Is.EqualTo(new[] { id }));
         var expected = new[] { NodeClass.Object, NodeClass.Variable, NodeClass.Method, NodeClass.ObjectType,
             NodeClass.VariableType, NodeClass.ReferenceType, NodeClass.DataType, NodeClass.View };
         Assert.That(model.Nodes.Select(nodeId => { space.TryGetNode(nodeId, out var node); return node!.NodeClass; }).Distinct(),
@@ -335,8 +347,11 @@ public sealed class NodeSetRuntimeTests
     {
         var source = new VariableNode
         {
-            NodeId = new UaNodeId("Value", 1), NodeClass = NodeClass.Variable, BrowseName = new UaQualifiedName(1, "Source"),
-            DataType = new UaNodeId("Pair", 1), ValueRank = UaValueRanks.Scalar,
+            NodeId = new UaNodeId("Value", 1),
+            NodeClass = NodeClass.Variable,
+            BrowseName = new UaQualifiedName(1, "Source"),
+            DataType = new UaNodeId("Pair", 1),
+            ValueRank = UaValueRanks.Scalar,
             Value = new UaVariant(UaBuiltInType.NodeId, new[] { new UaNodeId("Folder", 1), UaNodeIds.RootFolder }, true),
             References = new[] { new ReferenceNode { ReferenceTypeId = UaNodeIds.HasComponent,
                 TargetId = new UaExpandedNodeId(new UaNodeId("Value", 1)) } }
@@ -413,8 +428,13 @@ public sealed class NodeSetRuntimeTests
         Assert.That(space.InstallNodeSets(new[] { UaNodeSet.Parse(Encoding.UTF8.GetBytes(document)) }).Version, Is.EqualTo(original + 1));
         Assert.That(serverArray.Read(UaAttributeIds.Value).Value!.Value.Value,
             Is.EqualTo(new[] { "urn:host", "urn:existing-server", "urn:remote-server" }));
-        var remote = space.Browse(new BrowseDescription { NodeId = new UaNodeId("Folder", 2), ReferenceTypeId = UaNodeIds.Organizes,
-            BrowseDirection = BrowseDirection.Inverse, ResultMask = UaBrowseResultMasks.All }).Single(item => item.NodeId.ServerIndex != 0);
+        var remote = space.Browse(new BrowseDescription
+        {
+            NodeId = new UaNodeId("Folder", 2),
+            ReferenceTypeId = UaNodeIds.Organizes,
+            BrowseDirection = BrowseDirection.Inverse,
+            ResultMask = UaBrowseResultMasks.All
+        }).Single(item => item.NodeId.ServerIndex != 0);
         Assert.That(remote.NodeId, Is.EqualTo(new UaExpandedNodeId(new UaNodeId("Remote"), "urn:remote-schema", 2)));
         Assert.That(remote.IsForward, Is.False);
         space.TryGetNode(new UaNodeId("RemoteValue", 2), out var value);

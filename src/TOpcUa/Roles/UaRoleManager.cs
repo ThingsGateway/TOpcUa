@@ -38,12 +38,21 @@ public sealed class UaRoleManager
         foreach (var owner in UaRoleDeclarations.Owners)
         {
             var configuration = new UaRoleConfiguration();
-            if (owner.Id == UaRoleIds.Anonymous) configuration = configuration with { Identities = new[] {
-                new IdentityMappingRuleType { CriteriaType = IdentityCriteriaType.Anonymous }, new IdentityMappingRuleType { CriteriaType = IdentityCriteriaType.AuthenticatedUser } } };
-            else if (owner.Id == UaRoleIds.AuthenticatedUser) configuration = configuration with { Identities = new[] {
-                new IdentityMappingRuleType { CriteriaType = IdentityCriteriaType.AuthenticatedUser } } };
-            else if (owner.Id == UaRoleIds.TrustedApplication) configuration = configuration with { Identities = new[] {
-                new IdentityMappingRuleType { CriteriaType = IdentityCriteriaType.TrustedApplication } } };
+            if (owner.Id == UaRoleIds.Anonymous) configuration = configuration with
+            {
+                Identities = new[] {
+                new IdentityMappingRuleType { CriteriaType = IdentityCriteriaType.Anonymous }, new IdentityMappingRuleType { CriteriaType = IdentityCriteriaType.AuthenticatedUser } }
+            };
+            else if (owner.Id == UaRoleIds.AuthenticatedUser) configuration = configuration with
+            {
+                Identities = new[] {
+                new IdentityMappingRuleType { CriteriaType = IdentityCriteriaType.AuthenticatedUser } }
+            };
+            else if (owner.Id == UaRoleIds.TrustedApplication) configuration = configuration with
+            {
+                Identities = new[] {
+                new IdentityMappingRuleType { CriteriaType = IdentityCriteriaType.TrustedApplication } }
+            };
             var snapshot = new UaRoleSnapshot(configuration, new UaRoleOptions());
             var state = Create(owner, new(0, owner.Id == UaRoleIds.RoleNamePlaceholder ? "<RoleName>" : owner.Name), snapshot, true);
             for (var position = 0; position <= UaRoleDeclarations.Fields.Length; position++) space.AddNode(state.Nodes[position]);
@@ -112,7 +121,8 @@ public sealed class UaRoleManager
         var now = _server.TimeProvider.GetUtcNow().UtcDateTime; var fields = new List<UaEventField>();
         foreach (var field in UaConditionDeclarations.Fields)
             if (_server.AddressSpace.IsSubtypeOf(UaNodeIds.AuditUpdateMethodEventType, field.Owner))
-                fields.Add(new(field.BrowsePath, field.Path switch {
+                fields.Add(new(field.BrowsePath, field.Path switch
+                {
                     "ActionTimeStamp" => UaVariant.FromDateTime(now),
                     "Status" => UaVariant.FromBoolean((result.StatusCode & UaStatusCodeMasks.Severity) == 0),
                     "StatusCodeId" => UaVariant.FromStatusCode(result.StatusCode),
@@ -125,8 +135,11 @@ public sealed class UaRoleManager
                     "OutputArguments" => new(UaBuiltInType.Variant, result.OutputArguments ?? Array.Empty<UaVariant>(), true),
                     _ => default
                 }));
-        try { _server.ReportEvent(new UaEvent(mapping ? UaRoleIds.AuditType : UaNodeIds.AuditUpdateMethodEventType, source, "Role/" + name,
-            now, new("Role method " + name + "."), UaEvent.MinimumSeverity, fields.ToArray())); }
+        try
+        {
+            _server.ReportEvent(new UaEvent(mapping ? UaRoleIds.AuditType : UaNodeIds.AuditUpdateMethodEventType, source, "Role/" + name,
+            now, new("Role method " + name + "."), UaEvent.MinimumSeverity, fields.ToArray()));
+        }
         catch (UaException exception) when (exception.StatusCode is UaStatusCodes.BadSessionClosed or UaStatusCodes.BadNodeIdUnknown) { }
     }
 
@@ -148,7 +161,8 @@ public sealed class UaRoleManager
                 if (!method.RoleSet) continue;
                 var ids = item.Item3 ? method.ServerDeclarationIds : method.CapabilitiesDeclarationIds;
                 var signature = new UaMethod(method.Inputs, method.Outputs,
-                    static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable })) { Executable = false };
+                    static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable }))
+                { Executable = false };
                 nodes.Add(new(ids[0], NodeClass.Method, new(0, method.Name), new(method.Name), method: signature));
                 nodes.Add(signature.CreateArgumentsNode(ids[1], true));
                 references.Add(new(item.Item1, UaNodeIds.HasComponent, ids[0]));
@@ -412,9 +426,11 @@ public sealed class UaRoleManager
         for (var index = 0; index < UaRoleDeclarations.Fields.Length; index++)
         {
             var field = UaRoleDeclarations.Fields[index]; var id = owner.Fields[index];
-            var options = AdminOptions(AccessRestrictionType.EncryptionRequired) with {
+            var options = AdminOptions(AccessRestrictionType.EncryptionRequired) with
+            {
                 ValueReader = () => new(ReadField(owner.Id, field.Name, declaration)),
-                ContextValueWriter = field.Writable && !owner.Declaration ? (value, context) => WriteFlag(owner.Id, id, field.Name, value, context) : null };
+                ContextValueWriter = field.Writable && !owner.Declaration ? (value, context) => WriteFlag(owner.Id, id, field.Name, value, context) : null
+            };
             nodes.Add(new(id, NodeClass.Variable, new(0, field.Name), new(field.Name), field.DataType,
                 new(snapshot.Read(field.Name)), writable: field.Writable && !owner.Declaration, valueRank: field.Rank, typeDefinition: UaNodeIds.PropertyType, options: options));
         }
@@ -457,14 +473,16 @@ public sealed class UaRoleManager
     private UaNode MethodNode(UaNodeId id, UaRoleMethod descriptor, bool declaration)
         => new(id, NodeClass.Method, new(0, descriptor.Name), new(descriptor.Name), method: new UaMethod(descriptor.Inputs, descriptor.Outputs,
             declaration ? static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable })
-                : (context, token) => Invoke(descriptor, context, token)) { Executable = !declaration },
+                : (context, token) => Invoke(descriptor, context, token))
+        { Executable = !declaration },
             options: AdminOptions(descriptor.RoleSet ? AccessRestrictionType.SigningRequired : AccessRestrictionType.EncryptionRequired));
 
     /// <summary>独立MethodType及其参数元数据仍作为标准声明可浏览，不冒充可执行实例。</summary>
     private void InstallMethodType(UaRoleMethod descriptor)
     {
         var signature = new UaMethod(descriptor.Inputs, descriptor.Outputs,
-            static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable })) { Executable = false };
+            static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable }))
+        { Executable = false };
         var node = new UaNode(descriptor.TypeId, NodeClass.Method, new(0, descriptor.Name + "MethodType"), new(descriptor.Name + "MethodType"));
         var space = _server.AddressSpace; space.AddNode(node);
         space.AddNode(signature.CreateArgumentsNode(descriptor.InputId, true)); space.AddReference(node.NodeId, UaNodeIds.HasProperty, descriptor.InputId);
@@ -472,14 +490,20 @@ public sealed class UaRoleManager
     }
 
     /// <summary>角色根对普通身份可见；管理权限只来自实际SecurityAdmin角色。</summary>
-    private static UaNodeOptions RootOptions() => new() { RolePermissions = new[] {
+    private static UaNodeOptions RootOptions() => new()
+    {
+        RolePermissions = new[] {
         new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleAnonymous, Permissions = PermissionType.Browse | PermissionType.Read },
         new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleAuthenticatedUser, Permissions = PermissionType.Browse | PermissionType.Read },
-        new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleSecurityAdmin, Permissions = UaRolePermissions.All } } };
+        new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleSecurityAdmin, Permissions = UaRolePermissions.All } }
+    };
 
     /// <summary>管理属性和方法显式固定标准角色及通道要求，不能被命名空间默认值放宽。</summary>
-    private static UaNodeOptions AdminOptions(AccessRestrictionType restrictions) => new() { AccessRestrictions = restrictions,
-        RolePermissions = new[] { new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleSecurityAdmin, Permissions = UaRolePermissions.All } } };
+    private static UaNodeOptions AdminOptions(AccessRestrictionType restrictions) => new()
+    {
+        AccessRestrictions = restrictions,
+        RolePermissions = new[] { new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleSecurityAdmin, Permissions = UaRolePermissions.All } }
+    };
 
     /// <summary>自定义角色和成员使用服务器拥有的应用命名空间，数字身份不与浏览名URI混用。</summary>
     private static UaNodeId ChildId() => new(Guid.NewGuid(), 1);

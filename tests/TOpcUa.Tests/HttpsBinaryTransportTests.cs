@@ -34,9 +34,16 @@ public sealed class HttpsBinaryTransportTests
     {
         using var budget = new CancellationTokenSource(TestBudget);
         var clock = new CertificateClock(CertificateFixture.Now);
-        var original = new RequestHeader { AuthenticationToken = new UaNodeId("request-session", 1),
-            RequestHandle = uint.MaxValue, Timestamp = DateTime.UnixEpoch, TimeoutHint = 4000,
-            ReturnDiagnostics = 3, AuditEntryId = "audit-original", AdditionalHeader = UaMessageEncoding.EncodeExtension(new ReadValueId { NodeId = UaNodeIds.NamespaceArray }) };
+        var original = new RequestHeader
+        {
+            AuthenticationToken = new UaNodeId("request-session", 1),
+            RequestHandle = uint.MaxValue,
+            Timestamp = DateTime.UnixEpoch,
+            TimeoutHint = 4000,
+            ReturnDiagnostics = 3,
+            AuditEntryId = "audit-original",
+            AdditionalHeader = UaMessageEncoding.EncodeExtension(new ReadValueId { NodeId = UaNodeIds.NamespaceArray })
+        };
         var request = NewRequest();
         request.RequestHeader = original;
         var handles = new ConcurrentDictionary<uint, byte>();
@@ -69,9 +76,12 @@ public sealed class HttpsBinaryTransportTests
             return Reply(EncodeResponse(header.RequestHandle, checked((int)header.RequestHandle)));
         });
         using var http = new HttpsTestClient(handler);
-        await using var transport = new UaHttpsTransport(Endpoint, http, new() { TimeProvider = clock,
+        await using var transport = new UaHttpsTransport(Endpoint, http, new()
+        {
+            TimeProvider = clock,
             SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256,
-            AuthenticationToken = fixedToken ? new UaNodeId("fixed-session", 1) : default });
+            AuthenticationToken = fixedToken ? new UaNodeId("fixed-session", 1) : default
+        });
         var pending = Enumerable.Range(0, ConcurrentCount).Select(_ => transport.ReadAsync(request, budget.Token).AsTask()).ToArray();
         var results = await Task.WhenAll(pending);
         Assert.That(results.Select(Value).OrderBy(value => value), Is.EqualTo(handles.Keys.Select(value => (int)value).OrderBy(value => value)));
@@ -145,8 +155,11 @@ public sealed class HttpsBinaryTransportTests
             return Reply(stream, declared ? body.Length : null);
         });
         using var http = new HttpsTestClient(handler);
-        await using var transport = new UaHttpsTransport(Endpoint, http, new() { MaximumPendingRequests = 1,
-            Limits = new UaEncodingLimits(maximum, maximum) });
+        await using var transport = new UaHttpsTransport(Endpoint, http, new()
+        {
+            MaximumPendingRequests = 1,
+            Limits = new UaEncodingLimits(maximum, maximum)
+        });
         if (delta > 0)
         {
             var error = await Assert.ThrowsAsync<UaException>(async () => await transport.ReadAsync(NewRequest()));
@@ -282,8 +295,11 @@ public sealed class HttpsBinaryTransportTests
             return Reply(EncodeResponse(request.RequestHeader.RequestHandle, SuccessorValue));
         });
         using var http = new HttpsTestClient(handler);
-        await using var transport = new UaHttpsTransport(Endpoint, http, new() { MaximumPendingRequests = 1,
-            OperationTimeout = cause == "deadline" ? TimeSpan.FromMilliseconds(500) : TestBudget });
+        await using var transport = new UaHttpsTransport(Endpoint, http, new()
+        {
+            MaximumPendingRequests = 1,
+            OperationTimeout = cause == "deadline" ? TimeSpan.FromMilliseconds(500) : TestBudget
+        });
         var request = NewRequest();
         if (cause == "hint") request.RequestHeader.TimeoutHint = 500;
         var pending = transport.ReadAsync(request, cancellation.Token).AsTask();
@@ -383,8 +399,11 @@ public sealed class HttpsBinaryTransportTests
             return Reply(EncodeResponse(request.RequestHeader.RequestHandle, SuccessorValue));
         });
         using var http = new HttpsTestClient(handler);
-        await using var transport = new UaHttpsTransport(Endpoint, http, new() { MaximumPendingRequests = 1,
-            Limits = new UaEncodingLimits(1024, 1024) });
+        await using var transport = new UaHttpsTransport(Endpoint, http, new()
+        {
+            MaximumPendingRequests = 1,
+            Limits = new UaEncodingLimits(1024, 1024)
+        });
         if (kind == "canceled")
         {
             cancellation.Cancel();
@@ -393,8 +412,12 @@ public sealed class HttpsBinaryTransportTests
         }
         else
         {
-            IUaServiceRequest request = kind switch { "open-channel" => new OpenSecureChannelRequest(),
-                "close-channel" => new CloseSecureChannelRequest(), _ => new ReadRequest { RequestHeader = new() { AuditEntryId = new string('x', 2000) } } };
+            IUaServiceRequest request = kind switch
+            {
+                "open-channel" => new OpenSecureChannelRequest(),
+                "close-channel" => new CloseSecureChannelRequest(),
+                _ => new ReadRequest { RequestHeader = new() { AuditEntryId = new string('x', 2000) } }
+            };
             var error = await Assert.ThrowsAsync<UaException>(async () => await transport.InvokeAsync(request, UaProtocolCodec.ReadReadResponse));
             Assert.That(error!.StatusCode, Is.EqualTo(kind == "encoding" ? UaStatusCodes.BadRequestTooLarge : UaStatusCodes.BadServiceUnsupported));
         }
@@ -437,11 +460,18 @@ public sealed class HttpsBinaryTransportTests
         using var handler = new HttpsBinaryHandler(async (message, token) =>
         {
             var request = DecodeRequest(await message.Content!.ReadAsByteArrayAsync(token));
-            var response = new ReadResponse { ResponseHeader = new() { RequestHandle = request.RequestHeader.RequestHandle,
-                StringTable = ["operation-diagnostic"], AdditionalHeader = new UaExtensionObject(new UaNodeId("metadata", 1),
-                    (byte)UaExtensionObjectEncodings.Binary, bytes) },
+            var response = new ReadResponse
+            {
+                ResponseHeader = new()
+                {
+                    RequestHandle = request.RequestHeader.RequestHandle,
+                    StringTable = ["operation-diagnostic"],
+                    AdditionalHeader = new UaExtensionObject(new UaNodeId("metadata", 1),
+                    (byte)UaExtensionObjectEncodings.Binary, bytes)
+                },
                 Results = [new(new UaVariant(UaBuiltInType.ByteString, bytes), UaStatusCodes.BadNotReadable, timestamp)],
-                DiagnosticInfos = [new() { SymbolicId = 0, InnerStatusCode = UaStatusCodes.BadNotReadable }] };
+                DiagnosticInfos = [new() { SymbolicId = 0, InnerStatusCode = UaStatusCodes.BadNotReadable }]
+            };
             stream = new(UaMessageEncoding.EncodeMessage(response), blockSize: 11);
             return Reply(stream);
         });
@@ -553,8 +583,12 @@ public sealed class HttpsBinaryTransportTests
     }
 
     /// <summary>将标准Read服务作用到标准节点，避免在夹具中引入匿名协议编号。</summary>
-    internal static ReadRequest NewRequest() => new() { RequestHeader = new(), TimestampsToReturn = TimestampsToReturn.Both,
-        NodesToRead = [new() { NodeId = UaNodeIds.NamespaceArray, AttributeId = UaAttributeIds.Value }] };
+    internal static ReadRequest NewRequest() => new()
+    {
+        RequestHeader = new(),
+        TimestampsToReturn = TimestampsToReturn.Both,
+        NodesToRead = [new() { NodeId = UaNodeIds.NamespaceArray, AttributeId = UaAttributeIds.Value }]
+    };
 
     /// <summary>对端读取真正提交的Binary类型身份和完整正文，拒绝额外字节。</summary>
     internal static ReadRequest DecodeRequest(ReadOnlySpan<byte> bytes)
@@ -567,14 +601,22 @@ public sealed class HttpsBinaryTransportTests
     }
 
     /// <summary>构造带关联头与业务值的真实源生成响应。</summary>
-    internal static byte[] EncodeResponse(uint handle, int value) => UaMessageEncoding.EncodeMessage(new ReadResponse {
+    internal static byte[] EncodeResponse(uint handle, int value) => UaMessageEncoding.EncodeMessage(new ReadResponse
+    {
         ResponseHeader = new() { RequestHandle = handle, Timestamp = CertificateFixture.Now.UtcDateTime },
-        Results = [new(new UaVariant(UaBuiltInType.Int32, value))] });
+        Results = [new(new UaVariant(UaBuiltInType.Int32, value))]
+    });
 
     /// <summary>大ByteString正文避免字符串的UTF-16最坏预算先于HTTP精确字节边界生效。</summary>
-    private static byte[] EncodeBudgetResponse(uint handle) => UaMessageEncoding.EncodeMessage(new ReadResponse {
-        ResponseHeader = new() { RequestHandle = handle, AdditionalHeader = new UaExtensionObject(new UaNodeId("PaddingEncoding", 1),
-            (byte)UaExtensionObjectEncodings.Binary, Enumerable.Repeat((byte)7, 40000).ToArray()) } });
+    private static byte[] EncodeBudgetResponse(uint handle) => UaMessageEncoding.EncodeMessage(new ReadResponse
+    {
+        ResponseHeader = new()
+        {
+            RequestHandle = handle,
+            AdditionalHeader = new UaExtensionObject(new UaNodeId("PaddingEncoding", 1),
+            (byte)UaExtensionObjectEncodings.Binary, Enumerable.Repeat((byte)7, 40000).ToArray())
+        }
+    });
 
     /// <summary>从响应的业务字段读取标记，使成功断言依赖完整解码与有效载荷。</summary>
     internal static int Value(ReadResponse response) => (int)response.Results!.Single().Value!.Value.Value!;
@@ -608,9 +650,14 @@ public sealed class HttpsBinaryTransportTests
         if (fault == "wrong-type") return UaMessageEncoding.EncodeMessage(new GetEndpointsResponse { ResponseHeader = new() { RequestHandle = handle } });
         if (fault.StartsWith("fault", StringComparison.Ordinal))
         {
-            var encoded = UaMessageEncoding.EncodeMessage(new ServiceFault { ResponseHeader = new() {
-                RequestHandle = fault == "fault-handle" ? handle + 1 : handle,
-                ServiceResult = fault == "fault-good" ? UaStatusCodes.Good : fault == "fault-uncertain" ? UaStatusCodes.Uncertain : UaStatusCodes.BadNotWritable } });
+            var encoded = UaMessageEncoding.EncodeMessage(new ServiceFault
+            {
+                ResponseHeader = new()
+                {
+                    RequestHandle = fault == "fault-handle" ? handle + 1 : handle,
+                    ServiceResult = fault == "fault-good" ? UaStatusCodes.Good : fault == "fault-uncertain" ? UaStatusCodes.Uncertain : UaStatusCodes.BadNotWritable
+                }
+            });
             return fault == "fault-tail" ? [.. encoded, 0] : encoded;
         }
         var body = EncodeResponse(fault == "wrong-handle" ? handle + 1 : handle, SampleValue);
@@ -625,8 +672,14 @@ public sealed class HttpsBinaryTransportTests
             response.Encode(ref writer);
             return output.WrittenSpan.ToArray();
         }
-        if (fault == "bad-result") return UaMessageEncoding.EncodeMessage(new ReadResponse { ResponseHeader = new() { RequestHandle = handle,
-            ServiceResult = UaStatusCodes.BadUserAccessDenied } });
+        if (fault == "bad-result") return UaMessageEncoding.EncodeMessage(new ReadResponse
+        {
+            ResponseHeader = new()
+            {
+                RequestHandle = handle,
+                ServiceResult = UaStatusCodes.BadUserAccessDenied
+            }
+        });
         return fault switch { "empty" => [], "truncated" => body[..^1], "tail" => [.. body, 0], _ => body };
     }
 }

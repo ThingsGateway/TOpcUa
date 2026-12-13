@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -125,7 +124,7 @@ public sealed class HistoryAggregateQualityBoundaryTests
         {
             var details = Request(UaNodeIdValues.AggregateFunctionCount, 0, 2, 2000);
             details.AggregateConfiguration = new AggregateConfiguration
-                { PercentDataBad = bad, PercentDataGood = good, TreatUncertainAsBad = uncertain, UseSlopedExtrapolation = sloped };
+            { PercentDataBad = bad, PercentDataGood = good, TreatUncertainAsBad = uncertain, UseSlopedExtrapolation = sloped };
             var error = await Assert.ThrowsAsync<UaException>(async () =>
             {
                 using var reader = await Open(QualityValues(), details, options, external);
@@ -168,8 +167,10 @@ public sealed class HistoryAggregateQualityBoundaryTests
         var details = Request(UaNodeIdValues.AggregateFunctionCount, 0, 2, 2000);
         details.AggregateConfiguration = new AggregateConfiguration
         {
-            UseServerCapabilitiesDefaults = true, PercentDataGood = byte.MaxValue,
-            PercentDataBad = byte.MaxValue, UseSlopedExtrapolation = true
+            UseServerCapabilitiesDefaults = true,
+            PercentDataGood = byte.MaxValue,
+            PercentDataBad = byte.MaxValue,
+            UseSlopedExtrapolation = true
         };
         using var reader = await Open(QualityValues(), details,
             new UaHistoryOptions { UseHistorianAggregateConfiguration = true }, external);
@@ -236,7 +237,7 @@ public sealed class HistoryAggregateQualityBoundaryTests
         {
             UseHistorianAggregateConfiguration = true,
             AggregateConfiguration = new UaAggregateOptions
-                { PercentDataBad = 0, PercentDataGood = 0, TreatUncertainAsBad = false }
+            { PercentDataBad = 0, PercentDataGood = 0, TreatUncertainAsBad = false }
         };
         var details = Request(UaNodeIdValues.AggregateFunctionCount, 0, 2, 2000);
         details.AggregateConfiguration = new AggregateConfiguration();
@@ -281,7 +282,9 @@ public sealed class HistoryAggregateQualityBoundaryTests
         var received = new List<UaDataValue>();
         var filter = new AggregateFilter
         {
-            StartTime = start, ProcessingInterval = 2000, AggregateType = new UaNodeId(function),
+            StartTime = start,
+            ProcessingInterval = 2000,
+            AggregateType = new UaNodeId(function),
             AggregateConfiguration = new AggregateConfiguration()
         };
         var state = new UaAggregateMonitoredItemState(filter, 1000, 4, true,
@@ -303,8 +306,10 @@ public sealed class HistoryAggregateQualityBoundaryTests
     /// <summary>默认配置在打开游标时固定，请求对象和后继配置不能改写已经接纳的页。</summary>
     private static ReadProcessedDetails Request(uint function, double first, double last, double interval) => new()
     {
-        StartTime = HistoryStoreTests.Origin.AddSeconds(first), EndTime = HistoryStoreTests.Origin.AddSeconds(last),
-        ProcessingInterval = interval, AggregateType = [new UaNodeId(function)],
+        StartTime = HistoryStoreTests.Origin.AddSeconds(first),
+        EndTime = HistoryStoreTests.Origin.AddSeconds(last),
+        ProcessingInterval = interval,
+        AggregateType = [new UaNodeId(function)],
         AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
     };
 

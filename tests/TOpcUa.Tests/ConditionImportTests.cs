@@ -156,7 +156,8 @@ public sealed class ConditionImportTests
         var calls = 0;
         var condition = server.Conditions.Create(new UaConditionOptions
         {
-            NodeId = new("import-reentry", 1), Name = "import-reentry",
+            NodeId = new("import-reentry", 1),
+            Name = "import-reentry",
             OperationHandler = (operation, _) =>
             {
                 calls++;
@@ -359,7 +360,8 @@ public sealed class ConditionImportTests
         { RequestedPublishingInterval = 20, RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 10, PublishingEnabled = true }, timeout.Token);
         var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription.SubscriptionId, TimestampsToReturn = TimestampsToReturn.Neither,
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
@@ -396,8 +398,11 @@ public sealed class ConditionImportTests
         clock.Advance(TimeSpan.FromMilliseconds(20));
         server.Subscriptions.ProcessDueWork();
         Assert.That(UaConditionEvent.Decode(Events(await client.PublishAsync(new PublishRequest(), timeout.Token)).Single()).Acked, Is.True);
-        var source = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
-            { NodeId = AlarmTypeTestModel.Resolve(server, condition.NodeId, "SourceName"), AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var source = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
+            { NodeId = AlarmTypeTestModel.Resolve(server, condition.NodeId, "SourceName"), AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(source.Results!.Single().Value!.Value.Value, Is.EqualTo(input.SourceName));
     }
 
@@ -413,22 +418,28 @@ public sealed class ConditionImportTests
         UaConditionUpdate? incoming = null;
         var observerThread = 0;
         var observations = new System.Collections.Generic.List<UaConditionSnapshot>();
-        await using var server = new UaServer(timeProvider: clock) { Authorization = new UaAuthorizationOptions
+        await using var server = new UaServer(timeProvider: clock)
         {
-            ResolveRoles = _ =>
+            Authorization = new UaAuthorizationOptions
             {
-                if (Environment.CurrentManagedThreadId == observerThread)
+                ResolveRoles = _ =>
                 {
-                    observations.Add(condition!.Current);
-                    Assert.That(Assert.Throws<UaException>(() => condition.ImportState(incoming!))!.StatusCode,
-                        Is.EqualTo(UaStatusCodes.BadInvalidState));
+                    if (Environment.CurrentManagedThreadId == observerThread)
+                    {
+                        observations.Add(condition!.Current);
+                        Assert.That(Assert.Throws<UaException>(() => condition.ImportState(incoming!))!.StatusCode,
+                            Is.EqualTo(UaStatusCodes.BadInvalidState));
+                    }
+                    return new[] { role };
                 }
-                return new[] { role };
             }
-        } };
+        };
         server.AddressSpace.AddNode(new UaNode(sourceId, NodeClass.Object, new UaQualifiedName(1, "Source"), new UaLocalizedText("Source"),
-            eventNotifier: EventNotifierType.SubscribeToEvents, options: new UaNodeOptions { RolePermissions = new[]
-            { new RolePermissionType { RoleId = role, Permissions = PermissionType.Browse | PermissionType.ReceiveEvents } } }));
+            eventNotifier: EventNotifierType.SubscribeToEvents, options: new UaNodeOptions
+            {
+                RolePermissions = new[]
+            { new RolePermissionType { RoleId = role, Permissions = PermissionType.Browse | PermissionType.ReceiveEvents } }
+            }));
         condition = server.Conditions.Create(new UaConditionOptions
         { NodeId = new("import-observer", 1), Name = "import-observer", SourceNode = sourceId });
         var oldState = State(clock.GetUtcNow().UtcDateTime, true, false);
@@ -443,7 +454,8 @@ public sealed class ConditionImportTests
         { RequestedPublishingInterval = 20, RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 10, PublishingEnabled = true }, timeout.Token);
         var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription.SubscriptionId, TimestampsToReturn = TimestampsToReturn.Neither,
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = sourceId, AttributeId = UaAttributeIds.EventNotifier },
@@ -453,8 +465,14 @@ public sealed class ConditionImportTests
             } }
         }, timeout.Token);
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
-        incoming = oldState with { Time = oldState.Time.AddSeconds(1), SourceName = "new cycle source", Severity = 900,
-            Message = new UaLocalizedText("new cycle message"), Comment = new UaLocalizedText("new cycle comment") };
+        incoming = oldState with
+        {
+            Time = oldState.Time.AddSeconds(1),
+            SourceName = "new cycle source",
+            Severity = 900,
+            Message = new UaLocalizedText("new cycle message"),
+            Comment = new UaLocalizedText("new cycle comment")
+        };
         UaConditionSnapshot imported;
         observerThread = Environment.CurrentManagedThreadId;
         try { imported = condition.ImportState(incoming); }
@@ -480,9 +498,16 @@ public sealed class ConditionImportTests
     /// <summary>测试输入使用真实UTC时间和彼此不同的业务字段，防止仅校验状态位的弱断言。</summary>
     private static UaConditionUpdate State(DateTime time, bool active, bool acked) => new()
     {
-        Active = active, Acked = acked, Retain = true, Time = time, ReceiveTime = time.AddSeconds(7),
-        SourceName = "host pump", Severity = 820, Quality = UaStatusCodes.Uncertain,
-        Message = new UaLocalizedText("pressure exceeded", "en"), Comment = new UaLocalizedText("host detail", "en")
+        Active = active,
+        Acked = acked,
+        Retain = true,
+        Time = time,
+        ReceiveTime = time.AddSeconds(7),
+        SourceName = "host pump",
+        Severity = 820,
+        Quality = UaStatusCodes.Uncertain,
+        Message = new UaLocalizedText("pressure exceeded", "en"),
+        Comment = new UaLocalizedText("host detail", "en")
     };
 
     /// <summary>同时核对公开快照、冻结事件及实际变量，避免字段仅在一种表示中更新。</summary>

@@ -27,9 +27,13 @@ public sealed class ComplexValueOperationTests
         registry.Register(model.Descriptors);
         var original = model.EncodeFrame(new FixtureModel.FrameValue
         {
-            Sequence = 42, State = (FixtureModel.ModeValue)int.MinValue, Counter = ulong.MaxValue,
+            Sequence = 42,
+            State = (FixtureModel.ModeValue)int.MinValue,
+            Counter = ulong.MaxValue,
             Choice = new FixtureModel.ChoiceValue { Selection = FixtureModel.ChoiceSelection.Values, Values = new[] { 1, 2 } },
-            Samples = Array.Empty<int>(), HasNote = true, Note = null
+            Samples = Array.Empty<int>(),
+            HasNote = true,
+            Note = null
         });
         var value = registry.Decode(original)!;
         var clone = registry.DeepClone(value);
@@ -96,7 +100,8 @@ public sealed class ComplexValueOperationTests
         registry.Register(model.Descriptors);
         var value = registry.Decode(model.EncodePacket(new OptionSetsModel.PacketValue
         {
-            Long = (OptionSetsModel.LongFlagsValue)ulong.MaxValue, Longs = new[] { OptionSetsModel.LongFlagsValue.High },
+            Long = (OptionSetsModel.LongFlagsValue)ulong.MaxValue,
+            Longs = new[] { OptionSetsModel.LongFlagsValue.High },
             Extended = new OptionSetsModel.ExtendedFlagsValue { Value = new byte[] { 128 }, ValidBits = null }
         }))!;
         var clone = registry.DeepClone(value);

@@ -132,8 +132,12 @@ public sealed class TemporaryFileClientTests
             var method = Method(request);
             if (method.MethodId == UaNodeIds.TemporaryFileTransferTypeGenerateFileForRead) return Response(Reply(GenerationOutputs(false)));
             if (method.MethodId == UaNodeIds.FileTypeClose) { closes++; Assert.That(token.IsCancellationRequested, Is.False); }
-            return Response(new CallResponse { ResponseHeader = new ResponseHeader(), Results = new[] { new CallMethodResult { StatusCode = method.MethodId == UaNodeIds.FileTypeClose
-                ? UaStatusCodes.BadResourceUnavailable : UaStatusCodes.BadNotFound } } });
+            return Response(new CallResponse
+            {
+                ResponseHeader = new ResponseHeader(),
+                Results = new[] { new CallMethodResult { StatusCode = method.MethodId == UaNodeIds.FileTypeClose
+                ? UaStatusCodes.BadResourceUnavailable : UaStatusCodes.BadNotFound } }
+            });
         });
         using var destination = new MemoryStream();
         var error = await Assert.ThrowsAsync<AggregateException>(async () => await new UaTemporaryFileTransferClient(transport, TransferId).DownloadAsync(destination, 10));
@@ -202,10 +206,14 @@ public sealed class TemporaryFileClientTests
                 Assert.That(path[0].ReferenceTypeId, Is.EqualTo(UaNodeIds.HasComponent));
                 Assert.That(path[1].TargetName, Is.EqualTo(new UaQualifiedName(0, "Id")));
                 Assert.That(path[1].ReferenceTypeId, Is.EqualTo(UaNodeIds.HasProperty));
-                return Response(new TranslateBrowsePathsToNodeIdsResponse { ResponseHeader = new ResponseHeader(), Results = new[] { new BrowsePathResult
+                return Response(new TranslateBrowsePathsToNodeIdsResponse
+                {
+                    ResponseHeader = new ResponseHeader(),
+                    Results = new[] { new BrowsePathResult
                 {
                     Targets = new[] { new BrowsePathTarget { TargetId = new UaExpandedNodeId(StateId), RemainingPathIndex = uint.MaxValue } }
-                } } });
+                } }
+                });
             }
             if (request is ReadRequest read)
             {
@@ -214,8 +222,12 @@ public sealed class TemporaryFileClientTests
                 Assert.That(read.NodesToRead[0].AttributeId, Is.EqualTo(UaAttributeIds.Value));
                 var state = mode == "error" ? UaNodeIds.FileTransferStateMachineTypeError
                     : mode == "ready" && polls == 2 ? UaNodeIds.FileTransferStateMachineTypeReadTransfer : UaNodeIds.FileTransferStateMachineTypeIdle;
-                return Response(new ReadResponse { ResponseHeader = new ResponseHeader(), Results = new[] { new UaDataValue(Node(state),
-                    mode == "bad-read" ? UaStatusCodes.BadNotFound : UaStatusCodes.Good) } });
+                return Response(new ReadResponse
+                {
+                    ResponseHeader = new ResponseHeader(),
+                    Results = new[] { new UaDataValue(Node(state),
+                    mode == "bad-read" ? UaStatusCodes.BadNotFound : UaStatusCodes.Good) }
+                });
             }
             var method = Method(request);
             if (method.MethodId == UaNodeIds.FileTypeClose) { closes++; return Response(Reply()); }
@@ -223,7 +235,8 @@ public sealed class TemporaryFileClientTests
         });
         var client = new UaTemporaryFileTransferClient(transport, TransferId, new UaTemporaryFileClientOptions
         {
-            CompletionPollInterval = TimeSpan.FromMilliseconds(1), MaximumCompletionPolls = 2
+            CompletionPollInterval = TimeSpan.FromMilliseconds(1),
+            MaximumCompletionPolls = 2
         });
         if (mode == "ready")
         {
@@ -236,7 +249,9 @@ public sealed class TemporaryFileClientTests
             var error = await Assert.ThrowsAsync<UaException>(async () => await client.GenerateForReadAsync());
             Assert.That(error!.StatusCode, Is.EqualTo(mode switch
             {
-                "error" => UaStatusCodes.BadInvalidState, "pending" => UaStatusCodes.BadTimeout, _ => UaStatusCodes.BadNotFound
+                "error" => UaStatusCodes.BadInvalidState,
+                "pending" => UaStatusCodes.BadTimeout,
+                _ => UaStatusCodes.BadNotFound
             }));
         }
         Assert.That(translates, Is.EqualTo(1));
@@ -296,15 +311,23 @@ public sealed class TemporaryFileClientTests
         var transport = new UaTypeDiscoveryTransport((request, _) =>
         {
             if (request is TranslateBrowsePathsToNodeIdsRequest)
-                return Response(new TranslateBrowsePathsToNodeIdsResponse { ResponseHeader = new ResponseHeader(), Results = new[] { new BrowsePathResult
+                return Response(new TranslateBrowsePathsToNodeIdsResponse
+                {
+                    ResponseHeader = new ResponseHeader(),
+                    Results = new[] { new BrowsePathResult
                 {
                     Targets = new[] { new BrowsePathTarget { TargetId = new UaExpandedNodeId(StateId), RemainingPathIndex = uint.MaxValue } }
-                } } });
+                } }
+                });
             if (request is ReadRequest)
             {
                 polls++;
-                return Response(new ReadResponse { ResponseHeader = new ResponseHeader(), Results = new[] { new UaDataValue(Node(mode == "complete"
-                    ? UaNodeIds.FileTransferStateMachineTypeIdle : UaNodeIds.FileTransferStateMachineTypeError)) } });
+                return Response(new ReadResponse
+                {
+                    ResponseHeader = new ResponseHeader(),
+                    Results = new[] { new UaDataValue(Node(mode == "complete"
+                    ? UaNodeIds.FileTransferStateMachineTypeIdle : UaNodeIds.FileTransferStateMachineTypeError)) }
+                });
             }
             var method = Method(request);
             if (method.MethodId == UaNodeIds.TemporaryFileTransferTypeGenerateFileForWrite) return Response(Reply(GenerationOutputs(true)));
@@ -339,10 +362,14 @@ public sealed class TemporaryFileClientTests
         var transport = new UaTypeDiscoveryTransport((request, token) =>
         {
             if (request is TranslateBrowsePathsToNodeIdsRequest)
-                return Response(new TranslateBrowsePathsToNodeIdsResponse { ResponseHeader = new ResponseHeader(), Results = new[] { new BrowsePathResult
+                return Response(new TranslateBrowsePathsToNodeIdsResponse
+                {
+                    ResponseHeader = new ResponseHeader(),
+                    Results = new[] { new BrowsePathResult
                 {
                     Targets = new[] { new BrowsePathTarget { TargetId = new UaExpandedNodeId(StateId), RemainingPathIndex = uint.MaxValue } }
-                } } });
+                } }
+                });
             if (request is ReadRequest)
             {
                 cancelled.Cancel();
@@ -368,7 +395,8 @@ public sealed class TemporaryFileClientTests
     /// <summary>构造一项真实标准Call结果，不根据被测客户端实现推导输出。</summary>
     private static CallResponse Reply(params UaVariant[] outputs) => new()
     {
-        ResponseHeader = new ResponseHeader(), Results = new[] { new CallMethodResult { OutputArguments = outputs } }
+        ResponseHeader = new ResponseHeader(),
+        Results = new[] { new CallMethodResult { OutputArguments = outputs } }
     };
 
     /// <summary>读生成固定三输出，写生成固定两输出，并使用合法的零UInt32句柄验证无额外假设。</summary>

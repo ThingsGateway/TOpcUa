@@ -3,10 +3,6 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Configuration;
-using Opc.Ua.Server;
-
 namespace TOpcUa.InteropReference;
 
 /// <summary>
@@ -35,8 +31,11 @@ internal static class OfficialServer
         if (mode != MessageSecurityMode.None)
             builder.AddPolicy(mode, policyUri);
         if (OfficialUserNames.Enabled)
-            builder.AddUserTokenPolicy(new UserTokenPolicy { TokenType = UserTokenType.UserName,
-                SecurityPolicyUri = mode == MessageSecurityMode.None ? SecurityPolicies.None : policyUri });
+            builder.AddUserTokenPolicy(new UserTokenPolicy
+            {
+                TokenType = UserTokenType.UserName,
+                SecurityPolicyUri = mode == MessageSecurityMode.None ? SecurityPolicies.None : policyUri
+            });
         if (OfficialCertificateUsers.Enabled)
             builder.AddUserTokenPolicy(UserTokenType.Certificate);
         await builder

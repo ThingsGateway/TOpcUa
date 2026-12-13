@@ -1,6 +1,4 @@
 using System;
-using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
@@ -64,8 +62,11 @@ public sealed class HttpsCertificateUserTlsTests
             await Task.WhenAll(client.ReactivateSessionAsync(budget.Token).AsTask(), client.ReactivateSessionAsync(budget.Token).AsTask());
             Assert.That(client.AuthenticationToken, Is.EqualTo(original)); Assert.That(client.SessionId, Is.EqualTo(session));
             Assert.That(fixture.UserCalls, Is.EqualTo(3));
-            Assert.That((await captured.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = HttpsServerFixture.ValueId,
-                AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(86)) } } }, budget.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+            Assert.That((await captured.WriteAsync(new()
+            {
+                NodesToWrite = new[] { new WriteValue { NodeId = HttpsServerFixture.ValueId,
+                AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(86)) } }
+            }, budget.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
             Assert.That(HttpsClientTests.Value(await captured.ReadAsync(HttpsServerFixture.ReadValue(), budget.Token)), Is.EqualTo(86));
             await client.CloseSessionAsync(budget.Token);
             Assert.That((await Assert.ThrowsAsync<UaException>(async () => await captured.ReadAsync(HttpsServerFixture.ReadValue(), budget.Token)))!.StatusCode,
@@ -81,9 +82,19 @@ public sealed class HttpsCertificateUserTlsTests
     /// <summary>仅固定离线TLS根，保留BCL主机名和链错误，每个HTTP请求重建连接证明不依赖连接亲和性。</summary>
     private static SocketsHttpHandler Handler(X509Certificate2 root) => new()
     {
-        UseProxy = false, AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.Zero,
-        SslOptions = new() { CertificateChainPolicy = new() { TrustMode = X509ChainTrustMode.CustomRootTrust, CustomTrustStore = { root },
-            RevocationMode = X509RevocationMode.NoCheck, DisableCertificateDownloads = true },
-            RemoteCertificateValidationCallback = (_, _, _, errors) => errors == SslPolicyErrors.None }
+        UseProxy = false,
+        AllowAutoRedirect = false,
+        PooledConnectionLifetime = TimeSpan.Zero,
+        SslOptions = new()
+        {
+            CertificateChainPolicy = new()
+            {
+                TrustMode = X509ChainTrustMode.CustomRootTrust,
+                CustomTrustStore = { root },
+                RevocationMode = X509RevocationMode.NoCheck,
+                DisableCertificateDownloads = true
+            },
+            RemoteCertificateValidationCallback = (_, _, _, errors) => errors == SslPolicyErrors.None
+        }
     };
 }

@@ -73,11 +73,14 @@ public sealed class ReverseConnectLifecycleTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var saving = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var store = new ControlledDurableStore { BeforeSave = async (_, token) =>
+        var store = new ControlledDurableStore
+        {
+            BeforeSave = async (_, token) =>
         {
             saving.TrySetResult();
             await release.Task.WaitAsync(token);
-        } };
+        }
+        };
         await using var server = new UaServer
         {
             DurableSubscriptions = new() { Store = store, CheckpointInterval = int.MaxValue }
@@ -110,8 +113,10 @@ public sealed class ReverseConnectLifecycleTests
             var secure = new UaSecureConversation(UaEncodingLimits.Default);
             var body = UaMessageEncoding.EncodeMessage(new OpenSecureChannelRequest
             {
-                RequestHeader = new() { RequestHandle = 1 }, RequestType = SecurityTokenRequestType.Issue,
-                SecurityMode = MessageSecurityMode.None, RequestedLifetime = 600000
+                RequestHeader = new() { RequestHandle = 1 },
+                RequestType = SecurityTokenRequestType.Issue,
+                SecurityMode = MessageSecurityMode.None,
+                RequestedLifetime = 600000
             });
             var opening = secure.EncodeChunk(UaTcpMessageType.Open, (byte)'F', 1, body);
             secure.Clear();
@@ -232,8 +237,14 @@ public sealed class ReverseConnectLifecycleTests
         await listener.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), timeout.Token);
         await using var first = new UaClient();
         var accepting = first.ConnectReverseAsync(listener, server.Endpoint!.AbsoluteUri, server.ApplicationUri, timeout.Token).AsTask();
-        await using var registration = server.AddReverseConnection(new UaReverseConnectOptions { ListenerUrl = listener.Endpoint!.AbsoluteUri,
-            ReconnectInterval = 30, InitialRetryDelay = 30, MaximumRetryDelay = 60, OperationTimeout = 2000 });
+        await using var registration = server.AddReverseConnection(new UaReverseConnectOptions
+        {
+            ListenerUrl = listener.Endpoint!.AbsoluteUri,
+            ReconnectInterval = 30,
+            InitialRetryDelay = 30,
+            MaximumRetryDelay = 60,
+            OperationTimeout = 2000
+        });
         await accepting;
         await WaitForStatusAsync(registration, status => status.IsConnected, timeout.Token);
         Assert.That(registration.Status.ConnectionAttempts, Is.EqualTo(1));
@@ -271,8 +282,14 @@ public sealed class ReverseConnectLifecycleTests
         var target = $"opc.tcp://127.0.0.1:{((IPEndPoint)rawListener.LocalEndpoint).Port}/reverse";
         await using var server = new UaServer();
         await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), timeout.Token);
-        await using var registration = server.AddReverseConnection(new UaReverseConnectOptions { ListenerUrl = target,
-            InitialRetryDelay = 100, MaximumRetryDelay = 250, ReconnectInterval = 100, OperationTimeout = 2000 });
+        await using var registration = server.AddReverseConnection(new UaReverseConnectOptions
+        {
+            ListenerUrl = target,
+            InitialRetryDelay = 100,
+            MaximumRetryDelay = 250,
+            ReconnectInterval = 100,
+            OperationTimeout = 2000
+        });
         for (var attempt = 1; attempt <= 3; attempt++)
         {
             using var raw = await rawListener.AcceptTcpClientAsync(timeout.Token);
@@ -310,7 +327,8 @@ public sealed class ReverseConnectLifecycleTests
         await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), timeout.Token);
         await using var registration = server.AddReverseConnection(new UaReverseConnectOptions
         {
-            ListenerUrl = $"opc.tcp://127.0.0.1:{((IPEndPoint)rawListener.LocalEndpoint).Port}/reverse", OperationTimeout = 30000
+            ListenerUrl = $"opc.tcp://127.0.0.1:{((IPEndPoint)rawListener.LocalEndpoint).Port}/reverse",
+            OperationTimeout = 30000
         });
         using var raw = await rawListener.AcceptTcpClientAsync(timeout.Token);
         await RequireReverseHelloAsync(raw, server, timeout.Token);
@@ -429,8 +447,11 @@ public sealed class ReverseConnectLifecycleTests
     /// </summary>
     private static async Task RequireServerStateAsync(UaClient client, CancellationToken cancellationToken)
     {
-        var response = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
-        { NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var response = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
+        { NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         Assert.That(response.Results, Has.Length.EqualTo(1));
         Assert.That(response.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(response.Results[0].Value!.Value.Type, Is.EqualTo(UaBuiltInType.Int32));

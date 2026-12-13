@@ -4,8 +4,6 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-
 using OfficialCertificate = Opc.Ua.Security.Certificates.Certificate;
 
 namespace TOpcUa.TransportBenchmarks;
@@ -61,7 +59,8 @@ internal sealed partial class ReferenceClient
     {
         var response = (WriteResponse)await _discovery!.TransportChannel.SendRequestAsync(new WriteRequest
         {
-            RequestHeader = Header(), NodesToWrite = new[] { new WriteValue
+            RequestHeader = Header(),
+            NodesToWrite = new[] { new WriteValue
             { NodeId = _nodes[0], AttributeId = Attributes.RolePermissions,
                 Value = new DataValue(Variant.FromStructure(ReferenceSecurity.Permissions(read, write))) } }
         }, cancellationToken);
@@ -74,7 +73,8 @@ internal sealed partial class ReferenceClient
     {
         var response = (WriteResponse)await _discovery!.TransportChannel.SendRequestAsync(new WriteRequest
         {
-            RequestHeader = Header(), NodesToWrite = new[] { new WriteValue
+            RequestHeader = Header(),
+            NodesToWrite = new[] { new WriteValue
             { NodeId = _nodes[0], AttributeId = Attributes.Value, Value = new DataValue(Variant.From(value)) } }
         }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
@@ -87,7 +87,8 @@ internal sealed partial class ReferenceClient
     {
         var response = (ReadResponse)await _discovery!.TransportChannel.SendRequestAsync(new ReadRequest
         {
-            RequestHeader = Header(), TimestampsToReturn = TimestampsToReturn.Neither,
+            RequestHeader = Header(),
+            TimestampsToReturn = TimestampsToReturn.Neither,
             NodesToRead = new[] { new ReadValueId { NodeId = _nodes[0], AttributeId = Attributes.Value } }
         }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);

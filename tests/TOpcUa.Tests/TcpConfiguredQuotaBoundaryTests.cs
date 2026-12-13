@@ -46,10 +46,13 @@ public sealed class TcpConfiguredQuotaBoundaryTests
         await using var client = new UaClient { Limits = limits, MaximumMessageChunks = 8192 };
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var written = await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue
+        var written = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue
         {
             NodeId = ValueId, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(expected)
-        } } }, timeout.Token);
+        } }
+        }, timeout.Token);
         Assert.That(written.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         var actual = (byte[][])(await client.ReadAsync(Read(), timeout.Token)).Results![0].Value!.Value.Value!;
         Assert.That(actual, Has.Length.EqualTo(items.Length));
@@ -79,10 +82,13 @@ public sealed class TcpConfiguredQuotaBoundaryTests
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
         var input = Value(kind, excess);
-        var request = new WriteRequest { NodesToWrite = new[] { new WriteValue
+        var request = new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue
         {
             NodeId = ValueId, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(input)
-        } } };
+        } }
+        };
         if (excess == 0)
         {
             Assert.That((await client.WriteAsync(request, timeout.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
@@ -157,6 +163,9 @@ public sealed class TcpConfiguredQuotaBoundaryTests
         }, new UaDataValue(value), true, kind == "array" ? UaValueRanks.OneDimension : UaValueRanks.Scalar);
 
     /// <summary>固定业务节点并省略时标，成功结果直接比较完整类型值。</summary>
-    private static ReadRequest Read() => new() { TimestampsToReturn = TimestampsToReturn.Neither,
-        NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } } };
+    private static ReadRequest Read() => new()
+    {
+        TimestampsToReturn = TimestampsToReturn.Neither,
+        NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } }
+    };
 }

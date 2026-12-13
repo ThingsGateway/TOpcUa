@@ -19,10 +19,17 @@ internal static class ProgramTestModel
         uint maxRecycles = UaProgramTypeOptions.Unlimited, bool creatable = false, bool array = false, UaProgramOptions? defaults = null)
     {
         var typeId = new UaNodeId(prefix + "/Type", 1);
-        server.Programs.DefineType(new UaProgramTypeOptions { NodeId = typeId, Name = prefix + "Type", MaximumInstances = maxInstances,
-            MaximumRecycleCount = maxRecycles, Creatable = creatable, InstanceDefaults = defaults,
+        server.Programs.DefineType(new UaProgramTypeOptions
+        {
+            NodeId = typeId,
+            Name = prefix + "Type",
+            MaximumInstances = maxInstances,
+            MaximumRecycleCount = maxRecycles,
+            Creatable = creatable,
+            InstanceDefaults = defaults,
             FinalResultFields = new[] { new Argument { Name = ResultName.Name, DataType = UaNodeIds.UInt32,
-                ValueRank = array ? UaValueRanks.OneDimension : UaValueRanks.Scalar, ArrayDimensions = array ? new uint[] { 2 } : null } } });
+                ValueRank = array ? UaValueRanks.OneDimension : UaValueRanks.Scalar, ArrayDimensions = array ? new uint[] { 2 } : null } }
+        });
         return typeId;
     }
 
@@ -35,8 +42,14 @@ internal static class ProgramTestModel
     {
         foreach (var name in names)
         {
-            var matches = server.AddressSpace.Browse(new BrowseDescription { NodeId = owner, BrowseDirection = BrowseDirection.Forward,
-                ReferenceTypeId = UaNodeIds.Aggregates, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All })
+            var matches = server.AddressSpace.Browse(new BrowseDescription
+            {
+                NodeId = owner,
+                BrowseDirection = BrowseDirection.Forward,
+                ReferenceTypeId = UaNodeIds.Aggregates,
+                IncludeSubtypes = true,
+                ResultMask = UaBrowseResultMasks.All
+            })
                 .Where(reference => reference.BrowseName == name).ToArray();
             Assert.That(matches, Has.Length.EqualTo(1), name.ToString());
             owner = matches.Single().NodeId.NodeId;

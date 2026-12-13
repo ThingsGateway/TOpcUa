@@ -270,8 +270,12 @@ public sealed class AlarmTransitionEffectsTests
     {
         await using var server = new UaServer();
         var alarm = AlarmTransitionTestModel.Alarm(server, "automatic-target");
-        var group = server.Conditions.CreateGroup(new UaAlarmGroupOptions { NodeId = new("automatic-group", 1), Name = "automatic-group",
-            TypeDefinition = UaNodeIds.AlarmSuppressionGroupType });
+        var group = server.Conditions.CreateGroup(new UaAlarmGroupOptions
+        {
+            NodeId = new("automatic-group", 1),
+            Name = "automatic-group",
+            TypeDefinition = UaNodeIds.AlarmSuppressionGroupType
+        });
         group.AddMember(alarm);
         using var engine = new UaAlarmSuppressionEngine(server.Conditions);
         engine.RegisterSuppressionGroup(group, () => true);
@@ -294,9 +298,16 @@ public sealed class AlarmTransitionEffectsTests
         var first = AlarmTransitionTestModel.Alarm(server, "reentry-first");
         var (machine, transition) = AlarmTransitionTestModel.Machine(server);
         uint reentryStatus = UaStatusCodes.Good;
-        var second = server.Conditions.Create(new UaConditionOptions { NodeId = new("reentry-second", 1), Name = "reentry-second",
-            OperationHandler = (_, _) => { reentryStatus = Assert.Throws<UaException>(() => server.Conditions.ApplyTransitionEffects(machine.NodeId, transition.NodeId))!.StatusCode;
-                return UaStatusCodes.BadUserAccessDenied; } });
+        var second = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("reentry-second", 1),
+            Name = "reentry-second",
+            OperationHandler = (_, _) =>
+            {
+                reentryStatus = Assert.Throws<UaException>(() => server.Conditions.ApplyTransitionEffects(machine.NodeId, transition.NodeId))!.StatusCode;
+                return UaStatusCodes.BadUserAccessDenied;
+            }
+        });
         AlarmTransitionTestModel.Link(server, transition.NodeId, UaNodeIds.HasEffectDisable, first.NodeId);
         AlarmTransitionTestModel.Link(server, transition.NodeId, UaNodeIds.HasEffectDisable, second.NodeId);
         using var cancelled = new CancellationTokenSource();

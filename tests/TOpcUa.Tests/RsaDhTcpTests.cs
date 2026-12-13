@@ -73,14 +73,18 @@ public sealed class RsaDhTcpTests
         {
             Security = new UaServerSecurityOptions
             {
-                ApplicationCertificate = serverCertificate, ApplicationCertificateChain = serverChain,
-                CertificateValidator = validator, SecurityMode = mode, SecurityPolicyUri = uri
+                ApplicationCertificate = serverCertificate,
+                ApplicationCertificateChain = serverChain,
+                CertificateValidator = validator,
+                SecurityMode = mode,
+                SecurityPolicyUri = uri
             },
             UserNameValidator = identity == "UserName" ? (name, actual) =>
             {
                 Interlocked.Increment(ref accounts);
                 return name == "rsa-dh-user" && actual.SequenceEqual(password);
-            } : null,
+            }
+            : null,
             UserCertificateAuthentication = userCertificate == null ? null : new UaUserCertificateAuthentication
             {
                 CertificateValidator = validator,
@@ -93,9 +97,13 @@ public sealed class RsaDhTcpTests
         };
         var clientSecurity = new UaClientSecurityOptions
         {
-            ApplicationCertificate = clientCertificate, ApplicationCertificateChain = clientChain,
-            CertificateValidator = validator, ServerCertificate = serverChain,
-            ServerApplicationUri = SecurityHandshakeFixture.ServerUri, SecurityMode = mode, SecurityPolicyUri = uri
+            ApplicationCertificate = clientCertificate,
+            ApplicationCertificateChain = clientChain,
+            CertificateValidator = validator,
+            ServerCertificate = serverChain,
+            ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
+            SecurityMode = mode,
+            SecurityPolicyUri = uri
         };
         var userIdentity = identity == "UserName" ? new UaUserNameIdentity { UserName = "rsa-dh-user", PasswordUtf8 = password } : null;
         var certificateIdentity = userCertificate == null ? null : new UaUserCertificateIdentity { Certificate = userCertificate };
@@ -133,11 +141,14 @@ public sealed class RsaDhTcpTests
         await connected.OpenSessionAsync(timeout.Token);
         await AssertValueAsync(connected, nodeId, initial, timeout.Token);
         var updated = RandomNumberGenerator.GetBytes(190007);
-        var write = await connected.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue
+        var write = await connected.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue
         {
             NodeId = nodeId, AttributeId = UaAttributeIds.Value,
             Value = new UaDataValue(new UaVariant(UaBuiltInType.ByteString, updated))
-        } } }, timeout.Token);
+        } }
+        }, timeout.Token);
         Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         await connected.RenewSecureChannelAsync(timeout.Token);
         await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => AssertValueAsync(connected, nodeId, updated, timeout.Token)));
@@ -157,10 +168,13 @@ public sealed class RsaDhTcpTests
     /// </summary>
     private static UaClient CreateClient(UaClientSecurityOptions security, UaUserNameIdentity? user,
         UaUserCertificateIdentity? certificate, TimeProvider clock) => new()
-    {
-        ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = clock,
-        Security = security, UserIdentity = user, CertificateIdentity = certificate
-    };
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = clock,
+            Security = security,
+            UserIdentity = user,
+            CertificateIdentity = certificate
+        };
 
     /// <summary>
     /// 精确断言完整字节串和逐项状态，连接在线或响应非空不能代替大消息协议验证。

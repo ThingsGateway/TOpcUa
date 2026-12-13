@@ -52,7 +52,8 @@ internal sealed class CandidateHttpsClient : ITransportBenchmarkClient
     /// <summary>共享连接池中的每个会话独立激活，所有正文仍由产品 HTTPS 传输编码。</summary>
     private UaHttpsClient CreateSession(UaHttpsConnectionPool? http = null) => new(_endpoint!, http ?? _http!, new UaHttpsClientOptions
     {
-        ApplicationUri = TransportContract.ClientUri, RequestedSessionTimeout = TransportContract.SessionTimeout,
+        ApplicationUri = TransportContract.ClientUri,
+        RequestedSessionTimeout = TransportContract.SessionTimeout,
         TlsBinding = _tlsBinding
     });
 
@@ -63,13 +64,21 @@ internal sealed class CandidateHttpsClient : ITransportBenchmarkClient
         _trusted = HostingContract.LoadCertificate(true, false);
         _tlsIdentity = HostingContract.LoadCertificate(false, true);
         _tlsBinding = new(_endpoint, _trusted, _tlsIdentity);
-        _connections = new RotatingHttpsConnectionPool(_endpoint, () => new UaHttpsConnectionPool(_endpoint, new() { TrustedRoot = _trusted, ClientCertificate = _tlsIdentity,
-            ServerCertificateValidation = _tlsBinding.ValidateServerCertificate, MaximumConnections = 16 }));
+        _connections = new RotatingHttpsConnectionPool(_endpoint, () => new UaHttpsConnectionPool(_endpoint, new()
+        {
+            TrustedRoot = _trusted,
+            ClientCertificate = _tlsIdentity,
+            ServerCertificateValidation = _tlsBinding.ValidateServerCertificate,
+            MaximumConnections = 16
+        }));
         _http = _connections;
         _session = CreateSession();
         await _session.OpenSessionAsync(cancellationToken);
-        var response = await _session.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.NamespaceArray, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var response = await _session.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.NamespaceArray, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } || response.Results[0].StatusCode != UaStatusCodes.Good
             || response.Results[0].Value is not { Type: UaBuiltInType.String, IsArray: true, Value: string[] namespaces })
@@ -92,8 +101,13 @@ internal sealed class CandidateHttpsClient : ITransportBenchmarkClient
         }
         if (_workload == "HostingRecovery")
         {
-            _controlHttp = new UaHttpsConnectionPool(_endpoint, new() { TrustedRoot = _trusted, ClientCertificate = _tlsIdentity,
-                ServerCertificateValidation = _tlsBinding.ValidateServerCertificate, MaximumConnections = 16 });
+            _controlHttp = new UaHttpsConnectionPool(_endpoint, new()
+            {
+                TrustedRoot = _trusted,
+                ClientCertificate = _tlsIdentity,
+                ServerCertificateValidation = _tlsBinding.ValidateServerCertificate,
+                MaximumConnections = 16
+            });
             _control = CreateSession(_controlHttp);
             await _control.OpenSessionAsync(cancellationToken);
         }
@@ -113,7 +127,8 @@ internal sealed class CandidateHttpsClient : ITransportBenchmarkClient
         var writes = new WriteValue[_batch];
         for (var index = 0; index < writes.Length; index++) writes[index] = new WriteValue
         {
-            NodeId = _nodes[index], AttributeId = UaAttributeIds.Value,
+            NodeId = _nodes[index],
+            AttributeId = UaAttributeIds.Value,
             Value = new UaDataValue(UaVariant.FromDouble(TransportContract.Value(iteration, _offset + index)))
         };
         var session = _session!;
@@ -122,11 +137,14 @@ internal sealed class CandidateHttpsClient : ITransportBenchmarkClient
         if (written.Results?.Length != _batch) throw new InvalidOperationException("The HTTPS write result is incomplete.");
         foreach (var status in written.Results) Good(status);
         await ReadAsync(session, iteration, cancellationToken);
-        var called = await session.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest
+        var called = await session.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest
         {
             ObjectId = _calculator, MethodId = _add,
             InputArguments = new[] { UaVariant.FromInt32(int.MaxValue), UaVariant.FromInt32(iteration) }
-        } } }, cancellationToken);
+        } }
+        }, cancellationToken);
         Good(called.ResponseHeader.ServiceResult);
         if (called.Results is not { Length: 1 } || called.Results[0].StatusCode != UaStatusCodes.Good
             || called.Results[0].OutputArguments is not { Length: 1 } output || output[0].Type != UaBuiltInType.Int64
@@ -186,7 +204,8 @@ internal sealed class CandidateHttpsClient : ITransportBenchmarkClient
                 var cancelled = false;
                 try { await held.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken); }
                 catch (Exception error) when (!cancellationToken.IsCancellationRequested
-                    && error is OperationCanceledException or System.IO.IOException or ObjectDisposedException or UaException) { cancelled = true; }
+                    && error is OperationCanceledException or System.IO.IOException or ObjectDisposedException or UaException)
+                { cancelled = true; }
                 if (!cancelled) throw new InvalidOperationException("The HTTPS in-flight request was not cancelled.");
                 await BarrierAsync(_control!, 3, key, cancellationToken);
                 if (_session.AuthenticationToken != token) throw new InvalidOperationException("HTTPS recovery replaced the original session.");
@@ -208,11 +227,14 @@ internal sealed class CandidateHttpsClient : ITransportBenchmarkClient
     /// <summary>控制与挂起请求都使用实际 Call 服务，检查提交及释放的完整返回值。</summary>
     private async ValueTask BarrierAsync(UaHttpsClient session, int operation, int key, CancellationToken cancellationToken)
     {
-        var response = await session.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest
+        var response = await session.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest
         {
             ObjectId = _calculator, MethodId = _barrier,
             InputArguments = new[] { UaVariant.FromInt32(operation), UaVariant.FromInt32(key) }
-        } } }, cancellationToken);
+        } }
+        }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } || response.Results[0].StatusCode != UaStatusCodes.Good
             || response.Results[0].OutputArguments is not { Length: 1 } output || output[0].GetInt32() != key)

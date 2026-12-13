@@ -48,8 +48,11 @@ public sealed class EventSubscriptionTests
         _manager = new UaSubscriptionManager(_space, _clock, new UaSubscriptionOptions());
         _subscription = _manager.Create(new CreateSubscriptionRequest
         {
-            RequestHeader = Header(), RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 10,
-            RequestedLifetimeCount = 300, PublishingEnabled = true
+            RequestHeader = Header(),
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
         }).SubscriptionId;
     }
 
@@ -75,7 +78,9 @@ public sealed class EventSubscriptionTests
         Assert.That(published.EventFields![1].GetUInt16(), Is.EqualTo(700));
         var removed = _manager.DeleteItems(new DeleteMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = _subscription, MonitoredItemIds = new[] { listener.MonitoredItemId }
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
+            MonitoredItemIds = new[] { listener.MonitoredItemId }
         });
         Assert.That(removed.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(_manager.ReportEvent(create, static factory => factory()), Is.Zero);
@@ -105,7 +110,8 @@ public sealed class EventSubscriptionTests
         Assert.That(events.Select(item => item.EventFields![1].GetUInt16()), Is.EqualTo(new ushort[] { 700, 700, 700 }));
         var deleted = _manager.DeleteItems(new DeleteMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = _subscription,
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
             MonitoredItemIds = new[] { first.MonitoredItemId, server.MonitoredItemId }
         });
         Assert.That(deleted.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good }));
@@ -136,13 +142,17 @@ public sealed class EventSubscriptionTests
         Assert.That(values.Count(item => Equals(item.EventFields![0].Value, UaNodeIds.EventQueueOverflowEventType)), Is.EqualTo(1));
         var repeated = _manager.Republish(new RepublishRequest
         {
-            RequestHeader = Header(), SubscriptionId = _subscription, RetransmitSequenceNumber = response.NotificationMessage.SequenceNumber
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
+            RetransmitSequenceNumber = response.NotificationMessage.SequenceNumber
         });
         Assert.That(repeated.NotificationMessage.NotificationData![0].Body, Is.EqualTo(response.NotificationMessage.NotificationData![0].Body));
         response.NotificationMessage.NotificationData![0].Body![0] ^= byte.MaxValue;
         Assert.That(_manager.Republish(new RepublishRequest
         {
-            RequestHeader = Header(), SubscriptionId = _subscription, RetransmitSequenceNumber = repeated.NotificationMessage.SequenceNumber
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
+            RetransmitSequenceNumber = repeated.NotificationMessage.SequenceNumber
         }).NotificationMessage.NotificationData![0].Body, Is.EqualTo(repeated.NotificationMessage.NotificationData[0].Body));
     }
 
@@ -163,7 +173,8 @@ public sealed class EventSubscriptionTests
         var badFilter = new EventFilter { SelectClauses = new[] { Field("Missing") } };
         var changed = _manager.ModifyItems(new ModifyMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = _subscription,
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
             ItemsToModify = new[]
             {
                 new MonitoredItemModifyRequest { MonitoredItemId = item.MonitoredItemId, RequestedParameters = Parameters(99, 1, true, badFilter) }
@@ -191,8 +202,10 @@ public sealed class EventSubscriptionTests
         var sampled = Create(UaNodeIds.Server, 2, 2, mode: MonitoringMode.Sampling);
         var links = _manager.SetTriggering(new SetTriggeringRequest
         {
-            RequestHeader = Header(), SubscriptionId = _subscription,
-            TriggeringItemId = trigger.MonitoredItemId, LinksToAdd = new[] { sampled.MonitoredItemId }
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
+            TriggeringItemId = trigger.MonitoredItemId,
+            LinksToAdd = new[] { sampled.MonitoredItemId }
         });
         Assert.That(links.AddResults, Is.EqualTo(new[] { UaStatusCodes.Good }));
         _manager.ReportEvent(Event(100));
@@ -205,13 +218,17 @@ public sealed class EventSubscriptionTests
         Assert.That(triggered.Count(item => item.ClientHandle == 2), Is.EqualTo(3));
         _manager.SetMonitoring(new SetMonitoringModeRequest
         {
-            RequestHeader = Header(), SubscriptionId = _subscription, MonitoringMode = MonitoringMode.Disabled,
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
+            MonitoringMode = MonitoringMode.Disabled,
             MonitoredItemIds = new[] { trigger.MonitoredItemId, sampled.MonitoredItemId }
         });
         Assert.That(_manager.ReportEvent(Event(700)), Is.Zero);
         _manager.SetMonitoring(new SetMonitoringModeRequest
         {
-            RequestHeader = Header(), SubscriptionId = _subscription, MonitoringMode = MonitoringMode.Reporting,
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
+            MonitoringMode = MonitoringMode.Reporting,
             MonitoredItemIds = new[] { sampled.MonitoredItemId }
         });
         Assert.That(_manager.ReportEvent(Event(800)), Is.EqualTo(1));
@@ -228,8 +245,12 @@ public sealed class EventSubscriptionTests
     {
         _manager.Modify(new ModifySubscriptionRequest
         {
-            RequestHeader = Header(), SubscriptionId = _subscription, RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 300, MaxNotificationsPerPublish = 2
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 300,
+            MaxNotificationsPerPublish = 2
         });
         Create(UaNodeIds.Server, 1, 2);
         _manager.ReportEvent(Event(100));
@@ -252,8 +273,12 @@ public sealed class EventSubscriptionTests
     {
         _manager.Modify(new ModifySubscriptionRequest
         {
-            RequestHeader = Header(), SubscriptionId = _subscription, RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 300, MaxNotificationsPerPublish = 1
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 300,
+            MaxNotificationsPerPublish = 1
         });
         Create(UaNodeIds.Server, 1, 3, false);
         _manager.ReportEvent(Event(100));
@@ -294,7 +319,8 @@ public sealed class EventSubscriptionTests
         _manager.ReportEvent(Event(300));
         var changed = _manager.ModifyItems(new ModifyMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = _subscription,
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
             ItemsToModify = new[]
             {
                 new MonitoredItemModifyRequest
@@ -325,7 +351,8 @@ public sealed class EventSubscriptionTests
         Assert.That(Create(UaNodeIds.Server, 2, 1).StatusCode, Is.EqualTo(UaStatusCodes.BadOutOfMemory));
         var changed = _manager.ModifyItems(new ModifyMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = _subscription,
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
             ItemsToModify = new[]
             {
                 new MonitoredItemModifyRequest { MonitoredItemId = item.MonitoredItemId, RequestedParameters = Parameters(1, 3, true, Filter()) }
@@ -334,7 +361,9 @@ public sealed class EventSubscriptionTests
         Assert.That(changed.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.BadOutOfMemory));
         _manager.DeleteItems(new DeleteMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = _subscription, MonitoredItemIds = new[] { item.MonitoredItemId }
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
+            MonitoredItemIds = new[] { item.MonitoredItemId }
         });
         Assert.That(Create(UaNodeIds.Server, 3, 2).StatusCode, Is.EqualTo(UaStatusCodes.Good));
     }
@@ -362,7 +391,9 @@ public sealed class EventSubscriptionTests
     {
         return _manager.CreateItems(new CreateMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = _subscription, TimestampsToReturn = TimestampsToReturn.Both,
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[]
             {
                 new MonitoredItemCreateRequest
@@ -381,8 +412,11 @@ public sealed class EventSubscriptionTests
     {
         return new MonitoringParameters
         {
-            ClientHandle = handle, QueueSize = queue, DiscardOldest = discardOldest,
-            SamplingInterval = 1000, Filter = UaMessageEncoding.EncodeExtension(filter)
+            ClientHandle = handle,
+            QueueSize = queue,
+            DiscardOldest = discardOldest,
+            SamplingInterval = 1000,
+            Filter = UaMessageEncoding.EncodeExtension(filter)
         };
     }
 
@@ -417,7 +451,8 @@ public sealed class EventSubscriptionTests
     /// </summary>
     private static SimpleAttributeOperand Field(string name) => new()
     {
-        TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value,
+        TypeDefinitionId = UaNodeIds.BaseEventType,
+        AttributeId = UaAttributeIds.Value,
         BrowsePath = new[] { new UaQualifiedName(0, name) }
     };
 

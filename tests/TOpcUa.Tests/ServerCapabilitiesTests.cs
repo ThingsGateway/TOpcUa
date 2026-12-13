@@ -18,9 +18,19 @@ public sealed class ServerCapabilitiesTests
     public async Task PublishedCapacityMatchesSessionSubscriptionAndMonitoringAdmission()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        await using var server = new UaServer { MaximumSessions = 2, SubscriptionOptions = new() {
-            MaximumSubscriptions = 3, MaximumSubscriptionsPerSession = 2, MaximumMonitoredItems = 3,
-            MaximumMonitoredItemsPerSubscription = 2, MaximumQueueSize = 3, MinimumInterval = 20 } };
+        await using var server = new UaServer
+        {
+            MaximumSessions = 2,
+            SubscriptionOptions = new()
+            {
+                MaximumSubscriptions = 3,
+                MaximumSubscriptionsPerSession = 2,
+                MaximumMonitoredItems = 3,
+                MaximumMonitoredItemsPerSubscription = 2,
+                MaximumQueueSize = 3,
+                MinimumInterval = 20
+            }
+        };
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var first = new UaClient(); await first.ConnectAsync(endpoint, timeout.Token); await first.OpenSessionAsync(timeout.Token);
         await using var second = new UaClient(); await second.ConnectAsync(endpoint, timeout.Token); await second.OpenSessionAsync(timeout.Token);
@@ -31,8 +41,14 @@ public sealed class ServerCapabilitiesTests
             (UaNodeIds.ServerCapabilitiesMaxSessions, 2), (UaNodeIds.ServerCapabilitiesMaxSubscriptions, 3),
             (UaNodeIds.ServerCapabilitiesMaxSubscriptionsPerSession, 2), (UaNodeIds.ServerCapabilitiesMaxMonitoredItems, 3),
             (UaNodeIds.ServerCapabilitiesMaxMonitoredItemsPerSubscription, 2), (UaNodeIds.ServerCapabilitiesMaxMonitoredItemsQueueSize, 3) };
-        var read = await first.ReadAsync(new ReadRequest { NodesToRead = limits.Select(item => new ReadValueId {
-            NodeId = item.Id, AttributeId = UaAttributeIds.Value }).ToArray() }, timeout.Token);
+        var read = await first.ReadAsync(new ReadRequest
+        {
+            NodesToRead = limits.Select(item => new ReadValueId
+            {
+                NodeId = item.Id,
+                AttributeId = UaAttributeIds.Value
+            }).ToArray()
+        }, timeout.Token);
         for (var index = 0; index < limits.Length; index++)
         {
             Assert.That(read.Results![index].StatusCode, Is.EqualTo(UaStatusCodes.Good));
@@ -92,9 +108,12 @@ public sealed class ServerCapabilitiesTests
         Assert.That(first, Is.EqualTo(new[] { "en-US" })); first[0] = "mutated-response";
         Assert.That(locales.Read(UaAttributeIds.Value).Value!.Value.Value, Is.EqualTo(new[] { "en-US" }));
         await using var client = new UaClient(); await client.ConnectAsync(endpoint, timeout.Token); await client.OpenSessionAsync(timeout.Token);
-        var result = await client.BrowseAsync(new BrowseRequest { NodesToBrowse = new[] { new BrowseDescription {
+        var result = await client.BrowseAsync(new BrowseRequest
+        {
+            NodesToBrowse = new[] { new BrowseDescription {
             NodeId = UaNodeIds.ServerCapabilitiesOperationLimits, BrowseDirection = BrowseDirection.Forward,
-            ReferenceTypeId = UaNodeIds.HasProperty, ResultMask = UaBrowseResultMasks.All } } }, timeout.Token);
+            ReferenceTypeId = UaNodeIds.HasProperty, ResultMask = UaBrowseResultMasks.All } }
+        }, timeout.Token);
         Assert.That(result.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var properties = result.Results![0].References!;
         Assert.That(properties.Select(item => item.BrowseName.Name), Is.EquivalentTo(new[] { "MaxNodesPerRead", "MaxNodesPerWrite",
@@ -102,8 +121,14 @@ public sealed class ServerCapabilitiesTests
             "MaxNodesPerNodeManagement", "MaxMonitoredItemsPerCall", "MaxNodesPerHistoryReadData", "MaxNodesPerHistoryReadEvents",
             "MaxNodesPerHistoryUpdateData", "MaxNodesPerHistoryUpdateEvents" }));
         Assert.That(properties.Select(item => item.TypeDefinition.NodeId), Is.All.EqualTo(UaNodeIds.PropertyType));
-        var values = await client.ReadAsync(new ReadRequest { NodesToRead = properties.Select(item => new ReadValueId {
-            NodeId = item.NodeId.NodeId, AttributeId = UaAttributeIds.Value }).ToArray() }, timeout.Token);
+        var values = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = properties.Select(item => new ReadValueId
+            {
+                NodeId = item.NodeId.NodeId,
+                AttributeId = UaAttributeIds.Value
+            }).ToArray()
+        }, timeout.Token);
         Assert.That(values.Results!.Select(item => item.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         Assert.That(values.Results!.Select(item => item.Value!.Value.GetUInt32()), Is.All.EqualTo(operationLimit));
         Assert.That(Node(server, UaNodeIds.ServerCapabilitiesOperationLimits).TypeDefinition, Is.EqualTo(UaNodeIds.OperationLimitsType));
@@ -111,15 +136,30 @@ public sealed class ServerCapabilitiesTests
 
     /// <summary>实际建立会话拥有的订阅，返回值用于后续监控项准入而非只检查ID存在。</summary>
     private static async Task<uint> Subscribe(UaClient client, CancellationToken cancellationToken)
-        => (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 100,
-            RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 100, PublishingEnabled = true }, cancellationToken)).SubscriptionId;
+        => (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 100,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 100,
+            PublishingEnabled = true
+        }, cancellationToken)).SubscriptionId;
 
     /// <summary>请求超过每项队列上限，修订值必须回到公布的真实预算，并逐项报告总量越界。</summary>
     private static Task<CreateMonitoredItemsResponse> Monitor(UaClient client, uint subscription, int count, CancellationToken cancellationToken)
-        => client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription,
-            ItemsToCreate = Enumerable.Range(0, count).Select(index => new MonitoredItemCreateRequest { ItemToMonitor = new() {
-                NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
-                RequestedParameters = new() { ClientHandle = (uint)index, SamplingInterval = 1, QueueSize = 100 } }).ToArray() }, cancellationToken).AsTask();
+        => client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription,
+            ItemsToCreate = Enumerable.Range(0, count).Select(index => new MonitoredItemCreateRequest
+            {
+                ItemToMonitor = new()
+                {
+                    NodeId = UaNodeIds.ServerStatusState,
+                    AttributeId = UaAttributeIds.Value
+                },
+                MonitoringMode = MonitoringMode.Reporting,
+                RequestedParameters = new() { ClientHandle = (uint)index, SamplingInterval = 1, QueueSize = 100 }
+            }).ToArray()
+        }, cancellationToken).AsTask();
 
     /// <summary>不将缺失节点的默认字段解释为合法的零限制。</summary>
     private static UaNode Node(UaServer server, UaNodeId id)

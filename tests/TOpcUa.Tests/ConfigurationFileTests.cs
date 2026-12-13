@@ -64,10 +64,13 @@ public sealed class ConfigurationFileTests
         await remote.Files.SetPositionAsync(remote.NodeId, handle, 0, timeout.Token);
         Assert.That(await remote.Files.ReadFileAsync(remote.NodeId, handle, 7, timeout.Token), Is.EqualTo(prefix));
         await remote.Files.CloseFileAsync(remote.NodeId, handle, timeout.Token);
-        var properties = await fixture.Client.ReadAsync(new() { NodesToRead = new[] {
+        var properties = await fixture.Client.ReadAsync(new()
+        {
+            NodesToRead = new[] {
             new ReadValueId { NodeId = UaConfigurationFileIds.InstanceSize, AttributeId = UaAttributeIds.Value },
             new ReadValueId { NodeId = UaConfigurationFileIds.InstanceSupportedDataType, AttributeId = UaAttributeIds.Value },
-            new ReadValueId { NodeId = UaConfigurationFileIds.InstanceAvailableNetworks, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+            new ReadValueId { NodeId = UaConfigurationFileIds.InstanceAvailableNetworks, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(properties.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.BadNotSupported));
         Assert.That(properties.Results[1].Value!.Value.Value, Is.EqualTo(new UaNodeId(UaDataTypeIds.ApplicationConfigurationDataType)));
         Assert.That(properties.Results[2].Value!.Value.Value, Is.EqualTo(new[] { "loopback" }));
@@ -248,8 +251,13 @@ public sealed class ConfigurationFileTests
     public async Task StopCancelsAProviderReadAndDrainsItsRegisteredFileResource()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30)); var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var provider = new ConfigurationFileProvider { BeforeRead = async token => {
-            entered.TrySetResult(); try { await Task.Delay(Timeout.Infinite, token); } finally { cancelled.TrySetResult(); } } };
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var provider = new ConfigurationFileProvider
+        {
+            BeforeRead = async token =>
+            {
+                entered.TrySetResult(); try { await Task.Delay(Timeout.Infinite, token); } finally { cancelled.TrySetResult(); }
+            }
+        };
         await using var fixture = new ConfigurationFileFixture(provider); await fixture.StartAsync(timeout.Token);
         var opening = fixture.Remote.Files.OpenFileAsync(fixture.Remote.NodeId, UaFileOpenMode.Read, timeout.Token).AsTask(); await entered.Task.WaitAsync(timeout.Token);
         await fixture.Server.DisposeAsync(); await cancelled.Task.WaitAsync(timeout.Token);
@@ -300,8 +308,10 @@ public sealed class ConfigurationFileTests
     public async Task PendingValidationKeepsTheWriterAndPushTransactionsExclusive()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35)); var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var provider = new ConfigurationFileProvider {
-            BeforeValidate = async token => { entered.TrySetResult(); await release.Task.WaitAsync(token); } };
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var provider = new ConfigurationFileProvider
+        {
+            BeforeValidate = async token => { entered.TrySetResult(); await release.Task.WaitAsync(token); }
+        };
         await using var fixture = new ConfigurationFileFixture(provider); await fixture.StartAsync(timeout.Token);
         await using var other = ServerConfigurationTests.Client(fixture.Security); await ServerConfigurationTests.Open(other, fixture.Endpoint, timeout.Token);
         var applying = fixture.Remote.WriteAsync(ConfigurationFileProvider.Encode(ConfigurationFileProvider.UpdatedVersion, "urn:configuration:concurrent"),
@@ -367,14 +377,17 @@ public sealed class ConfigurationFileTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30)); var provider = new ConfigurationFileProvider(true); var clock = new HandshakeClock();
         var now = clock.GetUtcNow().UtcDateTime; var pending = new UaPendingConfigurationUpdate(Guid.NewGuid(), ConfigurationFileProvider.InitialVersion,
             ConfigurationFileProvider.UpdatedVersion, now.AddMinutes(1), now.AddMinutes(2), false);
-        pending = fault switch {
-            "empty-id" => pending with { UpdateId = Guid.Empty }, "same-version" => pending with { NewVersion = pending.PreviousVersion },
+        pending = fault switch
+        {
+            "empty-id" => pending with { UpdateId = Guid.Empty },
+            "same-version" => pending with { NewVersion = pending.PreviousVersion },
             "local-apply-time" => pending with { ApplyAtUtc = DateTime.SpecifyKind(pending.ApplyAtUtc, DateTimeKind.Local) },
             "local-revert-time" => pending with { RevertAtUtc = DateTime.SpecifyKind(pending.RevertAtUtc!.Value, DateTimeKind.Unspecified) },
             "revert-before-apply" => pending with { RevertAtUtc = now },
             "applied-with-pending-response" => pending with { IsApplied = true, ResponsePending = true },
             "active-version-mismatch" => pending with { IsApplied = true },
-            _ => throw new InvalidOperationException("Unknown durable metadata test.") };
+            _ => throw new InvalidOperationException("Unknown durable metadata test.")
+        };
         await provider.StageAsync(pending, ConfigurationFileProvider.Encode(pending.NewVersion, "urn:configuration:corrupt"), ConfigurationFileFixture.Targets(), timeout.Token);
         await using var fixture = new ConfigurationFileFixture(provider, clock: clock);
         var error = await Assert.ThrowsAsync<UaException>(async () => await fixture.StartAsync(timeout.Token));
@@ -415,8 +428,11 @@ public sealed class ConfigurationFileTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var fixture = new ConfigurationFileFixture(provider); var hold = new UaNodeId("configuration-file-authority-boundary", 1);
         fixture.Server.AddressSpace.AddMethod(UaNodeIds.Server, new(hold, NodeClass.Method, new(1, "Hold"), default,
-            method: new(Array.Empty<Argument>(), Array.Empty<Argument>(), async (_, token) => { entered.TrySetResult(); await release.Task.WaitAsync(token);
-                return new() { StatusCode = fault == "partial" ? UaStatusCodes.BadOutOfRange : UaStatusCodes.Good }; })));
+            method: new(Array.Empty<Argument>(), Array.Empty<Argument>(), async (_, token) =>
+            {
+                entered.TrySetResult(); await release.Task.WaitAsync(token);
+                return new() { StatusCode = fault == "partial" ? UaStatusCodes.BadOutOfRange : UaStatusCodes.Good };
+            })));
         await fixture.StartAsync(timeout.Token); var handle = await fixture.Remote.Files.OpenFileAsync(fixture.Remote.NodeId, UaFileOpenMode.Write | UaFileOpenMode.EraseExisting, timeout.Token);
         await fixture.Remote.Files.WriteFileAsync(fixture.Remote.NodeId, handle, ConfigurationFileProvider.Encode(ConfigurationFileProvider.UpdatedVersion, "urn:configuration:authority"), timeout.Token);
         var calling = fixture.Client.CallAsync(new() { MethodsToCall = new[] { UpdateRequest(handle), new CallMethodRequest { ObjectId = UaNodeIds.Server, MethodId = hold } } }, timeout.Token).AsTask();
@@ -424,8 +440,14 @@ public sealed class ConfigurationFileTests
         {
             await entered.Task.WaitAsync(timeout.Token); Assert.That(provider.ApplyCalls, Is.Zero);
             if (fault == "role") fixture.Server.Roles.RemoveIdentity(UaRoleIds.SecurityAdmin, RoleManagementTests.Rule("admin"));
-            if (fault == "model") Assert.That(fixture.Server.AddressSpace.DeleteReference(new() { SourceNodeId = UaServerConfigurationIds.InstanceId,
-                ReferenceTypeId = UaNodeIds.HasComponent, TargetNodeId = new(UaConfigurationFileIds.Instance), IsForward = true, DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+            if (fault == "model") Assert.That(fixture.Server.AddressSpace.DeleteReference(new()
+            {
+                SourceNodeId = UaServerConfigurationIds.InstanceId,
+                ReferenceTypeId = UaNodeIds.HasComponent,
+                TargetNodeId = new(UaConfigurationFileIds.Instance),
+                IsForward = true,
+                DeleteBidirectional = true
+            }), Is.EqualTo(UaStatusCodes.Good));
         }
         finally { release.TrySetResult(); }
         var response = await calling; Assert.That(response.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
@@ -487,10 +509,14 @@ public sealed class ConfigurationFileTests
     }
 
     /// <summary>批量Call使用真实标准签名及源生成目标编码，不借便利客户端隐藏响应边界。</summary>
-    private static CallMethodRequest UpdateRequest(uint handle) => new() { ObjectId = UaConfigurationFileIds.Instance, MethodId = UaConfigurationFileIds.InstanceCloseAndUpdate,
+    private static CallMethodRequest UpdateRequest(uint handle) => new()
+    {
+        ObjectId = UaConfigurationFileIds.Instance,
+        MethodId = UaConfigurationFileIds.InstanceCloseAndUpdate,
         InputArguments = new[] { UaVariant.FromUInt32(handle), UaVariant.FromUInt32(ConfigurationFileProvider.InitialVersion),
             new(UaBuiltInType.ExtensionObject, ConfigurationFileFixture.Targets().Select(value => UaMessageEncoding.EncodeExtension(value)).ToArray(), true),
-            new(UaBuiltInType.Double, 0d), new(UaBuiltInType.Double, 0d) } };
+            new(UaBuiltInType.Double, 0d), new(UaBuiltInType.Double, 0d) }
+    };
 
     /// <summary>合法签名中的非法业务参数在宿主验证前拒绝，而且关闭有效写句柄归还独占。</summary>
     [TestCase("empty-targets")]
@@ -520,9 +546,12 @@ public sealed class ConfigurationFileTests
         }
         var handle = await fixture.Remote.Files.OpenFileAsync(fixture.Remote.NodeId, UaFileOpenMode.Write | UaFileOpenMode.EraseExisting, timeout.Token);
         await fixture.Remote.Files.WriteFileAsync(fixture.Remote.NodeId, handle, ConfigurationFileProvider.Encode(ConfigurationFileProvider.UpdatedVersion, "urn:configuration:invalid"), timeout.Token);
-        var response = await fixture.Client.CallAsync(new() { MethodsToCall = new[] { new CallMethodRequest { ObjectId = fixture.Remote.NodeId, MethodId = UaConfigurationFileIds.InstanceCloseAndUpdate,
+        var response = await fixture.Client.CallAsync(new()
+        {
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = fixture.Remote.NodeId, MethodId = UaConfigurationFileIds.InstanceCloseAndUpdate,
             InputArguments = new[] { UaVariant.FromUInt32(handle), UaVariant.FromUInt32(ConfigurationFileProvider.InitialVersion),
-                new(UaBuiltInType.ExtensionObject, targets.Select(value => UaMessageEncoding.EncodeExtension(value)).ToArray(), true), new(UaBuiltInType.Double, delay), new(UaBuiltInType.Double, 0d) } } } }, timeout.Token);
+                new(UaBuiltInType.ExtensionObject, targets.Select(value => UaMessageEncoding.EncodeExtension(value)).ToArray(), true), new(UaBuiltInType.Double, delay), new(UaBuiltInType.Double, 0d) } } }
+        }, timeout.Token);
         Assert.That(response.Results!.Single().StatusCode, Is.EqualTo(fault.Contains("duration", StringComparison.Ordinal) || fault == "not-finite" ? UaStatusCodes.BadOutOfRange : UaStatusCodes.BadInvalidArgument));
         Assert.That(fixture.Provider.LastTargets, Is.Empty); Assert.That(fixture.Provider.ApplyCalls, Is.Zero); Assert.That(fixture.Server.Configuration!.ConfigurationFile!.OpenCount, Is.Zero);
         var valid = await fixture.Remote.WriteAsync(ConfigurationFileProvider.Encode(ConfigurationFileProvider.UpdatedVersion, "urn:configuration:valid"),

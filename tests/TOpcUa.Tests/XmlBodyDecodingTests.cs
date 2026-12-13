@@ -6,8 +6,6 @@ using System.Xml;
 
 using NUnit.Framework;
 
-using TOpcUa.Protocol;
-
 namespace TOpcUa.Tests;
 
 /// <summary>内联 XML 使用原始解析器完成一次读取，验证完整正文、配额及后续字段位置。</summary>

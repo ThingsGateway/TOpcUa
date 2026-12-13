@@ -56,21 +56,30 @@ public sealed class AnnotationMonitoringTransportTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var raw = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(new UpdateDataDetails
+        var raw = await client.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(new UpdateDataDetails
         {
             NodeId = SignalId, PerformInsertReplace = PerformUpdateType.Insert,
             UpdateValues = Enumerable.Range(0, 5).Select(second => new UaDataValue(UaVariant.FromInt32(second * 10), SourceTimestamp: origin.AddSeconds(second))).ToArray()
-        }) } }, timeout.Token);
+        }) }
+        }, timeout.Token);
         Assert.That(raw.Results!.Single().OperationResults, Is.EqualTo(Enumerable.Repeat(UaStatusCodes.Good, 5)));
         var archived = await Update(client, PerformUpdateType.Insert, timeout.Token, Annotation(origin, 0, 100), Annotation(origin, 0, 200),
             Annotation(origin, 1, 100), Annotation(origin, 3, 100), Annotation(origin, 4, 100));
         Assert.That(archived.OperationResults, Is.EqualTo(Enumerable.Repeat(UaStatusCodes.Good, 5)));
         clock.Advance(TimeSpan.FromSeconds(4));
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 1000, RequestedLifetimeCount = 10000, PublishingEnabled = true }, timeout.Token);
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 1000,
+            RequestedLifetimeCount = 10000,
+            PublishingEnabled = true
+        }, timeout.Token);
         var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription.SubscriptionId, TimestampsToReturn = TimestampsToReturn.Both,
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = SignalId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
@@ -102,16 +111,25 @@ public sealed class AnnotationMonitoringTransportTests
         Advance(server, node, clock, origin, 6);
         var second = await Publish(server, client, clock, timeout.Token);
         Check(Notifications(second).Single(), 2, origin.AddSeconds(4), origin.AddSeconds(6));
-        var repeated = await client.RepublishAsync(new RepublishRequest { SubscriptionId = subscription.SubscriptionId,
-            RetransmitSequenceNumber = first.NotificationMessage.SequenceNumber }, timeout.Token);
+        var repeated = await client.RepublishAsync(new RepublishRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            RetransmitSequenceNumber = first.NotificationMessage.SequenceNumber
+        }, timeout.Token);
         Assert.That(repeated.NotificationMessage.NotificationData!.Single().Body, Is.EqualTo(first.NotificationMessage.NotificationData!.Single().Body));
-        var read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Both,
-            NodesToRead = new[] { new ReadValueId { NodeId = SignalId, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = new[] { new ReadValueId { NodeId = SignalId, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(read.Results!.Single().Value!.Value.GetInt32(), Is.EqualTo(60));
         Advance(server, node, clock, origin, 7);
         Advance(server, node, clock, origin, 8);
-        var acknowledged = await client.PublishAsync(new PublishRequest { SubscriptionAcknowledgements = new[]
-            { new SubscriptionAcknowledgement { SubscriptionId = subscription.SubscriptionId, SequenceNumber = first.NotificationMessage.SequenceNumber } } }, timeout.Token);
+        var acknowledged = await client.PublishAsync(new PublishRequest
+        {
+            SubscriptionAcknowledgements = new[]
+            { new SubscriptionAcknowledgement { SubscriptionId = subscription.SubscriptionId, SequenceNumber = first.NotificationMessage.SequenceNumber } }
+        }, timeout.Token);
         Assert.That(acknowledged.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Check(Notifications(acknowledged).Single(), 1, origin.AddSeconds(6), origin.AddSeconds(8));
         Assert.That(acknowledged.AvailableSequenceNumbers, Does.Not.Contain(first.NotificationMessage.SequenceNumber));
@@ -131,8 +149,11 @@ public sealed class AnnotationMonitoringTransportTests
     /// </summary>
     private static async Task<HistoryUpdateResult> Update(UaClient client, PerformUpdateType mode, CancellationToken cancellationToken, params UaDataValue[] values)
     {
-        var response = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[]
-            { UaMessageEncoding.EncodeExtension(new UpdateStructureDataDetails { NodeId = AnnotationId, PerformInsertReplace = mode, UpdateValues = values }) } }, cancellationToken);
+        var response = await client.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[]
+            { UaMessageEncoding.EncodeExtension(new UpdateStructureDataDetails { NodeId = AnnotationId, PerformInsertReplace = mode, UpdateValues = values }) }
+        }, cancellationToken);
         Assert.That(response.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         return response.Results![0];
     }

@@ -60,7 +60,7 @@ internal static class UaConditionAudit
             "InputArguments" => new(UaBuiltInType.Variant, inputs, true),
             "OutputArguments" => new(UaBuiltInType.Variant, result.OutputArguments ?? Array.Empty<UaVariant>(), true),
             "ConditionEventId" => inputs.Length > 0 && inputs[0].Type == UaBuiltInType.ByteString && !inputs[0].IsArray
-                && inputs[0].Dimensions == null && inputs[0].Value is byte[] ? inputs[0] : new(UaBuiltInType.ByteString, Array.Empty<byte>()),
+                && inputs[0].Dimensions == null && inputs[0].Value is byte[]? inputs[0] : new(UaBuiltInType.ByteString, Array.Empty<byte>()),
             "Comment" => inputs.Length > 1 && inputs[1].Type == UaBuiltInType.LocalizedText && !inputs[1].IsArray
                 && inputs[1].Dimensions == null && inputs[1].Value is UaLocalizedText ? inputs[1] : new(UaBuiltInType.LocalizedText, default(UaLocalizedText)),
             "SelectedResponse" => UaVariant.FromUInt32(inputs.Length > 0 && inputs[0].Type == UaBuiltInType.Int32 && !inputs[0].IsArray

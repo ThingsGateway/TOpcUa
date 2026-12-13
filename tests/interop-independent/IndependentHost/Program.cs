@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
@@ -77,7 +76,9 @@ internal static class Program
                 using var lifetime = new CancellationTokenSource(TimeSpan.FromSeconds(75));
                 await using var server = new UaServer("urn:TOpcUa:SecureServer")
                 {
-                    AllowAnonymous = false, AllowUnsecuredUserName = true, UserNameValidator = ValidateUserName
+                    AllowAnonymous = false,
+                    AllowUnsecuredUserName = true,
+                    UserNameValidator = ValidateUserName
                 };
                 SampleModel.Install(server);
                 await server.StartAsync(args[1], lifetime.Token);
@@ -218,8 +219,11 @@ internal static class Program
             await VerifyRejectedCredentialsAsync(endpoint, security!, cancellationToken);
         await using var client = security?.CreateClient(UseUserName
             ? new UaUserNameIdentity { UserName = "interop-operator", PasswordUtf8 = InteropPassword.ToArray() } : null, certificateIdentity)
-            ?? new UaClient { AllowUnsecuredUserName = UseUserName,
-                UserIdentity = UseUserName ? new UaUserNameIdentity { UserName = "interop-operator", PasswordUtf8 = InteropPassword.ToArray() } : null };
+            ?? new UaClient
+            {
+                AllowUnsecuredUserName = UseUserName,
+                UserIdentity = UseUserName ? new UaUserNameIdentity { UserName = "interop-operator", PasswordUtf8 = InteropPassword.ToArray() } : null
+            };
         await client.ConnectAsync(endpoint, cancellationToken);
         var discovery = await client.GetEndpointsAsync(new GetEndpointsRequest { EndpointUrl = endpoint }, cancellationToken);
         RequireGood(discovery.ResponseHeader!.ServiceResult);

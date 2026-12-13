@@ -23,8 +23,14 @@ internal static class SampleNamespaceMetadata
         var index = space.RegisterNamespace(NamespaceUri);
         var variable = new UaNode(new("Temperature", index), NodeClass.Variable, new(index, "Temperature"), default, UaNodeIds.Double, new(UaVariant.FromDouble(23.5)));
         space.AddNode(variable); space.AddReference(UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, variable.NodeId);
-        var configuration = new UaNamespaceMetadata { NamespaceUri = NamespaceUri, NamespaceVersion = "1.0", ModelVersion = "1.0.0",
-            IsNamespaceSubset = true, DefaultRolePermissions = Permissions(PermissionType.Read | PermissionType.Browse | PermissionType.Call) };
+        var configuration = new UaNamespaceMetadata
+        {
+            NamespaceUri = NamespaceUri,
+            NamespaceVersion = "1.0",
+            ModelVersion = "1.0.0",
+            IsNamespaceSubset = true,
+            DefaultRolePermissions = Permissions(PermissionType.Read | PermissionType.Browse | PermissionType.Call)
+        };
         var registration = server.NamespaceMetadata.Set(configuration);
         var content = new UaContentFileProvider(Encoding.UTF8.GetBytes(Initial), maximumBytes: 4096, mimeType: "application/xml");
         await server.NamespaceMetadata.MountNamespaceFileAsync(NamespaceUri, content, (uri, token) =>

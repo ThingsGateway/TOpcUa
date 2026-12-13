@@ -295,8 +295,11 @@ internal sealed class UaMonitoredItemState
                     UaNode? rangeNode = null;
                     foreach (var reference in _addressSpace.Browse(new BrowseDescription
                     {
-                        NodeId = _node.NodeId, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasProperty,
-                        IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.BrowseName
+                        NodeId = _node.NodeId,
+                        BrowseDirection = BrowseDirection.Forward,
+                        ReferenceTypeId = UaNodeIds.HasProperty,
+                        IncludeSubtypes = true,
+                        ResultMask = UaBrowseResultMasks.BrowseName
                     }))
                         if (reference.BrowseName == new UaQualifiedName(0, "EURange"))
                             _addressSpace.TryGetNode(reference.NodeId.NodeId, out rangeNode);
@@ -796,10 +799,14 @@ internal sealed class UaMonitoredItemState
         new MonitoredItemCreateRequest
         {
             ItemToMonitor = new ReadValueId { NodeId = NodeId, AttributeId = _attributeId, IndexRange = _range?.ToString() },
-            MonitoringMode = Mode, RequestedParameters = new MonitoringParameters
+            MonitoringMode = Mode,
+            RequestedParameters = new MonitoringParameters
             {
-                ClientHandle = ClientHandle, SamplingInterval = SamplingInterval, QueueSize = QueueSize,
-                DiscardOldest = _events?.DiscardOldest ?? _discardOldest, Filter = filter
+                ClientHandle = ClientHandle,
+                SamplingInterval = SamplingInterval,
+                QueueSize = QueueSize,
+                DiscardOldest = _events?.DiscardOldest ?? _discardOldest,
+                Filter = filter
             }
         }.Encode(ref writer);
         writer.WriteNodeId(_node.DataType);
@@ -849,7 +856,8 @@ internal sealed class UaMonitoredItemState
             && node.Read(UaAttributeIds.UserAccessLevel).Value is { } access && (access.GetByte() & (byte)AccessLevelType.HistoryRead) != 0
             ? (historyStore as IUaHistoryDataConfigurationProvider)?.GetDataConfiguration(node.NodeId) : null;
         var item = new UaMonitoredItemState(id, node, space, request, timestamps, publishingInterval, options, clock,
-            configuration, annotationAvailable, scopeBudget: scopeBudget, subscription: subscription) { _retiredBinding = retired };
+            configuration, annotationAvailable, scopeBudget: scopeBudget, subscription: subscription)
+        { _retiredBinding = retired };
         if (item.QueueSize != request.RequestedParameters.QueueSize || item.SamplingInterval != request.RequestedParameters.SamplingInterval
             || item.IsAggregate && remainingAggregates == 0)
             throw UaSubscriptionSnapshot.Invalid();

@@ -1,4 +1,3 @@
-using System;
 using System.Buffers;
 using System.Numerics;
 using System.Text;
@@ -31,7 +30,9 @@ public sealed class DecimalModelTests
         var alias = UaMessageEncoding.EncodeExtension(new UaDecimal(-129, -4));
         var value = new DecimalModel.EnvelopeValue
         {
-            Amount = amount, Aliased = alias, Values = new[] { amount, default },
+            Amount = amount,
+            Aliased = alias,
+            Values = new[] { amount, default },
             Grid = new UaMatrix(new[] { alias, amount }, new[] { 1, 2 })
         };
         var registry = new UaComplexTypeRegistry();

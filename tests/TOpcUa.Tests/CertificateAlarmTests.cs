@@ -3,7 +3,6 @@ using System.Threading.Tasks;
 
 using NUnit.Framework;
 
-using TOpcUa.Protocol;
 using TOpcUa.Verification;
 
 namespace TOpcUa.Tests;
@@ -20,9 +19,13 @@ public sealed class CertificateAlarmTests
         var clock = new HandshakeClock();
         await using var server = new UaServer(timeProvider: clock);
         var expiry = clock.GetUtcNow().UtcDateTime.AddDays(1).AddSeconds(10);
-        var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("certificate-boundary", 1), Name = "certificate-boundary",
+        var condition = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("certificate-boundary", 1),
+            Name = "certificate-boundary",
             EventType = UaNodeIds.CertificateExpirationAlarmType,
-            CertificateAlarm = new UaCertificateAlarmOptions { ExpirationDate = expiry, ExpirationLimit = TimeSpan.FromDays(1) } });
+            CertificateAlarm = new UaCertificateAlarmOptions { ExpirationDate = expiry, ExpirationLimit = TimeSpan.FromDays(1) }
+        });
         clock.Advance(TimeSpan.FromSeconds(10).Add(TimeSpan.FromTicks(offset)));
         Assert.That(condition.EvaluateCertificate().Active, Is.EqualTo(active));
         Assert.That(AlarmTypeTestModel.Read(server, condition, "ExpirationDate").GetDateTime(), Is.EqualTo(expiry));
@@ -34,9 +37,13 @@ public sealed class CertificateAlarmTests
     public async Task ExpirationThresholdSaturatesAtTheDateTimeLowerBoundary()
     {
         await using var server = new UaServer(timeProvider: new CertificateClock(DateTimeOffset.MinValue));
-        var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("certificate-minimum", 1), Name = "certificate-minimum",
+        var condition = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("certificate-minimum", 1),
+            Name = "certificate-minimum",
             EventType = UaNodeIds.CertificateExpirationAlarmType,
-            CertificateAlarm = new UaCertificateAlarmOptions { ExpirationDate = DateTime.MinValue.AddDays(1), ExpirationLimit = TimeSpan.FromDays(2) } });
+            CertificateAlarm = new UaCertificateAlarmOptions { ExpirationDate = DateTime.MinValue.AddDays(1), ExpirationLimit = TimeSpan.FromDays(2) }
+        });
         Assert.That(condition.EvaluateCertificate().Active, Is.True);
     }
 
@@ -50,8 +57,13 @@ public sealed class CertificateAlarmTests
         await using var server = new UaServer(timeProvider: clock);
         var expected = clock.GetUtcNow().UtcDateTime.AddDays(90);
         var input = kind == DateTimeKind.Local ? expected.ToLocalTime() : DateTime.SpecifyKind(expected, kind);
-        var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("certificate-utc", 1), Name = "certificate-utc",
-            EventType = UaNodeIds.CertificateExpirationAlarmType, CertificateAlarm = new UaCertificateAlarmOptions { ExpirationDate = input } });
+        var condition = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("certificate-utc", 1),
+            Name = "certificate-utc",
+            EventType = UaNodeIds.CertificateExpirationAlarmType,
+            CertificateAlarm = new UaCertificateAlarmOptions { ExpirationDate = input }
+        });
         Assert.That(AlarmTypeTestModel.Read(server, condition, "ExpirationDate").GetDateTime(), Is.EqualTo(expected));
         Assert.That(AlarmTypeTestModel.Read(server, condition, "ExpirationDate").GetDateTime().Kind, Is.EqualTo(DateTimeKind.Utc));
         Assert.That(condition.EvaluateCertificate().Active, Is.False);
@@ -66,15 +78,25 @@ public sealed class CertificateAlarmTests
         var bytes = new byte[] { 1, 2 };
         var oldDate = clock.GetUtcNow().UtcDateTime;
         var options = new UaCertificateAlarmOptions { ExpirationDate = oldDate, Certificate = bytes, CertificateType = UaNodeIds.ByteString };
-        var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("certificate-owned", 1), Name = "certificate-owned",
-            EventType = UaNodeIds.CertificateExpirationAlarmType, CertificateAlarm = options });
+        var condition = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("certificate-owned", 1),
+            Name = "certificate-owned",
+            EventType = UaNodeIds.CertificateExpirationAlarmType,
+            CertificateAlarm = options
+        });
         bytes[0] = 99;
         var old = condition.EvaluateCertificate();
         ((byte[])AlarmTypeTestModel.Read(server, condition, "Certificate").Value!)[0] = 99;
         var replacement = new byte[] { 3, 4 };
         var future = oldDate.AddDays(90);
-        var updated = condition.UpdateCertificate(options with { ExpirationDate = future, ExpirationLimit = TimeSpan.FromDays(1), Certificate = replacement,
-            CertificateType = UaNodeIds.String });
+        var updated = condition.UpdateCertificate(options with
+        {
+            ExpirationDate = future,
+            ExpirationLimit = TimeSpan.FromDays(1),
+            Certificate = replacement,
+            CertificateType = UaNodeIds.String
+        });
         replacement[0] = 99;
         Assert.That(AlarmTypeTestModel.EventValue(old, "Certificate").Value, Is.EqualTo(new byte[] { 1, 2 }));
         Assert.That(AlarmTypeTestModel.EventValue(old, "ExpirationDate").GetDateTime(), Is.EqualTo(oldDate));
@@ -95,8 +117,13 @@ public sealed class CertificateAlarmTests
         await using var server = new UaServer();
         var valid = new UaCertificateAlarmOptions { ExpirationDate = DateTime.MaxValue, ExpirationLimit = TimeSpan.Zero, Certificate = new byte[] { 8 } };
         var invalid = valid with { ExpirationLimit = TimeSpan.FromDays(days), Certificate = body ? new byte[UaCondition.MaximumBinaryFieldLength + 1] : valid.Certificate };
-        var options = new UaConditionOptions { NodeId = new("certificate-invalid", 1), Name = "certificate-invalid", EventType = UaNodeIds.CertificateExpirationAlarmType,
-            CertificateAlarm = invalid };
+        var options = new UaConditionOptions
+        {
+            NodeId = new("certificate-invalid", 1),
+            Name = "certificate-invalid",
+            EventType = UaNodeIds.CertificateExpirationAlarmType,
+            CertificateAlarm = invalid
+        };
         if (body) Assert.That(Assert.Throws<UaException>(() => server.Conditions.Create(options))!.StatusCode, Is.EqualTo(UaStatusCodes.BadEncodingLimitsExceeded));
         else Assert.Throws<ArgumentOutOfRangeException>(() => server.Conditions.Create(options));
         Assert.That(server.AddressSpace.TryGetNode(options.NodeId, out _), Is.False);
@@ -122,8 +149,13 @@ public sealed class CertificateAlarmTests
         var ordinary = server.Conditions.Create(options with { CertificateAlarm = null });
         Assert.That(Assert.Throws<UaException>(() => ordinary.UpdateCertificate(metadata))!.StatusCode, Is.EqualTo(UaStatusCodes.BadTypeDefinitionInvalid));
         Assert.That(Assert.Throws<UaException>(() => ordinary.EvaluateCertificate())!.StatusCode, Is.EqualTo(UaStatusCodes.BadTypeDefinitionInvalid));
-        var certificate = server.Conditions.Create(options with { NodeId = new("certificate-unconfigured", 1), Name = "certificate-unconfigured",
-            EventType = UaNodeIds.CertificateExpirationAlarmType, CertificateAlarm = null });
+        var certificate = server.Conditions.Create(options with
+        {
+            NodeId = new("certificate-unconfigured", 1),
+            Name = "certificate-unconfigured",
+            EventType = UaNodeIds.CertificateExpirationAlarmType,
+            CertificateAlarm = null
+        });
         var before = certificate.Current;
         Assert.That(Assert.Throws<UaException>(() => certificate.EvaluateCertificate())!.StatusCode, Is.EqualTo(UaStatusCodes.BadTypeDefinitionInvalid));
         Assert.That(certificate.Current.EventId.ToArray(), Is.EqualTo(before.EventId.ToArray()));

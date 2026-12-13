@@ -34,7 +34,9 @@ public sealed class ValueContractTransportTests
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
         var source = DateTime.UnixEpoch.AddDays(2);
-        var result = await client.WriteAsync(new WriteRequest { NodesToWrite = new[]
+        var result = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[]
         {
             Write(ordinary, new UaDataValue(UaVariant.FromInt32(10), UaStatusCodes.Bad)),
             Write(ordinary, new UaDataValue(UaVariant.FromInt32(11), UaStatusCodes.GoodClamped)),
@@ -42,27 +44,37 @@ public sealed class ValueContractTransportTests
             Write(extended, new UaDataValue(UaVariant.FromInt32(20), ServerTimestamp: source)),
             Write(restricted, new UaDataValue(UaVariant.FromInt32(30), UaStatusCodes.Bad)),
             Write(restricted, new UaDataValue(UaVariant.FromInt32(31), SourceTimestamp: source))
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(result.Results, Is.EqualTo(new[]
         {
             UaStatusCodes.BadWriteNotSupported, UaStatusCodes.BadWriteNotSupported, UaStatusCodes.BadWriteNotSupported,
             UaStatusCodes.BadWriteNotSupported, UaStatusCodes.BadUserAccessDenied, UaStatusCodes.BadUserAccessDenied
         }));
-        var read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Both,
-            NodesToRead = new[] { Read(ordinary), Read(extended), Read(restricted) } }, timeout.Token);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = new[] { Read(ordinary), Read(extended), Read(restricted) }
+        }, timeout.Token);
         Assert.That(read.Results!.Select(value => value.Value!.Value.GetInt32()), Is.EqualTo(new[] { 1, 2, 3 }));
         Assert.That(read.Results!.Select(value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         Assert.That(read.Results!.Select(value => value.SourceTimestamp), Is.All.Null);
         var goodWithInformation = UaStatusCodes.Good | UaStatusCodeMasks.DataValueInfoType;
-        result = await client.WriteAsync(new WriteRequest { NodesToWrite = new[]
+        result = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[]
         {
             Write(ordinary, new UaDataValue(UaVariant.FromInt32(40), goodWithInformation)),
             Write(extended, new UaDataValue(UaVariant.FromInt32(50), UaStatusCodes.Bad, source, SourcePicoseconds: 17)),
             Write(restricted, new UaDataValue(UaVariant.FromInt32(60)))
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(result.Results, Is.All.EqualTo(UaStatusCodes.Good));
-        read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Both,
-            NodesToRead = new[] { Read(ordinary), Read(extended), Read(restricted) } }, timeout.Token);
+        read = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = new[] { Read(ordinary), Read(extended), Read(restricted) }
+        }, timeout.Token);
         Assert.That(read.Results![0].StatusCode, Is.EqualTo(goodWithInformation));
         Assert.That(read.Results[0].Value!.Value.GetInt32(), Is.EqualTo(40));
         Assert.That(read.Results[1].StatusCode, Is.EqualTo(UaStatusCodes.Bad));
@@ -88,29 +100,41 @@ public sealed class ValueContractTransportTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var result = await client.WriteAsync(new WriteRequest { NodesToWrite = new[]
+        var result = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[]
         {
             Write(number, new UaDataValue(UaVariant.FromDouble(2.5))),
             Write(any, new UaDataValue(new UaVariant(UaBuiltInType.UInt64, new[] { ulong.MaxValue }, true))),
             Write(text, new UaDataValue(default(UaVariant))),
             Write(concrete, new UaDataValue(new UaVariant(UaBuiltInType.String, "invalid")))
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(result.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good, UaStatusCodes.Good, UaStatusCodes.BadTypeMismatch }));
-        var read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { Read(number), Read(any), Read(text), Read(concrete) } }, timeout.Token);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { Read(number), Read(any), Read(text), Read(concrete) }
+        }, timeout.Token);
         Assert.That(read.Results![0].Value!.Value.GetDouble(), Is.EqualTo(2.5));
         Assert.That(read.Results[1].Value!.Value.Value, Is.EqualTo(new[] { ulong.MaxValue }));
         Assert.That(read.Results[2].Value!.Value.Type, Is.EqualTo(UaBuiltInType.Null));
         Assert.That(read.Results[3].Value!.Value.GetInt32(), Is.EqualTo(3));
-        result = await client.WriteAsync(new WriteRequest { NodesToWrite = new[]
+        result = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[]
         {
             Write(any, new UaDataValue(new UaVariant(UaBuiltInType.String, "scalar"))),
             Write(text, new UaDataValue(new UaVariant(UaBuiltInType.String, "restored"))),
             Write(number, new UaDataValue(new UaVariant(UaBuiltInType.String, "invalid")))
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(result.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good, UaStatusCodes.BadTypeMismatch }));
-        read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { Read(number), Read(any), Read(text) } }, timeout.Token);
+        read = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { Read(number), Read(any), Read(text) }
+        }, timeout.Token);
         Assert.That(read.Results![0].Value!.Value.GetDouble(), Is.EqualTo(2.5));
         Assert.That(read.Results[1].Value!.Value.Value, Is.EqualTo("scalar"));
         Assert.That(read.Results[2].Value!.Value.Value, Is.EqualTo("restored"));
@@ -141,14 +165,18 @@ public sealed class ValueContractTransportTests
         accepted.IndexRange = "0";
         var result = await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { rejected, accepted } }, timeout.Token);
         Assert.That(result.Results, Is.EqualTo(new[] { UaStatusCodes.BadTypeMismatch, UaStatusCodes.Good }));
-        var read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = new[]
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[]
         {
             new ReadValueId { NodeId = structured, AttributeId = UaAttributeIds.Value, DataEncoding = new UaQualifiedName(0, "Default Binary") },
             new ReadValueId { NodeId = structured, AttributeId = UaAttributeIds.Value, DataEncoding = new UaQualifiedName(1, "Default Binary") },
             new ReadValueId { NodeId = structured, AttributeId = UaAttributeIds.Value, DataEncoding = new UaQualifiedName(0, "Unknown") },
             new ReadValueId { NodeId = scalar, AttributeId = UaAttributeIds.Value, DataEncoding = new UaQualifiedName(0, "Default Binary") },
             new ReadValueId { NodeId = structured, AttributeId = UaAttributeIds.DataType, DataEncoding = new UaQualifiedName(0, "Default Binary") }
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(read.Results!.Select(value => value.StatusCode), Is.EqualTo(new[]
         {
             UaStatusCodes.Good, UaStatusCodes.BadDataEncodingUnsupported, UaStatusCodes.BadDataEncodingInvalid,
@@ -171,7 +199,8 @@ public sealed class ValueContractTransportTests
         server.AddressSpace.AddNode(new UaNode(id, NodeClass.Variable, new UaQualifiedName(1, name), new UaLocalizedText(name),
             type, new UaDataValue(initial), true, rank, options: new UaNodeOptions
             {
-                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite | extra, UserAccessLevel = user
+                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite | extra,
+                UserAccessLevel = user
             }));
         return id;
     }

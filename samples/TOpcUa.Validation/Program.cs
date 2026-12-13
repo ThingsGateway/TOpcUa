@@ -319,14 +319,18 @@ internal static class Program
         server.AddressSpace.AddNode(new UaNode(choice.DataTypeId, NodeClass.DataType, new UaQualifiedName(1, choice.Name), new UaLocalizedText(choice.Name),
             dataTypeDefinition: new StructureDefinition
             {
-                DefaultEncodingId = choice.BinaryEncodingId, StructureType = StructureType.Union, BaseDataType = UaNodeIds.Union,
+                DefaultEncodingId = choice.BinaryEncodingId,
+                StructureType = StructureType.Union,
+                BaseDataType = UaNodeIds.Union,
                 Fields = new[] { new StructureField { Name = "Text", DataType = UaNodeIds.String, ValueRank = UaValueRanks.Scalar },
                     new StructureField { Name = "Number", DataType = UaNodeIds.UInt64, ValueRank = UaValueRanks.Scalar } }
             }));
         server.AddressSpace.AddNode(new UaNode(sample.DataTypeId, NodeClass.DataType, new UaQualifiedName(1, sample.Name), new UaLocalizedText(sample.Name),
             dataTypeDefinition: new StructureDefinition
             {
-                DefaultEncodingId = sample.BinaryEncodingId, StructureType = StructureType.StructureWithOptionalFields, BaseDataType = UaNodeIds.Structure,
+                DefaultEncodingId = sample.BinaryEncodingId,
+                StructureType = StructureType.StructureWithOptionalFields,
+                BaseDataType = UaNodeIds.Structure,
                 Fields = new[] { new StructureField { Name = "Choice", DataType = choice.DataTypeId, ValueRank = UaValueRanks.Scalar },
                     new StructureField { Name = "Note", DataType = UaNodeIds.String, ValueRank = UaValueRanks.Scalar, IsOptional = true },
                     new StructureField { Name = "Samples", DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.TwoDimensions } }

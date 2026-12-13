@@ -24,11 +24,19 @@ public sealed class NamespaceMetadataClientTests
     public async Task ClientFindsByUriAndReadsExactOwnedMandatoryAndOptionalFields(bool optional)
     {
         await using var server = new UaServer(); server.AddressSpace.RegisterNamespace(ModelUri);
-        server.NamespaceMetadata.Set(new() { NamespaceUri = ModelUri, NamespaceVersion = "client-version", NamespacePublicationDate = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc),
-            StaticNodeIdTypes = new[] { IdType.Numeric, IdType.Guid }, StaticNumericNodeIdRange = new[] { "2147483648:4294967295" },
+        server.NamespaceMetadata.Set(new()
+        {
+            NamespaceUri = ModelUri,
+            NamespaceVersion = "client-version",
+            NamespacePublicationDate = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc),
+            StaticNodeIdTypes = new[] { IdType.Numeric, IdType.Guid },
+            StaticNumericNodeIdRange = new[] { "2147483648:4294967295" },
             DefaultRolePermissions = optional ? new[] { new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleAnonymous, Permissions = PermissionType.Read } } : null,
-            DefaultUserRolePermissions = optional ? Array.Empty<RolePermissionType>() : null, DefaultAccessRestrictions = optional ? 0 : null,
-            ConfigurationVersion = optional ? uint.MaxValue : null, ModelVersion = optional ? "1.2.3-rc.1+build.5" : null }, Root);
+            DefaultUserRolePermissions = optional ? Array.Empty<RolePermissionType>() : null,
+            DefaultAccessRestrictions = optional ? 0 : null,
+            ConfigurationVersion = optional ? uint.MaxValue : null,
+            ModelVersion = optional ? "1.2.3-rc.1+build.5" : null
+        }, Root);
         var client = Client(server);
         Assert.That(await client.FindAsync(ModelUri), Is.EqualTo(Root)); Assert.That((await client.FindAsync(ModelUri.ToUpperInvariant())).IsNull, Is.True);
         var result = await client.ReadAsync(Root);
@@ -91,10 +99,13 @@ public sealed class NamespaceMetadataClientTests
             var field = fault is "array-scalar" or "matrix" or "unknown-kind" ? "StaticNodeIdTypes" : "NamespaceUri";
             var target = Array.FindIndex(((ReadRequest)request).NodesToRead!, item => server.AddressSpace.TryGetNode(item.NodeId, out var node) && node!.BrowseName.Name == field);
             var value = original[target].Value!.Value;
-            original[target] = new(value with { Type = fault == "wrong-type" ? UaBuiltInType.Int32 : value.Type,
+            original[target] = new(value with
+            {
+                Type = fault == "wrong-type" ? UaBuiltInType.Int32 : value.Type,
                 IsArray = fault == "scalar-array" || fault != "array-scalar" && value.IsArray,
                 Dimensions = fault == "matrix" ? new[] { 0 } : null,
-                Value = fault == "wrong-storage" ? 17 : fault == "unknown-kind" ? new[] { -1 } : value.Value });
+                Value = fault == "wrong-storage" ? 17 : fault == "unknown-kind" ? new[] { -1 } : value.Value
+            });
             return read;
         });
         Assert.That((await Assert.ThrowsAsync<UaException>(async () => await client.ReadAsync(Root)))!.StatusCode, Is.EqualTo(UaStatusCodes.BadDecodingError));
@@ -136,9 +147,13 @@ public sealed class NamespaceMetadataClientTests
         {
             if (request is BrowseNextRequest { ReleaseContinuationPoints: true })
             { releaseCount++; return Task.FromResult<IUaServiceResponse>(new BrowseNextResponse { ResponseHeader = new(), Results = new[] { new BrowseResult() } }); }
-            return Task.FromResult<IUaServiceResponse>(new BrowseResponse { ResponseHeader = new(), Results = new[] { new BrowseResult {
+            return Task.FromResult<IUaServiceResponse>(new BrowseResponse
+            {
+                ResponseHeader = new(),
+                Results = new[] { new BrowseResult {
                 StatusCode = limit == 1 ? UaStatusCodes.Good : UaStatusCodes.BadUserAccessDenied,
-                ContinuationPoint = new byte[] { 7 }, References = new[] { Reference(), Reference() } } } });
+                ContinuationPoint = new byte[] { 7 }, References = new[] { Reference(), Reference() } } }
+            });
         }), maximumNamespaces: limit);
         var exception = await Assert.ThrowsAsync<UaException>(async () => await client.FindAsync(ModelUri));
         Assert.That(exception!.StatusCode, Is.EqualTo(limit == 1 ? UaStatusCodes.BadEncodingLimitsExceeded : UaStatusCodes.BadUserAccessDenied));
@@ -196,15 +211,31 @@ public sealed class NamespaceMetadataClientTests
         {
             IUaServiceResponse response = request switch
             {
-                BrowseRequest browse => new BrowseResponse { ResponseHeader = new(), Results = browse.NodesToBrowse!.Select(item => new BrowseResult {
-                    References = server.AddressSpace.Browse(item).ToArray() }).ToArray() },
-                ReadRequest read => new ReadResponse { ResponseHeader = new(), Results = read.NodesToRead!.Select(item =>
-                    server.AddressSpace.TryGetNode(item.NodeId, out var node) ? node!.Read(item.AttributeId) : new UaDataValue(default, UaStatusCodes.BadNodeIdUnknown)).ToArray() },
+                BrowseRequest browse => new BrowseResponse
+                {
+                    ResponseHeader = new(),
+                    Results = browse.NodesToBrowse!.Select(item => new BrowseResult
+                    {
+                        References = server.AddressSpace.Browse(item).ToArray()
+                    }).ToArray()
+                },
+                ReadRequest read => new ReadResponse
+                {
+                    ResponseHeader = new(),
+                    Results = read.NodesToRead!.Select(item =>
+                    server.AddressSpace.TryGetNode(item.NodeId, out var node) ? node!.Read(item.AttributeId) : new UaDataValue(default, UaStatusCodes.BadNodeIdUnknown)).ToArray()
+                },
                 _ => throw new InvalidOperationException("Unexpected namespace client test request.")
             };
             return Task.FromResult(transform?.Invoke(request, response) ?? response);
         }));
     /// <summary>合法对象引用为预算测试提供真实输入，失败不能来自空NodeId或错误节点种类。</summary>
-    private static ReferenceDescription Reference() => new() { NodeId = new(Root), NodeClass = NodeClass.Object, IsForward = true,
-        ReferenceTypeId = UaNodeIds.HasComponent, BrowseName = new(0, "Metadata") };
+    private static ReferenceDescription Reference() => new()
+    {
+        NodeId = new(Root),
+        NodeClass = NodeClass.Object,
+        IsForward = true,
+        ReferenceTypeId = UaNodeIds.HasComponent,
+        BrowseName = new(0, "Metadata")
+    };
 }

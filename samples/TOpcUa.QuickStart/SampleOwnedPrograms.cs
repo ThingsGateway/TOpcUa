@@ -39,8 +39,11 @@ internal static class SampleOwnedPrograms
         await controls.HaltAsync(child.NodeId, cancellationToken: cancellationToken);
         var output = await ResolveAsync(client, child.NodeId, cancellationToken, new(0, "FinalResultData"), OutputName);
         RequireFinal(await ReadAsync(client, output, UaAttributeIds.Value, cancellationToken));
-        var deleted = await client.DeleteNodesAsync(new DeleteNodesRequest { NodesToDelete = new[] {
-            new DeleteNodesItem { NodeId = child.NodeId, DeleteTargetReferences = true } } }, cancellationToken);
+        var deleted = await client.DeleteNodesAsync(new DeleteNodesRequest
+        {
+            NodesToDelete = new[] {
+            new DeleteNodesItem { NodeId = child.NodeId, DeleteTargetReferences = true } }
+        }, cancellationToken);
         if (deleted.ResponseHeader.ServiceResult != UaStatusCodes.Good || deleted.Results is not [UaStatusCodes.BadNoDeleteRights])
             throw new InvalidOperationException("A structurally owned program allowed independent client deletion.");
         await controls.SuspendAsync(ParentId, cancellationToken: cancellationToken);
@@ -76,9 +79,13 @@ internal static class SampleOwnedPrograms
     private static UaProgram Install(UaServer server)
     {
         server.Programs.DefineType(new UaProgramTypeOptions { NodeId = ParentType, Name = "ParentProgramType" });
-        server.Programs.DefineType(new UaProgramTypeOptions { NodeId = ChildType, Name = "ProcessingProgramType",
+        server.Programs.DefineType(new UaProgramTypeOptions
+        {
+            NodeId = ChildType,
+            Name = "ProcessingProgramType",
             FinalResultFields = new[] { new Argument { Name = OutputName.Name, DataType = UaNodeIds.UInt32, ValueRank = UaValueRanks.Scalar } },
-            InstanceDefaults = new UaProgramOptions { NodeId = new("OwnedProgram/Defaults", 1), Name = "Defaults", TransitionHandler = Prepare } });
+            InstanceDefaults = new UaProgramOptions { NodeId = new("OwnedProgram/Defaults", 1), Name = "Defaults", TransitionHandler = Prepare }
+        });
         if (!server.AddressSpace.TryGetNode(UaNodeIds.ProgramStateMachineTypeRunningStateNumber, out var standardNumber))
             throw new InvalidOperationException("The standard program state number was unavailable.");
         var number = standardNumber!.Read(UaAttributeIds.Value);
@@ -96,8 +103,10 @@ internal static class SampleOwnedPrograms
     }
 
     /// <summary>进入Halted时准备完整最终结果，其它边沿不提前暴露终态数据。</summary>
-    private static UaProgramTransitionResult Prepare(UaProgramTransitionContext context) => new() {
-        FinalResults = context.TargetStateId == UaNodeIds.ProgramStateMachineTypeHalted ? new[] { UaVariant.FromUInt32(CompletedCount) } : null };
+    private static UaProgramTransitionResult Prepare(UaProgramTransitionContext context) => new()
+    {
+        FinalResults = context.TargetStateId == UaNodeIds.ProgramStateMachineTypeHalted ? new[] { UaVariant.FromUInt32(CompletedCount) } : null
+    };
 
     /// <summary>终态结果的品质和值必须同时符合业务合同，父状态退出不能清除该正文。</summary>
     private static void RequireFinal(UaDataValue value)
@@ -118,9 +127,12 @@ internal static class SampleOwnedPrograms
     /// <summary>完整限定路径必须唯一且在本服务器解析完毕，不依赖实例NodeId的实现格式。</summary>
     private static async Task<UaNodeId> ResolveAsync(UaClient client, UaNodeId start, CancellationToken token, params UaQualifiedName[] path)
     {
-        var response = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest { BrowsePaths = new[] {
+        var response = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest
+        {
+            BrowsePaths = new[] {
             new BrowsePath { StartingNode = start, RelativePath = new() { Elements = path.Select(name => new RelativePathElement {
-                TargetName = name, ReferenceTypeId = UaNodeIds.Aggregates, IncludeSubtypes = true }).ToArray() } } } }, token);
+                TargetName = name, ReferenceTypeId = UaNodeIds.Aggregates, IncludeSubtypes = true }).ToArray() } } }
+        }, token);
         if (response.ResponseHeader.ServiceResult != UaStatusCodes.Good || response.Results is not { Length: 1 } results
             || results[0].StatusCode != UaStatusCodes.Good || results[0].Targets is not { Length: 1 } targets
             || targets[0].RemainingPathIndex != uint.MaxValue || targets[0].TargetId.ServerIndex != 0 || targets[0].TargetId.NamespaceUri != null)

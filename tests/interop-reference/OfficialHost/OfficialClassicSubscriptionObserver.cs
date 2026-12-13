@@ -3,9 +3,6 @@ using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Client;
-
 namespace TOpcUa.InteropReference;
 
 /// <summary>仅从官方Classic自动发布事件复制独立观测，不发送手动Publish或持有通知正文。</summary>

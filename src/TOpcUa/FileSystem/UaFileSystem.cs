@@ -163,7 +163,8 @@ public sealed class UaFileSystem : IAsyncDisposable, IUaOpenFileOwner
         foreach (var descriptor in UaFileMethods.All)
         {
             var method = new UaMethod(descriptor.Inputs, descriptor.Outputs,
-                static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable })) { Executable = false };
+                static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable }))
+            { Executable = false };
             UaFileModel.AppendMethod(nodes, references, descriptor.TypeId, descriptor.Id, descriptor.InputId, descriptor.OutputId, descriptor.Name, method, null);
         }
         foreach (var property in UaFileModel.Properties())

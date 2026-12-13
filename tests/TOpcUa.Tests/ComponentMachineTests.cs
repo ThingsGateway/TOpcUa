@@ -28,9 +28,13 @@ public sealed class ComponentMachineTests
             Assert.That(node.TypeDefinition, Is.EqualTo(inner.TypeId));
             var state = StateMachineTestModel.Resolve(server, node.NodeId, new UaQualifiedName(0, "CurrentState"));
             Assert.That(state.Read(UaAttributeIds.Value).StatusCode, Is.EqualTo(UaStatusCodes.BadStateNotActive));
-            Assert.That(server.AddressSpace.Browse(new BrowseDescription { NodeId = node.NodeId,
-                ReferenceTypeId = UaNodeIds.HasComponent, NodeClassMask = (uint)NodeClass.Object,
-                ResultMask = UaBrowseResultMasks.All }), Is.Empty);
+            Assert.That(server.AddressSpace.Browse(new BrowseDescription
+            {
+                NodeId = node.NodeId,
+                ReferenceTypeId = UaNodeIds.HasComponent,
+                NodeClassMask = (uint)NodeClass.Object,
+                ResultMask = UaBrowseResultMasks.All
+            }), Is.Empty);
         }
     }
 

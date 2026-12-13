@@ -56,7 +56,7 @@ public sealed class HistorySequenceDecodingTests
     public void EmptySequencePreservesOuterNull(bool missing)
     {
         var value = UaMessageEncoding.EncodeExtension(new HistoryEvent
-            { Events = missing ? null : Array.Empty<HistoryEventFieldList>() });
+        { Events = missing ? null : Array.Empty<HistoryEventFieldList>() });
         var count = UaProtocolCodec.ReadHistoryEventSequence(value,
             static (_, _, _) => Assert.Fail("An empty sequence must not deliver a row."));
         Assert.That(count, Is.EqualTo(missing ? -1 : 0));
@@ -71,8 +71,11 @@ public sealed class HistorySequenceDecodingTests
     [TestCase("NegativeLength")]
     public void InvalidBodyIsRejected(string failure)
     {
-        var value = UaMessageEncoding.EncodeExtension(new HistoryEvent { Events = new[]
-            { new HistoryEventFieldList { EventFields = new[] { UaVariant.FromInt32(7) } } } });
+        var value = UaMessageEncoding.EncodeExtension(new HistoryEvent
+        {
+            Events = new[]
+            { new HistoryEventFieldList { EventFields = new[] { UaVariant.FromInt32(7) } } }
+        });
         value = failure switch
         {
             "Identity" => value with { EncodingId = new UaNodeId(UaBinaryEncodingIds.HistoryData) },
@@ -94,8 +97,11 @@ public sealed class HistorySequenceDecodingTests
     public void SequenceKeepsLogicalQuotas(string quota)
     {
         var fields = new[] { UaVariant.FromInt32(7), UaVariant.FromInt32(9) };
-        var value = UaMessageEncoding.EncodeExtension(new HistoryEvent { Events = Enumerable.Range(0, 16)
-            .Select(_ => new HistoryEventFieldList { EventFields = fields }).ToArray() });
+        var value = UaMessageEncoding.EncodeExtension(new HistoryEvent
+        {
+            Events = Enumerable.Range(0, 16)
+            .Select(_ => new HistoryEventFieldList { EventFields = fields }).ToArray()
+        });
         var limits = quota switch
         {
             "Count" => new UaEncodingLimits(maxArrayLength: 1),
@@ -112,9 +118,12 @@ public sealed class HistorySequenceDecodingTests
     [TestCase(true)]
     public void CallbackExitRestoresReaderDepth(bool cancel)
     {
-        var value = UaMessageEncoding.EncodeExtension(new HistoryEvent { Events = new[]
+        var value = UaMessageEncoding.EncodeExtension(new HistoryEvent
+        {
+            Events = new[]
             { new HistoryEventFieldList { EventFields = Array.Empty<UaVariant>() },
-                new HistoryEventFieldList { EventFields = Array.Empty<UaVariant>() } } });
+                new HistoryEventFieldList { EventFields = Array.Empty<UaVariant>() } }
+        });
         var reader = new UaBinaryReader(value.Body, new UaEncodingLimits(maxDepth: 2));
         using var cancellation = new CancellationTokenSource();
         var calls = 0;
@@ -164,8 +173,11 @@ public sealed class HistorySequenceDecodingTests
     [Test]
     public void NumericSequenceDoesNotAllocatePerRowContainers()
     {
-        var value = UaMessageEncoding.EncodeExtension(new HistoryEvent { Events = Enumerable.Range(0, 512)
-            .Select(static index => new HistoryEventFieldList { EventFields = new[] { UaVariant.FromInt32(index) } }).ToArray() });
+        var value = UaMessageEncoding.EncodeExtension(new HistoryEvent
+        {
+            Events = Enumerable.Range(0, 512)
+            .Select(static index => new HistoryEventFieldList { EventFields = new[] { UaVariant.FromInt32(index) } }).ToArray()
+        });
         long sum = 0;
         UaSequenceValueConsumer<UaVariant> consume = (_, _, fields) => sum += fields[0].GetInt32();
         for (var warmup = 0; warmup < 8; warmup++) UaProtocolCodec.ReadHistoryEventSequence(value, consume);
@@ -181,9 +193,12 @@ public sealed class HistorySequenceDecodingTests
     [Test]
     public void GrowingRowsUseAmortizedBufferCapacity()
     {
-        var value = UaMessageEncoding.EncodeExtension(new HistoryEvent { Events = Enumerable.Range(1, 256)
+        var value = UaMessageEncoding.EncodeExtension(new HistoryEvent
+        {
+            Events = Enumerable.Range(1, 256)
             .Select(static count => new HistoryEventFieldList { EventFields = Enumerable.Repeat(UaVariant.FromInt32(count), count).ToArray() })
-            .ToArray() });
+            .ToArray()
+        });
         var rows = 0;
         UaSequenceValueConsumer<UaVariant> consume = (index, isNull, fields) =>
         {
@@ -216,9 +231,12 @@ public sealed class HistorySequenceDecodingTests
             new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(new Argument { Name = "payload" })),
             new UaVariant(UaBuiltInType.Variant, new[] { UaVariant.FromInt32(int.MinValue), UaVariant.FromBoolean(true) }, true)
         };
-        var source = UaMessageEncoding.EncodeExtension(new HistoryEvent { Events = new[]
+        var source = UaMessageEncoding.EncodeExtension(new HistoryEvent
+        {
+            Events = new[]
             { new HistoryEventFieldList { EventFields = expected },
-                new HistoryEventFieldList { EventFields = Enumerable.Repeat(UaVariant.FromInt32(-1), expected.Length).ToArray() } } });
+                new HistoryEventFieldList { EventFields = Enumerable.Repeat(UaVariant.FromInt32(-1), expected.Length).ToArray() } }
+        });
         var encodedBody = source.Body!;
         if (segmented) source = SegmentedExtensionBody.Split(source);
         UaVariant[]? retained = null;
@@ -253,19 +271,31 @@ public sealed class HistorySequenceDecodingTests
         {
             server.AddressSpace.AddNode(new UaNode(sourceId, NodeClass.Object, new UaQualifiedName(1, "SequenceHistory"),
                 default, eventNotifier: EventNotifierType.HistoryRead | EventNotifierType.HistoryWrite));
-            var filter = new EventFilter { SelectClauses = new[] { "EventId", "Time", "Severity", "Message", "SourceNode", "EventType" }
-                .Select(static name => new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType,
-                    AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, name) } }).ToArray() };
+            var filter = new EventFilter
+            {
+                SelectClauses = new[] { "EventId", "Time", "Severity", "Message", "SourceNode", "EventType" }
+                .Select(static name => new SimpleAttributeOperand
+                {
+                    TypeDefinitionId = UaNodeIds.BaseEventType,
+                    AttributeId = UaAttributeIds.Value,
+                    BrowsePath = new[] { new UaQualifiedName(0, name) }
+                }).ToArray()
+            };
             var inserted = await store.UpdateEventsAsync(new UpdateEventDetails
             {
-                NodeId = sourceId, Filter = filter, PerformInsertReplace = PerformUpdateType.Insert,
-                EventData = Enumerable.Range(0, count).Select(index => new HistoryEventFieldList { EventFields = new[]
+                NodeId = sourceId,
+                Filter = filter,
+                PerformInsertReplace = PerformUpdateType.Insert,
+                EventData = Enumerable.Range(0, count).Select(index => new HistoryEventFieldList
+                {
+                    EventFields = new[]
                 {
                     new UaVariant(UaBuiltInType.ByteString, new[] { (byte)index }), UaVariant.FromDateTime(origin.AddSeconds(index)),
                     UaVariant.FromUInt16((ushort)(500 + index)),
                     new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText(messages[index])),
                     new UaVariant(UaBuiltInType.NodeId, sourceId), new UaVariant(UaBuiltInType.NodeId, UaNodeIds.BaseEventType)
-                } }).ToArray()
+                }
+                }).ToArray()
             }, new UaHistoryUpdateContext("sequence-reader", origin), server.AddressSpace, timeout.Token);
             Assert.That(inserted.OperationResults, Is.EqualTo(Enumerable.Repeat(UaStatusCodes.GoodEntryInserted, count)));
             var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -283,7 +313,8 @@ public sealed class HistorySequenceDecodingTests
             {
                 var response = await client.HistoryReadAsync(new HistoryReadRequest
                 {
-                    HistoryReadDetails = details, TimestampsToReturn = TimestampsToReturn.Neither,
+                    HistoryReadDetails = details,
+                    TimestampsToReturn = TimestampsToReturn.Neither,
                     NodesToRead = new[] { new HistoryReadValueId { NodeId = sourceId, ContinuationPoint = point } }
                 }, timeout.Token);
                 Assert.That(response.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));

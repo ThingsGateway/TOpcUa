@@ -18,24 +18,35 @@ internal static class SampleServerDiagnostics
         var original = await ReadSessionAsync(client, cancellationToken);
         if (original.SessionId.IsNull || original.SessionId == client.AuthenticationToken || original.ClientDescription.ApplicationUri != client.ApplicationUri)
             throw new InvalidOperationException("Session diagnostics did not preserve the public session and client identity.");
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 100,
-            RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 100, PublishingEnabled = true }, cancellationToken);
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 100,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 100,
+            PublishingEnabled = true
+        }, cancellationToken);
         var summary = (ServerDiagnosticsSummaryDataType)UaMessageEncoding.DecodeExtension((UaExtensionObject)(await ReadAsync(client, UaNodeIds.ServerDiagnosticsSummary, cancellationToken)).Value!.Value.Value!)!;
         var current = await ReadSessionAsync(client, cancellationToken);
         if (summary.CurrentSessionCount != 1 || summary.CurrentSubscriptionCount != 1 || summary.CumulatedSubscriptionCount != 1
             || current.CurrentSubscriptionsCount != 1 || current.CreateSubscriptionCount.TotalCount != 1)
             throw new InvalidOperationException("Server and session diagnostics did not observe the real subscription.");
-        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
+        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = UaNodeIds.NamespaceArray,
                 AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
-                RequestedParameters = new() { ClientHandle = 1, SamplingInterval = 20, QueueSize = 2 } } } }, cancellationToken);
+                RequestedParameters = new() { ClientHandle = 1, SamplingInterval = 20, QueueSize = 2 } } }
+        }, cancellationToken);
         if (monitored.Results is not [{ StatusCode: UaStatusCodes.Good }])
             throw new InvalidOperationException("The diagnostic sample monitored item was not created.");
         var message = await client.PublishAsync(new PublishRequest(), cancellationToken);
         if (message.SubscriptionId != subscription.SubscriptionId || message.NotificationMessage.NotificationData is not { Length: > 0 })
             throw new InvalidOperationException("The diagnostic sample did not receive its first data notification.");
-        var replay = await client.RepublishAsync(new RepublishRequest { SubscriptionId = subscription.SubscriptionId,
-            RetransmitSequenceNumber = message.NotificationMessage.SequenceNumber }, cancellationToken);
+        var replay = await client.RepublishAsync(new RepublishRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            RetransmitSequenceNumber = message.NotificationMessage.SequenceNumber
+        }, cancellationToken);
         if (!replay.NotificationMessage.NotificationData!.Single().Body!.AsSpan().SequenceEqual(message.NotificationMessage.NotificationData.Single().Body))
             throw new InvalidOperationException("The diagnostic sample replay changed the notification body.");
         var subscriptionBefore = await ReadSubscriptionAsync(client, cancellationToken);

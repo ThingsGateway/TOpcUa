@@ -7,8 +7,6 @@ using System.Xml.Linq;
 
 using NUnit.Framework;
 
-using TOpcUa.Protocol;
-
 namespace TOpcUa.Tests;
 
 /// <summary>

@@ -74,8 +74,11 @@ public sealed class DiscoveryRegistrationTests
         {
             DiscoveryRegistration = new UaDiscoveryRegistrationOptions
             {
-                EndpointUrl = lds.Endpoint, RegistrationInterval = 200, OperationTimeout = 1000,
-                ServerNames = names, MdnsServerName = mdns ? "Collector" : null,
+                EndpointUrl = lds.Endpoint,
+                RegistrationInterval = 200,
+                OperationTimeout = 1000,
+                ServerNames = names,
+                MdnsServerName = mdns ? "Collector" : null,
                 ServerCapabilities = mdns ? capabilities : Array.Empty<string>()
             }
         };
@@ -183,7 +186,8 @@ public sealed class DiscoveryRegistrationTests
         var request = await AcceptAsync(lds, timeout.Token);
         await lds.SendResponseAsync(UaTcpMessageType.Message, request.RequestId, new RegisterServer2Response
         {
-            ResponseHeader = Header(request), ConfigurationResults = new uint[resultCount]
+            ResponseHeader = Header(request),
+            ConfigurationResults = new uint[resultCount]
         }, timeout.Token);
         var failed = await WaitAsync(server, value => value.ConsecutiveFailures == 1 && value.NextAttemptDelay != null, timeout.Token);
         Assert.That(failed.LastServiceResult, Is.EqualTo(UaStatusCodes.Good));
@@ -605,13 +609,18 @@ public sealed class DiscoveryRegistrationTests
         {
             DiscoveryRegistration = new UaDiscoveryRegistrationOptions
             {
-                EndpointUrl = ldsEndpoint, InitialRetryDelay = 100, MaximumRetryDelay = 100,
+                EndpointUrl = ldsEndpoint,
+                InitialRetryDelay = 100,
+                MaximumRetryDelay = 100,
                 OperationTimeout = 2000,
                 Security = new UaClientSecurityOptions
                 {
-                    SecurityMode = supplied.SecurityMode, SecurityPolicyUri = supplied.SecurityPolicyUri,
-                    ApplicationCertificate = supplied.ApplicationCertificate, ApplicationCertificateChain = localChain,
-                    ServerCertificate = remoteChain, ServerApplicationUri = supplied.ServerApplicationUri,
+                    SecurityMode = supplied.SecurityMode,
+                    SecurityPolicyUri = supplied.SecurityPolicyUri,
+                    ApplicationCertificate = supplied.ApplicationCertificate,
+                    ApplicationCertificateChain = localChain,
+                    ServerCertificate = remoteChain,
+                    ServerApplicationUri = supplied.ServerApplicationUri,
                     CertificateValidator = supplied.CertificateValidator
                 }
             }
@@ -640,8 +649,11 @@ public sealed class DiscoveryRegistrationTests
         {
             DiscoveryRegistration = new UaDiscoveryRegistrationOptions
             {
-                EndpointUrl = lds.Endpoint, RegistrationInterval = interval, InitialRetryDelay = retry,
-                MaximumRetryDelay = maximumRetry, OperationTimeout = operationTimeout,
+                EndpointUrl = lds.Endpoint,
+                RegistrationInterval = interval,
+                InitialRetryDelay = retry,
+                MaximumRetryDelay = maximumRetry,
+                OperationTimeout = operationTimeout,
                 MdnsServerName = mdns ? "Collector" : null,
                 ServerCapabilities = mdns ? new[] { "DA" } : Array.Empty<string>()
             }
@@ -711,7 +723,9 @@ public sealed class DiscoveryRegistrationTests
     /// </summary>
     private static ResponseHeader Header(UaTestRequest request, uint status = UaStatusCodes.Good) => new()
     {
-        RequestHandle = request.Request.RequestHeader.RequestHandle, ServiceResult = status, Timestamp = DateTime.UtcNow
+        RequestHandle = request.Request.RequestHeader.RequestHandle,
+        ServiceResult = status,
+        Timestamp = DateTime.UtcNow
     };
 
     /// <summary>

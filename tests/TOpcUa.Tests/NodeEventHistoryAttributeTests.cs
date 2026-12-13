@@ -45,14 +45,20 @@ public sealed class NodeEventHistoryAttributeTests
         Assert.That(probe.Opened, Is.EqualTo(1));
         await SetCapabilities(client, EventNotifierType.HistoryRead, timeout.Token);
         Assert.That((await Read(client, timeout.Token, first.ContinuationPoint)).StatusCode, Is.EqualTo(UaStatusCodes.BadContinuationPointInvalid));
-        var update = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[]
-            { UaMessageEncoding.EncodeExtension(Update(3)) } }, timeout.Token);
+        var update = await client.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[]
+            { UaMessageEncoding.EncodeExtension(Update(3)) }
+        }, timeout.Token);
         Assert.That(update.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.BadHistoryOperationUnsupported));
         using (var unchanged = await store.OpenEventReaderAsync(Source, HistoryEventTests.Details(), server.AddressSpace, timeout.Token))
             Assert.That((await unchanged.ReadAsync(10, timeout.Token)).Events!.Select(HistoryEventTests.Message), Is.EqualTo(new[] { "event-1", "event-2" }));
         await SetCapabilities(client, EventNotifierType.HistoryRead | EventNotifierType.HistoryWrite, timeout.Token);
-        update = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[]
-            { UaMessageEncoding.EncodeExtension(Update(3)) } }, timeout.Token);
+        update = await client.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[]
+            { UaMessageEncoding.EncodeExtension(Update(3)) }
+        }, timeout.Token);
         Assert.That(update.Results!.Single().OperationResults, Is.EqualTo(new[] { UaStatusCodes.GoodEntryInserted }));
         var restored = await Read(client, timeout.Token);
         Assert.That(Messages(restored), Is.EqualTo(new[] { "event-1" }));
@@ -122,20 +128,32 @@ public sealed class NodeEventHistoryAttributeTests
     {
         var row = HistoryEventTests.Row(id, id, 100, "event-" + id);
         row.EventFields![4] = new UaVariant(UaBuiltInType.NodeId, Source);
-        return new UpdateEventDetails { NodeId = Source, PerformInsertReplace = PerformUpdateType.Insert,
-            Filter = HistoryEventTests.Filter(), EventData = new[] { row } };
+        return new UpdateEventDetails
+        {
+            NodeId = Source,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            Filter = HistoryEventTests.Filter(),
+            EventData = new[] { row }
+        };
     }
 
     /// <summary>能力修改经真实标准Write服务确认成功，不直接替换生产节点状态。</summary>
     private static async Task SetCapabilities(UaClient client, EventNotifierType capabilities, CancellationToken cancellationToken)
-        => Assert.That((await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue
-            { NodeId = Source, AttributeId = UaAttributeIds.EventNotifier, Value = new UaDataValue(UaVariant.FromByte((byte)capabilities)) } } },
+        => Assert.That((await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue
+            { NodeId = Source, AttributeId = UaAttributeIds.EventNotifier, Value = new UaDataValue(UaVariant.FromByte((byte)capabilities)) } }
+        },
             cancellationToken)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
 
     /// <summary>首次读取和续点均经过线上历史服务，相同的过滤与时标合同使Token身份可验证。</summary>
     private static async Task<HistoryReadResult> Read(UaClient client, CancellationToken cancellationToken, byte[]? continuation = null)
-        => (await client.HistoryReadAsync(new HistoryReadRequest { HistoryReadDetails = UaMessageEncoding.EncodeExtension(HistoryEventTests.Details()),
-            TimestampsToReturn = TimestampsToReturn.Both, NodesToRead = new[] { new HistoryReadValueId { NodeId = Source, ContinuationPoint = continuation } } },
+        => (await client.HistoryReadAsync(new HistoryReadRequest
+        {
+            HistoryReadDetails = UaMessageEncoding.EncodeExtension(HistoryEventTests.Details()),
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = new[] { new HistoryReadValueId { NodeId = Source, ContinuationPoint = continuation } }
+        },
             cancellationToken)).Results!.Single();
 
     /// <summary>期望消息取自标准HistoryEvent正文，先核对逐项状态以免空结果掩盖服务拒绝。</summary>

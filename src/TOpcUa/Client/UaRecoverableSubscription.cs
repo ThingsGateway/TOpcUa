@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+
 using TOpcUa.Protocol;
 
 namespace TOpcUa;
@@ -67,7 +68,8 @@ public sealed class UaRecoverableSubscription
             {
                 var mode = await session.SetPublishingModeAsync(new SetPublishingModeRequest
                 {
-                    SubscriptionIds = [SubscriptionId], PublishingEnabled = _settings.PublishingEnabled
+                    SubscriptionIds = [SubscriptionId],
+                    PublishingEnabled = _settings.PublishingEnabled
                 }, cancellationToken).ConfigureAwait(false);
                 RequireGood(mode.ResponseHeader.ServiceResult);
                 if (mode.Results is not { Length: 1 }) throw InvalidResult();
@@ -77,7 +79,8 @@ public sealed class UaRecoverableSubscription
             {
                 var transfer = await session.TransferSubscriptionsAsync(new TransferSubscriptionsRequest
                 {
-                    SubscriptionIds = [SubscriptionId], SendInitialValues = false
+                    SubscriptionIds = [SubscriptionId],
+                    SendInitialValues = false
                 }, cancellationToken).ConfigureAwait(false);
                 RequireGood(transfer.ResponseHeader.ServiceResult);
                 if (transfer.Results is not [{ } result]) throw InvalidResult();
@@ -133,7 +136,9 @@ public sealed class UaRecoverableSubscription
             {
                 response = await session.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
                 {
-                    SubscriptionId = SubscriptionId, ItemsToCreate = batch, TimestampsToReturn = TimestampsToReturn.Both
+                    SubscriptionId = SubscriptionId,
+                    ItemsToCreate = batch,
+                    TimestampsToReturn = TimestampsToReturn.Both
                 }, token).ConfigureAwait(false);
             }
             catch (UaException ex) when (ex.IsServiceResponse && ex.StatusCode == UaStatusCodes.BadTooManyOperations && count > 1)

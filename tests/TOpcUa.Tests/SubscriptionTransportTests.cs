@@ -40,7 +40,8 @@ public sealed class SubscriptionTransportTests
         var subscription = await Subscribe(client, timeout.Token);
         var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Both,
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[]
             {
                 Item(SourceId), Item(new UaNodeId("missing", 1)),
@@ -69,7 +70,8 @@ public sealed class SubscriptionTransportTests
         Assert.That(changed.Value.ServerTimestamp, Is.Not.Null);
         var replay = await client.RepublishAsync(new RepublishRequest
         {
-            SubscriptionId = subscription, RetransmitSequenceNumber = initial.NotificationMessage.SequenceNumber
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = initial.NotificationMessage.SequenceNumber
         }, timeout.Token);
         Assert.That(replay.NotificationMessage.NotificationData![0].Body, Is.EqualTo(initial.NotificationMessage.NotificationData![0].Body));
         source.UpdateValue(new UaDataValue(UaVariant.FromInt32(21), SourceTimestamp: clock.GetUtcNow().UtcDateTime));
@@ -83,7 +85,8 @@ public sealed class SubscriptionTransportTests
         Assert.That(Change(second).Value.Value!.Value.GetInt32(), Is.EqualTo(21));
         var rejected = await Assert.ThrowsAsync<UaException>(async () => await client.RepublishAsync(new RepublishRequest
         {
-            SubscriptionId = subscription, RetransmitSequenceNumber = 1
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = 1
         }, timeout.Token));
         Assert.That(rejected!.StatusCode, Is.EqualTo(UaStatusCodes.BadMessageNotAvailable));
         Assert.That(await ReadSource(client, timeout.Token), Is.EqualTo(21));
@@ -127,7 +130,9 @@ public sealed class SubscriptionTransportTests
         var subscription = await Subscribe(client, timeout.Token);
         var items = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = new[] { Item(SourceId) }
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            ItemsToCreate = new[] { Item(SourceId) }
         }, timeout.Token);
         Assert.That(items.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var recovered = client.PublishAsync(new PublishRequest(), timeout.Token).AsTask();
@@ -161,7 +166,9 @@ public sealed class SubscriptionTransportTests
         NotificationMessage original;
         await using (var client = new UaClient
         {
-            ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = clock, Security = certificates.ClientOptions(mode, policy)
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = clock,
+            Security = certificates.ClientOptions(mode, policy)
         })
         {
             await client.ConnectAsync(endpoint, timeout.Token);
@@ -169,7 +176,9 @@ public sealed class SubscriptionTransportTests
             subscription = await Subscribe(client, timeout.Token);
             var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
             {
-                SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] { Item(SourceId) }
+                SubscriptionId = subscription,
+                TimestampsToReturn = TimestampsToReturn.Both,
+                ItemsToCreate = new[] { Item(SourceId) }
             }, timeout.Token);
             Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
             Advance(server, clock, 20);
@@ -181,13 +190,16 @@ public sealed class SubscriptionTransportTests
         Advance(server, clock, 20);
         await using var recovered = new UaClient
         {
-            ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = clock, Security = certificates.ClientOptions(mode, policy)
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = clock,
+            Security = certificates.ClientOptions(mode, policy)
         };
         await recovered.ConnectAsync(endpoint, timeout.Token);
         await recovered.OpenSessionAsync(timeout.Token);
         var transferred = await recovered.TransferSubscriptionsAsync(new TransferSubscriptionsRequest
         {
-            SubscriptionIds = new[] { subscription }, SendInitialValues = true
+            SubscriptionIds = new[] { subscription },
+            SendInitialValues = true
         }, timeout.Token);
         Assert.That(transferred.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(transferred.Results!.Single().AvailableSequenceNumbers, Is.EqualTo(new uint[] { 1 }));
@@ -243,21 +255,29 @@ public sealed class SubscriptionTransportTests
         await owner.ConnectAsync(endpoint, timeout.Token);
         await owner.OpenSessionAsync(timeout.Token);
         var subscription = await Subscribe(owner, timeout.Token);
-        var created = await owner.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest {
-            SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] { Item(SourceId) }
+        var created = await owner.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToCreate = new[] { Item(SourceId) }
         }, timeout.Token);
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Advance(server, clock, 20);
         var first = await owner.PublishAsync(new PublishRequest(), timeout.Token);
         Assert.That(Change(first).Value.Value!.Value.GetInt32(), Is.EqualTo(10));
         var original = first.NotificationMessage;
-        var unchanged = await owner.TransferSubscriptionsAsync(new TransferSubscriptionsRequest {
-            SubscriptionIds = new[] { subscription }, SendInitialValues = true
+        var unchanged = await owner.TransferSubscriptionsAsync(new TransferSubscriptionsRequest
+        {
+            SubscriptionIds = new[] { subscription },
+            SendInitialValues = true
         }, timeout.Token);
         Assert.That(unchanged.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(unchanged.Results!.Select(item => item.StatusCode), Is.EqualTo(new[] { UaStatusCodes.BadNothingToDo }));
-        var replay = await owner.RepublishAsync(new RepublishRequest { SubscriptionId = subscription,
-            RetransmitSequenceNumber = original.SequenceNumber }, timeout.Token);
+        var replay = await owner.RepublishAsync(new RepublishRequest
+        {
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = original.SequenceNumber
+        }, timeout.Token);
         Assert.That(replay.NotificationMessage.SequenceNumber, Is.EqualTo(original.SequenceNumber));
         Assert.That(replay.NotificationMessage.PublishTime, Is.EqualTo(original.PublishTime));
         Assert.That(replay.NotificationMessage.NotificationData!.Single().Body, Is.EqualTo(original.NotificationData!.Single().Body));
@@ -299,7 +319,10 @@ public sealed class SubscriptionTransportTests
     {
         return (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
         {
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 100, RequestedLifetimeCount = 300, PublishingEnabled = true
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 100,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
         }, token)).SubscriptionId;
     }
 
@@ -310,7 +333,8 @@ public sealed class SubscriptionTransportTests
     {
         return new MonitoredItemCreateRequest
         {
-            ItemToMonitor = new ReadValueId { NodeId = node, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
+            ItemToMonitor = new ReadValueId { NodeId = node, AttributeId = UaAttributeIds.Value },
+            MonitoringMode = MonitoringMode.Reporting,
             RequestedParameters = new MonitoringParameters { ClientHandle = 11, SamplingInterval = 10, QueueSize = 2, DiscardOldest = true }
         };
     }

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net.Http;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
 
@@ -50,21 +49,44 @@ public sealed class HttpsSignTests
         var accounts = 0;
         await using var fixture = new HttpsServerFixture(new(SecurityHandshakeFixture.ServerUri, pki.Clock)
         {
-            Security = new() { ApplicationCertificate = remote, ApplicationCertificateChain = CertificateFixture.EncodeChain(remote, pki.Certificates.Issuer),
-                CertificateValidator = pki.Validator, SecurityPolicyUri = uri, SecurityMode = MessageSecurityMode.Sign },
+            Security = new()
+            {
+                ApplicationCertificate = remote,
+                ApplicationCertificateChain = CertificateFixture.EncodeChain(remote, pki.Certificates.Issuer),
+                CertificateValidator = pki.Validator,
+                SecurityPolicyUri = uri,
+                SecurityMode = MessageSecurityMode.Sign
+            },
             UserNameValidator = (name, secret) => name == "operator" && secret.SequenceEqual("sign-password"u8),
-            UserCertificateAuthentication = new() { CertificateValidator = new(new() { TrustedCertificates = new[] { pki.Certificates.Root },
-                    IssuerCertificates = new[] { pki.Certificates.Issuer }, CheckRevocation = false, TimeProvider = pki.Clock }),
-                Validator = certificate => { accounts++; return certificate.RawDataMemory.Span.SequenceEqual(user.RawDataMemory.Span); } }
-        }) { TlsClientCertificate = application };
+            UserCertificateAuthentication = new()
+            {
+                CertificateValidator = new(new()
+                {
+                    TrustedCertificates = new[] { pki.Certificates.Root },
+                    IssuerCertificates = new[] { pki.Certificates.Issuer },
+                    CheckRevocation = false,
+                    TimeProvider = pki.Clock
+                }),
+                Validator = certificate => { accounts++; return certificate.RawDataMemory.Span.SequenceEqual(user.RawDataMemory.Span); }
+            }
+        })
+        { TlsClientCertificate = application };
         await fixture.StartAsync(new() { RequireClientCertificate = true }, HttpsEnhancedFixture.Endpoint.AbsoluteUri);
         using var http = fixture.CreateClient();
         await using var client = new UaHttpsClient(HttpsEnhancedFixture.Endpoint, http, new()
         {
-            ApplicationUri = SecurityHandshakeFixture.ClientUri, Transport = new() { TimeProvider = pki.Clock },
-            Security = new() { ApplicationCertificate = application, ApplicationCertificateChain = CertificateFixture.EncodeChain(application, pki.Certificates.Issuer),
-                ServerCertificate = CertificateFixture.EncodeChain(remote, pki.Certificates.Issuer), ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
-                CertificateValidator = pki.Validator, SecurityPolicyUri = uri, SecurityMode = MessageSecurityMode.Sign },
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            Transport = new() { TimeProvider = pki.Clock },
+            Security = new()
+            {
+                ApplicationCertificate = application,
+                ApplicationCertificateChain = CertificateFixture.EncodeChain(application, pki.Certificates.Issuer),
+                ServerCertificate = CertificateFixture.EncodeChain(remote, pki.Certificates.Issuer),
+                ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
+                CertificateValidator = pki.Validator,
+                SecurityPolicyUri = uri,
+                SecurityMode = MessageSecurityMode.Sign
+            },
             UserIdentity = type == UserTokenType.UserName ? new() { UserName = "operator", PasswordUtf8 = "sign-password"u8.ToArray() } : null,
             CertificateIdentity = type == UserTokenType.Certificate ? new() { Certificate = user } : null
         });
@@ -98,11 +120,20 @@ public sealed class HttpsSignTests
         await using var fixture = new HttpsEnhancedFixture(UaSecurityPolicies.RSA_DH_AesGcm, mode);
         var server = fixture.Server.Server;
         var role = server.Roles.AddRole("ExactHttpsMode");
-        var endpoint = new EndpointType { EndpointUrl = HttpsEnhancedFixture.Endpoint.AbsoluteUri,
+        var endpoint = new EndpointType
+        {
+            EndpointUrl = HttpsEnhancedFixture.Endpoint.AbsoluteUri,
             SecurityMode = mode == MessageSecurityMode.Sign ? MessageSecurityMode.SignAndEncrypt : MessageSecurityMode.Sign,
-            SecurityPolicyUri = fixture.Policy.Uri, TransportProfileUri = UaHttpsServerTransport.TransportProfileUri };
-        server.Roles.Configure(role, new() { Identities = new[] { new IdentityMappingRuleType
-            { CriteriaType = IdentityCriteriaType.Application, Criteria = SecurityHandshakeFixture.ClientUri } }, Endpoints = new[] { endpoint }, EndpointsExclude = false });
+            SecurityPolicyUri = fixture.Policy.Uri,
+            TransportProfileUri = UaHttpsServerTransport.TransportProfileUri
+        };
+        server.Roles.Configure(role, new()
+        {
+            Identities = new[] { new IdentityMappingRuleType
+            { CriteriaType = IdentityCriteriaType.Application, Criteria = SecurityHandshakeFixture.ClientUri } },
+            Endpoints = new[] { endpoint },
+            EndpointsExclude = false
+        });
         var protectedId = new UaNodeId("HttpsExactMode", 1);
         server.AddressSpace.AddNode(new(protectedId, NodeClass.Variable, new(1, "Protected"), default, UaNodeIds.Int32,
             new(UaVariant.FromInt32(97)), options: new() { RolePermissions = new[] { new RolePermissionType { RoleId = role, Permissions = PermissionType.Read } } }));
@@ -150,8 +181,11 @@ public sealed class HttpsSignTests
         var original = client.AuthenticationToken; var session = client.SessionId; var captured = client.CaptureSession();
         await Task.WhenAll(client.ReactivateSessionAsync(fixture.Budget.Token).AsTask(), client.ReactivateSessionAsync(fixture.Budget.Token).AsTask());
         Assert.That(client.AuthenticationToken, Is.EqualTo(original)); Assert.That(client.SessionId, Is.EqualTo(session));
-        Assert.That((await captured.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = HttpsServerFixture.ValueId,
-            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(98)) } } }, fixture.Budget.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Assert.That((await captured.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = HttpsServerFixture.ValueId,
+            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(98)) } }
+        }, fixture.Budget.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(HttpsClientTests.Value(await captured.ReadAsync(HttpsServerFixture.ReadValue(), fixture.Budget.Token)), Is.EqualTo(98));
         await client.CloseSessionAsync(fixture.Budget.Token);
         Assert.That((await Assert.ThrowsAsync<UaException>(async () => await captured.ReadAsync(HttpsServerFixture.ReadValue(), fixture.Budget.Token)))!.StatusCode,

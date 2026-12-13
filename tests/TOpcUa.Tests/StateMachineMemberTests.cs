@@ -26,8 +26,12 @@ public sealed class StateMachineMemberTests
             StateMachineMemberTestModel.Scale).Read(UaAttributeIds.Value).Value!.Value.GetUInt32(), Is.EqualTo(2));
         Assert.That(Resolve(server, machine, StateMachineMemberTestModel.TypedValue, StateMachineMemberTestModel.Unit)
             .Read(UaAttributeIds.Value).Value!.Value.Value, Is.EqualTo("samples"));
-        Assert.That(server.AddressSpace.Browse(new BrowseDescription { NodeId = values.NodeId, ReferenceTypeId = UaNodeIds.HasProperty,
-            ResultMask = UaBrowseResultMasks.All }).Select(item => item.BrowseName), Is.EquivalentTo(new[] { StateMachineMemberTestModel.Unit, StateMachineMemberTestModel.Scale }));
+        Assert.That(server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = values.NodeId,
+            ReferenceTypeId = UaNodeIds.HasProperty,
+            ResultMask = UaBrowseResultMasks.All
+        }).Select(item => item.BrowseName), Is.EquivalentTo(new[] { StateMachineMemberTestModel.Unit, StateMachineMemberTestModel.Scale }));
     }
 
     /// <summary>相同类型的兄弟路径和另一个实例必须拥有独立可写数组，不能借用类型默认正文。</summary>
@@ -71,8 +75,11 @@ public sealed class StateMachineMemberTests
         var input = StateMachineTestModel.Resolve(server, method.NodeId, new UaQualifiedName(0, "InputArguments"));
         var definitions = ((UaExtensionObject[])input.Read(UaAttributeIds.Value).Value!.Value.Value!).Select(value => (Argument)UaMessageEncoding.DecodeExtension(value)!).ToArray();
         Assert.That(definitions.Select(value => value.Name), Is.EqualTo(new[] { "Amount", "Offset" }));
-        Assert.That(server.AddressSpace.Browse(new BrowseDescription { NodeId = method.NodeId,
-            ReferenceTypeId = UaNodeIds.HasOptionalInputArgumentDescription }).Length, Is.EqualTo(1));
+        Assert.That(server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = method.NodeId,
+            ReferenceTypeId = UaNodeIds.HasOptionalInputArgumentDescription
+        }).Length, Is.EqualTo(1));
         machine.Remove();
         Assert.That(method.Read(UaAttributeIds.Executable).StatusCode, Is.EqualTo(UaStatusCodes.BadNodeIdUnknown));
         Assert.That(method.Method!.Executable, Is.False);
@@ -190,12 +197,24 @@ public sealed class StateMachineMemberTests
     public async Task GuardsNeverSelectAnArbitraryInstanceOfAReusedMemberType(bool ambiguous)
     {
         await using var server = new UaServer(); var model = new StateMachineMemberTestModel(server);
-        var operand = ambiguous ? UaMessageEncoding.EncodeExtension(new AttributeOperand { NodeId = StateMachineMemberTestModel.Id("DerivedValues"),
-                AttributeId = UaAttributeIds.Value, IndexRange = "0" })
-            : UaMessageEncoding.EncodeExtension(new SimpleAttributeOperand { TypeDefinitionId = model.Machine.TypeId,
-                BrowsePath = new[] { StateMachineMemberTestModel.First, StateMachineMemberTestModel.Values }, AttributeId = UaAttributeIds.Value, IndexRange = "0" });
-        var filter = new ContentFilter { Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.Equals,
-            FilterOperands = new[] { operand, UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.UInt32, new uint[] { 17 }, true) }) } } } };
+        var operand = ambiguous ? UaMessageEncoding.EncodeExtension(new AttributeOperand
+        {
+            NodeId = StateMachineMemberTestModel.Id("DerivedValues"),
+            AttributeId = UaAttributeIds.Value,
+            IndexRange = "0"
+        })
+            : UaMessageEncoding.EncodeExtension(new SimpleAttributeOperand
+            {
+                TypeDefinitionId = model.Machine.TypeId,
+                BrowsePath = new[] { StateMachineMemberTestModel.First, StateMachineMemberTestModel.Values },
+                AttributeId = UaAttributeIds.Value,
+                IndexRange = "0"
+            });
+        var filter = new ContentFilter
+        {
+            Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.Equals,
+            FilterOperands = new[] { operand, UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.UInt32, new uint[] { 17 }, true) }) } } }
+        };
         var guard = StateMachineMemberTestModel.Id("Guard"); var expression = StateMachineMemberTestModel.Id("Expression");
         server.AddressSpace.ApplyUpdate(new UaAddressSpaceUpdate(new[]
         {

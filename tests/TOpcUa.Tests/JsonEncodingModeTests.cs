@@ -54,8 +54,12 @@ public sealed class JsonEncodingModeTests
     [TestCase(false, true, TestName = "JsonModes_VerboseUnknownEnum")]
     public void StandardFieldsPreserveNullEmptyArraysAndEnumeration(bool emptyArray, bool unknown)
     {
-        var request = new ReadRequest { RequestHeader = null!, NodesToRead = emptyArray ? Array.Empty<ReadValueId>() : null,
-            TimestampsToReturn = unknown ? (TimestampsToReturn)77 : TimestampsToReturn.Both };
+        var request = new ReadRequest
+        {
+            RequestHeader = null!,
+            NodesToRead = emptyArray ? Array.Empty<ReadValueId>() : null,
+            TimestampsToReturn = unknown ? (TimestampsToReturn)77 : TimestampsToReturn.Both
+        };
         using var writer = new UaJsonWriter(options: UaJsonEncodingOptions.Verbose);
         UaJsonProtocolCodec.WriteReadRequest(writer, request);
         var golden = "{\"RequestHeader\":null,\"MaxAge\":0,\"TimestampsToReturn\":\"" + (unknown ? "77" : "Both_2")
@@ -101,8 +105,13 @@ public sealed class JsonEncodingModeTests
     {
         var model = new FixtureModel(Namespaces);
         var registry = Registry(model.Descriptors.ToArray());
-        var typed = new FixtureModel.FrameValue { State = FixtureModel.ModeValue.Failure, HasNote = true,
-            Choice = new FixtureModel.ChoiceValue { Selection = FixtureModel.ChoiceSelection.Text, Text = null }, Samples = Array.Empty<int>() };
+        var typed = new FixtureModel.FrameValue
+        {
+            State = FixtureModel.ModeValue.Failure,
+            HasNote = true,
+            Choice = new FixtureModel.ChoiceValue { Selection = FixtureModel.ChoiceSelection.Text, Text = null },
+            Samples = Array.Empty<int>()
+        };
         var dynamic = registry.DecodeJson(model.FrameDataTypeId, model.EncodeFrameJson(typed, Context), Context);
         var golden = mode == 0
             ? "{\"UaTypeId\":\"nsu=urn:test:generated:main;i=1001\",\"EncodingMask\":1,\"State\":-2,\"Choice\":{\"SwitchField\":1,\"Text\":null},\"Samples\":[],\"Note\":null}"
@@ -564,8 +573,12 @@ public sealed class JsonEncodingModeTests
             UaTypeKind.Structure, new[] { new UaFieldDescriptor("Scalar", enumerationId), new UaFieldDescriptor("Array", enumerationId, true),
                 new UaFieldDescriptor("Matrix", enumerationId, true, ArrayRank: 2) });
         var registry = Registry(new[] { enumeration, descriptor });
-        var source = new UaStructureValue(descriptor) { ["Scalar"] = ulong.MaxValue, ["Array"] = new[] { 1UL, ulong.MaxValue },
-            ["Matrix"] = new UaMatrix(new[] { ulong.MaxValue, 1UL }, new[] { 1, 2 }) };
+        var source = new UaStructureValue(descriptor)
+        {
+            ["Scalar"] = ulong.MaxValue,
+            ["Array"] = new[] { 1UL, ulong.MaxValue },
+            ["Matrix"] = new UaMatrix(new[] { ulong.MaxValue, 1UL }, new[] { 1, 2 })
+        };
         const string golden = "{\"UaTypeId\":\"nsu=urn:test:generated:main;s=UnsignedPacket\",\"Scalar\":\"18446744073709551615\","
             + "\"Array\":[\"One_1\",\"18446744073709551615\"],\"Matrix\":{\"Dimensions\":[1,2],\"Array\":[\"18446744073709551615\",\"One_1\"]}}";
         var bytes = registry.EncodeJson(source, Context, options: UaJsonEncodingOptions.Verbose);

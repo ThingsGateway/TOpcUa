@@ -1,11 +1,9 @@
 using System;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 using TOpcUa.Hosting;
@@ -29,13 +27,16 @@ internal static class Program
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
             if (JsonSerializer.IsReflectionEnabledByDefault)
                 throw new InvalidOperationException("This example must run with reflection-based JSON serialization disabled.");
-            var configuration = new UaHostingConfiguration { Servers = new[] {
+            var configuration = new UaHostingConfiguration
+            {
+                Servers = new[] {
                 new UaHostedServerOptions { Name = "first", EndpointUrl = args[0], ApplicationUri = "urn:hosted:first",
                     Information = new() { ProductName = "First independent server" } },
                 new UaHostedServerOptions { Name = "second", EndpointUrl = args[1], ApplicationUri = "urn:hosted:second",
                     Information = new() { ProductName = "Second independent server" } } },
                 Clients = new[] { new UaHostedClientOptions { Name = "first", EndpointUrl = args[0] },
-                    new UaHostedClientOptions { Name = "second", EndpointUrl = args[1] } } };
+                    new UaHostedClientOptions { Name = "second", EndpointUrl = args[1] } }
+            };
             var json = JsonSerializer.SerializeToUtf8Bytes(configuration, UaHostingJsonContext.Default.UaHostingConfiguration);
             var parsed = UaHostingConfiguration.Parse(json);
             var builder = Host.CreateApplicationBuilder(Array.Empty<string>());
@@ -44,9 +45,15 @@ internal static class Program
             foreach (var item in new[] { (Name: "first", Product: "First independent server"), (Name: "second", Product: "Second independent server") })
             {
                 var client = host.Services.GetOpcUaClient(item.Name);
-                var response = await client.ReadAsync(new ReadRequest { NodesToRead = new[] {
-                    UaNodeIds.ServerStatusState, UaNodeIds.ServerStatusBuildInfoProductName }.Select(id => new ReadValueId {
-                        NodeId = id, AttributeId = UaAttributeIds.Value }).ToArray() }, timeout.Token);
+                var response = await client.ReadAsync(new ReadRequest
+                {
+                    NodesToRead = new[] {
+                    UaNodeIds.ServerStatusState, UaNodeIds.ServerStatusBuildInfoProductName }.Select(id => new ReadValueId
+                    {
+                        NodeId = id,
+                        AttributeId = UaAttributeIds.Value
+                    }).ToArray()
+                }, timeout.Token);
                 if (response.Results is not { Length: 2 } values || values.Any(value => value.StatusCode != UaStatusCodes.Good)
                     || values[0].Value!.Value.GetInt32() != (int)ServerState.Running || (string?)values[1].Value!.Value.Value != item.Product)
                     throw new InvalidOperationException("The named hosted client did not observe its own server model.");

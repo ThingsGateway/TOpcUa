@@ -33,7 +33,8 @@ public sealed class EndpointSelectionTests
         var signed = Endpoint("opc.tcp://host:4841/signed", UaSecurityPolicies.Aes128_Sha256_RsaOaep, MessageSecurityMode.Sign);
         var strongerPreference = new UaEndpointSelectionOptions
         {
-            SecurityPolicies = new[] { UaSecurityPolicies.Aes128_Sha256_RsaOaep, UaSecurityPolicies.Basic256Sha256 }, SecurityModes = modes
+            SecurityPolicies = new[] { UaSecurityPolicies.Aes128_Sha256_RsaOaep, UaSecurityPolicies.Basic256Sha256 },
+            SecurityModes = modes
         };
         var lower = Endpoint("opc.tcp://host:4841/lower", level: byte.MaxValue);
         var selected = UaEndpointSelector.Select(DiscoveryUrl, new[] { lower, encrypted, signed }, strongerPreference)!;
@@ -156,8 +157,12 @@ public sealed class EndpointSelectionTests
         var source = Endpoint(policy: channelPolicy, mode: mode);
         var candidate = new EndpointDescription
         {
-            EndpointUrl = source.EndpointUrl, Server = source.Server, SecurityMode = mode, SecurityPolicyUri = source.SecurityPolicyUri,
-            ServerCertificate = source.ServerCertificate, TransportProfileUri = source.TransportProfileUri,
+            EndpointUrl = source.EndpointUrl,
+            Server = source.Server,
+            SecurityMode = mode,
+            SecurityPolicyUri = source.SecurityPolicyUri,
+            ServerCertificate = source.ServerCertificate,
+            TransportProfileUri = source.TransportProfileUri,
             UserIdentityTokens = new[]
             {
                 new UserTokenPolicy { PolicyId = "wrong-type", TokenType = UserTokenType.IssuedToken, SecurityPolicyUri = userPolicy },
@@ -166,7 +171,9 @@ public sealed class EndpointSelectionTests
         };
         var selected = UaEndpointSelector.Select(DiscoveryUrl, new[] { candidate }, new UaEndpointSelectionOptions
         {
-            UserTokenType = identity, SecurityModes = new[] { mode }, SecurityPolicies = new[] { channelPolicy }
+            UserTokenType = identity,
+            SecurityModes = new[] { mode },
+            SecurityPolicies = new[] { channelPolicy }
         });
         Assert.That(selected != null, Is.EqualTo(usable));
         if (usable)
@@ -245,7 +252,9 @@ public sealed class EndpointSelectionTests
         var locales = new[] { "zh-CN", "en-US" };
         var discovering = UaEndpointSelector.DiscoverAsync(new[] { lds.Endpoint }, new UaEndpointSelectionOptions
         {
-            SecurityPolicies = policies, SecurityModes = modes, LocaleIds = locales
+            SecurityPolicies = policies,
+            SecurityModes = modes,
+            LocaleIds = locales
         }, timeout.Token).AsTask();
         var request = await AcceptDiscoveryAsync(lds, timeout.Token);
         policies[0] = "urn:mutated";
@@ -376,15 +385,20 @@ public sealed class EndpointSelectionTests
         await server.StartAsync(endpoint, timeout.Token);
         var result = await UaEndpointSelector.DiscoverAsync(new[] { endpoint }, new UaEndpointSelectionOptions
         {
-            ApplicationUri = SecurityHandshakeFixture.ClientUri, DiscoverySecurity = fixture.ClientOptions(mode), TimeProvider = fixture.Clock,
-            SecurityModes = new[] { mode }, ServerApplicationUri = SecurityHandshakeFixture.ServerUri
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            DiscoverySecurity = fixture.ClientOptions(mode),
+            TimeProvider = fixture.Clock,
+            SecurityModes = new[] { mode },
+            ServerApplicationUri = SecurityHandshakeFixture.ServerUri
         }, timeout.Token);
         Assert.That(result.Endpoint.SecurityMode, Is.EqualTo(mode));
         Assert.That(result.Endpoint.Server.ApplicationUri, Is.EqualTo(SecurityHandshakeFixture.ServerUri));
         Assert.That(result.UserTokenPolicy.TokenType, Is.EqualTo(UserTokenType.Anonymous));
         await using var client = new UaClient
         {
-            ApplicationUri = SecurityHandshakeFixture.ClientUri, Security = fixture.ClientOptions(mode), TimeProvider = fixture.Clock
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            Security = fixture.ClientOptions(mode),
+            TimeProvider = fixture.Clock
         };
         await client.ConnectAsync(result.ConnectUrl.AbsoluteUri, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
@@ -443,24 +457,32 @@ public sealed class EndpointSelectionTests
     /// </summary>
     private static EndpointDescription Endpoint(string url = AdvertisedUrl, string policy = UaSecurityPolicies.Basic256Sha256,
         MessageSecurityMode mode = MessageSecurityMode.SignAndEncrypt, byte level = 0) => new()
-    {
-        EndpointUrl = url,
-        Server = new ApplicationDescription
         {
-            ApplicationUri = "urn:selected:server", ProductUri = "urn:selected:product", ApplicationName = new UaLocalizedText("Selected server"),
-            ApplicationType = ApplicationType.Server, DiscoveryUrls = new[] { DiscoveryUrl }
-        },
-        SecurityPolicyUri = policy, SecurityMode = mode, ServerCertificate = new byte[] { 1, 2, 3 },
-        TransportProfileUri = UaEndpointSelector.TcpBinaryTransportProfile, SecurityLevel = level,
-        UserIdentityTokens = new[] { new UserTokenPolicy { PolicyId = "anonymous", TokenType = UserTokenType.Anonymous } }
-    };
+            EndpointUrl = url,
+            Server = new ApplicationDescription
+            {
+                ApplicationUri = "urn:selected:server",
+                ProductUri = "urn:selected:product",
+                ApplicationName = new UaLocalizedText("Selected server"),
+                ApplicationType = ApplicationType.Server,
+                DiscoveryUrls = new[] { DiscoveryUrl }
+            },
+            SecurityPolicyUri = policy,
+            SecurityMode = mode,
+            ServerCertificate = new byte[] { 1, 2, 3 },
+            TransportProfileUri = UaEndpointSelector.TcpBinaryTransportProfile,
+            SecurityLevel = level,
+            UserIdentityTokens = new[] { new UserTokenPolicy { PolicyId = "anonymous", TokenType = UserTokenType.Anonymous } }
+        };
 
     /// <summary>
     /// 不改生产默认值，测试显式选择回环None服务并给发现周期设置有限预算。
     /// </summary>
     private static UaEndpointSelectionOptions NoneOptions(int operationTimeout = 1000) => new()
     {
-        SecurityPolicies = new[] { UaSecurityPolicies.None }, SecurityModes = new[] { MessageSecurityMode.None }, OperationTimeout = operationTimeout
+        SecurityPolicies = new[] { UaSecurityPolicies.None },
+        SecurityModes = new[] { MessageSecurityMode.None },
+        OperationTimeout = operationTimeout
     };
 
     /// <summary>
@@ -482,7 +504,8 @@ public sealed class EndpointSelectionTests
         CancellationToken cancellationToken, uint status = UaStatusCodes.Good) => fixture.SendResponseAsync(UaTcpMessageType.Message,
         request.RequestId, new GetEndpointsResponse
         {
-            ResponseHeader = new ResponseHeader { RequestHandle = request.Request.RequestHeader.RequestHandle, ServiceResult = status }, Endpoints = endpoints
+            ResponseHeader = new ResponseHeader { RequestHandle = request.Request.RequestHeader.RequestHandle, ServiceResult = status },
+            Endpoints = endpoints
         }, cancellationToken);
 
     /// <summary>

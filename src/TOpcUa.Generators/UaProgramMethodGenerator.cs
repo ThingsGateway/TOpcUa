@@ -48,8 +48,12 @@ public sealed class UaProgramMethodGenerator : IIncrementalGenerator
                 var name = (string?)element.Attribute("Name");
                 var expected = name switch
                 {
-                    "Start" => "ReadyToRunning", "Suspend" => "RunningToSuspended", "Resume" => "SuspendedToRunning",
-                    "Halt" => "RunningToHalted SuspendedToHalted ReadyToHalted", "Reset" => "HaltedToReady SuspendedToReady", _ => null
+                    "Start" => "ReadyToRunning",
+                    "Suspend" => "RunningToSuspended",
+                    "Resume" => "SuspendedToRunning",
+                    "Halt" => "RunningToHalted SuspendedToHalted ReadyToHalted",
+                    "Reset" => "HaltedToReady SuspendedToReady",
+                    _ => null
                 };
                 var description = (string?)element.Attribute("Description");
                 if (element.Name != "Method" || element.HasElements || UaModelDeclaration.HasText(element) || element.Attributes().Count() != 3 || expected == null

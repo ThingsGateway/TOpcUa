@@ -75,7 +75,9 @@ public sealed class StateMachineRetirementLifetimeTests
         var first = Create(server);
         var second = server.Programs.Create(new UaProgramOptions
         {
-            NodeId = new UaNodeId("retirement/second", 1), Name = "Second", TypeDefinition = first.Machine.Node.TypeDefinition,
+            NodeId = new UaNodeId("retirement/second", 1),
+            Name = "Second",
+            TypeDefinition = first.Machine.Node.TypeDefinition,
             TransitionHandler = static context => Results(context)
         });
         Assert.That((await ProgramTestModel.Call(server, first, UaNodeIds.ProgramStateMachineTypeHalt)).StatusCode,
@@ -99,13 +101,16 @@ public sealed class StateMachineRetirementLifetimeTests
     {
         var type = server.Programs.DefineType(new UaProgramTypeOptions
         {
-            NodeId = new UaNodeId("retirement/type", 1), Name = "Retirement",
+            NodeId = new UaNodeId("retirement/type", 1),
+            Name = "Retirement",
             FinalResultFields = new[] { new Argument { Name = "Body", DataType = UaNodeIds.ByteString,
                 ValueRank = UaValueRanks.Scalar } }
         });
         return server.Programs.Create(new UaProgramOptions
         {
-            NodeId = new UaNodeId("retirement/first", 1), Name = "First", TypeDefinition = type,
+            NodeId = new UaNodeId("retirement/first", 1),
+            Name = "First",
+            TypeDefinition = type,
             TransitionHandler = static context => Results(context)
         });
     }

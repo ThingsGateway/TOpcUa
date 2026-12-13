@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -104,8 +103,13 @@ public sealed class NodeManagementModelChangeTests
         var space = CreateSpace();
         var events = new List<UaModelChangeSet>();
         space.ModelChanged += events.Add;
-        var add = new AddReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = !inverse, TargetNodeId = new UaExpandedNodeId(Peer) };
+        var add = new AddReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = !inverse,
+            TargetNodeId = new UaExpandedNodeId(Peer)
+        };
         Assert.That(space.AddReference(add), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(events, Has.Count.EqualTo(1));
         Assert.That(events.Single().Changes, Is.EquivalentTo(new[]
@@ -114,8 +118,13 @@ public sealed class NodeManagementModelChangeTests
             new UaModelChange(Peer, default, ModelChangeStructureVerbMask.ReferenceAdded)
         }));
         Assert.That(space.AddReference(add), Is.EqualTo(UaStatusCodes.BadDuplicateReferenceNotAllowed));
-        var remove = new DeleteReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = !inverse, TargetNodeId = new UaExpandedNodeId(Peer) };
+        var remove = new DeleteReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = !inverse,
+            TargetNodeId = new UaExpandedNodeId(Peer)
+        };
         Assert.That(space.DeleteReference(remove), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(events[1].Changes, Is.EqualTo(new[] { new UaModelChange(Owner, default, ModelChangeStructureVerbMask.ReferenceDeleted) }));
         Assert.That(space.AddReference(add), Is.EqualTo(UaStatusCodes.Good));
@@ -143,13 +152,24 @@ public sealed class NodeManagementModelChangeTests
         var before = Counter(property);
         var events = new List<UaModelChangeSet>();
         space.ModelChanged += events.Add;
-        Assert.That(space.AddReference(new AddReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = true, TargetNodeId = new UaExpandedNodeId(Owner) }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.AddReference(new AddReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = true,
+            TargetNodeId = new UaExpandedNodeId(Owner)
+        }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(events, Has.Count.EqualTo(1));
         Assert.That(events.Single().Changes, Is.EqualTo(new[] { new UaModelChange(Owner, default, ModelChangeStructureVerbMask.ReferenceAdded) }));
         Assert.That(Counter(property), Is.EqualTo(before + 1));
-        Assert.That(space.DeleteReference(new DeleteReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = true, TargetNodeId = new UaExpandedNodeId(Owner), DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.DeleteReference(new DeleteReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = true,
+            TargetNodeId = new UaExpandedNodeId(Owner),
+            DeleteBidirectional = true
+        }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(events[1].Changes, Is.EqualTo(new[] { new UaModelChange(Owner, default, ModelChangeStructureVerbMask.ReferenceDeleted) }));
         Assert.That(Counter(property), Is.EqualTo(before + 2));
     }
@@ -164,21 +184,38 @@ public sealed class NodeManagementModelChangeTests
         var space = CreateSpace();
         var events = new List<UaModelChangeSet>();
         space.ModelChanged += events.Add;
-        var add = new AddReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = !inverse, TargetServerUri = "urn:managed-remote",
-            TargetNodeId = new UaExpandedNodeId(new UaNodeId("external", 2), "urn:remote-model"), TargetNodeClass = NodeClass.Object };
+        var add = new AddReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = !inverse,
+            TargetServerUri = "urn:managed-remote",
+            TargetNodeId = new UaExpandedNodeId(new UaNodeId("external", 2), "urn:remote-model"),
+            TargetNodeClass = NodeClass.Object
+        };
         Assert.That(space.AddReference(add), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(events, Has.Count.EqualTo(1));
         Assert.That(events.Single().Changes, Is.EqualTo(new[] { new UaModelChange(Owner, default, ModelChangeStructureVerbMask.ReferenceAdded) }));
         Assert.That(space.AddReference(add), Is.EqualTo(UaStatusCodes.BadDuplicateReferenceNotAllowed));
-        var remove = new DeleteReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = !inverse, TargetNodeId = add.TargetNodeId with { ServerIndex = 1 }, DeleteBidirectional = true };
+        var remove = new DeleteReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = !inverse,
+            TargetNodeId = add.TargetNodeId with { ServerIndex = 1 },
+            DeleteBidirectional = true
+        };
         Assert.That(space.DeleteReference(remove), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(events[1].Changes, Is.EqualTo(new[] { new UaModelChange(Owner, default, ModelChangeStructureVerbMask.ReferenceDeleted) }));
         Assert.That(space.DeleteReference(remove), Is.EqualTo(UaStatusCodes.UncertainReferenceNotDeleted));
         Assert.That(events.Select(item => item.Version), Is.EqualTo(new long[] { 1, 2 }));
-        Assert.That(space.AddReference(new AddReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = true, TargetNodeId = new UaExpandedNodeId(new UaNodeId("missing", 1)) }), Is.EqualTo(UaStatusCodes.BadTargetNodeIdInvalid));
+        Assert.That(space.AddReference(new AddReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = true,
+            TargetNodeId = new UaExpandedNodeId(new UaNodeId("missing", 1))
+        }), Is.EqualTo(UaStatusCodes.BadTargetNodeIdInvalid));
         Assert.That(space.ModelVersion, Is.EqualTo(2));
     }
 
@@ -201,8 +238,14 @@ public sealed class NodeManagementModelChangeTests
         Assert.That(space.ModelVersion, Is.EqualTo(1));
         if (!removeTargets)
         {
-            Assert.That(space.DeleteReference(new DeleteReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes,
-                IsForward = true, TargetNodeId = new UaExpandedNodeId(Peer), DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+            Assert.That(space.DeleteReference(new DeleteReferencesItem
+            {
+                SourceNodeId = Owner,
+                ReferenceTypeId = UaNodeIds.Organizes,
+                IsForward = true,
+                TargetNodeId = new UaExpandedNodeId(Peer),
+                DeleteBidirectional = true
+            }), Is.EqualTo(UaStatusCodes.Good));
             Assert.That(events[1].Changes, Is.EqualTo(new[] { new UaModelChange(Owner, default, ModelChangeStructureVerbMask.ReferenceDeleted) }));
             Assert.That(space.ModelVersion, Is.EqualTo(2));
         }
@@ -218,13 +261,24 @@ public sealed class NodeManagementModelChangeTests
         space.AddReference(Owner, UaNodeIds.HasTypeDefinition, UaNodeIds.BaseObjectType);
         var events = new List<UaModelChangeSet>();
         space.ModelChanged += events.Add;
-        Assert.That(space.DeleteReference(new DeleteReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.HasTypeDefinition,
-            IsForward = true, TargetNodeId = new UaExpandedNodeId(UaNodeIds.BaseObjectType), DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.DeleteReference(new DeleteReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = UaNodeIds.HasTypeDefinition,
+            IsForward = true,
+            TargetNodeId = new UaExpandedNodeId(UaNodeIds.BaseObjectType),
+            DeleteBidirectional = true
+        }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(events, Has.Count.EqualTo(1));
         Assert.That(events[0].Changes.Single(item => item.Affected == Owner),
             Is.EqualTo(new UaModelChange(Owner, default, ModelChangeStructureVerbMask.ReferenceDeleted)));
-        Assert.That(space.AddReference(new AddReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.HasTypeDefinition,
-            IsForward = true, TargetNodeId = new UaExpandedNodeId(UaNodeIds.BaseObjectType) }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.AddReference(new AddReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = UaNodeIds.HasTypeDefinition,
+            IsForward = true,
+            TargetNodeId = new UaExpandedNodeId(UaNodeIds.BaseObjectType)
+        }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(events[1].Changes.Single(item => item.Affected == Owner),
             Is.EqualTo(new UaModelChange(Owner, UaNodeIds.BaseObjectType, ModelChangeStructureVerbMask.ReferenceAdded)));
         Assert.That(events[0].Changes.Single(item => item.Affected == Owner).AffectedType, Is.EqualTo(default(UaNodeId)));
@@ -243,13 +297,18 @@ public sealed class NodeManagementModelChangeTests
         space.ModelChanged += events.Add;
         var result = space.CreateNode(new AddNodesItem
         {
-            ParentNodeId = new UaExpandedNodeId(Owner), ReferenceTypeId = UaNodeIds.HasProperty,
-            RequestedNewNodeId = new UaExpandedNodeId(Child), BrowseName = new UaQualifiedName(0, "NodeVersion"),
-            NodeClass = NodeClass.Variable, TypeDefinition = new UaExpandedNodeId(UaNodeIds.PropertyType),
+            ParentNodeId = new UaExpandedNodeId(Owner),
+            ReferenceTypeId = UaNodeIds.HasProperty,
+            RequestedNewNodeId = new UaExpandedNodeId(Child),
+            BrowseName = new UaQualifiedName(0, "NodeVersion"),
+            NodeClass = NodeClass.Variable,
+            TypeDefinition = new UaExpandedNodeId(UaNodeIds.PropertyType),
             NodeAttributes = UaMessageEncoding.EncodeExtension(new VariableAttributes
             {
                 SpecifiedAttributes = (uint)(NodeAttributesMask.DataType | NodeAttributesMask.ValueRank | NodeAttributesMask.Value),
-                DataType = UaNodeIds.String, ValueRank = UaValueRanks.Scalar, Value = new UaVariant(UaBuiltInType.String, "external-version")
+                DataType = UaNodeIds.String,
+                ValueRank = UaValueRanks.Scalar,
+                Value = new UaVariant(UaBuiltInType.String, "external-version")
             })
         });
         Assert.That(result.StatusCode, Is.EqualTo(UaStatusCodes.Good));
@@ -305,15 +364,26 @@ public sealed class NodeManagementModelChangeTests
             throw new InvalidOperationException("Expected observer failure.");
         };
         space.ModelChanged += observer;
-        var error = Assert.Throws<InvalidOperationException>(() => space.AddReference(new AddReferencesItem { SourceNodeId = Owner,
-            ReferenceTypeId = UaNodeIds.Organizes, IsForward = true, TargetNodeId = new UaExpandedNodeId(Peer) }));
+        var error = Assert.Throws<InvalidOperationException>(() => space.AddReference(new AddReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = true,
+            TargetNodeId = new UaExpandedNodeId(Peer)
+        }));
         Assert.That(error!.Message, Is.EqualTo("Expected observer failure."));
         space.ModelChanged -= observer;
         Assert.That(space.ModelVersion, Is.EqualTo(1));
         var events = new List<UaModelChangeSet>();
         space.ModelChanged += events.Add;
-        Assert.That(space.DeleteReference(new DeleteReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = true, TargetNodeId = new UaExpandedNodeId(Peer), DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.DeleteReference(new DeleteReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = true,
+            TargetNodeId = new UaExpandedNodeId(Peer),
+            DeleteBidirectional = true
+        }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(events.Single().Version, Is.EqualTo(2));
         Assert.That(events.Single().Changes, Has.Count.EqualTo(2));
     }
@@ -335,8 +405,13 @@ public sealed class NodeManagementModelChangeTests
         await Task.WhenAll(targets.Select((target, index) => Task.Run(() =>
         {
             if (index % 2 == 0)
-                Assert.That(space.AddReference(new AddReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes,
-                    IsForward = true, TargetNodeId = new UaExpandedNodeId(target) }), Is.EqualTo(UaStatusCodes.Good));
+                Assert.That(space.AddReference(new AddReferencesItem
+                {
+                    SourceNodeId = Owner,
+                    ReferenceTypeId = UaNodeIds.Organizes,
+                    IsForward = true,
+                    TargetNodeId = new UaExpandedNodeId(target)
+                }), Is.EqualTo(UaStatusCodes.Good));
             else space.ApplyUpdate(new UaAddressSpaceUpdate(addedReferences: new[] { new UaModelReference(Owner, UaNodeIds.Organizes, target) }));
         })));
         Assert.That(events.Select(item => item.Version), Is.EqualTo(Enumerable.Range(1, count).Select(value => (long)value)));
@@ -404,9 +479,12 @@ public sealed class NodeManagementModelChangeTests
     /// </summary>
     private static AddNodesItem NewObject(UaNodeId owner, UaNodeId id) => new()
     {
-        ParentNodeId = new UaExpandedNodeId(owner), ReferenceTypeId = UaNodeIds.Organizes,
-        RequestedNewNodeId = new UaExpandedNodeId(id), BrowseName = new UaQualifiedName(1, "ManagedChild"),
-        NodeClass = NodeClass.Object, NodeAttributes = UaMessageEncoding.EncodeExtension(new ObjectAttributes())
+        ParentNodeId = new UaExpandedNodeId(owner),
+        ReferenceTypeId = UaNodeIds.Organizes,
+        RequestedNewNodeId = new UaExpandedNodeId(id),
+        BrowseName = new UaQualifiedName(1, "ManagedChild"),
+        NodeClass = NodeClass.Object,
+        NodeAttributes = UaMessageEncoding.EncodeExtension(new ObjectAttributes())
     };
 
     /// <summary>

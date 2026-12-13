@@ -60,10 +60,16 @@ public sealed class AlarmSuppressionTests
         second.RegisterSuppressionGroup(group, () => true);
         first.Evaluate();
         second.Evaluate();
-        if (manual) Assert.That((await server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = alarm.NodeId,
-            MethodId = UaNodeIds.AlarmConditionTypeSuppress })).StatusCode, Is.EqualTo(UaStatusCodes.Good));
-        else Assert.That((await server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = alarm.NodeId,
-            MethodId = UaNodeIds.AlarmConditionTypeUnsuppress })).StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        if (manual) Assert.That((await server.AddressSpace.CallAsync(new CallMethodRequest
+        {
+            ObjectId = alarm.NodeId,
+            MethodId = UaNodeIds.AlarmConditionTypeSuppress
+        })).StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        else Assert.That((await server.AddressSpace.CallAsync(new CallMethodRequest
+        {
+            ObjectId = alarm.NodeId,
+            MethodId = UaNodeIds.AlarmConditionTypeUnsuppress
+        })).StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var before = alarm.Current.EventId.ToArray();
         first.Dispose();
         Assert.That(alarm.Current.Suppressed, Is.True);
@@ -72,8 +78,11 @@ public sealed class AlarmSuppressionTests
         Assert.That(alarm.Current.Suppressed, Is.EqualTo(manual));
         if (manual)
         {
-            Assert.That((await server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = alarm.NodeId,
-                MethodId = UaNodeIds.AlarmConditionTypeUnsuppress })).StatusCode, Is.EqualTo(UaStatusCodes.Good));
+            Assert.That((await server.AddressSpace.CallAsync(new CallMethodRequest
+            {
+                ObjectId = alarm.NodeId,
+                MethodId = UaNodeIds.AlarmConditionTypeUnsuppress
+            })).StatusCode, Is.EqualTo(UaStatusCodes.Good));
             Assert.That(alarm.Current.Suppressed, Is.False);
         }
         Assert.Throws<ObjectDisposedException>(() => first.Evaluate());
@@ -117,8 +126,12 @@ public sealed class AlarmSuppressionTests
         var group = master.FirstInGroup;
         group.AddMember(master);
         group.AddMember(follower);
-        var published = server.AddressSpace.Browse(new BrowseDescription { NodeId = master.NodeId, BrowseDirection = BrowseDirection.Forward,
-            ResultMask = UaBrowseResultMasks.All }).Single(value => value.BrowseName.Name == "FirstInGroup");
+        var published = server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = master.NodeId,
+            BrowseDirection = BrowseDirection.Forward,
+            ResultMask = UaBrowseResultMasks.All
+        }).Single(value => value.BrowseName.Name == "FirstInGroup");
         Assert.That(published.NodeId.NodeId, Is.EqualTo(group.NodeId));
         Assert.That(published.TypeDefinition.NodeId, Is.EqualTo(UaNodeIds.AlarmGroupType));
         using var engine = new UaAlarmSuppressionEngine(server.Conditions);
@@ -259,21 +272,28 @@ public sealed class AlarmSuppressionTests
         await using var server = new UaServer();
         UaAlarmSuppressionEngine? engine = null;
         UaAlarmGroup? group = null;
-        var alarm = server.Conditions.Create(new UaConditionOptions { NodeId = new("cleanup-reentry", 1), Name = "cleanup-reentry",
+        var alarm = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("cleanup-reentry", 1),
+            Name = "cleanup-reentry",
             OperationHandler = (_, _) =>
             {
                 Assert.That(Assert.Throws<UaException>(() => { if (dispose) engine!.Dispose(); else engine!.Unregister(group!.NodeId); })!.StatusCode,
                     Is.EqualTo(UaStatusCodes.BadInvalidState));
                 return UaStatusCodes.BadUserAccessDenied;
-            } });
+            }
+        });
         group = Group(server, "cleanup-reentry-group", alarm);
         using var owned = new UaAlarmSuppressionEngine(server.Conditions);
         engine = owned;
         engine.RegisterSuppressionGroup(group, () => true);
         engine.Evaluate();
         var before = alarm.Current.EventId.ToArray();
-        Assert.That((await server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = alarm.NodeId,
-            MethodId = UaNodeIds.AlarmConditionTypeUnsuppress })).StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
+        Assert.That((await server.AddressSpace.CallAsync(new CallMethodRequest
+        {
+            ObjectId = alarm.NodeId,
+            MethodId = UaNodeIds.AlarmConditionTypeUnsuppress
+        })).StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         Assert.That(alarm.Current.EventId.ToArray(), Is.EqualTo(before));
         Assert.That(alarm.Current.Suppressed, Is.True);
         engine.Dispose();

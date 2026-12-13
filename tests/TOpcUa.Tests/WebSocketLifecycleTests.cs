@@ -1,6 +1,5 @@
 using System;
 using System.Buffers.Binary;
-using System.Linq;
 using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -173,7 +172,7 @@ public sealed class WebSocketLifecycleTests
         await using (var wire = new WebSocketWireConnection())
         {
             await wire.ConnectAsync(fixture.Endpoint, fixture.TlsCertificate, fixture.Token);
-            await wire.SendAsync(WSDataType.Binary, new byte[UaTcpDevice.DefaultMaximumChunkLength], fixture.Token, final: false);
+            await wire.SendAsync(WSDataType.Binary, new byte[UaTcpHeader.DefaultMaximumChunkLength], fixture.Token, final: false);
             await wire.SendAsync(WSDataType.Cont, new byte[1], fixture.Token);
             var close = await wire.ReadAsync(fixture.Token);
             Assert.That(close.Opcode, Is.EqualTo(WSDataType.Close));

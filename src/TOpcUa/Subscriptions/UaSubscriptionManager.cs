@@ -184,7 +184,7 @@ internal sealed class UaSubscriptionManager : IDisposable
             } while (_subscriptions.ContainsKey(id));
             var subscription = new UaSubscriptionState(id, request.RequestHeader.AuthenticationToken, request, _options, _clock.GetTimestamp(),
                 _diagnostics, _retransmissionBudget)
-                { Owner = owner, Authorization = authorization?.ForSubscription(), ClientApplicationUri = authorization?.User.ApplicationUri };
+            { Owner = owner, Authorization = authorization?.ForSubscription(), ClientApplicationUri = authorization?.User.ApplicationUri };
             _subscriptions.Add(id, subscription);
             AddSessionSubscription(subscription);
             AddPublishingInterval(subscription.PublishingInterval);
@@ -193,8 +193,10 @@ internal sealed class UaSubscriptionManager : IDisposable
             _cumulatedSubscriptions = UaServerDiagnostics.Increment(_cumulatedSubscriptions);
             return new CreateSubscriptionResponse
             {
-                SubscriptionId = id, RevisedPublishingInterval = subscription.PublishingInterval,
-                RevisedLifetimeCount = subscription.LifetimeCount, RevisedMaxKeepAliveCount = subscription.KeepAliveCount
+                SubscriptionId = id,
+                RevisedPublishingInterval = subscription.PublishingInterval,
+                RevisedLifetimeCount = subscription.LifetimeCount,
+                RevisedMaxKeepAliveCount = subscription.KeepAliveCount
             };
         }
     }
@@ -218,7 +220,8 @@ internal sealed class UaSubscriptionManager : IDisposable
             if (subscription.CollectDiagnostics) subscription.Counters.ModifyCount = UaServerDiagnostics.Increment(subscription.Counters.ModifyCount);
             return new ModifySubscriptionResponse
             {
-                RevisedPublishingInterval = subscription.PublishingInterval, RevisedLifetimeCount = subscription.LifetimeCount,
+                RevisedPublishingInterval = subscription.PublishingInterval,
+                RevisedLifetimeCount = subscription.LifetimeCount,
                 RevisedMaxKeepAliveCount = subscription.KeepAliveCount
             };
         }
@@ -372,7 +375,9 @@ internal sealed class UaSubscriptionManager : IDisposable
                     _queuedValues += item.ReservedQueueSlots;
                     results[index] = new MonitoredItemCreateResult
                     {
-                        MonitoredItemId = id, RevisedSamplingInterval = item.SamplingInterval, RevisedQueueSize = item.QueueSize,
+                        MonitoredItemId = id,
+                        RevisedSamplingInterval = item.SamplingInterval,
+                        RevisedQueueSize = item.QueueSize,
                         FilterResult = item.FilterResult
                     };
                 }
@@ -442,7 +447,9 @@ internal sealed class UaSubscriptionManager : IDisposable
                     _queuedValues += item.ReservedQueueSlots - before;
                     results[index] = new MonitoredItemModifyResult
                     {
-                        RevisedQueueSize = item.QueueSize, RevisedSamplingInterval = item.SamplingInterval, FilterResult = item.FilterResult
+                        RevisedQueueSize = item.QueueSize,
+                        RevisedSamplingInterval = item.SamplingInterval,
+                        FilterResult = item.FilterResult
                     };
                 }
                 catch (UaMonitoringFilterException exception)
@@ -574,7 +581,9 @@ internal sealed class UaSubscriptionManager : IDisposable
             lock (_gate) ThrowIfDisposed();
             var result = await store.UpdateAnnotationsAsync(new UpdateStructureDataDetails
             {
-                NodeId = nodeId, PerformInsertReplace = mode, UpdateValues = values
+                NodeId = nodeId,
+                PerformInsertReplace = mode,
+                UpdateValues = values
             }, context, cancellationToken).ConfigureAwait(false);
             if ((result.StatusCode & UaStatusCodeMasks.Severity) != UaStatusCodes.Good)
             {
@@ -1433,8 +1442,11 @@ internal sealed class UaSubscriptionManager : IDisposable
         selected.LastSelected = ++_selection;
         return new PublishResponse
         {
-            SubscriptionId = selected.Id, NotificationMessage = message, MoreNotifications = selected.Ready,
-            AvailableSequenceNumbers = selected.AvailableSequences(), Results = results
+            SubscriptionId = selected.Id,
+            NotificationMessage = message,
+            MoreNotifications = selected.Ready,
+            AvailableSequenceNumbers = selected.AvailableSequences(),
+            Results = results
         };
     }
 
@@ -1489,7 +1501,8 @@ internal sealed class UaSubscriptionManager : IDisposable
             queue.Dequeue();
         queue.Enqueue(new PublishResponse
         {
-            SubscriptionId = subscription.Id, NotificationMessage = subscription.Status(_clock.GetUtcNow().UtcDateTime, status),
+            SubscriptionId = subscription.Id,
+            NotificationMessage = subscription.Status(_clock.GetUtcNow().UtcDateTime, status),
             AvailableSequenceNumbers = Array.Empty<uint>()
         });
     }

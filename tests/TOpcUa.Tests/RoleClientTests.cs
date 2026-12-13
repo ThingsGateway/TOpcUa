@@ -21,8 +21,15 @@ public sealed class RoleClientTests
     public async Task CompleteAndMandatoryOnlyModelsReturnOwnedExactConfiguration(bool optional)
     {
         await using var server = new UaServer(); server.Roles.AddRole("Reader", nodeId: Role);
-        server.Roles.Configure(Role, new() { Identities = new[] { RoleManagementTests.Rule("reader") }, ApplicationsExclude = false,
-            Applications = new[] { "urn:app" }, EndpointsExclude = false, Endpoints = new[] { RoleManagementTests.Endpoint() }, CustomConfiguration = true });
+        server.Roles.Configure(Role, new()
+        {
+            Identities = new[] { RoleManagementTests.Rule("reader") },
+            ApplicationsExclude = false,
+            Applications = new[] { "urn:app" },
+            EndpointsExclude = false,
+            Endpoints = new[] { RoleManagementTests.Endpoint() },
+            CustomConfiguration = true
+        });
         var client = Client(server, (_, response) =>
         {
             if (!optional && response is TranslateBrowsePathsToNodeIdsResponse translated)
@@ -117,9 +124,12 @@ public sealed class RoleClientTests
         var calls = 0; var status = UaStatusCodes.BadTimeout;
         var client = new UaRoleClient(new UaTypeDiscoveryTransport((_, _) =>
         {
-            calls++; return Task.FromResult<IUaServiceResponse>(new CallResponse { ResponseHeader = new() { ServiceResult = level == "service" ? status : UaStatusCodes.Good },
+            calls++; return Task.FromResult<IUaServiceResponse>(new CallResponse
+            {
+                ResponseHeader = new() { ServiceResult = level == "service" ? status : UaStatusCodes.Good },
                 Results = new[] { new CallMethodResult { StatusCode = level == "method" ? status : UaStatusCodes.Good,
-                    InputArgumentResults = new[] { level == "argument" ? status : UaStatusCodes.Good }, OutputArguments = Array.Empty<UaVariant>() } } });
+                    InputArgumentResults = new[] { level == "argument" ? status : UaStatusCodes.Good }, OutputArguments = Array.Empty<UaVariant>() } }
+            });
         }));
         var error = await Assert.ThrowsAsync<UaException>(async () => await client.AddApplicationAsync(Role, "urn:app"));
         Assert.That(error!.StatusCode, Is.EqualTo(status)); Assert.That(calls, Is.EqualTo(1));
@@ -142,12 +152,18 @@ public sealed class RoleClientTests
     {
         var output = new UaVariant(fault == "type" ? UaBuiltInType.String : UaBuiltInType.NodeId,
             fault == "storage" ? "invalid" : fault == "empty-id" ? default(UaNodeId) : Role, fault == "array", fault == "matrix" ? new[] { 1 } : null);
-        var result = new CallMethodResult { InputArgumentResults = fault == "arguments" ? new uint[1] : null,
+        var result = new CallMethodResult
+        {
+            InputArgumentResults = fault == "arguments" ? new uint[1] : null,
             InputArgumentDiagnosticInfos = fault == "diagnostics" ? new[] { new UaDiagnosticInfo() } : null,
-            OutputArguments = fault == "outputs" ? Array.Empty<UaVariant>() : new[] { output } };
-        var client = new UaRoleClient(new UaTypeDiscoveryTransport((_, _) => Task.FromResult<IUaServiceResponse>(new CallResponse {
-            ResponseHeader = fault == "header" ? null! : new(), Results = fault == "missing" ? null : fault == "extra" ? new[] { result, result }
-                : fault == "null" ? new CallMethodResult[] { null! } : new[] { result } })));
+            OutputArguments = fault == "outputs" ? Array.Empty<UaVariant>() : new[] { output }
+        };
+        var client = new UaRoleClient(new UaTypeDiscoveryTransport((_, _) => Task.FromResult<IUaServiceResponse>(new CallResponse
+        {
+            ResponseHeader = fault == "header" ? null! : new(),
+            Results = fault == "missing" ? null : fault == "extra" ? new[] { result, result }
+                : fault == "null" ? new CallMethodResult[] { null! } : new[] { result }
+        })));
         Assert.That((await Assert.ThrowsAsync<UaException>(async () => await client.AddRoleAsync("Reader", null)))!.StatusCode, Is.EqualTo(UaStatusCodes.BadDecodingError));
     }
 
@@ -208,10 +224,15 @@ public sealed class RoleClientTests
         => new(new UaTypeDiscoveryTransport(async (request, token) =>
         {
             var space = server.AddressSpace;
-            IUaServiceResponse response = request switch {
+            IUaServiceResponse response = request switch
+            {
                 TranslateBrowsePathsToNodeIdsRequest paths => new TranslateBrowsePathsToNodeIdsResponse { ResponseHeader = new(), Results = paths.BrowsePaths!.Select(space.Translate).ToArray() },
-                ReadRequest read => new ReadResponse { ResponseHeader = new(), Results = read.NodesToRead!.Select(item =>
-                    space.TryGetNode(item.NodeId, out var node) ? node!.Read(item.AttributeId) : new UaDataValue(default, UaStatusCodes.BadNodeIdUnknown)).ToArray() },
+                ReadRequest read => new ReadResponse
+                {
+                    ResponseHeader = new(),
+                    Results = read.NodesToRead!.Select(item =>
+                    space.TryGetNode(item.NodeId, out var node) ? node!.Read(item.AttributeId) : new UaDataValue(default, UaStatusCodes.BadNodeIdUnknown)).ToArray()
+                },
                 CallRequest call => new CallResponse { ResponseHeader = new(), Results = new[] { await space.CallAsync(call.MethodsToCall![0], token) } },
                 WriteRequest write => new WriteResponse { ResponseHeader = new(), Results = write.NodesToWrite!.Select(item => space.WriteAttribute(item, DateTime.UtcNow, null)).ToArray() },
                 _ => throw new InvalidOperationException("Unexpected role client test request.")

@@ -66,11 +66,15 @@ public sealed class SubscriptionStateTests
         _manager.Dispose();
         _manager = new UaSubscriptionManager(_space, _clock, new UaSubscriptionOptions
         {
-            MaximumSubscriptions = 2, MaximumSubscriptionsPerSession = 1
+            MaximumSubscriptions = 2,
+            MaximumSubscriptionsPerSession = 1
         });
         var created = _manager.Create(new CreateSubscriptionRequest
         {
-            RequestHeader = Header(), RequestedPublishingInterval = 11, RequestedLifetimeCount = 1, RequestedMaxKeepAliveCount = 7
+            RequestHeader = Header(),
+            RequestedPublishingInterval = 11,
+            RequestedLifetimeCount = 1,
+            RequestedMaxKeepAliveCount = 7
         });
         Assert.That(created.RevisedPublishingInterval, Is.EqualTo(20));
         Assert.That(created.RevisedMaxKeepAliveCount, Is.EqualTo(7));
@@ -79,11 +83,13 @@ public sealed class SubscriptionStateTests
         var other = _manager.Create(new CreateSubscriptionRequest { RequestHeader = Header(OtherSession) });
         RequireStatus(() => _manager.Modify(new ModifySubscriptionRequest
         {
-            RequestHeader = Header(OtherSession), SubscriptionId = created.SubscriptionId
+            RequestHeader = Header(OtherSession),
+            SubscriptionId = created.SubscriptionId
         }), UaStatusCodes.BadSubscriptionIdInvalid);
         var removed = _manager.Delete(new DeleteSubscriptionsRequest
         {
-            RequestHeader = Header(), SubscriptionIds = new[] { created.SubscriptionId, created.SubscriptionId, other.SubscriptionId }
+            RequestHeader = Header(),
+            SubscriptionIds = new[] { created.SubscriptionId, created.SubscriptionId, other.SubscriptionId }
         });
         Assert.That(removed.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadSubscriptionIdInvalid, UaStatusCodes.BadSubscriptionIdInvalid }));
         Assert.That(Subscribe(), Is.Not.EqualTo(created.SubscriptionId));
@@ -110,8 +116,11 @@ public sealed class SubscriptionStateTests
         for (var index = 0; index < 96; index++) Subscribe();
         _manager.RemoveSession(Session, true);
         Assert.That(_manager.CaptureSummary().Current, Is.EqualTo(1));
-        Assert.That(_manager.Delete(new DeleteSubscriptionsRequest { RequestHeader = Header(OtherSession),
-            SubscriptionIds = new[] { other } }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Assert.That(_manager.Delete(new DeleteSubscriptionsRequest
+        {
+            RequestHeader = Header(OtherSession),
+            SubscriptionIds = new[] { other }
+        }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(_manager.CaptureSummary().Current, Is.Zero);
     }
 
@@ -141,7 +150,8 @@ public sealed class SubscriptionStateTests
         Assert.That(changed.AvailableSequenceNumbers, Is.EqualTo(new uint[] { 1, 2 }));
         var acknowledgements = _manager.Publish(new PublishRequest
         {
-            RequestHeader = Header(), SubscriptionAcknowledgements = new[]
+            RequestHeader = Header(),
+            SubscriptionAcknowledgements = new[]
             {
                 new SubscriptionAcknowledgement { SubscriptionId = subscription, SequenceNumber = 1 },
                 new SubscriptionAcknowledgement { SubscriptionId = subscription, SequenceNumber = 1 }
@@ -157,7 +167,9 @@ public sealed class SubscriptionStateTests
         Assert.That(keepAlive.AvailableSequenceNumbers, Is.EqualTo(new uint[] { 2 }));
         RequireStatus(() => _manager.Republish(new RepublishRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, RetransmitSequenceNumber = 1
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = 1
         }), UaStatusCodes.BadMessageNotAvailable);
         _node.UpdateValue(new UaDataValue(UaVariant.FromInt32(30)));
         Advance(20);
@@ -204,7 +216,10 @@ public sealed class SubscriptionStateTests
         var targetId = AddItem(subscription, target, mode: MonitoringMode.Sampling, handle: 2, queueSize: 2);
         var links = _manager.SetTriggering(new SetTriggeringRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, TriggeringItemId = sourceId, LinksToAdd = new[] { targetId, targetId }
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            TriggeringItemId = sourceId,
+            LinksToAdd = new[] { targetId, targetId }
         });
         Assert.That(links.AddResults, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadEntryExists }));
         Advance(20);
@@ -220,14 +235,20 @@ public sealed class SubscriptionStateTests
         Assert.That(Changes(triggered).Single(value => value.ClientHandle == 2).Value.Value!.Value.GetInt32(), Is.EqualTo(200));
         var disabled = _manager.SetMonitoring(new SetMonitoringModeRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, MonitoringMode = MonitoringMode.Disabled, MonitoredItemIds = new[] { targetId }
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            MonitoringMode = MonitoringMode.Disabled,
+            MonitoredItemIds = new[] { targetId }
         });
         Assert.That(disabled.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         target.UpdateValue(new UaDataValue(UaVariant.FromInt32(300)));
         Advance(20);
         _manager.SetMonitoring(new SetMonitoringModeRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, MonitoringMode = MonitoringMode.Reporting, MonitoredItemIds = new[] { targetId }
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            MonitoringMode = MonitoringMode.Reporting,
+            MonitoredItemIds = new[] { targetId }
         });
         Advance(20);
         var enabled = await _manager.Publish(new PublishRequest { RequestHeader = Header() }, default);
@@ -242,21 +263,44 @@ public sealed class SubscriptionStateTests
         var source = AddItem(subscription, _node);
         var retired = AddItem(subscription, _node, handle: 2);
         var retained = AddItem(subscription, _node, handle: 3);
-        var links = _manager.SetTriggering(new SetTriggeringRequest { RequestHeader = Header(),
-            SubscriptionId = subscription, TriggeringItemId = source, LinksToAdd = new[] { retired, retained } });
+        var links = _manager.SetTriggering(new SetTriggeringRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            TriggeringItemId = source,
+            LinksToAdd = new[] { retired, retained }
+        });
         Assert.That(links.AddResults, Is.All.EqualTo(UaStatusCodes.Good));
-        var removed = _manager.DeleteItems(new DeleteMonitoredItemsRequest { RequestHeader = Header(),
-            SubscriptionId = subscription, MonitoredItemIds = new[] { retired, retired, uint.MaxValue } });
+        var removed = _manager.DeleteItems(new DeleteMonitoredItemsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            MonitoredItemIds = new[] { retired, retired, uint.MaxValue }
+        });
         Assert.That(removed.Results, Is.EqualTo(new[] { UaStatusCodes.Good,
             UaStatusCodes.BadMonitoredItemIdInvalid, UaStatusCodes.BadMonitoredItemIdInvalid }));
-        var remaining = _manager.SetTriggering(new SetTriggeringRequest { RequestHeader = Header(),
-            SubscriptionId = subscription, TriggeringItemId = source, LinksToRemove = new[] { retained } });
+        var remaining = _manager.SetTriggering(new SetTriggeringRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            TriggeringItemId = source,
+            LinksToRemove = new[] { retained }
+        });
         Assert.That(remaining.RemoveResults, Is.EqualTo(new[] { UaStatusCodes.Good }));
-        var repeated = _manager.SetTriggering(new SetTriggeringRequest { RequestHeader = Header(),
-            SubscriptionId = subscription, TriggeringItemId = source, LinksToRemove = new[] { retained } });
+        var repeated = _manager.SetTriggering(new SetTriggeringRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            TriggeringItemId = source,
+            LinksToRemove = new[] { retained }
+        });
         Assert.That(repeated.RemoveResults, Is.EqualTo(new[] { UaStatusCodes.BadNoEntryExists }));
-        Assert.That(_manager.DeleteItems(new DeleteMonitoredItemsRequest { RequestHeader = Header(),
-            SubscriptionId = subscription, MonitoredItemIds = new[] { retained, source } }).Results,
+        Assert.That(_manager.DeleteItems(new DeleteMonitoredItemsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            MonitoredItemIds = new[] { retained, source }
+        }).Results,
             Is.All.EqualTo(UaStatusCodes.Good));
     }
 
@@ -329,7 +373,9 @@ public sealed class SubscriptionStateTests
         var id = AddItem(subscription, _node);
         var modified = _manager.ModifyItems(new ModifyMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToModify = new[] { new MonitoredItemModifyRequest
             {
                 MonitoredItemId = id, RequestedParameters = new MonitoringParameters
@@ -394,8 +440,12 @@ public sealed class SubscriptionStateTests
         }
         Assert.That(first.NotificationMessage.NotificationData!.Single().Body, Is.EqualTo(original));
         foreach (var sequence in new uint[] { 1, 3 })
-            RequireStatus(() => _manager.Republish(new RepublishRequest { RequestHeader = Header(), SubscriptionId = subscription,
-                RetransmitSequenceNumber = sequence }), UaStatusCodes.BadMessageNotAvailable);
+            RequireStatus(() => _manager.Republish(new RepublishRequest
+            {
+                RequestHeader = Header(),
+                SubscriptionId = subscription,
+                RetransmitSequenceNumber = sequence
+            }), UaStatusCodes.BadMessageNotAvailable);
         var replay = _manager.Republish(new RepublishRequest { RequestHeader = Header(), SubscriptionId = subscription, RetransmitSequenceNumber = 4 });
         Assert.That(replay.NotificationMessage.SequenceNumber, Is.EqualTo(4));
     }
@@ -412,12 +462,23 @@ public sealed class SubscriptionStateTests
         var other = Source("second-body", UaNodeIds.ByteString, new UaVariant(UaBuiltInType.ByteString, new byte[1024]));
         var first = Subscribe();
         AddItem(first, source);
-        var second = _manager.Create(new CreateSubscriptionRequest { RequestHeader = Header(OtherSession),
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 1, RequestedLifetimeCount = 30, PublishingEnabled = true }).SubscriptionId;
-        var created = _manager.CreateItems(new CreateMonitoredItemsRequest { RequestHeader = Header(OtherSession), SubscriptionId = second,
-            TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[] { new MonitoredItemCreateRequest {
+        var second = _manager.Create(new CreateSubscriptionRequest
+        {
+            RequestHeader = Header(OtherSession),
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 1,
+            RequestedLifetimeCount = 30,
+            PublishingEnabled = true
+        }).SubscriptionId;
+        var created = _manager.CreateItems(new CreateMonitoredItemsRequest
+        {
+            RequestHeader = Header(OtherSession),
+            SubscriptionId = second,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest {
                 ItemToMonitor = new ReadValueId { NodeId = other.NodeId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
-                RequestedParameters = new MonitoringParameters { ClientHandle = 2, QueueSize = 1, SamplingInterval = 20 } } } });
+                RequestedParameters = new MonitoringParameters { ClientHandle = 2, QueueSize = 1, SamplingInterval = 20 } } }
+        });
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Advance(20);
         Assert.That((await _manager.Publish(new PublishRequest { RequestHeader = Header() }, default)).AvailableSequenceNumbers, Is.EqualTo(new uint[] { 1 }));
@@ -439,8 +500,12 @@ public sealed class SubscriptionStateTests
         else
         {
             Advance(40);
-            var confirmed = await _manager.Publish(new PublishRequest { RequestHeader = Header(), SubscriptionAcknowledgements =
-                new[] { new SubscriptionAcknowledgement { SubscriptionId = first, SequenceNumber = 1 } } }, default);
+            var confirmed = await _manager.Publish(new PublishRequest
+            {
+                RequestHeader = Header(),
+                SubscriptionAcknowledgements =
+                new[] { new SubscriptionAcknowledgement { SubscriptionId = first, SequenceNumber = 1 } }
+            }, default);
             Assert.That(confirmed.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         }
         var changed = new byte[1024];
@@ -461,7 +526,8 @@ public sealed class SubscriptionStateTests
         _manager.Dispose();
         _manager = new UaSubscriptionManager(_space, _clock, new UaSubscriptionOptions
         {
-            MaximumPublishRequests = 2, MaximumRetransmissionMessages = 2
+            MaximumPublishRequests = 2,
+            MaximumRetransmissionMessages = 2
         });
         var subscription = Subscribe();
         AddItem(subscription, _node);
@@ -475,11 +541,15 @@ public sealed class SubscriptionStateTests
         }
         RequireStatus(() => _manager.Republish(new RepublishRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, RetransmitSequenceNumber = 1
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = 1
         }), UaStatusCodes.BadMessageNotAvailable);
         Assert.That(_manager.Republish(new RepublishRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, RetransmitSequenceNumber = 2
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = 2
         }).NotificationMessage.SequenceNumber, Is.EqualTo(2));
         var oldest = _manager.Publish(new PublishRequest { RequestHeader = Header() }, default).AsTask();
         var middle = _manager.Publish(new PublishRequest { RequestHeader = Header() }, default).AsTask();
@@ -501,8 +571,11 @@ public sealed class SubscriptionStateTests
         var owner = new UaSubscriptionOwner(UserTokenType.UserName, "account", true);
         var subscription = _manager.Create(new CreateSubscriptionRequest
         {
-            RequestHeader = Header(), RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 2,
-            RequestedLifetimeCount = 30, PublishingEnabled = true
+            RequestHeader = Header(),
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 2,
+            RequestedLifetimeCount = 30,
+            PublishingEnabled = true
         }, owner).SubscriptionId;
         AddItem(subscription, _node);
         Advance(20);
@@ -510,13 +583,16 @@ public sealed class SubscriptionStateTests
         var sourcePending = _manager.Publish(new PublishRequest { RequestHeader = Header() }, default).AsTask();
         var rejected = _manager.Transfer(new TransferSubscriptionsRequest
         {
-            RequestHeader = Header(OtherSession), SubscriptionIds = new[] { subscription }
+            RequestHeader = Header(OtherSession),
+            SubscriptionIds = new[] { subscription }
         }, new UaSubscriptionOwner(UserTokenType.UserName, "different", true));
         Assert.That(rejected.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         Assert.That(sourcePending.IsCompleted, Is.False);
         var transferred = _manager.Transfer(new TransferSubscriptionsRequest
         {
-            RequestHeader = Header(OtherSession), SubscriptionIds = new[] { subscription, subscription }, SendInitialValues = true
+            RequestHeader = Header(OtherSession),
+            SubscriptionIds = new[] { subscription, subscription },
+            SendInitialValues = true
         }, owner);
         Assert.That(transferred.Results!.Select(item => item.StatusCode), Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadNothingToDo }));
         Assert.That(transferred.Results![0].AvailableSequenceNumbers, Is.EqualTo(new uint[] { 1 }));
@@ -526,11 +602,15 @@ public sealed class SubscriptionStateTests
         Assert.That(status.Status, Is.EqualTo(UaStatusCodes.GoodSubscriptionTransferred));
         RequireStatus(() => _manager.Republish(new RepublishRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, RetransmitSequenceNumber = 1
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = 1
         }), UaStatusCodes.BadSubscriptionIdInvalid);
         var replay = _manager.Republish(new RepublishRequest
         {
-            RequestHeader = Header(OtherSession), SubscriptionId = subscription, RetransmitSequenceNumber = 1
+            RequestHeader = Header(OtherSession),
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = 1
         });
         Assert.That(replay.NotificationMessage.NotificationData!.Single().Body, Is.EqualTo(original.NotificationMessage.NotificationData!.Single().Body));
         var initial = await _manager.Publish(new PublishRequest { RequestHeader = Header(OtherSession) }, default);
@@ -548,8 +628,11 @@ public sealed class SubscriptionStateTests
         var owner = new UaSubscriptionOwner(type, "stable-owner", true);
         var subscription = _manager.Create(new CreateSubscriptionRequest
         {
-            RequestHeader = Header(), RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 2,
-            RequestedLifetimeCount = 30, PublishingEnabled = true
+            RequestHeader = Header(),
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 2,
+            RequestedLifetimeCount = 30,
+            PublishingEnabled = true
         }, owner).SubscriptionId;
         AddItem(subscription, _node);
         _manager.RemoveSession(Session, false);
@@ -601,7 +684,9 @@ public sealed class SubscriptionStateTests
         var subscription = Subscribe();
         AddItem(subscription, source, filter: new DataChangeFilter
         {
-            Trigger = DataChangeTrigger.StatusValueTimestamp, DeadbandType = (uint)DeadbandType.Percent, DeadbandValue = 10
+            Trigger = DataChangeTrigger.StatusValueTimestamp,
+            DeadbandType = (uint)DeadbandType.Percent,
+            DeadbandValue = 10
         });
         Advance(20);
         Assert.That(Changes(await _manager.Publish(new PublishRequest { RequestHeader = Header() }, default)).Single().Value.Value!.Value.GetDouble(), Is.EqualTo(10));
@@ -636,7 +721,9 @@ public sealed class SubscriptionStateTests
         var subscription = Subscribe();
         AddItem(subscription, _node, filter: new DataChangeFilter
         {
-            Trigger = DataChangeTrigger.StatusValueTimestamp, DeadbandType = (uint)deadband, DeadbandValue = 5
+            Trigger = DataChangeTrigger.StatusValueTimestamp,
+            DeadbandType = (uint)deadband,
+            DeadbandValue = 5
         });
         Advance(20);
         await _manager.Publish(new PublishRequest { RequestHeader = Header() }, default);
@@ -665,7 +752,9 @@ public sealed class SubscriptionStateTests
         AddItem(subscription, _node, queueSize: 3);
         Assert.That(_manager.SetPublishing(new SetPublishingModeRequest
         {
-            RequestHeader = Header(), PublishingEnabled = false, SubscriptionIds = new[] { subscription }
+            RequestHeader = Header(),
+            PublishingEnabled = false,
+            SubscriptionIds = new[] { subscription }
         }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Advance(20);
         Assert.That((await _manager.Publish(new PublishRequest { RequestHeader = Header() }, default)).NotificationMessage.NotificationData, Is.Empty);
@@ -675,7 +764,9 @@ public sealed class SubscriptionStateTests
         Assert.That(waiting.IsCompleted, Is.False);
         _manager.SetPublishing(new SetPublishingModeRequest
         {
-            RequestHeader = Header(), PublishingEnabled = true, SubscriptionIds = new[] { subscription }
+            RequestHeader = Header(),
+            PublishingEnabled = true,
+            SubscriptionIds = new[] { subscription }
         });
         Advance(20);
         Assert.That(Changes(await waiting).Select(item => item.Value.Value!.Value.GetInt32()), Is.EqualTo(new[] { 10, 20 }));
@@ -694,7 +785,9 @@ public sealed class SubscriptionStateTests
         var second = AddItem(subscription, _node, handle: 2);
         var rejected = _manager.ModifyItems(new ModifyMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, ItemsToModify = new[]
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            ItemsToModify = new[]
             {
                 new MonitoredItemModifyRequest { MonitoredItemId = second,
                     RequestedParameters = new MonitoringParameters { ClientHandle = 999, QueueSize = 2, SamplingInterval = 20 } }
@@ -706,7 +799,9 @@ public sealed class SubscriptionStateTests
         Assert.That(notifications.Select(item => item.ClientHandle), Is.EqualTo(new uint[] { 1, 2 }));
         var deleted = _manager.DeleteItems(new DeleteMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, MonitoredItemIds = new[] { first, first }
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            MonitoredItemIds = new[] { first, first }
         });
         Assert.That(deleted.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadMonitoredItemIdInvalid }));
         Assert.That(AddItem(subscription, _node, queueSize: 2), Is.Not.EqualTo(first));
@@ -739,7 +834,9 @@ public sealed class SubscriptionStateTests
         }
         var changed = _manager.ModifyItems(new ModifyMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToModify = new[] { new MonitoredItemModifyRequest
             {
                 MonitoredItemId = item, RequestedParameters = new MonitoringParameters
@@ -755,7 +852,9 @@ public sealed class SubscriptionStateTests
         Assert.That(first.Value.ServerTimestamp, Is.Null);
         _manager.ModifyItems(new ModifyMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, ItemsToModify = new[] { new MonitoredItemModifyRequest
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            ItemsToModify = new[] { new MonitoredItemModifyRequest
             {
                 MonitoredItemId = item, RequestedParameters = new MonitoringParameters
                 {
@@ -785,8 +884,12 @@ public sealed class SubscriptionStateTests
     {
         return _manager.Create(new CreateSubscriptionRequest
         {
-            RequestHeader = Header(), RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 2,
-            RequestedLifetimeCount = lifetime, PublishingEnabled = true, MaxNotificationsPerPublish = maximumNotifications
+            RequestHeader = Header(),
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 2,
+            RequestedLifetimeCount = lifetime,
+            PublishingEnabled = true,
+            MaxNotificationsPerPublish = maximumNotifications
         }).SubscriptionId;
     }
 
@@ -798,7 +901,9 @@ public sealed class SubscriptionStateTests
     {
         var response = _manager.CreateItems(new CreateMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Both,
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = node.NodeId, AttributeId = UaAttributeIds.Value }, MonitoringMode = mode,

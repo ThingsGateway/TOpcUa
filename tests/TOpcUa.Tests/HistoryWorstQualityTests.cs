@@ -138,7 +138,7 @@ public sealed class HistoryWorstQualityTests
 
     /// <summary>构造含较大正文的归档样本，状态码与内容独立。</summary>
     private static UaDataValue Value(int second, uint status) => HistoryStoreTests.Value(second, 0) with
-        { Value = new UaVariant(UaBuiltInType.ByteString, new byte[256]), StatusCode = status };
+    { Value = new UaVariant(UaBuiltInType.ByteString, new byte[256]), StatusCode = status };
 
     /// <summary>第一版与第二版使用同一个区间和品质配置，只改变标准函数身份。</summary>
     private static ReadProcessedDetails Details(bool second, bool reverse) => new()

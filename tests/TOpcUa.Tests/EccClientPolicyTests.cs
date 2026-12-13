@@ -39,13 +39,19 @@ public sealed class EccClientPolicyTests
         var serving = server.ServeEccUserPolicyAsync(userPolicy, changed, timeout.Token);
         await using (var client = new UaClient
         {
-            ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock,
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
             UserIdentity = new UaUserNameIdentity { UserName = "policy-operator", PasswordUtf8 = "policy-password-中文"u8.ToArray() },
-            Security = new UaClientSecurityOptions { ApplicationCertificate = clientCertificate,
+            Security = new UaClientSecurityOptions
+            {
+                ApplicationCertificate = clientCertificate,
                 ApplicationCertificateChain = CertificateFixture.EncodeChain(clientCertificate, fixture.Certificates.Issuer),
                 ServerCertificate = CertificateFixture.EncodeChain(serverCertificate, fixture.Certificates.Issuer),
-                ServerApplicationUri = SecurityHandshakeFixture.ServerUri, CertificateValidator = fixture.Validator,
-                SecurityMode = mode, SecurityPolicyUri = channelPolicy.Uri }
+                ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
+                CertificateValidator = fixture.Validator,
+                SecurityMode = mode,
+                SecurityPolicyUri = channelPolicy.Uri
+            }
         })
         {
             await client.ConnectAsync(server.Endpoint, timeout.Token);
@@ -58,8 +64,11 @@ public sealed class EccClientPolicyTests
             else
             {
                 await client.OpenSessionAsync(timeout.Token);
-                var response = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-                    NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.ServerState, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+                var response = await client.ReadAsync(new ReadRequest
+                {
+                    TimestampsToReturn = TimestampsToReturn.Neither,
+                    NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.ServerState, AttributeId = UaAttributeIds.Value } }
+                }, timeout.Token);
                 Assert.That(response.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
                 Assert.That(response.Results[0].Value?.Value, Is.EqualTo(ulong.MaxValue));
             }

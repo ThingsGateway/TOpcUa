@@ -5,11 +5,11 @@ using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
 
-using TUtility;
-
 using TouchSocket.Core;
 using TouchSocket.Http.WebSockets;
 using TouchSocket.Sockets;
+
+using TUtility;
 
 namespace TOpcUa.Https;
 
@@ -79,7 +79,7 @@ internal sealed class UaWebSocketChannel : SafetyDestructionDisposableObject, IC
     /// <summary>固定连接预算和帧接收回调，构造阶段不联网。</summary>
     internal UaWebSocketChannel(Uri endpoint, int operationTimeout, Func<IClientChannel, UaTcpMessage, ValueTask> receive,
         Func<IClientChannel, ValueTask> stopped, UaWebSocketConnection? dialer = null, CancellationToken lifetime = default,
-        int maximumChunkLength = UaTcpDevice.DefaultMaximumChunkLength)
+        int maximumChunkLength = UaTcpHeader.DefaultMaximumChunkLength)
     {
         _endpoint = endpoint; _operationTimeout = operationTimeout; _receive = receive; _stopped = stopped; _dialer = dialer;
         _maximumChunkLength = maximumChunkLength;

@@ -1,7 +1,6 @@
 using System;
 using System.Globalization;
 using System.Linq;
-using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -80,8 +79,12 @@ public sealed class WebApiServerTests
         await fixture.StartAsync(UaServiceMessageEncoding.Json, budget.Token, mapping: UaHttpServiceMapping.WebApi);
         var target = invalid switch
         {
-            "prefix" => "/ua/apiextra/write", "query" => "/ua/api/write?tenant=other", "unknown" => "/ua/api/unknown",
-            "trailing" => "/ua/api/write/", "message" => "/ua/api", _ => "/ua/api/write"
+            "prefix" => "/ua/apiextra/write",
+            "query" => "/ua/api/write?tenant=other",
+            "unknown" => "/ua/api/unknown",
+            "trailing" => "/ua/api/write/",
+            "message" => "/ua/api",
+            _ => "/ua/api/write"
         };
         await using (var wire = new HttpsWireConnection())
         {
@@ -128,17 +131,26 @@ public sealed class WebApiServerTests
             "type" => "{\"UaTypeId\":\"i=" + UaDataTypeIds.BrowseRequest + "\"," + body[1..],
             "duplicate-root" => "{" + header + "," + body[1..],
             "duplicate-field" => body.Replace(attribute, attribute + "," + attribute, StringComparison.Ordinal),
-            "truncated" => body[..^1], "trailing" => body + "{}", "null" => "null", "array" => "[]",
+            "truncated" => body[..^1],
+            "trailing" => body + "{}",
+            "null" => "null",
+            "array" => "[]",
             _ => body.Replace(type, "", StringComparison.Ordinal)
         };
         var response = await ExchangeAsync(fixture, "POST", "/ua/api/write", body, budget.Token);
         Assert.That(response.Header, Does.StartWith("HTTP/1.1 400"));
         Assert.That(response.Body, Is.Empty);
-        var read = new ReadRequest { NodesToRead = new[] { new ReadValueId
-        { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value } } };
+        var read = new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
+        { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value } }
+        };
         Assert.That(HttpsClientTests.Value(await client.ReadAsync(read, budget.Token)), Is.EqualTo(19));
-        var accepted = await client.WriteAsync(new() { NodesToWrite = new[] { new WriteValue
-        { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(92)) } } }, budget.Token);
+        var accepted = await client.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue
+        { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(92)) } }
+        }, budget.Token);
         Assert.That(accepted.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(HttpsClientTests.Value(await client.ReadAsync(read, budget.Token)), Is.EqualTo(92));
         await client.CloseSessionAsync(budget.Token);

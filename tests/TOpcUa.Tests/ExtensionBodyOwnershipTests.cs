@@ -392,7 +392,7 @@ public sealed class ExtensionBodyOwnershipTests
             SourceTimestamp: start.AddTicks(-7L * i), ServerTimestamp: start)).ToArray();
         var info = new ModificationInfo { UserName = "历史", UpdateType = HistoryUpdateType.Delete, ModificationTime = start };
         var wire = UaMessageEncoding.EncodeExtension(new HistoryModifiedData
-            { DataValues = values, ModificationInfos = Enumerable.Repeat(info, count).ToArray() });
+        { DataValues = values, ModificationInfos = Enumerable.Repeat(info, count).ToArray() });
         var cache = new UaResponseBodyCache();
         var saved = Capture(cache, wire.EncodingId, wire.Body!);
         cache.Retire();
@@ -428,8 +428,11 @@ public sealed class ExtensionBodyOwnershipTests
             1 => -0.0,
             _ => BitConverter.Int64BitsToDouble(0x7ff8000000000472)
         }), SourceTimestamp: time.AddTicks(i), ServerTimestamp: time)).ToArray();
-        var wire = UaMessageEncoding.EncodeExtension(new HistoryModifiedData { DataValues = values,
-            ModificationInfos = Enumerable.Repeat(new ModificationInfo { UserName = "reader" }, count).ToArray() });
+        var wire = UaMessageEncoding.EncodeExtension(new HistoryModifiedData
+        {
+            DataValues = values,
+            ModificationInfos = Enumerable.Repeat(new ModificationInfo { UserName = "reader" }, count).ToArray()
+        });
         var saved = Capture(new UaResponseBodyCache(), wire.EncodingId, wire.Body!);
         var retained = UaValueOperations.RetainedBytes(new UaVariant(UaBuiltInType.ExtensionObject, saved));
         var page = ((HistoryModifiedData)UaMessageEncoding.DecodeExtension(saved)!).DataValues!;
@@ -459,8 +462,11 @@ public sealed class ExtensionBodyOwnershipTests
             ? (i == 0 ? -double.MaxValue : double.MaxValue)
             : (i == count - 1 ? double.BitIncrement(i * 0.5) : i * 0.5)),
             SourceTimestamp: time.AddTicks(i), ServerTimestamp: time)).ToArray();
-        var wire = UaMessageEncoding.EncodeExtension(new HistoryModifiedData { DataValues = values,
-            ModificationInfos = Enumerable.Repeat(new ModificationInfo { UserName = "reader" }, count).ToArray() });
+        var wire = UaMessageEncoding.EncodeExtension(new HistoryModifiedData
+        {
+            DataValues = values,
+            ModificationInfos = Enumerable.Repeat(new ModificationInfo { UserName = "reader" }, count).ToArray()
+        });
         var saved = Capture(new UaResponseBodyCache(), wire.EncodingId, wire.Body!);
         var writable = ((HistoryModifiedData)UaMessageEncoding.DecodeExtension(saved)!).DataValues!;
         await Task.WhenAll(Enumerable.Range(0, 8).Select(i => Task.Run(() => writable[i] = default)));
@@ -483,7 +489,7 @@ public sealed class ExtensionBodyOwnershipTests
         var data = new UaDataValue(UaVariant.FromDouble(7.5), SourceTimestamp: time, ServerTimestamp: time);
         var info = new ModificationInfo { UserName = "operator", ModificationTime = time };
         var wire = UaMessageEncoding.EncodeExtension(new HistoryModifiedData
-            { DataValues = Enumerable.Repeat(data, count).ToArray(), ModificationInfos = Enumerable.Repeat(info, count).ToArray() });
+        { DataValues = Enumerable.Repeat(data, count).ToArray(), ModificationInfos = Enumerable.Repeat(info, count).ToArray() });
         var length = wire.Body!.Length;
         foreach (var limits in new[] { new UaEncodingLimits(maxArrayLength: count - 1),
             new UaEncodingLimits(maxDepth: 1), new UaEncodingLimits(maxByteStringLength: 1),
@@ -665,10 +671,13 @@ public sealed class ExtensionBodyOwnershipTests
     {
         var payload = new byte[8197];
         new Random(83).NextBytes(payload);
-        var model = new HistoryEvent { Events = new[] { new HistoryEventFieldList
+        var model = new HistoryEvent
+        {
+            Events = new[] { new HistoryEventFieldList
         {
             EventFields = new[] { new UaVariant(UaBuiltInType.ByteString, payload) }
-        } } };
+        } }
+        };
         var original = UaMessageEncoding.EncodeExtension(model);
         var cache = new UaResponseBodyCache();
         var basis = ReadRepeatedHistoryEvents(cache, original, payload);

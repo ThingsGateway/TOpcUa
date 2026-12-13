@@ -150,13 +150,19 @@ public sealed class HostingConfigurationTests
     {
         var server = new UaHostedServerOptions { Name = "server", EndpointUrl = "opc.tcp://127.0.0.1:4840/server" };
         var client = new UaHostedClientOptions { Name = "client", EndpointUrl = server.EndpointUrl };
-        client = partition switch {
-            "empty-name" => client with { Name = " " }, "bad-scheme" => client with { EndpointUrl = "https://127.0.0.1:4840" },
+        client = partition switch
+        {
+            "empty-name" => client with { Name = " " },
+            "bad-scheme" => client with { EndpointUrl = "https://127.0.0.1:4840" },
             "no-port" => client with { EndpointUrl = "opc.tcp://127.0.0.1/client" },
             "credentials" => client with { EndpointUrl = "opc.tcp://user:password@127.0.0.1:4840/client" },
-            "query" => client with { EndpointUrl = client.EndpointUrl + "?x=1" }, "fragment" => client with { EndpointUrl = client.EndpointUrl + "#x" },
-            "timeout-zero" => client with { OperationTimeout = 0 }, "timeout-negative" => client with { OperationTimeout = -1 },
-            "shutdown-zero" => client with { ShutdownTimeout = 0 }, _ => client with { ApplicationUri = " " } };
+            "query" => client with { EndpointUrl = client.EndpointUrl + "?x=1" },
+            "fragment" => client with { EndpointUrl = client.EndpointUrl + "#x" },
+            "timeout-zero" => client with { OperationTimeout = 0 },
+            "timeout-negative" => client with { OperationTimeout = -1 },
+            "shutdown-zero" => client with { ShutdownTimeout = 0 },
+            _ => client with { ApplicationUri = " " }
+        };
         var services = new ServiceCollection(); services.AddSingleton(new object()); var before = services.ToArray();
         Assert.That(() => services.AddOpcUa(new() { Servers = new[] { server }, Clients = new[] { client } }), Throws.InstanceOf<ArgumentException>());
         Assert.That(services.ToArray(), Is.EqualTo(before));
@@ -186,13 +192,20 @@ public sealed class HostingConfigurationTests
         var exact = new byte[UaHostingConfiguration.MaximumJsonBytes]; Array.Fill(exact, (byte)' '); exact[0] = (byte)'{'; exact[1] = (byte)'}';
         Assert.That(UaHostingConfiguration.Parse(exact).Servers, Is.Empty);
         Assert.Throws<ArgumentOutOfRangeException>(() => UaHostingConfiguration.Parse(new byte[UaHostingConfiguration.MaximumJsonBytes + 1]));
-        var servers = Enumerable.Range(0, UaHostingConfiguration.MaximumInstances).Select(index => new UaHostedServerOptions {
-            Name = "server-" + index, EndpointUrl = "opc.tcp://127.0.0.1:4840/server" }).ToArray();
+        var servers = Enumerable.Range(0, UaHostingConfiguration.MaximumInstances).Select(index => new UaHostedServerOptions
+        {
+            Name = "server-" + index,
+            EndpointUrl = "opc.tcp://127.0.0.1:4840/server"
+        }).ToArray();
         var services = new ServiceCollection(); services.AddOpcUa(new() { Servers = servers });
         Assert.That(services.Count(item => item.IsKeyedService), Is.EqualTo(UaHostingConfiguration.MaximumInstances));
         var before = services.ToArray();
-        Assert.Throws<ArgumentOutOfRangeException>(() => services.AddOpcUa(new() { Servers = servers, Clients = new[] {
-            new UaHostedClientOptions { Name = "extra", EndpointUrl = servers[0].EndpointUrl } } }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => services.AddOpcUa(new()
+        {
+            Servers = servers,
+            Clients = new[] {
+            new UaHostedClientOptions { Name = "extra", EndpointUrl = servers[0].EndpointUrl } }
+        }));
         Assert.That(services.ToArray(), Is.EqualTo(before));
     }
 
@@ -221,19 +234,30 @@ public sealed class HostingConfigurationTests
     public void InvalidServerBudgetsAreRejectedBeforeFactoryAllocation(string partition)
     {
         var valid = new UaHostedServerOptions { Name = "server", EndpointUrl = "opc.tcp://127.0.0.1:4840/server" };
-        var invalid = partition switch {
-            "sessions" => valid with { MaximumSessions = 0 }, "reverse" => valid with { MaximumReverseConnections = 0 },
-            "files" => valid with { MaximumFileSystems = 0 }, "temporary" => valid with { MaximumTemporaryFileTransfers = 0 },
-            "machines" => valid with { MaximumStateMachines = -1 }, "conditions" => valid with { MaximumConditions = -1 },
-            "metrics" => valid with { MaximumAlarmMetrics = -1 }, "summaries" => valid with { MaximumAlarmSummaries = -1 },
-            "branches" => valid with { MaximumConditionBranches = -1 }, "event-ids" => valid with { MaximumConditionEventIds = 0 },
-            "information" => valid with { Information = null! }, "subscriptions" => valid with { SubscriptionOptions = null! },
+        var invalid = partition switch
+        {
+            "sessions" => valid with { MaximumSessions = 0 },
+            "reverse" => valid with { MaximumReverseConnections = 0 },
+            "files" => valid with { MaximumFileSystems = 0 },
+            "temporary" => valid with { MaximumTemporaryFileTransfers = 0 },
+            "machines" => valid with { MaximumStateMachines = -1 },
+            "conditions" => valid with { MaximumConditions = -1 },
+            "metrics" => valid with { MaximumAlarmMetrics = -1 },
+            "summaries" => valid with { MaximumAlarmSummaries = -1 },
+            "branches" => valid with { MaximumConditionBranches = -1 },
+            "event-ids" => valid with { MaximumConditionEventIds = 0 },
+            "information" => valid with { Information = null! },
+            "subscriptions" => valid with { SubscriptionOptions = null! },
             "queue" => valid with { SubscriptionOptions = new() { MaximumQueueSize = 0 } },
-            "alias-null" => valid with { AliasOptions = null! }, "alias-categories" => valid with { AliasOptions = new() { MaximumCategories = 2 } },
-            "alias-mappings" => valid with { AliasOptions = new() { MaximumMappings = -1 } }, "alias-batch" => valid with { AliasOptions = new() { MaximumBatchSize = 0 } },
-            "alias-results" => valid with { AliasOptions = new() { MaximumResults = 0 } }, "alias-search" => valid with { AliasOptions = new() { MaximumSearchSteps = 0 } },
+            "alias-null" => valid with { AliasOptions = null! },
+            "alias-categories" => valid with { AliasOptions = new() { MaximumCategories = 2 } },
+            "alias-mappings" => valid with { AliasOptions = new() { MaximumMappings = -1 } },
+            "alias-batch" => valid with { AliasOptions = new() { MaximumBatchSize = 0 } },
+            "alias-results" => valid with { AliasOptions = new() { MaximumResults = 0 } },
+            "alias-search" => valid with { AliasOptions = new() { MaximumSearchSteps = 0 } },
             "alias-name" => valid with { AliasOptions = new() { MaximumNameLength = 0 } },
-            _ => valid with { SubscriptionOptions = new() { AggregateConfiguration = new() { PercentDataBad = 101 } } } };
+            _ => valid with { SubscriptionOptions = new() { AggregateConfiguration = new() { PercentDataBad = 101 } } }
+        };
         var services = new ServiceCollection(); var calls = 0;
         Assert.That(() => services.AddOpcUaServer(invalid, (provider, options) => { calls++; return options.CreateServer(); }), Throws.Exception);
         Assert.That(services, Is.Empty); Assert.That(calls, Is.Zero);

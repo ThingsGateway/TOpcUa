@@ -772,27 +772,27 @@ public ref struct UaBinaryReader
             case 0:
                 return new UaNodeId(ReadByte());
             case 1:
-            {
-                var ns = ReadByte();
-                return new UaNodeId(ReadUInt16(), ns);
-            }
+                {
+                    var ns = ReadByte();
+                    return new UaNodeId(ReadUInt16(), ns);
+                }
             case 2:
-            {
-                var ns = ReadUInt16();
-                return new UaNodeId(ReadUInt32(), ns);
-            }
+                {
+                    var ns = ReadUInt16();
+                    return new UaNodeId(ReadUInt32(), ns);
+                }
             case 3:
-            {
-                var ns = ReadUInt16();
-                return new UaNodeId(ReadNodeIdText() ?? string.Empty, ns);
-            }
+                {
+                    var ns = ReadUInt16();
+                    return new UaNodeId(ReadNodeIdText() ?? string.Empty, ns);
+                }
             case GuidNodeIdEncoding:
                 return ReadGuidNodeId();
             case OpaqueNodeIdEncoding:
-            {
-                var ns = ReadUInt16();
-                return UaNodeId.FromOwnedOpaque(ReadByteString() ?? Array.Empty<byte>(), ns);
-            }
+                {
+                    var ns = ReadUInt16();
+                    return UaNodeId.FromOwnedOpaque(ReadByteString() ?? Array.Empty<byte>(), ns);
+                }
             default:
                 throw new UaException(UaStatusCodes.BadDecodingError, "Invalid NodeId encoding byte.");
         }
@@ -945,8 +945,11 @@ public ref struct UaBinaryReader
             return UaExtensionObject.FromOwnedBody(id, encoding, _ownedInput.Slice(offset, length), textCache);
         if (_responseBodies != null && encoding == UaExtensionObjectEncodings.Binary
             && length is >= UaResponseBodyCache.MinimumLength and <= UaResponseBodyCache.MaximumLength
-            && id is { Kind: 0, NamespaceIndex: 0, NumericIdentifier: Protocol.UaBinaryEncodingIds.HistoryModifiedData
-                or Protocol.UaBinaryEncodingIds.EventNotificationList or Protocol.UaBinaryEncodingIds.HistoryEvent })
+            && id is
+            {
+                Kind: 0, NamespaceIndex: 0, NumericIdentifier: Protocol.UaBinaryEncodingIds.HistoryModifiedData
+                or Protocol.UaBinaryEncodingIds.EventNotificationList or Protocol.UaBinaryEncodingIds.HistoryEvent
+            })
             return _responseBodies.Capture(id, bytes, textCache);
         var copy = GC.AllocateUninitializedArray<byte>(length);
         bytes.CopyTo(copy);

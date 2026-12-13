@@ -48,8 +48,12 @@ public sealed class TcpSessionlessTests
     public async Task AccessTokensRequireEncryptionBeforeIdentityValidation(MessageSecurityMode mode)
     {
         var calls = 0;
-        await using var fixture = new TcpSessionlessFixture(new() { AllowAnonymous = true, ValidateAccessToken = (_, _) =>
-            { Interlocked.Increment(ref calls); return ValueTask.FromResult<UaSessionlessIdentity?>(null); } }, mode);
+        await using var fixture = new TcpSessionlessFixture(new()
+        {
+            AllowAnonymous = true,
+            ValidateAccessToken = (_, _) =>
+            { Interlocked.Increment(ref calls); return ValueTask.FromResult<UaSessionlessIdentity?>(null); }
+        }, mode);
         await fixture.StartAsync(); var client = await fixture.ConnectAsync();
         var local = Assert.Throws<UaException>(() => client.CreateSessionlessTransport(new("secret")));
         Assert.That(local!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecurityModeInsufficient));
@@ -64,11 +68,17 @@ public sealed class TcpSessionlessTests
     [TestCase(UaSecurityPolicies.Aes256_Sha256_RsaPss)]
     public async Task EncryptedTokensReadWriteAndSurviveSecureChannelRenewal(string policy)
     {
-        await using var fixture = new TcpSessionlessFixture(new() { ValidateAccessToken = (value, _) => ValueTask.FromResult<UaSessionlessIdentity?>(
-            new(UserTokenType.IssuedToken, value, CertificateFixture.Now.AddHours(1))) }, policy: policy);
+        await using var fixture = new TcpSessionlessFixture(new()
+        {
+            ValidateAccessToken = (value, _) => ValueTask.FromResult<UaSessionlessIdentity?>(
+            new(UserTokenType.IssuedToken, value, CertificateFixture.Now.AddHours(1)))
+        }, policy: policy);
         await fixture.StartAsync(); var client = await fixture.ConnectAsync(); var transport = client.CreateSessionlessTransport(new("operator"));
-        var write = await transport.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = TcpSessionlessFixture.ValueId,
-            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(73)) } } }, fixture.Token);
+        var write = await transport.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = TcpSessionlessFixture.ValueId,
+            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(73)) } }
+        }, fixture.Token);
         Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         await client.RenewSecureChannelAsync(fixture.Token);
         Assert.That(TcpSessionlessFixture.Value(await transport.ReadAsync(TcpSessionlessFixture.Read(), fixture.Token)), Is.EqualTo(73));
@@ -87,18 +97,29 @@ public sealed class TcpSessionlessTests
     public async Task InvalidCredentialsNeverDowngradeAndLeaveCapacityForASuccessor(string scenario, uint expected, int expectedCalls)
     {
         var calls = 0;
-        await using var fixture = new TcpSessionlessFixture(new() { AllowAnonymous = true, MaximumPendingRequests = 1,
-            MaximumPendingRequestsPerChannel = 1, ValidateAccessToken = (value, _) =>
+        await using var fixture = new TcpSessionlessFixture(new()
+        {
+            AllowAnonymous = true,
+            MaximumPendingRequests = 1,
+            MaximumPendingRequestsPerChannel = 1,
+            ValidateAccessToken = (value, _) =>
             {
                 Interlocked.Increment(ref calls);
                 if (value == "provider-error") throw new InvalidOperationException("The identity provider is unavailable.");
                 return ValueTask.FromResult(value == "reject" ? null : new UaSessionlessIdentity(UserTokenType.IssuedToken, "operator",
                     value == "expired" ? CertificateFixture.Now : CertificateFixture.Now.AddMinutes(1)));
-            } });
+            }
+        });
         await fixture.StartAsync(); var client = await fixture.ConnectAsync();
-        var credential = scenario switch { "namespace" => new UaNodeId("credential", 1), "numeric" => UaNodeIds.Server,
-            "guid" => new UaNodeId(Guid.NewGuid()), "opaque" => new UaNodeId(new byte[] { 1, 2, 3 }),
-            "oversize" => new UaNodeId(new string('x', UaSessionlessOptions.MaximumAccessTokenLength + 1)), _ => new UaNodeId(scenario) };
+        var credential = scenario switch
+        {
+            "namespace" => new UaNodeId("credential", 1),
+            "numeric" => UaNodeIds.Server,
+            "guid" => new UaNodeId(Guid.NewGuid()),
+            "opaque" => new UaNodeId(new byte[] { 1, 2, 3 }),
+            "oversize" => new UaNodeId(new string('x', UaSessionlessOptions.MaximumAccessTokenLength + 1)),
+            _ => new UaNodeId(scenario)
+        };
         var error = await Assert.ThrowsAsync<UaException>(async () => await TcpSessionlessFixture.Wire(client, credential).ReadAsync(TcpSessionlessFixture.Read(), fixture.Token));
         Assert.That(error!.StatusCode, Is.EqualTo(expected)); Assert.That(calls, Is.EqualTo(expectedCalls));
         Assert.That(TcpSessionlessFixture.Value(await client.CreateSessionlessTransport(new("valid")).ReadAsync(TcpSessionlessFixture.Read(), fixture.Token)),
@@ -113,14 +134,21 @@ public sealed class TcpSessionlessTests
         var enteredA = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var enteredB = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var fixture = new TcpSessionlessFixture(new() { ValidateAccessToken = (value, _) => ValueTask.FromResult<UaSessionlessIdentity?>(
-            new(UserTokenType.IssuedToken, value, CertificateFixture.Now.AddMinutes(1))) }, authorization: new() { ResolveRoles = user =>
-                user.Subject is "alice" or "bob" ? new[] { TcpSessionlessFixture.RoleId } : Array.Empty<UaNodeId>() });
+        await using var fixture = new TcpSessionlessFixture(new()
+        {
+            ValidateAccessToken = (value, _) => ValueTask.FromResult<UaSessionlessIdentity?>(
+            new(UserTokenType.IssuedToken, value, CertificateFixture.Now.AddMinutes(1)))
+        }, authorization: new()
+        {
+            ResolveRoles = user =>
+                user.Subject is "alice" or "bob" ? new[] { TcpSessionlessFixture.RoleId } : Array.Empty<UaNodeId>()
+        });
         fixture.Server.AddressSpace.AddMethod(TcpSessionlessFixture.RootId, new(TcpSessionlessFixture.MethodId, NodeClass.Method, new(1, "Identity"), default,
             method: new(null, new[] { new Argument { Name = "Subject", DataType = UaNodeIds.String, ValueRank = UaValueRanks.Scalar } }, async (context, token) =>
             {
                 var user = context.User!.Value; var original = user.Subject;
-                if (original == "alice") enteredA.TrySetResult(); else if (original == "bob") enteredB.TrySetResult();
+                if (original == "alice") enteredA.TrySetResult();
+                else if (original == "bob") enteredB.TrySetResult();
                 else return new CallMethodResult { StatusCode = UaStatusCodes.BadUserAccessDenied };
                 await release.Task.WaitAsync(token);
                 Assert.That(context.User.Value.Subject, Is.EqualTo(original)); Assert.That(context.SessionId.IsNull, Is.True);
@@ -156,9 +184,14 @@ public sealed class TcpSessionlessTests
     {
         var permitted = true; var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var fixture = new TcpSessionlessFixture(new() { ValidateAccessToken = (_, _) => ValueTask.FromResult<UaSessionlessIdentity?>(
-            new(UserTokenType.IssuedToken, "operator", CertificateFixture.Now.AddMinutes(1))) }, authorization: new() {
-                ResolveRoles = _ => Volatile.Read(ref permitted) ? new[] { TcpSessionlessFixture.RoleId } : Array.Empty<UaNodeId>() });
+        await using var fixture = new TcpSessionlessFixture(new()
+        {
+            ValidateAccessToken = (_, _) => ValueTask.FromResult<UaSessionlessIdentity?>(
+            new(UserTokenType.IssuedToken, "operator", CertificateFixture.Now.AddMinutes(1)))
+        }, authorization: new()
+        {
+            ResolveRoles = _ => Volatile.Read(ref permitted) ? new[] { TcpSessionlessFixture.RoleId } : Array.Empty<UaNodeId>()
+        });
         fixture.Server.AddressSpace.AddMethod(TcpSessionlessFixture.RootId, new(TcpSessionlessFixture.MethodId, NodeClass.Method, new(1, "Wait"), default,
             method: new(null, null, async (_, token) => { entered.TrySetResult(); await release.Task.WaitAsync(token); return new(); }),
             options: new() { RolePermissions = new[] { new RolePermissionType { RoleId = TcpSessionlessFixture.RoleId, Permissions = PermissionType.Call } } }));
@@ -178,8 +211,11 @@ public sealed class TcpSessionlessTests
     public async Task CredentialExpiryHasAnExactBoundary(int offsetTicks, bool expired)
     {
         var clock = new HandshakeClock(); var expires = clock.GetUtcNow().AddMinutes(1);
-        await using var fixture = new TcpSessionlessFixture(new() { ValidateAccessToken = (_, _) => ValueTask.FromResult<UaSessionlessIdentity?>(
-            new(UserTokenType.IssuedToken, "operator", expires)) }, clock: clock);
+        await using var fixture = new TcpSessionlessFixture(new()
+        {
+            ValidateAccessToken = (_, _) => ValueTask.FromResult<UaSessionlessIdentity?>(
+            new(UserTokenType.IssuedToken, "operator", expires))
+        }, clock: clock);
         await fixture.StartAsync(); var client = await fixture.ConnectAsync(); clock.Advance(TimeSpan.FromMinutes(1) + TimeSpan.FromTicks(offsetTicks));
         var transport = client.CreateSessionlessTransport(new("operator"));
         if (expired)
@@ -196,8 +232,11 @@ public sealed class TcpSessionlessTests
     {
         var clock = new HandshakeClock(); var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var expires = clock.GetUtcNow().AddSeconds(1);
-        await using var fixture = new TcpSessionlessFixture(new() { ValidateAccessToken = (_, _) => ValueTask.FromResult<UaSessionlessIdentity?>(
-            new(UserTokenType.IssuedToken, "operator", expires)) }, clock: clock);
+        await using var fixture = new TcpSessionlessFixture(new()
+        {
+            ValidateAccessToken = (_, _) => ValueTask.FromResult<UaSessionlessIdentity?>(
+            new(UserTokenType.IssuedToken, "operator", expires))
+        }, clock: clock);
         fixture.Server.AddressSpace.AddMethod(TcpSessionlessFixture.RootId, new(TcpSessionlessFixture.MethodId, NodeClass.Method, new(1, "Wait"), default,
             method: new(null, null, async (_, token) => { entered.TrySetResult(); await release.Task.WaitAsync(token); return new(); })));
         await fixture.StartAsync(); var client = await fixture.ConnectAsync(); await client.OpenSessionAsync(fixture.Token); var session = client.AuthenticationToken;
@@ -216,9 +255,16 @@ public sealed class TcpSessionlessTests
     {
         var calls = 0; var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var fixture = new TcpSessionlessFixture(new() { MaximumPendingRequests = sameChannel ? 2 : 1, MaximumPendingRequestsPerChannel = 1,
-            ValidateAccessToken = async (_, token) => { Interlocked.Increment(ref calls); entered.TrySetResult(); await release.Task.WaitAsync(token);
-                return new(UserTokenType.IssuedToken, "operator", CertificateFixture.Now.AddMinutes(1)); } });
+        await using var fixture = new TcpSessionlessFixture(new()
+        {
+            MaximumPendingRequests = sameChannel ? 2 : 1,
+            MaximumPendingRequestsPerChannel = 1,
+            ValidateAccessToken = async (_, token) =>
+            {
+                Interlocked.Increment(ref calls); entered.TrySetResult(); await release.Task.WaitAsync(token);
+                return new(UserTokenType.IssuedToken, "operator", CertificateFixture.Now.AddMinutes(1));
+            }
+        });
         await fixture.StartAsync(); var first = await fixture.ConnectAsync(); var second = sameChannel ? first : await fixture.ConnectAsync();
         var pending = first.CreateSessionlessTransport(new("operator")).ReadAsync(TcpSessionlessFixture.Read(), fixture.Token).AsTask();
         try
@@ -239,13 +285,17 @@ public sealed class TcpSessionlessTests
     public async Task AuthenticationDeadlineCancelsTheProviderAndReleasesCapacity()
     {
         var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var fixture = new TcpSessionlessFixture(new() { MaximumPendingRequests = 1, MaximumPendingRequestsPerChannel = 1,
+        await using var fixture = new TcpSessionlessFixture(new()
+        {
+            MaximumPendingRequests = 1,
+            MaximumPendingRequestsPerChannel = 1,
             ValidateAccessToken = async (value, token) =>
             {
                 if (value == "blocked") try { await new TaskCompletionSource().Task.WaitAsync(token); }
                     finally { exited.TrySetResult(); }
                 return new(UserTokenType.IssuedToken, "operator", CertificateFixture.Now.AddMinutes(1));
-            } });
+            }
+        });
         await fixture.StartAsync(); var client = await fixture.ConnectAsync(); var request = TcpSessionlessFixture.Read(); request.RequestHeader = new() { TimeoutHint = 100 };
         var error = await Assert.ThrowsAsync<UaException>(async () => await client.CreateSessionlessTransport(new("blocked")).ReadAsync(request, fixture.Token));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadRequestCancelledByClient)); Assert.That(exited.Task.IsCompleted, Is.True);
@@ -260,12 +310,15 @@ public sealed class TcpSessionlessTests
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var fixture = new TcpSessionlessFixture(new() { ValidateAccessToken = async (_, token) =>
+        await using var fixture = new TcpSessionlessFixture(new()
+        {
+            ValidateAccessToken = async (_, token) =>
         {
             entered.TrySetResult();
             try { await new TaskCompletionSource().Task.WaitAsync(token); return null; }
             finally { cancelled.TrySetResult(); await release.Task; exited.TrySetResult(); }
-        } });
+        }
+        });
         await fixture.StartAsync(); var client = await fixture.ConnectAsync();
         var pending = client.CreateSessionlessTransport(new("operator")).ReadAsync(TcpSessionlessFixture.Read(), fixture.Token).AsTask();
         await entered.Task.WaitAsync(fixture.Token); var stopping = fixture.Server.DisposeAsync().AsTask();
@@ -324,17 +377,26 @@ public sealed class TcpSessionlessTests
     {
         await using var fixture = new TcpSessionlessFixture(new() { AllowAnonymous = true }); await fixture.StartAsync();
         var client = await fixture.ConnectAsync(); var transport = client.CreateSessionlessTransport(); var createdId = new UaNodeId("Sessionless.Created", 1);
-        var created = await transport.AddNodesAsync(new() { NodesToAdd = new[] { NodeManagementTests.Node("Sessionless.Created", NodeClass.Variable,
+        var created = await transport.AddNodesAsync(new()
+        {
+            NodesToAdd = new[] { NodeManagementTests.Node("Sessionless.Created", NodeClass.Variable,
             TcpSessionlessFixture.RootId, UaNodeIds.HasComponent, new VariableAttributes { SpecifiedAttributes = (uint)(NodeAttributesMask.Value | NodeAttributesMask.DataType
                 | NodeAttributesMask.AccessLevel | NodeAttributesMask.ValueRank), Value = UaVariant.FromInt32(17), DataType = UaNodeIds.Int32,
-                AccessLevel = (byte)AccessLevelType.CurrentRead, ValueRank = UaValueRanks.Scalar }) } }, fixture.Token);
+                AccessLevel = (byte)AccessLevelType.CurrentRead, ValueRank = UaValueRanks.Scalar }) }
+        }, fixture.Token);
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good)); Assert.That(created.Results!.Single().AddedNodeId, Is.EqualTo(createdId));
         Assert.That(TcpSessionlessFixture.Value(await transport.ReadAsync(TcpSessionlessFixture.Read(createdId), fixture.Token)), Is.EqualTo(17));
-        var added = await transport.AddReferencesAsync(new() { ReferencesToAdd = new[] { new AddReferencesItem { SourceNodeId = UaNodeIds.ObjectsFolder,
-            ReferenceTypeId = UaNodeIds.Organizes, IsForward = true, TargetNodeId = new(createdId), TargetNodeClass = NodeClass.Variable } } }, fixture.Token);
+        var added = await transport.AddReferencesAsync(new()
+        {
+            ReferencesToAdd = new[] { new AddReferencesItem { SourceNodeId = UaNodeIds.ObjectsFolder,
+            ReferenceTypeId = UaNodeIds.Organizes, IsForward = true, TargetNodeId = new(createdId), TargetNodeClass = NodeClass.Variable } }
+        }, fixture.Token);
         Assert.That(added.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
-        var removed = await transport.DeleteReferencesAsync(new() { ReferencesToDelete = new[] { new DeleteReferencesItem { SourceNodeId = UaNodeIds.ObjectsFolder,
-            ReferenceTypeId = UaNodeIds.Organizes, IsForward = true, TargetNodeId = new(createdId), DeleteBidirectional = true } } }, fixture.Token);
+        var removed = await transport.DeleteReferencesAsync(new()
+        {
+            ReferencesToDelete = new[] { new DeleteReferencesItem { SourceNodeId = UaNodeIds.ObjectsFolder,
+            ReferenceTypeId = UaNodeIds.Organizes, IsForward = true, TargetNodeId = new(createdId), DeleteBidirectional = true } }
+        }, fixture.Token);
         Assert.That(removed.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         var deleted = await transport.DeleteNodesAsync(new() { NodesToDelete = new[] { new DeleteNodesItem { NodeId = createdId, DeleteTargetReferences = true } } }, fixture.Token);
         Assert.That(deleted.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
@@ -352,8 +414,12 @@ public sealed class TcpSessionlessTests
         fixture.Server.AddressSpace.AddReference(TcpSessionlessFixture.RootId, UaNodeIds.HasComponent, other);
         await fixture.StartAsync(); var client = await fixture.ConnectAsync(); await client.OpenSessionAsync(fixture.Token);
         var transport = client.CreateSessionlessTransport();
-        var browse = new BrowseRequest { RequestedMaxReferencesPerNode = 1, NodesToBrowse = new[] { new BrowseDescription { NodeId = TcpSessionlessFixture.RootId,
-            BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = (uint)BrowseResultMask.All } } };
+        var browse = new BrowseRequest
+        {
+            RequestedMaxReferencesPerNode = 1,
+            NodesToBrowse = new[] { new BrowseDescription { NodeId = TcpSessionlessFixture.RootId,
+            BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = (uint)BrowseResultMask.All } }
+        };
         var retained = (await client.BrowseAsync(browse, fixture.Token)).Results!.Single(); Assert.That(retained.ContinuationPoint, Has.Length.EqualTo(16));
         var refused = (await transport.BrowseAsync(browse, fixture.Token)).Results!.Single();
         Assert.That(refused.StatusCode, Is.EqualTo(UaStatusCodes.BadNoContinuationPoints)); Assert.That(refused.ContinuationPoint, Is.Null.Or.Empty);
@@ -366,8 +432,11 @@ public sealed class TcpSessionlessTests
         browse.RequestedMaxReferencesPerNode = 0;
         Assert.That((await transport.BrowseAsync(browse, fixture.Token)).Results!.Single().References!.Select(item => item.NodeId.NodeId),
             Is.EquivalentTo(new[] { TcpSessionlessFixture.ValueId, other }));
-        var translated = await transport.TranslateBrowsePathsToNodeIdsAsync(new() { BrowsePaths = new[] { new BrowsePath { StartingNode = TcpSessionlessFixture.RootId,
-            RelativePath = new() { Elements = new[] { new RelativePathElement { ReferenceTypeId = UaNodeIds.HasComponent, TargetName = new(1, "Value") } } } } } }, fixture.Token);
+        var translated = await transport.TranslateBrowsePathsToNodeIdsAsync(new()
+        {
+            BrowsePaths = new[] { new BrowsePath { StartingNode = TcpSessionlessFixture.RootId,
+            RelativePath = new() { Elements = new[] { new RelativePathElement { ReferenceTypeId = UaNodeIds.HasComponent, TargetName = new(1, "Value") } } } } }
+        }, fixture.Token);
         Assert.That(translated.Results!.Single().Targets!.Single().TargetId.NodeId, Is.EqualTo(TcpSessionlessFixture.ValueId));
     }
 
@@ -376,17 +445,27 @@ public sealed class TcpSessionlessTests
     public async Task HistoryKeepsTheProvenAuthorAndIndependentCursorOwnership()
     {
         using var store = new UaMemoryHistoryStore();
-        await using var fixture = new TcpSessionlessFixture(new() { ValidateAccessToken = (value, _) => ValueTask.FromResult<UaSessionlessIdentity?>(
-            new(UserTokenType.IssuedToken, value, CertificateFixture.Now.AddMinutes(1))) }, history: store, historyOptions: new() { PageSize = 1, MaximumContinuationPoints = 1 });
+        await using var fixture = new TcpSessionlessFixture(new()
+        {
+            ValidateAccessToken = (value, _) => ValueTask.FromResult<UaSessionlessIdentity?>(
+            new(UserTokenType.IssuedToken, value, CertificateFixture.Now.AddMinutes(1)))
+        }, history: store, historyOptions: new() { PageSize = 1, MaximumContinuationPoints = 1 });
         fixture.Server.AddressSpace.AddNode(new(HistoryStoreTests.NodeId, NodeClass.Variable, new(1, "History"), default, UaNodeIds.Int32, HistoryStoreTests.Value(0, 0),
             options: new() { Historizing = true, AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite }));
         await fixture.StartAsync(); var client = await fixture.ConnectAsync(); await client.OpenSessionAsync(fixture.Token);
         var transport = client.CreateSessionlessTransport(new("historian"));
-        var update = new HistoryUpdateRequest { HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(new UpdateDataDetails { NodeId = HistoryStoreTests.NodeId,
-            PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = new[] { HistoryStoreTests.Value(1, 11), HistoryStoreTests.Value(2, 22) } }) } };
+        var update = new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(new UpdateDataDetails { NodeId = HistoryStoreTests.NodeId,
+            PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = new[] { HistoryStoreTests.Value(1, 11), HistoryStoreTests.Value(2, 22) } }) }
+        };
         Assert.That((await transport.HistoryUpdateAsync(update, fixture.Token)).Results!.Single().OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good }));
-        var request = new HistoryReadRequest { TimestampsToReturn = TimestampsToReturn.Both, HistoryReadDetails = UaMessageEncoding.EncodeExtension(HistoryStoreTests.Range(0, 3)),
-            NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryStoreTests.NodeId } } };
+        var request = new HistoryReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
+            HistoryReadDetails = UaMessageEncoding.EncodeExtension(HistoryStoreTests.Range(0, 3)),
+            NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryStoreTests.NodeId } }
+        };
         var retained = (await client.HistoryReadAsync(request, fixture.Token)).Results!.Single(); Assert.That(retained.ContinuationPoint, Has.Length.EqualTo(16));
         var denied = (await transport.HistoryReadAsync(request, fixture.Token)).Results!.Single(); Assert.That(denied.StatusCode, Is.EqualTo(UaStatusCodes.BadNoContinuationPoints));
         request.NodesToRead[0].ContinuationPoint = retained.ContinuationPoint;
@@ -406,8 +485,12 @@ public sealed class TcpSessionlessTests
     public async Task SessionServicesAreRejectedBeforeAuthenticationOrSideEffects()
     {
         var calls = 0;
-        await using var fixture = new TcpSessionlessFixture(new() { AllowAnonymous = true, ValidateAccessToken = (_, _) =>
-            { calls++; return ValueTask.FromResult<UaSessionlessIdentity?>(null); } });
+        await using var fixture = new TcpSessionlessFixture(new()
+        {
+            AllowAnonymous = true,
+            ValidateAccessToken = (_, _) =>
+            { calls++; return ValueTask.FromResult<UaSessionlessIdentity?>(null); }
+        });
         await fixture.StartAsync(); var client = await fixture.ConnectAsync(); var transport = client.CreateSessionlessTransport(new("operator"));
         var local = await Assert.ThrowsAsync<UaException>(async () => await transport.CreateSubscriptionAsync(new(), fixture.Token));
         Assert.That(local!.StatusCode, Is.EqualTo(UaStatusCodes.BadServiceUnsupported));
@@ -427,8 +510,14 @@ public sealed class TcpSessionlessTests
     public async Task ClientValidatesCredentialsAndKeepsTheOriginalChannelBinding(string scenario)
     {
         await using var fixture = new TcpSessionlessFixture(new() { AllowAnonymous = true }); await fixture.StartAsync(); var client = await fixture.ConnectAsync();
-        var malformed = scenario switch { "namespace" => new UaNodeId("token", 1), "numeric" => UaNodeIds.Server, "guid" => new UaNodeId(Guid.NewGuid()),
-            "opaque" => new UaNodeId(new byte[] { 1 }), _ => new UaNodeId(new string('x', UaSessionlessOptions.MaximumAccessTokenLength + 1)) };
+        var malformed = scenario switch
+        {
+            "namespace" => new UaNodeId("token", 1),
+            "numeric" => UaNodeIds.Server,
+            "guid" => new UaNodeId(Guid.NewGuid()),
+            "opaque" => new UaNodeId(new byte[] { 1 }),
+            _ => new UaNodeId(new string('x', UaSessionlessOptions.MaximumAccessTokenLength + 1))
+        };
         Assert.Throws<ArgumentException>(() => client.CreateSessionlessTransport(malformed));
         var captured = client.CreateSessionlessTransport(); Assert.That(TcpSessionlessFixture.Value(await captured.ReadAsync(TcpSessionlessFixture.Read(), fixture.Token)), Is.EqualTo(TcpSessionlessFixture.InitialValue));
         await client.DisposeAsync();

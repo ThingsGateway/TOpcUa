@@ -43,7 +43,9 @@ public static class UaDataTypeModel
             {
                 UaTypeKind.Enumeration => UaNodeIds.Enumeration,
                 UaTypeKind.ScalarAlias or UaTypeKind.IntegerOptionSet => new UaNodeId((uint)descriptor.EnumStorage),
-                UaTypeKind.Union => UaNodeIds.Union, UaTypeKind.OptionSet => UaNodeIds.OptionSet, _ => UaNodeIds.Structure
+                UaTypeKind.Union => UaNodeIds.Union,
+                UaTypeKind.OptionSet => UaNodeIds.OptionSet,
+                _ => UaNodeIds.Structure
             };
             IUaEncodable? definition = null;
             if (descriptor.Kind is UaTypeKind.Enumeration or UaTypeKind.IntegerOptionSet or UaTypeKind.OptionSet)
@@ -64,23 +66,37 @@ public static class UaDataTypeModel
                 {
                     var field = descriptor.Fields[index];
                     subtyped |= field.AllowSubtypes;
-                    fields[index] = new() { Name = field.Name, DataType = field.DataTypeId, IsOptional = field.IsOptional || field.AllowSubtypes,
-                        ValueRank = field.IsArray ? field.ArrayRank : UaValueRanks.Scalar };
+                    fields[index] = new()
+                    {
+                        Name = field.Name,
+                        DataType = field.DataTypeId,
+                        IsOptional = field.IsOptional || field.AllowSubtypes,
+                        ValueRank = field.IsArray ? field.ArrayRank : UaValueRanks.Scalar
+                    };
                 }
                 if (subtyped && descriptor.Kind == UaTypeKind.OptionalStructure)
                     throw new UaException(UaStatusCodes.BadNotSupported, "An optional structure cannot use the modern subtyped field definition.");
-                definition = new StructureDefinition { BaseDataType = parent, DefaultEncodingId = descriptor.BinaryEncodingId,
+                definition = new StructureDefinition
+                {
+                    BaseDataType = parent,
+                    DefaultEncodingId = descriptor.BinaryEncodingId,
                     StructureType = descriptor.Kind == UaTypeKind.Union ? subtyped ? StructureType.UnionWithSubtypedValues : StructureType.Union
                         : subtyped ? StructureType.StructureWithSubtypedValues
                         : descriptor.Kind == UaTypeKind.OptionalStructure ? StructureType.StructureWithOptionalFields : StructureType.Structure,
-                    Fields = fields };
+                    Fields = fields
+                };
             }
             Add(new(descriptor.DataTypeId, NodeClass.DataType, new(descriptor.DataTypeId.NamespaceIndex, descriptor.Name), new(descriptor.Name),
                 dataTypeDefinition: definition, options: new() { IsAbstract = descriptor.IsAbstract }), parent, UaNodeIds.HasSubtype);
             if (reuseExisting && space.TryGetNode(descriptor.DataTypeId, out _))
             {
-                var encodings = space.Browse(new() { NodeId = descriptor.DataTypeId, ReferenceTypeId = UaNodeIds.HasEncoding,
-                    BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All });
+                var encodings = space.Browse(new()
+                {
+                    NodeId = descriptor.DataTypeId,
+                    ReferenceTypeId = UaNodeIds.HasEncoding,
+                    BrowseDirection = BrowseDirection.Forward,
+                    ResultMask = UaBrowseResultMasks.All
+                });
                 var expected = new HashSet<UaNodeId>();
                 if (!descriptor.BinaryEncodingId.IsNull) expected.Add(descriptor.BinaryEncodingId);
                 if (!descriptor.XmlEncodingId.IsNull) expected.Add(descriptor.XmlEncodingId);
@@ -106,8 +122,13 @@ public static class UaDataTypeModel
                     || !UaValueOperations.ContentEquals(existing.Read(UaAttributeIds.IsAbstract), node.Read(UaAttributeIds.IsAbstract))
                     || !UaValueOperations.ContentEquals(existing.Read(UaAttributeIds.DataTypeDefinition), node.Read(UaAttributeIds.DataTypeDefinition)))
                     throw Conflict();
-                var parents = space.Browse(new() { NodeId = node.NodeId, ReferenceTypeId = referenceType,
-                    BrowseDirection = BrowseDirection.Inverse, ResultMask = UaBrowseResultMasks.All });
+                var parents = space.Browse(new()
+                {
+                    NodeId = node.NodeId,
+                    ReferenceTypeId = referenceType,
+                    BrowseDirection = BrowseDirection.Inverse,
+                    ResultMask = UaBrowseResultMasks.All
+                });
                 if (parents.Length != 1 || parents[0].NodeId.NodeId != parent) throw Conflict();
                 return;
             }

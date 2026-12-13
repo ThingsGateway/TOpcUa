@@ -181,10 +181,13 @@ public sealed class UaTemporaryFileTransfer : IAsyncDisposable, IUaOpenFileOwner
                 }
             }
             cancellationToken.ThrowIfCancellationRequested();
-            return new CallMethodResult { OutputArguments = writing
+            return new CallMethodResult
+            {
+                OutputArguments = writing
                 ? new[] { new UaVariant(UaBuiltInType.NodeId, entry.File.File.Id), UaVariant.FromUInt32(entry.File.Handle) }
                 : new[] { new UaVariant(UaBuiltInType.NodeId, entry.File.File.Id), UaVariant.FromUInt32(entry.File.Handle),
-                    new UaVariant(UaBuiltInType.NodeId, default(UaNodeId)) } };
+                    new UaVariant(UaBuiltInType.NodeId, default(UaNodeId)) }
+            };
         }
         catch
         {

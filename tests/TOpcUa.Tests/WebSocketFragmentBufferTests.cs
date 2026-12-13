@@ -30,8 +30,11 @@ public sealed class WebSocketFragmentBufferTests
         for (var iteration = 0; iteration < 3; iteration++)
         {
             var handle = (uint)(91 + iteration);
-            var request = new GetEndpointsRequest { RequestHeader = new() { RequestHandle = handle },
-                EndpointUrl = new string('x', iteration == 1 ? 65537 : 257) };
+            var request = new GetEndpointsRequest
+            {
+                RequestHeader = new() { RequestHandle = handle },
+                EndpointUrl = new string('x', iteration == 1 ? 65537 : 257)
+            };
             var bytes = UaJsonEncoding.EncodeMessage(request);
             await SendFragments(socket, bytes, fragments, fixture);
             var response = (GetEndpointsResponse)UaJsonEncoding.DecodeMessage(

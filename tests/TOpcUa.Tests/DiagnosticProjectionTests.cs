@@ -107,8 +107,11 @@ public sealed class DiagnosticProjectionTests
     [Test]
     public void ArrayAndNestedProjectionsRemainIndependentOfSourcesAndOtherReads()
     {
-        var security = new SessionSecurityDiagnosticsDataType { ClientUserIdHistory = new[] { "operator", "auditor" },
-            ClientCertificate = new byte[] { 1, 2, 3 } };
+        var security = new SessionSecurityDiagnosticsDataType
+        {
+            ClientUserIdHistory = new[] { "operator", "auditor" },
+            ClientCertificate = new byte[] { 1, 2, 3 }
+        };
         var history = UaDiagnosticProjection.Read(security, nameof(security.ClientUserIdHistory));
         var certificate = UaDiagnosticProjection.Read(security, nameof(security.ClientCertificate));
         Assert.That(history.Type, Is.EqualTo(UaBuiltInType.String));
@@ -123,8 +126,11 @@ public sealed class DiagnosticProjectionTests
             Is.EqualTo(new[] { "operator", "auditor" }));
         Assert.That(UaDiagnosticProjection.Read(security, nameof(security.ClientCertificate)).Value,
             Is.EqualTo(new byte[] { 1, 2, 3 }));
-        var session = new SessionDiagnosticsDataType { LocaleIds = new[] { "zh-CN", "en-US" },
-            TotalRequestCount = new ServiceCounterDataType { TotalCount = uint.MaxValue, ErrorCount = 17 } };
+        var session = new SessionDiagnosticsDataType
+        {
+            LocaleIds = new[] { "zh-CN", "en-US" },
+            TotalRequestCount = new ServiceCounterDataType { TotalCount = uint.MaxValue, ErrorCount = 17 }
+        };
         var locales = UaDiagnosticProjection.Read(session, nameof(session.LocaleIds));
         ((string?[])locales.Value!)[0] = "changed";
         Assert.That(session.LocaleIds, Is.EqualTo(new[] { "zh-CN", "en-US" }));

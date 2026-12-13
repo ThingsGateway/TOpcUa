@@ -93,9 +93,13 @@ public sealed class AtTimeRequestBudgetTests
         var first = (await history.ReadAsync(Request(513, [First, Second]), default)).Results!;
         Assert.That(first.Select(static value => Values(value).Length), Is.EqualTo(new[] { 7, 7 }));
         Assert.That(first.All(static value => value.ContinuationPoint is { Length: > 0 }), Is.True);
-        var release = new HistoryReadRequest { ReleaseContinuationPoints = true, TimestampsToReturn = TimestampsToReturn.Both,
+        var release = new HistoryReadRequest
+        {
+            ReleaseContinuationPoints = true,
+            TimestampsToReturn = TimestampsToReturn.Both,
             NodesToRead = [new() { NodeId = First, ContinuationPoint = first[0].ContinuationPoint },
-                new() { NodeId = Second, ContinuationPoint = first[1].ContinuationPoint }] };
+                new() { NodeId = Second, ContinuationPoint = first[1].ContinuationPoint }]
+        };
         Assert.That((await history.ReadAsync(release, default)).Results!.All(static value => value.StatusCode == UaStatusCodes.Good), Is.True);
         var reopened = (await history.ReadAsync(Request(7, [First, Second]), default)).Results!;
         Assert.That(reopened.Select(static value => Values(value).Length), Is.EqualTo(new[] { 7, 7 }));
@@ -116,13 +120,20 @@ public sealed class AtTimeRequestBudgetTests
         var atTime = (await history.ReadAsync(Request(512, [First]), default)).Results![0];
         Assert.That(Values(atTime), Has.Length.EqualTo(512));
         Assert.That(atTime.ContinuationPoint, Is.Null.Or.Empty);
-        var raw = (await history.ReadAsync(new HistoryReadRequest { TimestampsToReturn = TimestampsToReturn.Both,
+        var raw = (await history.ReadAsync(new HistoryReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
             HistoryReadDetails = UaMessageEncoding.EncodeExtension(new ReadRawModifiedDetails { StartTime = Origin, EndTime = Origin.AddSeconds(599) }),
-            NodesToRead = [new() { NodeId = First }] }, default)).Results![0];
+            NodesToRead = [new() { NodeId = First }]
+        }, default)).Results![0];
         Assert.That(Values(raw), Has.Length.EqualTo(500));
         Assert.That(raw.ContinuationPoint, Is.Not.Empty);
-        var release = new HistoryReadRequest { ReleaseContinuationPoints = true, TimestampsToReturn = TimestampsToReturn.Both,
-            NodesToRead = [new() { NodeId = First, ContinuationPoint = raw.ContinuationPoint }] };
+        var release = new HistoryReadRequest
+        {
+            ReleaseContinuationPoints = true,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = [new() { NodeId = First, ContinuationPoint = raw.ContinuationPoint }]
+        };
         Assert.That((await history.ReadAsync(release, default)).Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(Values((await history.ReadAsync(Request(512, [First]), default)).Results![0]), Has.Length.EqualTo(512));
     }
@@ -149,8 +160,12 @@ public sealed class AtTimeRequestBudgetTests
         Assert.That(Values((await history.ReadAsync(retry, default)).Results![0])[0].Value!.Value.GetInt32(), Is.EqualTo(1));
         Assert.That(probe.Released, Is.EqualTo(1));
         var next = (await history.ReadAsync(Request(2, [First]), default)).Results![0];
-        var release = new HistoryReadRequest { ReleaseContinuationPoints = true, TimestampsToReturn = TimestampsToReturn.Both,
-            NodesToRead = [new() { NodeId = First, ContinuationPoint = next.ContinuationPoint }] };
+        var release = new HistoryReadRequest
+        {
+            ReleaseContinuationPoints = true,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = [new() { NodeId = First, ContinuationPoint = next.ContinuationPoint }]
+        };
         Assert.That((await history.ReadAsync(release, default)).Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var stale = Request(2, [First]);
         stale.NodesToRead![0].ContinuationPoint = next.ContinuationPoint;
@@ -363,9 +378,13 @@ public sealed class AtTimeRequestBudgetTests
         var store = new UaMemoryHistoryStore();
         foreach (var node in new[] { First, Second })
         {
-            var update = await store.UpdateAsync(new UpdateDataDetails { NodeId = node, PerformInsertReplace = PerformUpdateType.Insert,
+            var update = await store.UpdateAsync(new UpdateDataDetails
+            {
+                NodeId = node,
+                PerformInsertReplace = PerformUpdateType.Insert,
                 UpdateValues = Enumerable.Range(0, 600).Select(static index => new UaDataValue(UaVariant.FromInt32(index),
-                    SourceTimestamp: Origin.AddSeconds(index), ServerTimestamp: Origin.AddSeconds(index))).ToArray() }, new("budget-fixture", Origin.AddDays(1)));
+                    SourceTimestamp: Origin.AddSeconds(index), ServerTimestamp: Origin.AddSeconds(index))).ToArray()
+            }, new("budget-fixture", Origin.AddDays(1)));
             Assert.That(update.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
         }
         return store;

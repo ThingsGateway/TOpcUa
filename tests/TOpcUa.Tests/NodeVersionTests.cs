@@ -78,9 +78,14 @@ public sealed class NodeVersionTests
         space.AddReference(Owner, UaNodeIds.Organizes, Other);
         Assert.That(Read(first), Is.EqualTo(beforeFirst + 1));
         Assert.That(Read(second), Is.EqualTo(beforeSecond + 1));
-        Assert.That(space.DeleteReference(new DeleteReferencesItem { SourceNodeId = Owner,
-            ReferenceTypeId = customReference, TargetNodeId = new UaExpandedNodeId(Version),
-            IsForward = true, DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.DeleteReference(new DeleteReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = customReference,
+            TargetNodeId = new UaExpandedNodeId(Version),
+            IsForward = true,
+            DeleteBidirectional = true
+        }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(Read(first), Is.EqualTo(beforeFirst + 1));
         Assert.That(Read(second), Is.EqualTo(beforeSecond + 2));
         space.AddReference(Owner, customReference, Version);
@@ -120,8 +125,12 @@ public sealed class NodeVersionTests
         cancelled.Cancel();
         Assert.Throws<OperationCanceledException>(() => space.ApplyUpdate(new UaAddressSpaceUpdate(removedReferences: new[] { first }), cancelled.Token));
         Assert.That(Read(version), Is.EqualTo(stable));
-        Assert.That(space.Browse(new BrowseDescription { NodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes,
-            BrowseDirection = BrowseDirection.Forward }).Select(item => item.NodeId.NodeId), Is.EquivalentTo(new[] { Peer, Other }));
+        Assert.That(space.Browse(new BrowseDescription
+        {
+            NodeId = Owner,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            BrowseDirection = BrowseDirection.Forward
+        }).Select(item => item.NodeId.NodeId), Is.EquivalentTo(new[] { Peer, Other }));
         space.ApplyUpdate(new UaAddressSpaceUpdate(removedReferences: new[] { first, second }));
         Assert.That(Read(version), Is.EqualTo(stable + 1));
         Assert.That(Read(peerVersion), Is.EqualTo(peerInitial + 2));
@@ -142,23 +151,45 @@ public sealed class NodeVersionTests
         Assert.That(Read(version), Is.EqualTo(first + 1));
         Assert.That(Read(peerVersion), Is.EqualTo(second + 1));
         space.AddReference(Owner, UaNodeIds.Organizes, Peer);
-        var duplicate = space.AddReference(new AddReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = true, TargetNodeId = new UaExpandedNodeId(Peer) });
+        var duplicate = space.AddReference(new AddReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = true,
+            TargetNodeId = new UaExpandedNodeId(Peer)
+        });
         Assert.That(duplicate, Is.EqualTo(UaStatusCodes.BadDuplicateReferenceNotAllowed));
         Assert.That(Read(version), Is.EqualTo(first + 1));
-        Assert.That(space.DeleteReference(new DeleteReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = true, TargetNodeId = new UaExpandedNodeId(Peer) }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.DeleteReference(new DeleteReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = true,
+            TargetNodeId = new UaExpandedNodeId(Peer)
+        }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(Read(version), Is.EqualTo(first + 2));
         Assert.That(Read(peerVersion), Is.EqualTo(second + 1));
         space.AddReference(Owner, UaNodeIds.Organizes, Peer);
         Assert.That(Read(version), Is.EqualTo(first + 3));
         Assert.That(Read(peerVersion), Is.EqualTo(second + 1));
-        Assert.That(space.DeleteReference(new DeleteReferencesItem { SourceNodeId = Peer, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = false, TargetNodeId = new UaExpandedNodeId(Owner), DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.DeleteReference(new DeleteReferencesItem
+        {
+            SourceNodeId = Peer,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = false,
+            TargetNodeId = new UaExpandedNodeId(Owner),
+            DeleteBidirectional = true
+        }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(Read(version), Is.EqualTo(first + 4));
         Assert.That(Read(peerVersion), Is.EqualTo(second + 2));
-        Assert.That(space.DeleteReference(new DeleteReferencesItem { SourceNodeId = Peer, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = false, TargetNodeId = new UaExpandedNodeId(Owner), DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.UncertainReferenceNotDeleted));
+        Assert.That(space.DeleteReference(new DeleteReferencesItem
+        {
+            SourceNodeId = Peer,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = false,
+            TargetNodeId = new UaExpandedNodeId(Owner),
+            DeleteBidirectional = true
+        }), Is.EqualTo(UaStatusCodes.UncertainReferenceNotDeleted));
         Assert.That(Read(version), Is.EqualTo(first + 4));
         Assert.That(Read(peerVersion), Is.EqualTo(second + 2));
     }
@@ -174,8 +205,14 @@ public sealed class NodeVersionTests
         var before = Read(version);
         space.AddReference(Owner, UaNodeIds.Organizes, Owner);
         Assert.That(Read(version), Is.EqualTo(before + 1));
-        Assert.That(space.DeleteReference(new DeleteReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = true, TargetNodeId = new UaExpandedNodeId(Owner), DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.DeleteReference(new DeleteReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = true,
+            TargetNodeId = new UaExpandedNodeId(Owner),
+            DeleteBidirectional = true
+        }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(Read(version), Is.EqualTo(before + 2));
     }
 
@@ -209,8 +246,14 @@ public sealed class NodeVersionTests
         var before = Read(version);
         var server = space.RegisterServerUri("urn:node-version:remote");
         var target = new UaExpandedNodeId(Peer, ServerIndex: server);
-        var add = new AddReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes, IsForward = true,
-            TargetNodeId = target, TargetNodeClass = NodeClass.Object };
+        var add = new AddReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = true,
+            TargetNodeId = target,
+            TargetNodeClass = NodeClass.Object
+        };
         Assert.That(space.AddReference(add), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(Read(version), Is.EqualTo(before + 1));
         Assert.That(space.AddReference(add), Is.EqualTo(UaStatusCodes.BadDuplicateReferenceNotAllowed));
@@ -263,8 +306,14 @@ public sealed class NodeVersionTests
         space.AddReference(Owner, fault == "reference" ? UaNodeIds.HasComponent : UaNodeIds.HasProperty, Version);
         space.AddReference(Owner, UaNodeIds.Organizes, Peer);
         Assert.That(UaValueOperations.ContentEquals(version.Read(UaAttributeIds.Value).Value!.Value, original), Is.True);
-        Assert.That(space.DeleteReference(new DeleteReferencesItem { SourceNodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes,
-            IsForward = true, TargetNodeId = new UaExpandedNodeId(Peer), DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.DeleteReference(new DeleteReferencesItem
+        {
+            SourceNodeId = Owner,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            IsForward = true,
+            TargetNodeId = new UaExpandedNodeId(Peer),
+            DeleteBidirectional = true
+        }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(UaValueOperations.ContentEquals(version.Read(UaAttributeIds.Value).Value!.Value, original), Is.True);
     }
 
@@ -288,8 +337,12 @@ public sealed class NodeVersionTests
             new[] { new UaModelReference(Owner, UaNodeIds.Organizes, child) })));
         Assert.That(Read(replacement), Is.EqualTo(initial + count));
         Assert.That(original.Read(UaAttributeIds.Value).StatusCode, Is.EqualTo(UaStatusCodes.BadNodeIdUnknown));
-        Assert.That(space.Browse(new BrowseDescription { NodeId = Owner, ReferenceTypeId = UaNodeIds.Organizes,
-            BrowseDirection = BrowseDirection.Forward }).Select(item => item.NodeId.NodeId), Is.EquivalentTo(children));
+        Assert.That(space.Browse(new BrowseDescription
+        {
+            NodeId = Owner,
+            ReferenceTypeId = UaNodeIds.Organizes,
+            BrowseDirection = BrowseDirection.Forward
+        }).Select(item => item.NodeId.NodeId), Is.EquivalentTo(children));
     }
 
     /// <summary>

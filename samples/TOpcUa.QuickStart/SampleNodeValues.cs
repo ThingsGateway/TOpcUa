@@ -31,11 +31,20 @@ internal static class SampleNodeValues
         var first = loader.Registry.Decode(await ReadAsync(client, variable, cancellationToken))!;
         if (!Equals(first["Sequence"], ulong.MaxValue) || first["Samples"] is not double[] samples || !samples.SequenceEqual(new[] { 1.5, -2.5 }))
             throw new InvalidOperationException("The original class was not published as an owned structured value.");
-        var subscription = await client.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 25, RequestedMaxKeepAliveCount = 10,
-            RequestedLifetimeCount = 100, PublishingEnabled = true }, cancellationToken);
-        var monitored = await client.CreateMonitoredItemsAsync(new() { SubscriptionId = subscription.SubscriptionId, ItemsToCreate = new[] {
+        var subscription = await client.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 25,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 100,
+            PublishingEnabled = true
+        }, cancellationToken);
+        var monitored = await client.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            ItemsToCreate = new[] {
             new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = variable, AttributeId = UaAttributeIds.Value },
-                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { ClientHandle = 1, SamplingInterval = 0, QueueSize = 8, DiscardOldest = true } } } }, cancellationToken);
+                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { ClientHandle = 1, SamplingInterval = 0, QueueSize = 8, DiscardOldest = true } } }
+        }, cancellationToken);
         if (monitored.Results is not [{ StatusCode: UaStatusCodes.Good }]) throw new InvalidOperationException("The structured variable monitored item was not created.");
         await client.PublishAsync(new(), cancellationToken);
         var registry = new UaComplexTypeRegistry(); registry.Register(model.Descriptors);

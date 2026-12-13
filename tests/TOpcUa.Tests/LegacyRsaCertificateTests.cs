@@ -109,8 +109,11 @@ public sealed class LegacyRsaCertificateTests
         var server = _fixture.Application.RawData;
         var nonce = RandomNumberGenerator.GetBytes(UaBasic256Sha256Parameters.SessionNonceLength);
         using var key = certificate.GetRSAPrivateKey();
-        var signature = new SignatureData { Algorithm = policy.SignatureUri,
-            Signature = key!.SignData(server.Concat(nonce).ToArray(), HashAlgorithmName.SHA1, RSASignaturePadding.Pkcs1) };
+        var signature = new SignatureData
+        {
+            Algorithm = policy.SignatureUri,
+            Signature = key!.SignData(server.Concat(nonce).ToArray(), HashAlgorithmName.SHA1, RSASignaturePadding.Pkcs1)
+        };
         var calls = 0;
         var authentication = new UaUserCertificateAuthentication
         {
@@ -200,8 +203,14 @@ public sealed class LegacyRsaCertificateTests
         var nodeId = new UaNodeId("LegacyCertificateValue", 1);
         await using var server = new UaServer(CertificateFixture.ApplicationUri, clock)
         {
-            Security = new UaServerSecurityOptions { ApplicationCertificate = certificate, ApplicationCertificateChain = chain,
-                CertificateValidator = validator, SecurityMode = mode, SecurityPolicyUri = uri },
+            Security = new UaServerSecurityOptions
+            {
+                ApplicationCertificate = certificate,
+                ApplicationCertificateChain = chain,
+                CertificateValidator = validator,
+                SecurityMode = mode,
+                SecurityPolicyUri = uri
+            },
             UserCertificateAuthentication = userCertificate ? new UaUserCertificateAuthentication { CertificateValidator = validator, Validator = _ => true } : null
         };
         server.AddressSpace.AddNode(new UaNode(nodeId, NodeClass.Variable, new UaQualifiedName(1, "LegacyCertificateValue"),
@@ -211,15 +220,25 @@ public sealed class LegacyRsaCertificateTests
         {
             ApplicationUri = CertificateFixture.ApplicationUri,
             TimeProvider = clock,
-            Security = new UaClientSecurityOptions { ApplicationCertificate = certificate, ApplicationCertificateChain = chain,
-                CertificateValidator = validator, ServerCertificate = chain, ServerApplicationUri = CertificateFixture.ApplicationUri,
-                SecurityMode = mode, SecurityPolicyUri = uri },
+            Security = new UaClientSecurityOptions
+            {
+                ApplicationCertificate = certificate,
+                ApplicationCertificateChain = chain,
+                CertificateValidator = validator,
+                ServerCertificate = chain,
+                ServerApplicationUri = CertificateFixture.ApplicationUri,
+                SecurityMode = mode,
+                SecurityPolicyUri = uri
+            },
             CertificateIdentity = userCertificate ? new UaUserCertificateIdentity { Certificate = certificate } : null
         };
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var response = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var response = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(response.Results, Has.Length.EqualTo(1));
         Assert.That(response.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(response.Results[0].Value?.GetInt32(), Is.EqualTo(73));

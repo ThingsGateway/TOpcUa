@@ -227,8 +227,12 @@ public sealed class HierarchicalStateMachineTests
         else
         {
             var result = await server.AddressSpace.CallAsync(request, cancellation.Token);
-            Assert.That(result.StatusCode, Is.EqualTo(fault switch { "result" => UaStatusCodes.BadInvalidArgument,
-                "throw" => UaStatusCodes.BadUnexpectedError, _ => UaStatusCodes.BadInvalidState }));
+            Assert.That(result.StatusCode, Is.EqualTo(fault switch
+            {
+                "result" => UaStatusCodes.BadInvalidArgument,
+                "throw" => UaStatusCodes.BadUnexpectedError,
+                _ => UaStatusCodes.BadInvalidState
+            }));
         }
         Assert.That(Flatten(root).Select(machine => machine.Current), Is.EqualTo(snapshots));
         if (fault != "result") Assert.That(seen, Is.EqualTo(new UaStateMachineGuardContext(left.NodeId, model.Left.StartId, model.Left.GuardId)));

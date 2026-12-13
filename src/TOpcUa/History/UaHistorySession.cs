@@ -121,8 +121,11 @@ internal sealed class UaHistorySession : IDisposable
                 if (results[index] != null && request.NodesToRead[index].ContinuationPoint is not { Length: > 0 }) continue;
                 var selected = details is ReadProcessedDetails processing ? new ReadProcessedDetails
                 {
-                    StartTime = processing.StartTime, EndTime = processing.EndTime, ProcessingInterval = processing.ProcessingInterval,
-                    AggregateType = new[] { processing.AggregateType![index] }, AggregateConfiguration = processing.AggregateConfiguration
+                    StartTime = processing.StartTime,
+                    EndTime = processing.EndTime,
+                    ProcessingInterval = processing.ProcessingInterval,
+                    AggregateType = new[] { processing.AggregateType![index] },
+                    AggregateConfiguration = processing.AggregateConfiguration
                 } : details;
                 results[index] = await ReadOneAsync(request.NodesToRead[index], selected, request.TimestampsToReturn,
                     request.ReleaseContinuationPoints, results[index], cancellationToken).ConfigureAwait(false);
@@ -209,8 +212,15 @@ internal sealed class UaHistorySession : IDisposable
                 var maximum = details is ReadAtTimeDetails && _server.HistoryOptions.AtTimePageSize > 0
                     ? (uint)_server.HistoryOptions.AtTimePageSize
                     : UaServerCapabilitiesModel.PageLimit(_server.HistoryOptions.PageSize, providerLimit);
-                lease = new UaHistoryContinuation { Node = node, IsEvent = isEvent, IndexRange = item.IndexRange, DataEncoding = item.DataEncoding,
-                    Timestamps = timestamps, PageSize = (int)(requested == 0 ? maximum : Math.Min(requested, maximum)) };
+                lease = new UaHistoryContinuation
+                {
+                    Node = node,
+                    IsEvent = isEvent,
+                    IndexRange = item.IndexRange,
+                    DataEncoding = item.DataEncoding,
+                    Timestamps = timestamps,
+                    PageSize = (int)(requested == 0 ? maximum : Math.Min(requested, maximum))
+                };
                 _leases.Add(lease);
             }
         }
@@ -304,8 +314,12 @@ internal sealed class UaHistorySession : IDisposable
                     next = token.ToByteArray();
                     keep = true;
                 }
-                return new HistoryReadResult { HistoryData = encoded, ContinuationPoint = next,
-                    StatusCode = count == 0 && !hasMore ? UaStatusCodes.GoodNoData : UaStatusCodes.Good };
+                return new HistoryReadResult
+                {
+                    HistoryData = encoded,
+                    ContinuationPoint = next,
+                    StatusCode = count == 0 && !hasMore ? UaStatusCodes.GoodNoData : UaStatusCodes.Good
+                };
             }
         }
         finally
@@ -389,8 +403,13 @@ internal sealed class UaHistorySession : IDisposable
     private UaNode? AnnotationParent(UaNode node)
     {
         if (node.BrowseName.NamespaceIndex != 0 || node.BrowseName.Name != "Annotations") return null;
-        var references = _server.AddressSpace.Browse(new BrowseDescription { NodeId = node.NodeId, BrowseDirection = BrowseDirection.Inverse,
-            ReferenceTypeId = UaNodeIds.HasProperty, ResultMask = UaBrowseResultMasks.All });
+        var references = _server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = node.NodeId,
+            BrowseDirection = BrowseDirection.Inverse,
+            ReferenceTypeId = UaNodeIds.HasProperty,
+            ResultMask = UaBrowseResultMasks.All
+        });
         UaNode? parent = null;
         foreach (var reference in references)
         {
@@ -418,11 +437,17 @@ internal sealed class UaHistorySession : IDisposable
             {
                 var details = UaMessageEncoding.DecodeExtension(request.HistoryUpdateDetails[index]) as HistoryUpdateDetails
                     ?? throw new UaException(UaStatusCodes.BadHistoryOperationInvalid, "HistoryUpdate details have an invalid encoding identity.");
-                var id = details switch { UpdateDataDetails value => value.NodeId, DeleteAtTimeDetails value => value.NodeId,
+                var id = details switch
+                {
+                    UpdateDataDetails value => value.NodeId,
+                    DeleteAtTimeDetails value => value.NodeId,
                     UpdateStructureDataDetails value => value.NodeId,
-                    UpdateEventDetails value => value.NodeId, DeleteEventDetails value => value.NodeId,
-                    DeleteRawModifiedDetails value => value.NodeId, _ => throw new UaException(UaStatusCodes.BadHistoryOperationUnsupported,
-                        "The requested history update is not supported.") };
+                    UpdateEventDetails value => value.NodeId,
+                    DeleteEventDetails value => value.NodeId,
+                    DeleteRawModifiedDetails value => value.NodeId,
+                    _ => throw new UaException(UaStatusCodes.BadHistoryOperationUnsupported,
+                        "The requested history update is not supported.")
+                };
                 var permission = UpdatePermission(details);
                 var node = ValidateNode(id, AccessLevelType.HistoryWrite, details is UpdateEventDetails or DeleteEventDetails, permission);
                 var store = _server.HistoryStore ?? throw new UaException(UaStatusCodes.BadHistoryOperationUnsupported, "No history provider is configured.");
@@ -441,7 +466,9 @@ internal sealed class UaHistorySession : IDisposable
                     ValidateNode(parent.NodeId, AccessLevelType.HistoryWrite, permission: permission);
                     results[index] = await _server.Subscriptions.UpdateAnnotationsAsync(new UpdateStructureDataDetails
                     {
-                        NodeId = parent.NodeId, PerformInsertReplace = annotationUpdate.PerformInsertReplace, UpdateValues = annotationUpdate.UpdateValues
+                        NodeId = parent.NodeId,
+                        PerformInsertReplace = annotationUpdate.PerformInsertReplace,
+                        UpdateValues = annotationUpdate.UpdateValues
                     }, context, cancellationToken).ConfigureAwait(false);
                     ValidateNode(parent.NodeId, AccessLevelType.HistoryWrite, permission: permission);
                 }
@@ -510,8 +537,12 @@ internal sealed class UaHistorySession : IDisposable
                 var position = 0;
                 for (var index = 0; index < values.Length; index++)
                     if (results[index] != UaStatusCodes.BadTypeMismatch) compacted[position++] = values[index];
-                accepted = new UpdateDataDetails { NodeId = node.NodeId,
-                    PerformInsertReplace = update.PerformInsertReplace, UpdateValues = compacted };
+                accepted = new UpdateDataDetails
+                {
+                    NodeId = node.NodeId,
+                    PerformInsertReplace = update.PerformInsertReplace,
+                    UpdateValues = compacted
+                };
             }
             var response = await store.UpdateAsync(accepted, context, cancellationToken).ConfigureAwait(false);
             if (response.StatusCode != UaStatusCodes.Good) return response;

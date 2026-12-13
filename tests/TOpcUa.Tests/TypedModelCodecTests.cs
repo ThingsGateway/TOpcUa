@@ -129,8 +129,12 @@ public sealed class TypedModelCodecTests
     {
         var model = new TypedGraphModel(Namespaces);
         var vector = new BaseLibraryModel.BaseVectorValue { Counter = ulong.MaxValue };
-        var link = new TypedGraphModel.LinkValue { Counter = 7, HasNext = true,
-            Next = new TypedGraphModel.LinkValue { Counter = 9 } };
+        var link = new TypedGraphModel.LinkValue
+        {
+            Counter = 7,
+            HasNext = true,
+            Next = new TypedGraphModel.LinkValue { Counter = 9 }
+        };
         var value = new TypedGraphModel.EnvelopeValue
         {
             Parent = vector,
@@ -179,16 +183,31 @@ public sealed class TypedModelCodecTests
         var time = new DateTime(638_700_000_000_000_001, DateTimeKind.Utc);
         var value = new TypedGraphModel.ScalarsValue
         {
-            BooleanValue = true, SByteValue = sbyte.MinValue, ByteValue = byte.MaxValue,
-            Int16Value = short.MinValue, UInt16Value = ushort.MaxValue, Int32Value = int.MinValue, UInt32Value = uint.MaxValue,
-            Int64Value = long.MinValue, UInt64Value = ulong.MaxValue, FloatValue = float.NegativeInfinity, DoubleValue = -0.0,
-            StringValue = "模型", DateTimeValue = time, GuidValue = Guid.Parse("14c56ce3-061d-4fa8-b68e-ffac67d7c967"),
-            ByteStringValue = new byte[] { 0, byte.MaxValue }, XmlValue = "<v>模型</v>", NodeValue = new UaNodeId("reading", 1),
-            ExpandedValue = new UaExpandedNodeId(new UaNodeId("remote"), "urn:remote", 2), StatusValue = UaStatusCodes.Uncertain,
-            QualifiedValue = new UaQualifiedName(1, "qualified"), LocalizedValue = new UaLocalizedText("名称", "zh-CN"),
+            BooleanValue = true,
+            SByteValue = sbyte.MinValue,
+            ByteValue = byte.MaxValue,
+            Int16Value = short.MinValue,
+            UInt16Value = ushort.MaxValue,
+            Int32Value = int.MinValue,
+            UInt32Value = uint.MaxValue,
+            Int64Value = long.MinValue,
+            UInt64Value = ulong.MaxValue,
+            FloatValue = float.NegativeInfinity,
+            DoubleValue = -0.0,
+            StringValue = "模型",
+            DateTimeValue = time,
+            GuidValue = Guid.Parse("14c56ce3-061d-4fa8-b68e-ffac67d7c967"),
+            ByteStringValue = new byte[] { 0, byte.MaxValue },
+            XmlValue = "<v>模型</v>",
+            NodeValue = new UaNodeId("reading", 1),
+            ExpandedValue = new UaExpandedNodeId(new UaNodeId("remote"), "urn:remote", 2),
+            StatusValue = UaStatusCodes.Uncertain,
+            QualifiedValue = new UaQualifiedName(1, "qualified"),
+            LocalizedValue = new UaLocalizedText("名称", "zh-CN"),
             ExtensionValue = new FixtureModel(Namespaces).EncodeBase(new FixtureModel.BaseValue { Sequence = 42 }),
             DataValueValue = new UaDataValue(UaVariant.FromUInt64(ulong.MaxValue), UaStatusCodes.Uncertain, time),
-            VariantValue = UaVariant.FromInt64(long.MinValue), DiagnosticValue = new UaDiagnosticInfo { AdditionalInfo = "details" }
+            VariantValue = UaVariant.FromInt64(long.MinValue),
+            DiagnosticValue = new UaDiagnosticInfo { AdditionalInfo = "details" }
         };
         var encoded = model.EncodeScalars(value);
         var decoded = model.DecodeScalars(encoded);
@@ -347,10 +366,15 @@ public sealed class TypedModelCodecTests
         var cyclic = new TypedGraphModel.LinkValue { HasNext = true };
         cyclic.Next = cyclic;
         Assert.That(Assert.Throws<UaException>(() => model.EncodeLink(cyclic, limits))!.StatusCode, Is.EqualTo(UaStatusCodes.BadEncodingLimitsExceeded));
-        var chain = new TypedGraphModel.LinkValue { HasNext = true, Next = new TypedGraphModel.LinkValue
+        var chain = new TypedGraphModel.LinkValue
         {
-            HasNext = true, Next = new TypedGraphModel.LinkValue { HasNext = true, Next = new TypedGraphModel.LinkValue { Counter = 42 } }
-        } };
+            HasNext = true,
+            Next = new TypedGraphModel.LinkValue
+            {
+                HasNext = true,
+                Next = new TypedGraphModel.LinkValue { HasNext = true, Next = new TypedGraphModel.LinkValue { Counter = 42 } }
+            }
+        };
         var encoded = model.EncodeLink(chain);
         Assert.That(Assert.Throws<UaException>(() => model.DecodeLink(encoded, limits))!.StatusCode, Is.EqualTo(UaStatusCodes.BadEncodingLimitsExceeded));
         var buffer = new ArrayBufferWriter<byte>();
@@ -394,8 +418,11 @@ public sealed class TypedModelCodecTests
     public void MatricesAndZeroByteStructuresCannotBypassQuotas()
     {
         var model = new TypedGraphModel(Namespaces);
-        var value = new TypedGraphModel.EnvelopeValue { Parent = new BaseLibraryModel.BaseVectorValue(),
-            Matrix = new UaMatrix(new[] { 1, 2, 3, 4 }, new[] { 2, 2 }) };
+        var value = new TypedGraphModel.EnvelopeValue
+        {
+            Parent = new BaseLibraryModel.BaseVectorValue(),
+            Matrix = new UaMatrix(new[] { 1, 2, 3, 4 }, new[] { 2, 2 })
+        };
         var encoded = model.EncodeEnvelope(value);
         const int matrixOffset = sizeof(ulong) + 2 * sizeof(int);
         var invalidRank = encoded.Body!.ToArray();

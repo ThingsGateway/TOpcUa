@@ -2,10 +2,8 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Client;
-using SubscriptionOptions = Opc.Ua.Client.Subscriptions.SubscriptionOptions;
 using MonitoredItemOptions = Opc.Ua.Client.Subscriptions.MonitoredItems.MonitoredItemOptions;
+using SubscriptionOptions = Opc.Ua.Client.Subscriptions.SubscriptionOptions;
 
 namespace TOpcUa.InteropReference;
 
@@ -31,14 +29,27 @@ internal static class OfficialHighLevelSubscriptionVerification
         var previousPooling = manager.PoolNotifications;
         manager.PoolNotifications = true;
         var observer = new OfficialSubscriptionObserver();
-        var options = new OptionsMonitor<SubscriptionOptions>(new() { PublishingInterval = TimeSpan.FromMilliseconds(20),
-            KeepAliveCount = 2, LifetimeCount = 1000, PublishingEnabled = true, DisableUnboundedItemMode = true });
+        var options = new OptionsMonitor<SubscriptionOptions>(new()
+        {
+            PublishingInterval = TimeSpan.FromMilliseconds(20),
+            KeepAliveCount = 2,
+            LifetimeCount = 1000,
+            PublishingEnabled = true,
+            DisableUnboundedItemMode = true
+        });
         var subscription = manager.Add(observer, options);
         try
         {
-            if (!subscription.MonitoredItems.TryAdd("interop-setpoint", new OptionsMonitor<MonitoredItemOptions>(new() {
-                StartNodeId = nodeId, AttributeId = Attributes.Value, TimestampsToReturn = TimestampsToReturn.Both,
-                MonitoringMode = MonitoringMode.Reporting, SamplingInterval = TimeSpan.Zero, QueueSize = 4, DiscardOldest = true }), out var item)
+            if (!subscription.MonitoredItems.TryAdd("interop-setpoint", new OptionsMonitor<MonitoredItemOptions>(new()
+            {
+                StartNodeId = nodeId,
+                AttributeId = Attributes.Value,
+                TimestampsToReturn = TimestampsToReturn.Both,
+                MonitoringMode = MonitoringMode.Reporting,
+                SamplingInterval = TimeSpan.Zero,
+                QueueSize = 4,
+                DiscardOldest = true
+            }), out var item)
                 || item == null)
                 throw new InvalidOperationException("The official high-level monitor could not be registered.");
             var first = await NextValueAsync(observer, OriginalValue, cancellationToken);

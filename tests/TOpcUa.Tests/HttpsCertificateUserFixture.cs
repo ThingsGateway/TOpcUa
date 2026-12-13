@@ -45,12 +45,18 @@ internal sealed class HttpsCertificateUserFixture : IAsyncDisposable
             _userLeaf = User.RawData;
             Server = new(new(SecurityHandshakeFixture.ServerUri, Pki.Clock)
             {
-                MaximumSessions = 1, Security = Pki.ServerOptions(MessageSecurityMode.SignAndEncrypt),
+                MaximumSessions = 1,
+                Security = Pki.ServerOptions(MessageSecurityMode.SignAndEncrypt),
                 UserNameValidator = (name, password) => name == "operator" && password.SequenceEqual("password"u8),
                 UserCertificateAuthentication = new()
                 {
-                    CertificateValidator = new(new() { TrustedCertificates = new[] { Pki.Certificates.Root },
-                        IssuerCertificates = new[] { Pki.Certificates.Issuer }, CheckRevocation = false, TimeProvider = Pki.Clock }),
+                    CertificateValidator = new(new()
+                    {
+                        TrustedCertificates = new[] { Pki.Certificates.Root },
+                        IssuerCertificates = new[] { Pki.Certificates.Issuer },
+                        CheckRevocation = false,
+                        TimeProvider = Pki.Clock
+                    }),
                     Validator = certificate => { UserCalls++; return AcceptUser && certificate.RawDataMemory.Span.SequenceEqual(_userLeaf); }
                 }
             });
@@ -64,12 +70,15 @@ internal sealed class HttpsCertificateUserFixture : IAsyncDisposable
     /// <summary>固定服务器完整链及其RSA验证策略，用户签名计划另行配置。</summary>
     internal UaHttpsClientOptions Options() => new()
     {
-        ApplicationUri = SecurityHandshakeFixture.ClientUri, Transport = new() { TimeProvider = Pki.Clock },
+        ApplicationUri = SecurityHandshakeFixture.ClientUri,
+        Transport = new() { TimeProvider = Pki.Clock },
         CertificateIdentity = new() { Certificate = User },
         CertificateUserSecurity = new()
         {
-            SecurityPolicyUri = Policy.Uri, ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
-            ServerCertificate = CertificateFixture.EncodeChain(Pki.ServerCertificate, Pki.Certificates.Issuer), CertificateValidator = Pki.Validator
+            SecurityPolicyUri = Policy.Uri,
+            ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
+            ServerCertificate = CertificateFixture.EncodeChain(Pki.ServerCertificate, Pki.Certificates.Issuer),
+            CertificateValidator = Pki.Validator
         }
     };
 

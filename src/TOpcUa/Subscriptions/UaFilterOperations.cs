@@ -213,10 +213,14 @@ internal static class UaFilterOperations
     {
         return value.Type switch
         {
-            UaBuiltInType.SByte => value.GetSByte(), UaBuiltInType.Byte => value.GetByte(),
-            UaBuiltInType.Int16 => value.GetInt16(), UaBuiltInType.UInt16 => value.GetUInt16(),
-            UaBuiltInType.Int32 => value.GetInt32(), UaBuiltInType.UInt32 => value.GetUInt32(),
-            UaBuiltInType.Int64 => value.GetInt64(), UaBuiltInType.UInt64 => value.GetUInt64(),
+            UaBuiltInType.SByte => value.GetSByte(),
+            UaBuiltInType.Byte => value.GetByte(),
+            UaBuiltInType.Int16 => value.GetInt16(),
+            UaBuiltInType.UInt16 => value.GetUInt16(),
+            UaBuiltInType.Int32 => value.GetInt32(),
+            UaBuiltInType.UInt32 => value.GetUInt32(),
+            UaBuiltInType.Int64 => value.GetInt64(),
+            UaBuiltInType.UInt64 => value.GetUInt64(),
             _ => throw new InvalidOperationException("The filter value is not an integer.")
         };
     }
@@ -228,7 +232,8 @@ internal static class UaFilterOperations
     {
         return value.Type switch
         {
-            UaBuiltInType.Float => value.GetFloat(), UaBuiltInType.Double => value.GetDouble(),
+            UaBuiltInType.Float => value.GetFloat(),
+            UaBuiltInType.Double => value.GetDouble(),
             _ => (double)Integer(value)
         };
     }

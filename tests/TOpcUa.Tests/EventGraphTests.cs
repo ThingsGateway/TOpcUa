@@ -83,7 +83,9 @@ public sealed class EventGraphTests
         var space = Model();
         var attribute = new AttributeOperand
         {
-            NodeId = SourceType, AttributeId = UaAttributeIds.Value, IndexRange = "1:2",
+            NodeId = SourceType,
+            AttributeId = UaAttributeIds.Value,
+            IndexRange = "1:2",
             BrowsePath = new RelativePath { Elements = new[] { Step("middle"), Step("target"), Step("samples", UaNodeIds.HasProperty) } }
         };
         var plan = Plan(space, Element(FilterOperator.Equals, Encode(attribute), Literal(new UaVariant(UaBuiltInType.Int32, new[] { 20, 30 }, true))));
@@ -94,11 +96,15 @@ public sealed class EventGraphTests
         Assert.That(Plan(space, Element(FilterOperator.IsNull, Encode(attribute))).Matches(Event(Source)), Is.True);
         var reverse = new AttributeOperand
         {
-            NodeId = TargetType, AttributeId = UaAttributeIds.NodeId,
-            BrowsePath = new RelativePath { Elements = new[] { new RelativePathElement
+            NodeId = TargetType,
+            AttributeId = UaAttributeIds.NodeId,
+            BrowsePath = new RelativePath
+            {
+                Elements = new[] { new RelativePathElement
             {
                 IsInverse = true, IncludeSubtypes = true, ReferenceTypeId = UaNodeIds.HasComponent, TargetName = new UaQualifiedName(1, "middle")
-            } } }
+            } }
+            }
         };
         Assert.That(Plan(space, Element(FilterOperator.Equals, Encode(reverse), Node(Middle))).Matches(Event(Target)), Is.True);
         reverse.BrowsePath.Elements![0].IsInverse = false;
@@ -117,8 +123,12 @@ public sealed class EventGraphTests
         var duplicate = new UaNodeId("second-middle", 1);
         space.AddNode(new UaNode(duplicate, NodeClass.Object, new UaQualifiedName(1, "middle"), new UaLocalizedText("second"), typeDefinition: MiddleType));
         space.AddReference(Source, UaNodeIds.HasComponent, duplicate);
-        var ambiguous = new AttributeOperand { NodeId = SourceType, AttributeId = UaAttributeIds.NodeId,
-            BrowsePath = new RelativePath { Elements = new[] { Step("middle") } } };
+        var ambiguous = new AttributeOperand
+        {
+            NodeId = SourceType,
+            AttributeId = UaAttributeIds.NodeId,
+            BrowsePath = new RelativePath { Elements = new[] { Step("middle") } }
+        };
         Assert.That(Plan(space, Element(FilterOperator.IsNull, Encode(ambiguous))).Matches(Event(Source)), Is.True);
         absolute.AttributeId = UaAttributeIds.DisplayName;
         var invalid = Plan(space, Element(FilterOperator.IsNull, Encode(absolute)));
@@ -132,8 +142,12 @@ public sealed class EventGraphTests
     [Test]
     public void AttributeEventFieldsUseSnapshotsWithoutAnInstance()
     {
-        var field = new AttributeOperand { NodeId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value,
-            BrowsePath = new RelativePath { Elements = new[] { new RelativePathElement { TargetName = new UaQualifiedName(0, "Severity") } } } };
+        var field = new AttributeOperand
+        {
+            NodeId = UaNodeIds.BaseEventType,
+            AttributeId = UaAttributeIds.Value,
+            BrowsePath = new RelativePath { Elements = new[] { new RelativePathElement { TargetName = new UaQualifiedName(0, "Severity") } } }
+        };
         Assert.That(Plan(Model(), Element(FilterOperator.Equals, Encode(field), Literal(UaVariant.FromUInt16(500)))).Matches(Event(default)), Is.True);
         field.BrowsePath.Elements![0].ReferenceTypeId = UaNodeIds.HasProperty;
         Assert.That(Plan(Model(), Element(FilterOperator.Equals, Encode(field), Literal(UaVariant.FromUInt16(500)))).Matches(Event(default)), Is.True);
@@ -206,7 +220,8 @@ public sealed class EventGraphTests
     private static UaEventFilterPlan Plan(UaAddressSpace space, params ContentFilterElement[] elements) => new(new EventFilter
     {
         SelectClauses = new[] { new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value,
-            BrowsePath = new[] { new UaQualifiedName(0, "Severity") } } }, WhereClause = new ContentFilter { Elements = elements }
+            BrowsePath = new[] { new UaQualifiedName(0, "Severity") } } },
+        WhereClause = new ContentFilter { Elements = elements }
     }, space);
 
     /// <summary>
@@ -226,7 +241,9 @@ public sealed class EventGraphTests
     /// </summary>
     private static RelativePathElement Step(string name, UaNodeId reference = default) => new()
     {
-        ReferenceTypeId = reference.IsNull ? UaNodeIds.HasComponent : reference, IncludeSubtypes = true, TargetName = new UaQualifiedName(1, name)
+        ReferenceTypeId = reference.IsNull ? UaNodeIds.HasComponent : reference,
+        IncludeSubtypes = true,
+        TargetName = new UaQualifiedName(1, name)
     };
 
     /// <summary>

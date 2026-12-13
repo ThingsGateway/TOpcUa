@@ -21,9 +21,12 @@ public sealed class HistoryAtTimeTests
     {
         using var store = new UaMemoryHistoryStore();
         await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(0, 0), HistoryStoreTests.Value(10, 100));
-        using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails { UseSimpleBounds = true,
+        using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails
+        {
+            UseSimpleBounds = true,
             ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5), HistoryStoreTests.Origin.AddSeconds(10),
-                HistoryStoreTests.Origin.AddSeconds(5), HistoryStoreTests.Origin.AddSeconds(-1) } });
+                HistoryStoreTests.Origin.AddSeconds(5), HistoryStoreTests.Origin.AddSeconds(-1) }
+        });
         var first = await reader.ReadAsync(2);
         Assert.That(first.HasMore, Is.True);
         Assert.That(first.DataValues.Select(item => item.Value!.Value.GetInt32()), Is.EqualTo(new[] { 50, 100 }));
@@ -47,8 +50,11 @@ public sealed class HistoryAtTimeTests
         using var store = new UaMemoryHistoryStore();
         await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(0, 0),
             HistoryStoreTests.Value(5, 500) with { StatusCode = UaStatusCodes.BadNoData }, HistoryStoreTests.Value(10, 100));
-        using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails { UseSimpleBounds = simple,
-            ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(3), HistoryStoreTests.Origin.AddSeconds(7), HistoryStoreTests.Origin.AddSeconds(5) } });
+        using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails
+        {
+            UseSimpleBounds = simple,
+            ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(3), HistoryStoreTests.Origin.AddSeconds(7), HistoryStoreTests.Origin.AddSeconds(5) }
+        });
         var page = await reader.ReadAsync(3);
         var uncertain = UaStatusCodes.UncertainDataSubNormal | UaStatusCodeMasks.DataValueInfoType | UaStatusCodeMasks.HistorianInterpolated;
         Assert.That(page.DataValues[0].Value!.Value.GetInt32(), Is.EqualTo(simple ? 0 : 30));
@@ -70,8 +76,11 @@ public sealed class HistoryAtTimeTests
     {
         using var store = new UaMemoryHistoryStore(new UaHistoryOptions { Stepped = stepped });
         await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(0, 0), HistoryStoreTests.Value(10, 100));
-        using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails { UseSimpleBounds = simple,
-            ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(15) } });
+        using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails
+        {
+            UseSimpleBounds = simple,
+            ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(15) }
+        });
         var page = await reader.ReadAsync(1);
         Assert.That(page.DataValues[0].Value!.Value.GetInt32(), Is.EqualTo(expected));
         Assert.That(page.DataValues[0].StatusCode, Is.EqualTo(UaStatusCodes.UncertainDataSubNormal
@@ -88,8 +97,11 @@ public sealed class HistoryAtTimeTests
         var a = new UaDataValue(UaVariant.FromUInt64(ulong.MaxValue - 3), SourceTimestamp: HistoryStoreTests.Origin);
         var b = new UaDataValue(UaVariant.FromUInt64(ulong.MaxValue), SourceTimestamp: HistoryStoreTests.Origin.AddSeconds(10));
         await HistoryStoreTests.Update(store, PerformUpdateType.Insert, a, b);
-        using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails { UseSimpleBounds = true,
-            ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5), HistoryStoreTests.Origin.AddSeconds(10) } });
+        using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails
+        {
+            UseSimpleBounds = true,
+            ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5), HistoryStoreTests.Origin.AddSeconds(10) }
+        });
         var values = (await reader.ReadAsync(2)).DataValues;
         Assert.That(values[0].Value!.Value.Type, Is.EqualTo(UaBuiltInType.UInt64));
         Assert.That(values[0].Value!.Value.GetUInt64(), Is.EqualTo(ulong.MaxValue - 1));
@@ -107,8 +119,11 @@ public sealed class HistoryAtTimeTests
         await HistoryStoreTests.Update(store, PerformUpdateType.Insert,
             new UaDataValue(new UaVariant(UaBuiltInType.String, "before"), SourceTimestamp: HistoryStoreTests.Origin),
             new UaDataValue(new UaVariant(UaBuiltInType.String, "after"), SourceTimestamp: HistoryStoreTests.Origin.AddSeconds(10)));
-        using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails { UseSimpleBounds = true,
-            ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5) } });
+        using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails
+        {
+            UseSimpleBounds = true,
+            ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5) }
+        });
         var value = (await reader.ReadAsync(1)).DataValues[0];
         if (stepped)
         {
@@ -139,8 +154,11 @@ public sealed class HistoryAtTimeTests
         await HistoryStoreTests.Update(store, PerformUpdateType.Insert,
             new UaDataValue(a, SourceTimestamp: HistoryStoreTests.Origin),
             new UaDataValue(b, SourceTimestamp: HistoryStoreTests.Origin.AddSeconds(10)));
-        using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails { UseSimpleBounds = true,
-            ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5) } });
+        using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails
+        {
+            UseSimpleBounds = true,
+            ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5) }
+        });
         var result = (await reader.ReadAsync(1)).DataValues[0];
         Assert.That(result.Value!.Value.Type, Is.EqualTo(type));
         var expected = type is UaBuiltInType.Float or UaBuiltInType.Double ? Number(type, 2.5) : Number(type, 2);
@@ -158,16 +176,22 @@ public sealed class HistoryAtTimeTests
         await HistoryStoreTests.Update(store, PerformUpdateType.Insert,
             new UaDataValue(UaVariant.FromUInt64(ulong.MaxValue - 2), SourceTimestamp: HistoryStoreTests.Origin),
             new UaDataValue(UaVariant.FromUInt64(ulong.MaxValue), SourceTimestamp: HistoryStoreTests.Origin.AddSeconds(10)));
-        using var overflow = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails { UseSimpleBounds = false,
-            ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(20) } });
+        using var overflow = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails
+        {
+            UseSimpleBounds = false,
+            ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(20) }
+        });
         var invalid = (await overflow.ReadAsync(1)).DataValues[0];
         Assert.That(invalid.StatusCode, Is.EqualTo(UaStatusCodes.BadTypeMismatch));
         Assert.That(invalid.Value, Is.Null);
         await HistoryStoreTests.Update(store, PerformUpdateType.Replace,
             new UaDataValue(UaVariant.FromDouble(double.NegativeInfinity), SourceTimestamp: HistoryStoreTests.Origin),
             new UaDataValue(UaVariant.FromDouble(10), SourceTimestamp: HistoryStoreTests.Origin.AddSeconds(10)));
-        using var floating = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails { UseSimpleBounds = true,
-            ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5) } });
+        using var floating = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails
+        {
+            UseSimpleBounds = true,
+            ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5) }
+        });
         Assert.That((await floating.ReadAsync(1)).DataValues[0].StatusCode, Is.EqualTo(UaStatusCodes.BadTypeMismatch));
     }
 
@@ -176,11 +200,16 @@ public sealed class HistoryAtTimeTests
     /// </summary>
     private static UaVariant Number(UaBuiltInType type, double value) => type switch
     {
-        UaBuiltInType.SByte => UaVariant.FromSByte((sbyte)value), UaBuiltInType.Byte => UaVariant.FromByte((byte)value),
-        UaBuiltInType.Int16 => UaVariant.FromInt16((short)value), UaBuiltInType.UInt16 => UaVariant.FromUInt16((ushort)value),
-        UaBuiltInType.Int32 => UaVariant.FromInt32((int)value), UaBuiltInType.UInt32 => UaVariant.FromUInt32((uint)value),
-        UaBuiltInType.Int64 => UaVariant.FromInt64((long)value), UaBuiltInType.UInt64 => UaVariant.FromUInt64((ulong)value),
-        UaBuiltInType.Float => UaVariant.FromFloat((float)value), UaBuiltInType.Double => UaVariant.FromDouble(value),
+        UaBuiltInType.SByte => UaVariant.FromSByte((sbyte)value),
+        UaBuiltInType.Byte => UaVariant.FromByte((byte)value),
+        UaBuiltInType.Int16 => UaVariant.FromInt16((short)value),
+        UaBuiltInType.UInt16 => UaVariant.FromUInt16((ushort)value),
+        UaBuiltInType.Int32 => UaVariant.FromInt32((int)value),
+        UaBuiltInType.UInt32 => UaVariant.FromUInt32((uint)value),
+        UaBuiltInType.Int64 => UaVariant.FromInt64((long)value),
+        UaBuiltInType.UInt64 => UaVariant.FromUInt64((ulong)value),
+        UaBuiltInType.Float => UaVariant.FromFloat((float)value),
+        UaBuiltInType.Double => UaVariant.FromDouble(value),
         _ => throw new ArgumentOutOfRangeException(nameof(type))
     };
 }

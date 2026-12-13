@@ -4,9 +4,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Bindings;
-
 namespace TOpcUa.InteropReference;
 
 /// <summary>官方客户端使用独立标准模型验证新服务器的订阅服务与完整通知生命周期。</summary>
@@ -54,28 +51,41 @@ internal sealed class OfficialSubscriptionVerification
     {
         await RequireSummaryAsync(0, 0);
         await RequireDiagnosticFieldsAsync(0, 0);
-        var state = await SendAsync<ReadResponse>(new ReadRequest { RequestHeader = Header(), TimestampsToReturn = TimestampsToReturn.Both,
-            NodesToRead = new[] { new ReadValueId { NodeId = VariableIds.Server_ServerStatus_State, AttributeId = Attributes.Value } } });
+        var state = await SendAsync<ReadResponse>(new ReadRequest
+        {
+            RequestHeader = Header(),
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = new[] { new ReadValueId { NodeId = VariableIds.Server_ServerStatus_State, AttributeId = Attributes.Value } }
+        });
         if (state.Results.Count != 1 || state.Results[0].StatusCode != StatusCodes.Good
             || state.Results[0].ServerTimestamp == default || state.Results[0].WrappedValue.GetInt32() != (int)ServerState.Running)
             throw new InvalidOperationException("The independent state read did not return the running server value and server timestamp.");
         var sourceTimestamp = state.Results[0].SourceTimestamp;
-        var subscription = await SendAsync<CreateSubscriptionResponse>(new CreateSubscriptionRequest {
-            RequestHeader = Header(), RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 2,
-            RequestedLifetimeCount = 100, PublishingEnabled = true });
+        var subscription = await SendAsync<CreateSubscriptionResponse>(new CreateSubscriptionRequest
+        {
+            RequestHeader = Header(),
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 2,
+            RequestedLifetimeCount = 100,
+            PublishingEnabled = true
+        });
         var id = subscription.SubscriptionId;
         if (id == 0 || id == UnknownId || !double.IsFinite(subscription.RevisedPublishingInterval)
             || subscription.RevisedPublishingInterval <= 0 || subscription.RevisedMaxKeepAliveCount == 0
             || subscription.RevisedLifetimeCount < (ulong)subscription.RevisedMaxKeepAliveCount * 3)
             throw new InvalidOperationException("The independent subscription returned invalid revised parameters.");
         await RequireSummaryAsync(1, 1);
-        var created = await SendAsync<CreateMonitoredItemsResponse>(new CreateMonitoredItemsRequest {
-            RequestHeader = Header(), SubscriptionId = id, TimestampsToReturn = TimestampsToReturn.Both,
+        var created = await SendAsync<CreateMonitoredItemsResponse>(new CreateMonitoredItemsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] {
                 Item(triggerId, TriggerHandle, MonitoringMode.Reporting),
                 Item(VariableIds.Server_ServerStatus_State, OriginalLinkedHandle, MonitoringMode.Disabled),
                 Item(new NodeId("missing-subscription-source", triggerId.NamespaceIndex), UnknownId, MonitoringMode.Reporting)
-            } });
+            }
+        });
         var results = created.Results.Memory.ToArray();
         RequireStatuses(results.Select(item => item.StatusCode).ToArray(), StatusCodes.Good, StatusCodes.Good, StatusCodes.BadNodeIdUnknown);
         var trigger = results[0].MonitoredItemId;
@@ -89,46 +99,78 @@ internal sealed class OfficialSubscriptionVerification
             throw new InvalidOperationException("A disabled independent item produced an initial notification.");
         RequireValue(initial[0], OriginalValue);
         await RequireReplayAsync(id, first.NotificationMessage);
-        var unchanged = await SendAsync<TransferSubscriptionsResponse>(new TransferSubscriptionsRequest { RequestHeader = Header(),
-            SubscriptionIds = new[] { id, UnknownId }, SendInitialValues = true });
+        var unchanged = await SendAsync<TransferSubscriptionsResponse>(new TransferSubscriptionsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionIds = new[] { id, UnknownId },
+            SendInitialValues = true
+        });
         RequireStatuses(unchanged.Results.Memory.ToArray().Select(item => item.StatusCode).ToArray(), StatusCodes.BadNothingToDo, StatusCodes.BadSubscriptionIdInvalid);
         await RequireReplayAsync(id, first.NotificationMessage);
 
-        var modified = await SendAsync<ModifyMonitoredItemsResponse>(new ModifyMonitoredItemsRequest {
-            RequestHeader = Header(), SubscriptionId = id, TimestampsToReturn = TimestampsToReturn.Both,
+        var modified = await SendAsync<ModifyMonitoredItemsResponse>(new ModifyMonitoredItemsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToModify = new[] {
                 new MonitoredItemModifyRequest { MonitoredItemId = linked, RequestedParameters = Parameters(LinkedHandle) },
                 new MonitoredItemModifyRequest { MonitoredItemId = UnknownId, RequestedParameters = Parameters(UnknownId) }
-            } });
+            }
+        });
         RequireStatuses(modified.Results.Memory.ToArray().Select(item => item.StatusCode).ToArray(), StatusCodes.Good, StatusCodes.BadMonitoredItemIdInvalid);
         var samplingInterval = modified.Results[0].RevisedSamplingInterval;
         if (!double.IsFinite(samplingInterval) || samplingInterval < 0 || modified.Results[0].RevisedQueueSize == 0)
             throw new InvalidOperationException("The independent monitored-item revision returned invalid sampling parameters.");
-        var monitoring = await SendAsync<SetMonitoringModeResponse>(new SetMonitoringModeRequest { RequestHeader = Header(),
-            SubscriptionId = id, MonitoringMode = MonitoringMode.Sampling, MonitoredItemIds = new[] { linked, UnknownId } });
+        var monitoring = await SendAsync<SetMonitoringModeResponse>(new SetMonitoringModeRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            MonitoringMode = MonitoringMode.Sampling,
+            MonitoredItemIds = new[] { linked, UnknownId }
+        });
         RequireStatuses(monitoring.Results.Memory.ToArray(), StatusCodes.Good, StatusCodes.BadMonitoredItemIdInvalid);
-        var triggering = await SendAsync<SetTriggeringResponse>(new SetTriggeringRequest { RequestHeader = Header(),
-            SubscriptionId = id, TriggeringItemId = trigger, LinksToAdd = new[] { linked, UnknownId } });
+        var triggering = await SendAsync<SetTriggeringResponse>(new SetTriggeringRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            TriggeringItemId = trigger,
+            LinksToAdd = new[] { linked, UnknownId }
+        });
         RequireStatuses(triggering.AddResults.Memory.ToArray(), StatusCodes.Good, StatusCodes.BadMonitoredItemIdInvalid);
         if (triggering.RemoveResults.Count != 0)
             throw new InvalidOperationException("The independent SetTriggering returned results for unrequested removals.");
-        var revised = await SendAsync<ModifySubscriptionResponse>(new ModifySubscriptionRequest { RequestHeader = Header(),
-            SubscriptionId = id, RequestedPublishingInterval = 30, RequestedMaxKeepAliveCount = 2, RequestedLifetimeCount = 100 });
+        var revised = await SendAsync<ModifySubscriptionResponse>(new ModifySubscriptionRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            RequestedPublishingInterval = 30,
+            RequestedMaxKeepAliveCount = 2,
+            RequestedLifetimeCount = 100
+        });
         if (!double.IsFinite(revised.RevisedPublishingInterval) || revised.RevisedPublishingInterval <= 0
             || revised.RevisedMaxKeepAliveCount == 0 || revised.RevisedLifetimeCount < (ulong)revised.RevisedMaxKeepAliveCount * 3)
             throw new InvalidOperationException("The independent ModifySubscription returned invalid revised parameters.");
         await RequireSummaryAsync(1, 1);
         await SetPublishingAsync(id, false);
         await WriteAsync(triggerId, ChangedValue);
-        var disabled = await SendAsync<PublishResponse>(new PublishRequest { RequestHeader = Header(), SubscriptionAcknowledgements = new[] {
+        var disabled = await SendAsync<PublishResponse>(new PublishRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionAcknowledgements = new[] {
             new SubscriptionAcknowledgement { SubscriptionId = id, SequenceNumber = first.NotificationMessage.SequenceNumber },
             new SubscriptionAcknowledgement { SubscriptionId = id, SequenceNumber = UnknownId }
-        } });
+        }
+        });
         RequireStatuses(disabled.Results.Memory.ToArray(), StatusCodes.Good, StatusCodes.BadSequenceNumberUnknown);
         if (disabled.SubscriptionId != id || disabled.NotificationMessage.NotificationData.Count != 0)
             throw new InvalidOperationException("The disabled independent subscription sent data instead of a keepalive.");
-        await RequireFailureAsync(new RepublishRequest { RequestHeader = Header(), SubscriptionId = id,
-            RetransmitSequenceNumber = first.NotificationMessage.SequenceNumber }, StatusCodes.BadMessageNotAvailable);
+        await RequireFailureAsync(new RepublishRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            RetransmitSequenceNumber = first.NotificationMessage.SequenceNumber
+        }, StatusCodes.BadMessageNotAvailable);
         await SetPublishingAsync(id, true);
 
         var seen = new HashSet<uint>();
@@ -157,16 +199,31 @@ internal sealed class OfficialSubscriptionVerification
         }
         if (!seen.SetEquals(new[] { TriggerHandle, LinkedHandle }))
             throw new InvalidOperationException("The independent trigger did not release the sampling item with its modified handle.");
-        var removed = await SendAsync<SetTriggeringResponse>(new SetTriggeringRequest { RequestHeader = Header(),
-            SubscriptionId = id, TriggeringItemId = trigger, LinksToRemove = new[] { linked, UnknownId } });
+        var removed = await SendAsync<SetTriggeringResponse>(new SetTriggeringRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            TriggeringItemId = trigger,
+            LinksToRemove = new[] { linked, UnknownId }
+        });
         RequireStatuses(removed.RemoveResults.Memory.ToArray(), StatusCodes.Good, StatusCodes.BadMonitoredItemIdInvalid);
         if (removed.AddResults.Count != 0)
             throw new InvalidOperationException("The independent SetTriggering returned results for unrequested additions.");
-        var stopped = await SendAsync<SetMonitoringModeResponse>(new SetMonitoringModeRequest { RequestHeader = Header(),
-            SubscriptionId = id, MonitoringMode = MonitoringMode.Disabled, MonitoredItemIds = new[] { linked } });
+        var stopped = await SendAsync<SetMonitoringModeResponse>(new SetMonitoringModeRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            MonitoringMode = MonitoringMode.Disabled,
+            MonitoredItemIds = new[] { linked }
+        });
         RequireStatuses(stopped.Results.Memory.ToArray(), StatusCodes.Good);
-        var sampled = await SendAsync<SetMonitoringModeResponse>(new SetMonitoringModeRequest { RequestHeader = Header(),
-            SubscriptionId = id, MonitoringMode = MonitoringMode.Sampling, MonitoredItemIds = new[] { linked } });
+        var sampled = await SendAsync<SetMonitoringModeResponse>(new SetMonitoringModeRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            MonitoringMode = MonitoringMode.Sampling,
+            MonitoredItemIds = new[] { linked }
+        });
         RequireStatuses(sampled.Results.Memory.ToArray(), StatusCodes.Good);
         await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(samplingInterval, revised.RevisedPublishingInterval) * 2), _cancellationToken);
         await WriteAsync(triggerId, AfterUnlinkValue);
@@ -174,30 +231,55 @@ internal sealed class OfficialSubscriptionVerification
         if (unlinked.Length != 1)
             throw new InvalidOperationException("The removed independent trigger link still released the sampling item.");
         RequireValue(unlinked[0], AfterUnlinkValue);
-        var reporting = await SendAsync<SetMonitoringModeResponse>(new SetMonitoringModeRequest { RequestHeader = Header(),
-            SubscriptionId = id, MonitoringMode = MonitoringMode.Reporting, MonitoredItemIds = new[] { linked } });
+        var reporting = await SendAsync<SetMonitoringModeResponse>(new SetMonitoringModeRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            MonitoringMode = MonitoringMode.Reporting,
+            MonitoredItemIds = new[] { linked }
+        });
         RequireStatuses(reporting.Results.Memory.ToArray(), StatusCodes.Good);
         var released = Changes((await NextDataAsync(id)).NotificationMessage);
         if (released.Length != 1)
             throw new InvalidOperationException("The independent sampling item did not resume as one reporting notification.");
         RequireState(released[0], sourceTimestamp);
-        var deletedItems = await SendAsync<DeleteMonitoredItemsResponse>(new DeleteMonitoredItemsRequest { RequestHeader = Header(),
-            SubscriptionId = id, MonitoredItemIds = new[] { trigger, linked, UnknownId } });
+        var deletedItems = await SendAsync<DeleteMonitoredItemsResponse>(new DeleteMonitoredItemsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            MonitoredItemIds = new[] { trigger, linked, UnknownId }
+        });
         RequireStatuses(deletedItems.Results.Memory.ToArray(), StatusCodes.Good, StatusCodes.Good, StatusCodes.BadMonitoredItemIdInvalid);
-        var staleItem = await SendAsync<SetMonitoringModeResponse>(new SetMonitoringModeRequest { RequestHeader = Header(),
-            SubscriptionId = id, MonitoringMode = MonitoringMode.Reporting, MonitoredItemIds = new[] { trigger, linked } });
+        var staleItem = await SendAsync<SetMonitoringModeResponse>(new SetMonitoringModeRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            MonitoringMode = MonitoringMode.Reporting,
+            MonitoredItemIds = new[] { trigger, linked }
+        });
         RequireStatuses(staleItem.Results.Memory.ToArray(), StatusCodes.BadMonitoredItemIdInvalid, StatusCodes.BadMonitoredItemIdInvalid);
-        var deleted = await SendAsync<DeleteSubscriptionsResponse>(new DeleteSubscriptionsRequest { RequestHeader = Header(),
-            SubscriptionIds = new[] { id, UnknownId } });
+        var deleted = await SendAsync<DeleteSubscriptionsResponse>(new DeleteSubscriptionsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionIds = new[] { id, UnknownId }
+        });
         RequireStatuses(deleted.Results.Memory.ToArray(), StatusCodes.Good, StatusCodes.BadSubscriptionIdInvalid);
         await RequireSummaryAsync(0, 0);
-        var staleSubscription = await SendAsync<SetPublishingModeResponse>(new SetPublishingModeRequest { RequestHeader = Header(),
-            PublishingEnabled = true, SubscriptionIds = new[] { id } });
+        var staleSubscription = await SendAsync<SetPublishingModeResponse>(new SetPublishingModeRequest
+        {
+            RequestHeader = Header(),
+            PublishingEnabled = true,
+            SubscriptionIds = new[] { id }
+        });
         RequireStatuses(staleSubscription.Results.Memory.ToArray(), StatusCodes.BadSubscriptionIdInvalid);
         await RequireFailureAsync(new PublishRequest { RequestHeader = Header() }, StatusCodes.BadNoSubscription);
         await WriteAsync(triggerId, OriginalValue);
-        var read = await SendAsync<ReadResponse>(new ReadRequest { RequestHeader = Header(), TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = triggerId, AttributeId = Attributes.Value } } });
+        var read = await SendAsync<ReadResponse>(new ReadRequest
+        {
+            RequestHeader = Header(),
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = triggerId, AttributeId = Attributes.Value } }
+        });
         if (read.Results.Count != 1 || read.Results[0].StatusCode != StatusCodes.Good || read.Results[0].WrappedValue.GetDouble() != OriginalValue)
             throw new InvalidOperationException("The independent session did not recover its value after subscription deletion.");
         Console.WriteLine("SubscriptionServiceVerification: official client; monitoring, triggering, publish, republish, acknowledgement and deletion passed.");
@@ -209,9 +291,13 @@ internal sealed class OfficialSubscriptionVerification
     /// <summary>官方客户端核对诊断字段与完整结构一致；未加密通道须隐藏安全实例并拒绝标准数组读取。</summary>
     private async Task RequireDiagnosticFieldsAsync(uint subscriptions, uint items)
     {
-        var array = await SendAsync<ReadResponse>(new ReadRequest { RequestHeader = Header(), TimestampsToReturn = TimestampsToReturn.Neither,
+        var array = await SendAsync<ReadResponse>(new ReadRequest
+        {
+            RequestHeader = Header(),
+            TimestampsToReturn = TimestampsToReturn.Neither,
             NodesToRead = new[] { new ReadValueId { NodeId = VariableIds.Server_ServerDiagnostics_SessionsDiagnosticsSummary_SessionDiagnosticsArray,
-                AttributeId = Attributes.Value } } });
+                AttributeId = Attributes.Value } }
+        });
         if (array.Results.Count != 1 || array.Results[0].StatusCode != StatusCodes.Good)
             throw new InvalidOperationException("The official client could not read its diagnostic array.");
         var sessions = array.Results[0].WrappedValue.GetExtensionObjectArray();
@@ -254,9 +340,13 @@ internal sealed class OfficialSubscriptionVerification
         {
             if (parents.ContainsKey("SessionSecurityDiagnostics"))
                 throw new InvalidOperationException("The unencrypted official client could browse its protected security diagnostics.");
-            var denied = await SendAsync<ReadResponse>(new ReadRequest { RequestHeader = Header(), NodesToRead = new[] {
+            var denied = await SendAsync<ReadResponse>(new ReadRequest
+            {
+                RequestHeader = Header(),
+                NodesToRead = new[] {
                 new ReadValueId { NodeId = VariableIds.Server_ServerDiagnostics_SessionsDiagnosticsSummary_SessionSecurityDiagnosticsArray,
-                    AttributeId = Attributes.Value } } });
+                    AttributeId = Attributes.Value } }
+            });
             if (denied.Results.Count != 1 || denied.Results[0].StatusCode != StatusCodes.BadSecurityModeInsufficient
                 || !denied.Results[0].WrappedValue.IsNull)
                 throw new InvalidOperationException("The unencrypted official client was not denied access to security diagnostics.");
@@ -288,9 +378,13 @@ internal sealed class OfficialSubscriptionVerification
     /// <summary>所有定位均使用官方 Browse 服务和返回的 NodeId，不依赖独立服务器的私有节点命名。</summary>
     private async Task<Dictionary<string, NodeId>> BrowseDiagnosticChildrenAsync(NodeId parent)
     {
-        var response = await SendAsync<BrowseResponse>(new BrowseRequest { RequestHeader = Header(), NodesToBrowse = new[] {
+        var response = await SendAsync<BrowseResponse>(new BrowseRequest
+        {
+            RequestHeader = Header(),
+            NodesToBrowse = new[] {
             new BrowseDescription { NodeId = parent, BrowseDirection = BrowseDirection.Forward,
-                ReferenceTypeId = ReferenceTypeIds.HasComponent, IncludeSubtypes = true, ResultMask = (uint)BrowseResultMask.All } } });
+                ReferenceTypeId = ReferenceTypeIds.HasComponent, IncludeSubtypes = true, ResultMask = (uint)BrowseResultMask.All } }
+        });
         if (response.Results.Count != 1 || response.Results[0].StatusCode != StatusCodes.Good || !response.Results[0].ContinuationPoint.IsEmpty)
             throw new InvalidOperationException("The official client could not browse a complete diagnostic instance.");
         return response.Results[0].References.Memory.ToArray().ToDictionary(item => item.BrowseName.Name!,
@@ -304,8 +398,12 @@ internal sealed class OfficialSubscriptionVerification
         var children = await BrowseDiagnosticChildrenAsync(parent);
         var reads = new List<ReadValueId> { new() { NodeId = parent, AttributeId = Attributes.Value } };
         foreach (var field in fields) reads.Add(new ReadValueId { NodeId = children[field.Name], AttributeId = Attributes.Value });
-        var response = await SendAsync<ReadResponse>(new ReadRequest { RequestHeader = Header(), TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = reads.ToArray() });
+        var response = await SendAsync<ReadResponse>(new ReadRequest
+        {
+            RequestHeader = Header(),
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = reads.ToArray()
+        });
         if (response.Results.Count != reads.Count || response.Results[0].StatusCode != StatusCodes.Good
             || !response.Results[0].WrappedValue.GetExtensionObject().TryGetValue<T>(out var data))
             throw new InvalidOperationException("The official client could not decode the diagnostic structure.");
@@ -330,11 +428,15 @@ internal sealed class OfficialSubscriptionVerification
     /// </summary>
     private async Task RequireSummaryAsync(uint subscriptions, uint intervals)
     {
-        var response = await SendAsync<ReadResponse>(new ReadRequest { RequestHeader = Header(),
-            TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = new[] {
+        var response = await SendAsync<ReadResponse>(new ReadRequest
+        {
+            RequestHeader = Header(),
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] {
                 new ReadValueId { NodeId = VariableIds.Server_ServerDiagnostics_ServerDiagnosticsSummary, AttributeId = Attributes.Value },
                 new ReadValueId { NodeId = VariableIds.Server_ServerDiagnostics_ServerDiagnosticsSummary_CurrentSubscriptionCount, AttributeId = Attributes.Value },
-                new ReadValueId { NodeId = VariableIds.Server_ServerDiagnostics_ServerDiagnosticsSummary_PublishingIntervalCount, AttributeId = Attributes.Value } } });
+                new ReadValueId { NodeId = VariableIds.Server_ServerDiagnostics_ServerDiagnosticsSummary_PublishingIntervalCount, AttributeId = Attributes.Value } }
+        });
         if (response.Results.Count != 3 || response.Results[0].StatusCode != StatusCodes.Good
             || !response.Results[0].WrappedValue.GetExtensionObject().TryGetValue<ServerDiagnosticsSummaryDataType>(out var summary)
             || summary.CurrentSubscriptionCount != subscriptions || summary.PublishingIntervalCount != intervals)
@@ -401,8 +503,12 @@ internal sealed class OfficialSubscriptionVerification
     /// <summary>重传不能重新生成采样数据或发布时间，逐项核对标准官方解码后的完整值。</summary>
     private async Task RequireReplayAsync(uint id, NotificationMessage original)
     {
-        var replay = await SendAsync<RepublishResponse>(new RepublishRequest { RequestHeader = Header(), SubscriptionId = id,
-            RetransmitSequenceNumber = original.SequenceNumber });
+        var replay = await SendAsync<RepublishResponse>(new RepublishRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = id,
+            RetransmitSequenceNumber = original.SequenceNumber
+        });
         var message = replay.NotificationMessage;
         if (message.SequenceNumber != original.SequenceNumber || message.PublishTime != original.PublishTime)
             throw new InvalidOperationException("The independent Republish changed its original sequence or publish time.");
@@ -435,17 +541,25 @@ internal sealed class OfficialSubscriptionVerification
     /// <summary>同批未知订阅的错误不能掩盖对真实订阅的发布状态修改。</summary>
     private async Task SetPublishingAsync(uint id, bool enabled)
     {
-        var response = await SendAsync<SetPublishingModeResponse>(new SetPublishingModeRequest { RequestHeader = Header(),
-            PublishingEnabled = enabled, SubscriptionIds = new[] { id, UnknownId } });
+        var response = await SendAsync<SetPublishingModeResponse>(new SetPublishingModeRequest
+        {
+            RequestHeader = Header(),
+            PublishingEnabled = enabled,
+            SubscriptionIds = new[] { id, UnknownId }
+        });
         RequireStatuses(response.Results.Memory.ToArray(), StatusCodes.Good, StatusCodes.BadSubscriptionIdInvalid);
     }
 
     /// <summary>每次写入检查准确服务和逐项状态，最终另行读取验证恢复。</summary>
     private async Task WriteAsync(NodeId id, double value)
     {
-        var response = await SendAsync<WriteResponse>(new WriteRequest { RequestHeader = Header(), NodesToWrite = new[] {
+        var response = await SendAsync<WriteResponse>(new WriteRequest
+        {
+            RequestHeader = Header(),
+            NodesToWrite = new[] {
             new WriteValue { NodeId = id, AttributeId = Attributes.Value, Value = new DataValue(Variant.From(value)) }
-        } });
+        }
+        });
         RequireStatuses(response.Results.Memory.ToArray(), StatusCodes.Good);
     }
 
@@ -459,8 +573,12 @@ internal sealed class OfficialSubscriptionVerification
 
     /// <summary>显式节点属性和监控模式用于区分普通Read、禁用项与可触发采样项。</summary>
     private static MonitoredItemCreateRequest Item(NodeId id, uint handle, MonitoringMode mode)
-        => new() { ItemToMonitor = new ReadValueId { NodeId = id, AttributeId = Attributes.Value },
-            MonitoringMode = mode, RequestedParameters = Parameters(handle) };
+        => new()
+        {
+            ItemToMonitor = new ReadValueId { NodeId = id, AttributeId = Attributes.Value },
+            MonitoringMode = mode,
+            RequestedParameters = Parameters(handle)
+        };
 
     /// <summary>逐项状态的数量、顺序及准确错误均是外部协议合同。</summary>
     private static void RequireStatuses(StatusCode[] actual, params StatusCode[] expected)

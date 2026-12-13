@@ -37,8 +37,13 @@ public sealed class HistoryEventTransportTests
         await using var client = await OpenClient(endpoint, timeout.Token);
         var wrong = HistoryEventTests.Row(9, 1, 100, "wrong");
         wrong.EventFields![2] = UaVariant.FromInt32(100);
-        var update = new UpdateEventDetails { NodeId = HistoryEventTests.NotifierId, PerformInsertReplace = PerformUpdateType.Insert,
-            Filter = HistoryEventTests.Filter(), EventData = new[] { HistoryEventTests.Row(1, 1, 500, "one"), wrong, HistoryEventTests.Row(2, 2, 800, "two") } };
+        var update = new UpdateEventDetails
+        {
+            NodeId = HistoryEventTests.NotifierId,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            Filter = HistoryEventTests.Filter(),
+            EventData = new[] { HistoryEventTests.Row(1, 1, 500, "one"), wrong, HistoryEventTests.Row(2, 2, 800, "two") }
+        };
         var inserted = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(update) } }, timeout.Token);
         Assert.That(inserted.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(inserted.Results[0].OperationResults, Is.EqualTo(new[] { UaStatusCodes.GoodEntryInserted, UaStatusCodes.BadTypeMismatch, UaStatusCodes.GoodEntryInserted }));
@@ -57,13 +62,21 @@ public sealed class HistoryEventTransportTests
         mixed.NodesToRead = new[] { new HistoryReadValueId { NodeId = DeniedId }, new HistoryReadValueId { NodeId = HistoryEventTests.NotifierId } };
         var permissions = await client.HistoryReadAsync(mixed, timeout.Token);
         Assert.That(permissions.Results!.Select(result => result.StatusCode), Is.EqualTo(new[] { UaStatusCodes.BadHistoryOperationUnsupported, UaStatusCodes.Good }));
-        var modified = (await client.HistoryReadAsync(Request(new ReadEventDetails2 { StartTime = HistoryStoreTests.Origin,
-            EndTime = HistoryStoreTests.Origin.AddSeconds(20), Filter = HistoryEventTests.Filter(), ReadModified = true }), timeout.Token)).Results![0];
+        var modified = (await client.HistoryReadAsync(Request(new ReadEventDetails2
+        {
+            StartTime = HistoryStoreTests.Origin,
+            EndTime = HistoryStoreTests.Origin.AddSeconds(20),
+            Filter = HistoryEventTests.Filter(),
+            ReadModified = true
+        }), timeout.Token)).Results![0];
         var body = (HistoryModifiedEvent)UaMessageEncoding.DecodeExtension(modified.HistoryData)!;
         Assert.That(HistoryEventTests.Message(body.Events!.Single()), Is.EqualTo("two"));
         Assert.That(body.ModificationInfos!.Single().UpdateType, Is.EqualTo(HistoryUpdateType.Replace));
-        var deleted = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(
-            new DeleteEventDetails { NodeId = HistoryEventTests.NotifierId, EventIds = new[] { new byte[] { 1 }, new byte[] { 77 } } }) } }, timeout.Token);
+        var deleted = await client.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(
+            new DeleteEventDetails { NodeId = HistoryEventTests.NotifierId, EventIds = new[] { new byte[] { 1 }, new byte[] { 77 } } }) }
+        }, timeout.Token);
         Assert.That(deleted.Results![0].OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadNoEntryExists }));
     }
 
@@ -203,8 +216,12 @@ public sealed class HistoryEventTransportTests
     /// <summary>
     /// 事件时标由选择字段控制，标准TimestampsToReturn.Neither不删除Time字段，也不改变事件正文类型。
     /// </summary>
-    private static HistoryReadRequest Request(ReadEventDetails details) => new() { HistoryReadDetails = UaMessageEncoding.EncodeExtension(details),
-        TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryEventTests.NotifierId } } };
+    private static HistoryReadRequest Request(ReadEventDetails details) => new()
+    {
+        HistoryReadDetails = UaMessageEncoding.EncodeExtension(details),
+        TimestampsToReturn = TimestampsToReturn.Neither,
+        NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryEventTests.NotifierId } }
+    };
 
     /// <summary>
     /// 只有完成真实连接与会话激活才返回，异常时释放本次客户端所属连接。

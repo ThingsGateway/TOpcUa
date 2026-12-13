@@ -20,7 +20,9 @@ internal static class NodeManagementVerification
         var peer = new UaNodeId("Interop.Managed.Peer", namespaceIndex);
         var variable = new UaNodeId("Interop.Managed.Value", namespaceIndex);
         var unknown = new UaNodeId("Interop.Managed.Unknown", namespaceIndex);
-        var created = await client.AddNodesAsync(new() { NodesToAdd = new[] {
+        var created = await client.AddNodesAsync(new()
+        {
+            NodesToAdd = new[] {
             Object(folder, UaNodeIds.ObjectsFolder), Object(unknown, unknown), Object(peer, UaNodeIds.ObjectsFolder),
             new AddNodesItem { ParentNodeId = new UaExpandedNodeId(folder), ReferenceTypeId = UaNodeIds.HasComponent,
                 RequestedNewNodeId = new UaExpandedNodeId(variable), BrowseName = new UaQualifiedName(namespaceIndex, "ManagedValue"),
@@ -31,7 +33,8 @@ internal static class NodeManagementVerification
                     DisplayName = new UaLocalizedText("Managed value", "en"), Description = new UaLocalizedText("Wire-created Int32", "en"),
                     DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar, Value = UaVariant.FromInt32(7),
                     AccessLevel = (byte)(AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite),
-                    UserAccessLevel = (byte)(AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite) }) } } }, cancellationToken);
+                    UserAccessLevel = (byte)(AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite) }) } }
+        }, cancellationToken);
         Good(created.ResponseHeader.ServiceResult);
         if (created.Results is not { Length: 4 }) throw new InvalidOperationException("The official AddNodes result count is incorrect.");
         Statuses(created.Results.Select(item => item.StatusCode).ToArray(), UaStatusCodes.Good, UaStatusCodes.BadParentNodeIdInvalid,
@@ -39,20 +42,29 @@ internal static class NodeManagementVerification
         if (!created.Results.Select(item => item.AddedNodeId).SequenceEqual(new[] { folder, default(UaNodeId), peer, variable }))
             throw new InvalidOperationException("The official AddNodes returned incorrect successful or rejected identities.");
         await RequireAttributesAsync(client, variable, cancellationToken);
-        var written = await client.WriteAsync(new() { NodesToWrite = new[] {
+        var written = await client.WriteAsync(new()
+        {
+            NodesToWrite = new[] {
             new WriteValue { NodeId = variable, AttributeId = UaAttributeIds.Value,
                 Value = new UaDataValue(new UaVariant(UaBuiltInType.String, "incorrect type")) },
-            new WriteValue { NodeId = variable, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromInt32(42)) } } }, cancellationToken);
+            new WriteValue { NodeId = variable, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromInt32(42)) } }
+        }, cancellationToken);
         Good(written.ResponseHeader.ServiceResult);
         Statuses(written.Results, UaStatusCodes.BadTypeMismatch, UaStatusCodes.Good);
         await RequireValueAsync(client, variable, 42, cancellationToken);
-        var references = await client.AddReferencesAsync(new() { ReferencesToAdd = new[] {
-            Reference(peer, variable), Reference(peer, variable), Reference(unknown, variable) } }, cancellationToken);
+        var references = await client.AddReferencesAsync(new()
+        {
+            ReferencesToAdd = new[] {
+            Reference(peer, variable), Reference(peer, variable), Reference(unknown, variable) }
+        }, cancellationToken);
         Good(references.ResponseHeader.ServiceResult);
         Statuses(references.Results, UaStatusCodes.Good, UaStatusCodes.BadDuplicateReferenceNotAllowed, UaStatusCodes.BadSourceNodeIdInvalid);
         await RequireReferencesAsync(client, peer, variable, true, true, cancellationToken);
-        var removed = await client.DeleteReferencesAsync(new() { ReferencesToDelete = new[] {
-            Deletion(peer, variable, true, false), Deletion(unknown, variable, true, false) } }, cancellationToken);
+        var removed = await client.DeleteReferencesAsync(new()
+        {
+            ReferencesToDelete = new[] {
+            Deletion(peer, variable, true, false), Deletion(unknown, variable, true, false) }
+        }, cancellationToken);
         Good(removed.ResponseHeader.ServiceResult);
         Statuses(removed.Results, UaStatusCodes.Good, UaStatusCodes.BadSourceNodeIdInvalid);
         await RequireReferencesAsync(client, peer, variable, false, true, cancellationToken);
@@ -71,8 +83,11 @@ internal static class NodeManagementVerification
         Good(registered.ResponseHeader.ServiceResult);
         if (registered.RegisteredNodeIds is not { Length: 3 } aliases || aliases.Any(item => item.IsNull) || aliases[1] != aliases[2])
             throw new InvalidOperationException("The official RegisterNodes lost duplicate identities or returned an empty identity.");
-        var registeredRead = await client.ReadAsync(new() { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = aliases.Select(alias => new ReadValueId { NodeId = alias, AttributeId = UaAttributeIds.NodeId }).ToArray() }, cancellationToken);
+        var registeredRead = await client.ReadAsync(new()
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = aliases.Select(alias => new ReadValueId { NodeId = alias, AttributeId = UaAttributeIds.NodeId }).ToArray()
+        }, cancellationToken);
         Good(registeredRead.ResponseHeader.ServiceResult);
         Statuses(registeredRead.Results?.Select(item => item.StatusCode).ToArray(), UaStatusCodes.Good, UaStatusCodes.Good, UaStatusCodes.Good);
         var originalIds = new[] { folder, variable, variable };
@@ -85,26 +100,36 @@ internal static class NodeManagementVerification
         Good(unregistered.ResponseHeader.ServiceResult);
         await RequireValueAsync(client, variable, 42, cancellationToken);
         await VerifyChunkedArrayAsync(client, folder, variable, cancellationToken);
-        var deleted = await client.DeleteNodesAsync(new() { NodesToDelete = new[] {
+        var deleted = await client.DeleteNodesAsync(new()
+        {
+            NodesToDelete = new[] {
             new DeleteNodesItem { NodeId = variable, DeleteTargetReferences = true },
             new DeleteNodesItem { NodeId = unknown, DeleteTargetReferences = true },
             new DeleteNodesItem { NodeId = folder, DeleteTargetReferences = true },
-            new DeleteNodesItem { NodeId = peer, DeleteTargetReferences = true } } }, cancellationToken);
+            new DeleteNodesItem { NodeId = peer, DeleteTargetReferences = true } }
+        }, cancellationToken);
         Good(deleted.ResponseHeader.ServiceResult);
         Statuses(deleted.Results, UaStatusCodes.Good, UaStatusCodes.BadNodeIdUnknown, UaStatusCodes.Good, UaStatusCodes.Good);
-        var read = await client.ReadAsync(new() { TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = new[] {
+        var read = await client.ReadAsync(new()
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] {
             new ReadValueId { NodeId = variable, AttributeId = UaAttributeIds.Value },
             new ReadValueId { NodeId = folder, AttributeId = UaAttributeIds.NodeClass },
             new ReadValueId { NodeId = peer, AttributeId = UaAttributeIds.NodeClass },
-            new ReadValueId { NodeId = setpoint, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+            new ReadValueId { NodeId = setpoint, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         Good(read.ResponseHeader.ServiceResult);
         Statuses(read.Results?.Select(item => item.StatusCode).ToArray(), UaStatusCodes.BadNodeIdUnknown, UaStatusCodes.BadNodeIdUnknown,
             UaStatusCodes.BadNodeIdUnknown, UaStatusCodes.Good);
         if (read.Results![3].Value is not { Type: UaBuiltInType.Double, IsArray: false } value || value.Value is not double actual || actual != 44.5)
             throw new InvalidOperationException("The official node deletion changed the original business value.");
-        var parents = await client.BrowseAsync(new() { NodesToBrowse = new[] { new BrowseDescription {
+        var parents = await client.BrowseAsync(new()
+        {
+            NodesToBrowse = new[] { new BrowseDescription {
             NodeId = UaNodeIds.ObjectsFolder, ReferenceTypeId = UaNodeIds.Organizes, BrowseDirection = BrowseDirection.Forward,
-            ResultMask = UaBrowseResultMasks.All } } }, cancellationToken);
+            ResultMask = UaBrowseResultMasks.All } }
+        }, cancellationToken);
         Good(parents.ResponseHeader.ServiceResult);
         if (parents.Results is not { Length: 1 } || parents.Results[0].StatusCode != UaStatusCodes.Good
             || parents.Results[0].ContinuationPoint is { Length: > 0 }
@@ -119,7 +144,9 @@ internal static class NodeManagementVerification
         var node = new UaNodeId("Interop.Managed.ChunkedArray", folder.NamespaceIndex);
         var values = new int[ChunkedArrayLength];
         for (var index = 0; index < values.Length; index++) values[index] = index * 31;
-        var created = await client.AddNodesAsync(new() { NodesToAdd = new[] { new AddNodesItem {
+        var created = await client.AddNodesAsync(new()
+        {
+            NodesToAdd = new[] { new AddNodesItem {
             ParentNodeId = new UaExpandedNodeId(folder), ReferenceTypeId = UaNodeIds.HasComponent,
             RequestedNewNodeId = new UaExpandedNodeId(node), BrowseName = new UaQualifiedName(node.NamespaceIndex, "ChunkedArray"),
             NodeClass = NodeClass.Variable, TypeDefinition = new UaExpandedNodeId(UaNodeIds.BaseDataVariableType),
@@ -129,7 +156,8 @@ internal static class NodeManagementVerification
                 DisplayName = new UaLocalizedText("Chunked array", "en"), DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.OneDimension,
                 Value = new UaVariant(UaBuiltInType.Int32, values, true),
                 AccessLevel = (byte)(AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite),
-                UserAccessLevel = (byte)(AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite) }) } } }, cancellationToken);
+                UserAccessLevel = (byte)(AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite) }) } }
+        }, cancellationToken);
         Good(created.ResponseHeader.ServiceResult);
         if (created.Results is not { Length: 1 } || created.Results[0].StatusCode != UaStatusCodes.Good || created.Results[0].AddedNodeId != node)
             throw new InvalidOperationException("The official server did not create the multi-chunk array node.");
@@ -139,13 +167,19 @@ internal static class NodeManagementVerification
             if (round != 0)
             {
                 for (var index = 0; index < values.Length; index++) values[index] = -values[index] - 1;
-                var written = await client.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = node,
-                    AttributeId = UaAttributeIds.Value, Value = new UaDataValue(new UaVariant(UaBuiltInType.Int32, values, true)) } } }, cancellationToken);
+                var written = await client.WriteAsync(new()
+                {
+                    NodesToWrite = new[] { new WriteValue { NodeId = node,
+                    AttributeId = UaAttributeIds.Value, Value = new UaDataValue(new UaVariant(UaBuiltInType.Int32, values, true)) } }
+                }, cancellationToken);
                 Good(written.ResponseHeader.ServiceResult);
                 Statuses(written.Results, UaStatusCodes.Good);
             }
-            var read = await client.ReadAsync(new() { TimestampsToReturn = TimestampsToReturn.Neither,
-                NodesToRead = new[] { new ReadValueId { NodeId = node, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+            var read = await client.ReadAsync(new()
+            {
+                TimestampsToReturn = TimestampsToReturn.Neither,
+                NodesToRead = new[] { new ReadValueId { NodeId = node, AttributeId = UaAttributeIds.Value } }
+            }, cancellationToken);
             Good(read.ResponseHeader.ServiceResult);
             if (read.Results is not { Length: 1 } || read.Results[0].StatusCode != UaStatusCodes.Good
                 || read.Results[0].Value is not { Type: UaBuiltInType.Int32, IsArray: true, Value: int[] actual }
@@ -157,12 +191,18 @@ internal static class NodeManagementVerification
             if (snapshot[index] != index * 31)
                 throw new InvalidOperationException("A later multi-chunk response overwrote the retained array snapshot.");
         await VerifyBrowsePagesAsync(client, folder, sibling, node, cancellationToken);
-        var deleted = await client.DeleteNodesAsync(new() { NodesToDelete = new[] {
-            new DeleteNodesItem { NodeId = node, DeleteTargetReferences = true } } }, cancellationToken);
+        var deleted = await client.DeleteNodesAsync(new()
+        {
+            NodesToDelete = new[] {
+            new DeleteNodesItem { NodeId = node, DeleteTargetReferences = true } }
+        }, cancellationToken);
         Good(deleted.ResponseHeader.ServiceResult);
         Statuses(deleted.Results, UaStatusCodes.Good);
-        var missing = await client.ReadAsync(new() { NodesToRead = new[] {
-            new ReadValueId { NodeId = node, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var missing = await client.ReadAsync(new()
+        {
+            NodesToRead = new[] {
+            new ReadValueId { NodeId = node, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         Good(missing.ResponseHeader.ServiceResult);
         Statuses(missing.Results?.Select(item => item.StatusCode).ToArray(), UaStatusCodes.BadNodeIdUnknown);
         Console.WriteLine("ChunkedArrayVerification: independent client; 20000 Int32 values, create, write, two exact reads, retained snapshot and deletion passed.");
@@ -172,8 +212,13 @@ internal static class NodeManagementVerification
     private static async Task VerifyBrowsePagesAsync(UaClient client, UaNodeId folder, UaNodeId sibling, UaNodeId arrayNode,
         CancellationToken cancellationToken)
     {
-        var description = new BrowseDescription { NodeId = folder, ReferenceTypeId = UaNodeIds.HasComponent,
-            BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All };
+        var description = new BrowseDescription
+        {
+            NodeId = folder,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            BrowseDirection = BrowseDirection.Forward,
+            ResultMask = UaBrowseResultMasks.All
+        };
         var expected = new[] { new UaExpandedNodeId(sibling), new UaExpandedNodeId(arrayNode) };
         var full = await client.BrowseAsync(new() { NodesToBrowse = new[] { description } }, cancellationToken);
         Good(full.ResponseHeader.ServiceResult);
@@ -181,8 +226,11 @@ internal static class NodeManagementVerification
             || full.Results[0].ContinuationPoint is { Length: > 0 } || full.Results[0].References is not { Length: 2 } complete
             || !complete.Select(item => item.NodeId).ToHashSet().SetEquals(expected))
             throw new InvalidOperationException("The official server returned an incorrect complete browse page.");
-        var first = await client.BrowseAsync(new() { RequestedMaxReferencesPerNode = 1,
-            NodesToBrowse = new[] { description } }, cancellationToken);
+        var first = await client.BrowseAsync(new()
+        {
+            RequestedMaxReferencesPerNode = 1,
+            NodesToBrowse = new[] { description }
+        }, cancellationToken);
         Good(first.ResponseHeader.ServiceResult);
         if (first.Results is not { Length: 1 } || first.Results[0].StatusCode != UaStatusCodes.Good
             || first.Results[0].References is not { Length: 1 } firstPage || first.Results[0].ContinuationPoint is not { Length: > 0 } token)
@@ -207,14 +255,20 @@ internal static class NodeManagementVerification
         if (consumed.Results is not { Length: 1 } || consumed.Results[0].StatusCode != UaStatusCodes.BadContinuationPointInvalid
             || consumed.Results[0].References is { Length: > 0 })
             throw new InvalidOperationException("The official server accepted a consumed browse continuation.");
-        var releasable = await client.BrowseAsync(new() { RequestedMaxReferencesPerNode = 1,
-            NodesToBrowse = new[] { description } }, cancellationToken);
+        var releasable = await client.BrowseAsync(new()
+        {
+            RequestedMaxReferencesPerNode = 1,
+            NodesToBrowse = new[] { description }
+        }, cancellationToken);
         Good(releasable.ResponseHeader.ServiceResult);
         if (releasable.Results is not { Length: 1 } || releasable.Results[0].StatusCode != UaStatusCodes.Good
             || releasable.Results[0].ContinuationPoint is not { Length: > 0 } releaseToken)
             throw new InvalidOperationException("The official server did not allocate a releasable browse continuation.");
-        var released = await client.BrowseNextAsync(new() { ReleaseContinuationPoints = true,
-            ContinuationPoints = new[] { releaseToken } }, cancellationToken);
+        var released = await client.BrowseNextAsync(new()
+        {
+            ReleaseContinuationPoints = true,
+            ContinuationPoints = new[] { releaseToken }
+        }, cancellationToken);
         Good(released.ResponseHeader.ServiceResult);
         if (released.Results is not { Length: 1 } || released.Results[0].StatusCode != UaStatusCodes.Good
             || released.Results[0].References is { Length: > 0 } || released.Results[0].ContinuationPoint is { Length: > 0 })
@@ -229,29 +283,51 @@ internal static class NodeManagementVerification
     }
 
     /// <summary>对象使用明确类型定义和唯一业务名称，未知父节点的失败不能留下被请求的身份。</summary>
-    private static AddNodesItem Object(UaNodeId node, UaNodeId parent) => new() {
-        ParentNodeId = new UaExpandedNodeId(parent), RequestedNewNodeId = new UaExpandedNodeId(node), ReferenceTypeId = UaNodeIds.Organizes,
-        BrowseName = new UaQualifiedName(node.NamespaceIndex, node.ToString()), NodeClass = NodeClass.Object,
-        TypeDefinition = new UaExpandedNodeId(UaNodeIds.BaseObjectType), NodeAttributes = UaMessageEncoding.EncodeExtension(new ObjectAttributes {
-            SpecifiedAttributes = (uint)NodeAttributesMask.DisplayName, DisplayName = new UaLocalizedText(node.ToString(), "en") }) };
+    private static AddNodesItem Object(UaNodeId node, UaNodeId parent) => new()
+    {
+        ParentNodeId = new UaExpandedNodeId(parent),
+        RequestedNewNodeId = new UaExpandedNodeId(node),
+        ReferenceTypeId = UaNodeIds.Organizes,
+        BrowseName = new UaQualifiedName(node.NamespaceIndex, node.ToString()),
+        NodeClass = NodeClass.Object,
+        TypeDefinition = new UaExpandedNodeId(UaNodeIds.BaseObjectType),
+        NodeAttributes = UaMessageEncoding.EncodeExtension(new ObjectAttributes
+        {
+            SpecifiedAttributes = (uint)NodeAttributesMask.DisplayName,
+            DisplayName = new UaLocalizedText(node.ToString(), "en")
+        })
+    };
 
     /// <summary>引用显式声明本地目标与变量类别，重复提交必须得到独立拒绝结果。</summary>
-    private static AddReferencesItem Reference(UaNodeId source, UaNodeId target) => new() {
-        SourceNodeId = source, ReferenceTypeId = UaNodeIds.Organizes, IsForward = true,
-        TargetNodeId = new UaExpandedNodeId(target), TargetNodeClass = NodeClass.Variable };
+    private static AddReferencesItem Reference(UaNodeId source, UaNodeId target) => new()
+    {
+        SourceNodeId = source,
+        ReferenceTypeId = UaNodeIds.Organizes,
+        IsForward = true,
+        TargetNodeId = new UaExpandedNodeId(target),
+        TargetNodeClass = NodeClass.Variable
+    };
 
     /// <summary>分别控制源侧方向与是否同步删除目标的反向关系。</summary>
-    private static DeleteReferencesItem Deletion(UaNodeId source, UaNodeId target, bool forward, bool bidirectional) => new() {
-        SourceNodeId = source, ReferenceTypeId = UaNodeIds.Organizes, IsForward = forward,
-        TargetNodeId = new UaExpandedNodeId(target), DeleteBidirectional = bidirectional };
+    private static DeleteReferencesItem Deletion(UaNodeId source, UaNodeId target, bool forward, bool bidirectional) => new()
+    {
+        SourceNodeId = source,
+        ReferenceTypeId = UaNodeIds.Organizes,
+        IsForward = forward,
+        TargetNodeId = new UaExpandedNodeId(target),
+        DeleteBidirectional = bidirectional
+    };
 
     /// <summary>九项线上属性核对类型及内容，避免只验证AddNodes状态而遗漏扩展体解码。</summary>
     private static async Task RequireAttributesAsync(UaClient client, UaNodeId node, CancellationToken cancellationToken)
     {
         var attributes = new[] { UaAttributeIds.NodeClass, UaAttributeIds.BrowseName, UaAttributeIds.DisplayName, UaAttributeIds.Description,
             UaAttributeIds.DataType, UaAttributeIds.ValueRank, UaAttributeIds.AccessLevel, UaAttributeIds.UserAccessLevel, UaAttributeIds.Value };
-        var read = await client.ReadAsync(new() { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = attributes.Select(attribute => new ReadValueId { NodeId = node, AttributeId = attribute }).ToArray() }, cancellationToken);
+        var read = await client.ReadAsync(new()
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = attributes.Select(attribute => new ReadValueId { NodeId = node, AttributeId = attribute }).ToArray()
+        }, cancellationToken);
         Good(read.ResponseHeader.ServiceResult);
         if (read.Results?.Length != attributes.Length || read.Results.Any(item => item.StatusCode != UaStatusCodes.Good))
             throw new InvalidOperationException("The official created node did not expose every requested attribute.");
@@ -267,8 +343,11 @@ internal static class NodeManagementVerification
     /// <summary>注册返回身份和原始身份都必须读到实际提交的Int32，不接受默认值或错误类型。</summary>
     private static async Task RequireValueAsync(UaClient client, UaNodeId node, int expected, CancellationToken cancellationToken)
     {
-        var read = await client.ReadAsync(new() { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = node, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var read = await client.ReadAsync(new()
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = node, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         Good(read.ResponseHeader.ServiceResult);
         if (read.Results is not { Length: 1 } || read.Results[0].StatusCode != UaStatusCodes.Good
             || read.Results[0].Value is not { Type: UaBuiltInType.Int32, IsArray: false } value || value.Value is not int actual || actual != expected)
@@ -279,11 +358,14 @@ internal static class NodeManagementVerification
     private static async Task RequireReferencesAsync(UaClient client, UaNodeId source, UaNodeId target, bool forward, bool inverse,
         CancellationToken cancellationToken)
     {
-        var response = await client.BrowseAsync(new() { NodesToBrowse = new[] {
+        var response = await client.BrowseAsync(new()
+        {
+            NodesToBrowse = new[] {
             new BrowseDescription { NodeId = source, ReferenceTypeId = UaNodeIds.Organizes, BrowseDirection = BrowseDirection.Forward,
                 ResultMask = UaBrowseResultMasks.All },
             new BrowseDescription { NodeId = target, ReferenceTypeId = UaNodeIds.Organizes, BrowseDirection = BrowseDirection.Inverse,
-                ResultMask = UaBrowseResultMasks.All } } }, cancellationToken);
+                ResultMask = UaBrowseResultMasks.All } }
+        }, cancellationToken);
         Good(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 2 }) throw new InvalidOperationException("The official reference browse result count is incorrect.");
         for (var index = 0; index < response.Results.Length; index++)

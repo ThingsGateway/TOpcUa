@@ -154,10 +154,14 @@ public sealed class AuthorizationHistoryTests
         await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(1, 10));
         await using var server = Server(store, PermissionType.ReadHistory | granted);
         using var history = new UaHistorySession(server, IdentityEncoding, Context(server, () => true));
-        var update = new UpdateDataDetails { NodeId = HistoryStoreTests.NodeId, PerformInsertReplace = operation,
-            UpdateValues = new[] { HistoryStoreTests.Value(operation == PerformUpdateType.Insert ? 2 : 1, 99) } };
+        var update = new UpdateDataDetails
+        {
+            NodeId = HistoryStoreTests.NodeId,
+            PerformInsertReplace = operation,
+            UpdateValues = new[] { HistoryStoreTests.Value(operation == PerformUpdateType.Insert ? 2 : 1, 99) }
+        };
         var result = (await history.UpdateAsync(new HistoryUpdateRequest
-            { HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(update) } }, "operator", default)).Results![0];
+        { HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(update) } }, "operator", default)).Results![0];
         Assert.That(result.StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         var unchanged = (await history.ReadAsync(Read(), default)).Results![0];
         Assert.That(Decode(unchanged), Is.EqualTo(new[] { 10 }));
@@ -176,8 +180,12 @@ public sealed class AuthorizationHistoryTests
         await using var server = Server(store, PermissionType.ReadHistory | PermissionType.InsertHistory | PermissionType.ModifyHistory);
         using var history = new UaHistorySession(server, IdentityEncoding, Context(server, () => true));
         HistoryUpdateDetails details = range
-            ? new DeleteRawModifiedDetails { NodeId = HistoryStoreTests.NodeId,
-                StartTime = HistoryStoreTests.Value(0, 0).SourceTimestamp!.Value, EndTime = HistoryStoreTests.Value(2, 0).SourceTimestamp!.Value }
+            ? new DeleteRawModifiedDetails
+            {
+                NodeId = HistoryStoreTests.NodeId,
+                StartTime = HistoryStoreTests.Value(0, 0).SourceTimestamp!.Value,
+                EndTime = HistoryStoreTests.Value(2, 0).SourceTimestamp!.Value
+            }
             : new DeleteAtTimeDetails { NodeId = HistoryStoreTests.NodeId, ReqTimes = new[] { HistoryStoreTests.Value(1, 0).SourceTimestamp!.Value } };
         var request = new HistoryUpdateRequest { HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(details) } };
         Assert.That((await history.UpdateAsync(request, "operator", default)).Results![0].StatusCode,
@@ -209,22 +217,29 @@ public sealed class AuthorizationHistoryTests
         using var store = new UaMemoryHistoryStore();
         var sourceTime = HistoryStoreTests.Value(1, 0).SourceTimestamp!.Value;
         var annotation = new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(new Annotation
-            { AnnotationTime = sourceTime.AddSeconds(1), Message = "private-note", UserName = "author" })), SourceTimestamp: sourceTime);
-        Assert.That((await store.UpdateAnnotationsAsync(new UpdateStructureDataDetails { NodeId = HistoryStoreTests.NodeId,
-            PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = new[] { annotation } }, HistoryStoreTests.Context)).OperationResults,
+        { AnnotationTime = sourceTime.AddSeconds(1), Message = "private-note", UserName = "author" })), SourceTimestamp: sourceTime);
+        Assert.That((await store.UpdateAnnotationsAsync(new UpdateStructureDataDetails
+        {
+            NodeId = HistoryStoreTests.NodeId,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            UpdateValues = new[] { annotation }
+        }, HistoryStoreTests.Context)).OperationResults,
             Is.EqualTo(new[] { UaStatusCodes.Good }));
         var probe = new AnnotationHistoryProbe(store) { PauseRead = true };
         await using var server = Server(probe, PermissionType.ReadHistory | PermissionType.InsertHistory);
         var propertyRole = new UaNodeId("annotation-property-role", 1);
         var propertyId = new UaNodeId("Annotations", 1);
         server.AddressSpace.AddNode(new UaNode(propertyId, NodeClass.Variable, new UaQualifiedName(0, "Annotations"), default,
-            new UaNodeId(UaDataTypeIds.Annotation), options: new UaNodeOptions { AccessLevel = AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite,
+            new UaNodeId(UaDataTypeIds.Annotation), options: new UaNodeOptions
+            {
+                AccessLevel = AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite,
                 RolePermissions = new[] { new RolePermissionType { RoleId = propertyRole,
-                    Permissions = PermissionType.ReadHistory | PermissionType.InsertHistory } } }));
+                    Permissions = PermissionType.ReadHistory | PermissionType.InsertHistory } }
+            }));
         server.AddressSpace.AddReference(HistoryStoreTests.NodeId, UaNodeIds.HasProperty, propertyId);
         var parentAllowed = false;
         var authorization = new UaAuthorizationContext(server.AddressSpace, new UaAuthorizationPolicy(new UaAuthorizationOptions
-            { ResolveRoles = _ => Volatile.Read(ref parentAllowed) ? new[] { propertyRole, Role } : new[] { propertyRole } }),
+        { ResolveRoles = _ => Volatile.Read(ref parentAllowed) ? new[] { propertyRole, Role } : new[] { propertyRole } }),
             new UaAuthenticatedUser(UserTokenType.UserName, "operator", "urn:annotation-client", Session), MessageSecurityMode.SignAndEncrypt, TimeProvider.System);
         using var history = new UaHistorySession(server, IdentityEncoding, authorization);
         var request = Read();
@@ -233,8 +248,11 @@ public sealed class AuthorizationHistoryTests
         Assert.That(denied.StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         Assert.That(denied.HistoryData.EncodingId.IsNull, Is.True);
         Assert.That(probe.Opened, Is.Zero);
-        var update = new HistoryUpdateRequest { HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(new UpdateStructureDataDetails
-            { NodeId = propertyId, PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = new[] { annotation } }) } };
+        var update = new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(new UpdateStructureDataDetails
+            { NodeId = propertyId, PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = new[] { annotation } }) }
+        };
         Assert.That((await history.UpdateAsync(update, "operator", timeout.Token)).Results![0].StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         Assert.That(probe.Updates, Is.Zero);
         Volatile.Write(ref parentAllowed, true);
@@ -286,7 +304,8 @@ public sealed class AuthorizationHistoryTests
     /// </summary>
     private static HistoryReadRequest Read(byte[]? token = null) => new()
     {
-        HistoryReadDetails = UaMessageEncoding.EncodeExtension(HistoryStoreTests.Range(0, 4)), TimestampsToReturn = TimestampsToReturn.Both,
+        HistoryReadDetails = UaMessageEncoding.EncodeExtension(HistoryStoreTests.Range(0, 4)),
+        TimestampsToReturn = TimestampsToReturn.Both,
         NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryStoreTests.NodeId, ContinuationPoint = token } }
     };
 

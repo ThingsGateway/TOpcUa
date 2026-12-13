@@ -249,8 +249,13 @@ public sealed class UserNameIdentityTests
             password = RandomNumberGenerator.GetBytes(length);
             allow = false;
             var snapshot = password.AsSpan().ToArray();
-            await using (var rejected = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = _fixture.Clock,
-                Security = _fixture.ClientOptions(mode, uri), UserIdentity = new UaUserNameIdentity { UserName = "operator", PasswordUtf8 = password } })
+            await using (var rejected = new UaClient
+            {
+                ApplicationUri = SecurityHandshakeFixture.ClientUri,
+                TimeProvider = _fixture.Clock,
+                Security = _fixture.ClientOptions(mode, uri),
+                UserIdentity = new UaUserNameIdentity { UserName = "operator", PasswordUtf8 = password }
+            })
             {
                 await rejected.ConnectAsync(endpoint, timeout.Token);
                 var denied = await Assert.ThrowsAsync<UaException>(async () => await rejected.OpenSessionAsync(timeout.Token));
@@ -259,8 +264,13 @@ public sealed class UserNameIdentityTests
                 await Assert.ThrowsAsync<InvalidOperationException>(async () => await rejected.OpenSessionAsync(timeout.Token));
             }
             allow = true;
-            await using var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = _fixture.Clock,
-                Security = _fixture.ClientOptions(mode, uri), UserIdentity = new UaUserNameIdentity { UserName = "operator", PasswordUtf8 = password } };
+            await using var client = new UaClient
+            {
+                ApplicationUri = SecurityHandshakeFixture.ClientUri,
+                TimeProvider = _fixture.Clock,
+                Security = _fixture.ClientOptions(mode, uri),
+                UserIdentity = new UaUserNameIdentity { UserName = "operator", PasswordUtf8 = password }
+            };
             await client.ConnectAsync(endpoint, timeout.Token);
             await client.OpenSessionAsync(timeout.Token);
             await client.RenewSecureChannelAsync(timeout.Token);
@@ -387,8 +397,11 @@ public sealed class UserNameIdentityTests
     {
         using var key = _fixture.ClientCertificate.GetRSAPrivateKey()!;
         var sha1 = uri is UaSecurityPolicies.Basic128Rsa15 or UaSecurityPolicies.Basic256;
-        return new SignatureData { Algorithm = sha1 ? UaBasic128Rsa15Parameters.AsymmetricSignatureUri : UaBasic256Sha256Parameters.AsymmetricSignatureUri,
-            Signature = key.SignData(certificate.Concat(nonce).ToArray(), sha1 ? HashAlgorithmName.SHA1 : HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1) };
+        return new SignatureData
+        {
+            Algorithm = sha1 ? UaBasic128Rsa15Parameters.AsymmetricSignatureUri : UaBasic256Sha256Parameters.AsymmetricSignatureUri,
+            Signature = key.SignData(certificate.Concat(nonce).ToArray(), sha1 ? HashAlgorithmName.SHA1 : HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+        };
     }
 
     /// <summary>
@@ -412,9 +425,13 @@ public sealed class UserNameIdentityTests
         nonce.CopyTo(bytes.AsSpan(sizeof(int) + password.Length));
         try
         {
-            return new UserNameIdentityToken { PolicyId = "username", UserName = "operator",
+            return new UserNameIdentityToken
+            {
+                PolicyId = "username",
+                UserName = "operator",
                 EncryptionAlgorithm = rsa15 ? "http://www.w3.org/2001/04/xmlenc#rsa-1_5" : "http://www.w3.org/2001/04/xmlenc#rsa-oaep",
-                Password = key.Encrypt(bytes, rsa15 ? RSAEncryptionPadding.Pkcs1 : RSAEncryptionPadding.OaepSHA1) };
+                Password = key.Encrypt(bytes, rsa15 ? RSAEncryptionPadding.Pkcs1 : RSAEncryptionPadding.OaepSHA1)
+            };
         }
         finally
         {

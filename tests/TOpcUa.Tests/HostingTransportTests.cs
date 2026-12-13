@@ -27,13 +27,19 @@ public sealed class HostingTransportTests
         var now = new DateTimeOffset(2026, 12, 2, 4, 5, 6, TimeSpan.Zero);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); var services = new ServiceCollection();
         services.AddSingleton<TimeProvider>(new CertificateClock(now));
-        services.AddOpcUa(new() { Servers = new[] { new UaHostedServerOptions { Name = "clock", EndpointUrl = endpoint } },
-            Clients = new[] { new UaHostedClientOptions { Name = "clock", EndpointUrl = endpoint } } });
+        services.AddOpcUa(new()
+        {
+            Servers = new[] { new UaHostedServerOptions { Name = "clock", EndpointUrl = endpoint } },
+            Clients = new[] { new UaHostedClientOptions { Name = "clock", EndpointUrl = endpoint } }
+        });
         await using var provider = services.BuildServiceProvider();
         var hosted = provider.GetServices<IHostedService>().ToArray();
         foreach (var service in hosted) await service.StartAsync(timeout.Token);
-        var response = await provider.GetOpcUaClient("clock").ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId {
-            NodeId = UaNodeIds.ServerStatusCurrentTime, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var response = await provider.GetOpcUaClient("clock").ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId {
+            NodeId = UaNodeIds.ServerStatusCurrentTime, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(response.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(response.Results![0].Value!.Value.Value, Is.EqualTo(now.UtcDateTime));
         Assert.That(provider.GetOpcUaServer("clock").ServerStatus.StartTime, Is.EqualTo(now.UtcDateTime));
@@ -48,14 +54,16 @@ public sealed class HostingTransportTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var endpoints = new[] { SecurityHandshakeFixture.AllocateEndpoint(), SecurityHandshakeFixture.AllocateEndpoint() };
-        var configuration = new UaHostingConfiguration {
+        var configuration = new UaHostingConfiguration
+        {
             Servers = new[] {
                 new UaHostedServerOptions { Name = "first", EndpointUrl = endpoints[0], ApplicationUri = "urn:host:first",
                     MaximumSessions = 2, Information = new() { ProductName = "First Hosted" } },
                 new UaHostedServerOptions { Name = "second", EndpointUrl = endpoints[1], ApplicationUri = "urn:host:second",
                     MaximumSessions = 3, Information = new() { ProductName = "Second Hosted" } } },
             Clients = new[] { new UaHostedClientOptions { Name = "first", EndpointUrl = endpoints[0] },
-                new UaHostedClientOptions { Name = "second", EndpointUrl = endpoints[1] } } };
+                new UaHostedClientOptions { Name = "second", EndpointUrl = endpoints[1] } }
+        };
         var services = new ServiceCollection(); services.AddOpcUa(configuration);
         configuration.Servers[0] = configuration.Servers[1]; configuration.Clients[0] = configuration.Clients[1];
         await using var provider = services.BuildServiceProvider();
@@ -67,9 +75,15 @@ public sealed class HostingTransportTests
         foreach (var item in new[] { (Name: "first", Product: "First Hosted", Capacity: 2u), (Name: "second", Product: "Second Hosted", Capacity: 3u) })
         {
             var client = provider.GetOpcUaClient(item.Name); Assert.That(client.AuthenticationToken.IsNull, Is.False);
-            var read = await client.ReadAsync(new ReadRequest { NodesToRead = new[] {
-                UaNodeIds.ServerStatusBuildInfoProductName, UaNodeIds.ServerCapabilitiesMaxSessions }.Select(id => new ReadValueId {
-                    NodeId = id, AttributeId = UaAttributeIds.Value }).ToArray() }, timeout.Token);
+            var read = await client.ReadAsync(new ReadRequest
+            {
+                NodesToRead = new[] {
+                UaNodeIds.ServerStatusBuildInfoProductName, UaNodeIds.ServerCapabilitiesMaxSessions }.Select(id => new ReadValueId
+                {
+                    NodeId = id,
+                    AttributeId = UaAttributeIds.Value
+                }).ToArray()
+            }, timeout.Token);
             Assert.That(read.Results!.Select(value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
             Assert.That(read.Results![0].Value!.Value.Value, Is.EqualTo(item.Product));
             Assert.That(read.Results[1].Value!.Value.GetUInt32(), Is.EqualTo(item.Capacity));
@@ -79,8 +93,11 @@ public sealed class HostingTransportTests
         Assert.That(second.Diagnostics.Summary.CurrentSessionCount, Is.EqualTo(1));
         await provider.GetRequiredKeyedService<UaHostedInstance<UaServer>>("first").StopAsync(timeout.Token);
         Assert.That(first.ServerStatus.State, Is.EqualTo(ServerState.Shutdown));
-        var continued = await provider.GetOpcUaClient("second").ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId {
-            NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var continued = await provider.GetOpcUaClient("second").ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId {
+            NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(continued.Results!.Single().Value!.Value.GetInt32(), Is.EqualTo((int)ServerState.Running));
         await provider.GetRequiredKeyedService<UaHostedInstance<UaClient>>("second").StopAsync(timeout.Token);
         Assert.That(second.Diagnostics.Summary.CurrentSessionCount, Is.Zero);
@@ -99,7 +116,8 @@ public sealed class HostingTransportTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); var valueId = new UaNodeId("hosted-value", 1);
         var count = 0; var services = new ServiceCollection();
-        services.AddOpcUaServer(new() { Name = "server", EndpointUrl = endpoint }, (provider, options) => {
+        services.AddOpcUaServer(new() { Name = "server", EndpointUrl = endpoint }, (provider, options) =>
+        {
             Interlocked.Increment(ref count); var server = options.CreateServer();
             server.AddressSpace.AddNode(new UaNode(valueId, NodeClass.Variable, new(1, "Value"), new("Value"),
                 UaNodeIds.Int32, new(UaVariant.FromInt32(57)))); return server;
@@ -112,8 +130,11 @@ public sealed class HostingTransportTests
         Assert.That(found.Endpoints!.Single().Server.ApplicationUri, Is.EqualTo(provider.GetOpcUaServer("server").ApplicationUri));
         Assert.That(client.AuthenticationToken.IsNull, Is.True); Assert.That(provider.GetOpcUaServer("server").Diagnostics.Summary.CurrentSessionCount, Is.Zero);
         await client.OpenSessionAsync(timeout.Token);
-        var read = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId {
-            NodeId = valueId, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId {
+            NodeId = valueId, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(read.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(read.Results![0].Value!.Value.GetInt32(), Is.EqualTo(57));
         Assert.That(count, Is.EqualTo(1));

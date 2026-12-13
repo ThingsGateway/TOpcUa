@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Security.Cryptography;
 
 using NUnit.Framework;
@@ -48,10 +47,16 @@ public sealed class EccSessionKeyTests
         UaEphemeralSessionKey? current = null;
         try
         {
-            var vendor = new Protocol.KeyValuePair { Key = new UaQualifiedName(1, UaEphemeralSessionKey.PolicyParameter),
-                Value = new UaVariant(UaBuiltInType.String, "vendor") };
-            var wrongType = new Protocol.KeyValuePair { Key = new UaQualifiedName(0, UaEphemeralSessionKey.PolicyParameter),
-                Value = new UaVariant(UaBuiltInType.Int32, 1) };
+            var vendor = new Protocol.KeyValuePair
+            {
+                Key = new UaQualifiedName(1, UaEphemeralSessionKey.PolicyParameter),
+                Value = new UaVariant(UaBuiltInType.String, "vendor")
+            };
+            var wrongType = new Protocol.KeyValuePair
+            {
+                Key = new UaQualifiedName(0, UaEphemeralSessionKey.PolicyParameter),
+                Value = new UaVariant(UaBuiltInType.Int32, 1)
+            };
             var header = Header(vendor, wrongType, Policy(UaSecurityPolicies.ECC_nistP256), Policy(UaSecurityPolicies.ECC_nistP384));
             var response = UaEphemeralSessionKey.Process(header, identity, ref current, true, false);
             var values = ((AdditionalParametersType)UaMessageEncoding.DecodeExtension(response)!).Parameters!;
@@ -192,6 +197,7 @@ public sealed class EccSessionKeyTests
     /// </summary>
     private static Protocol.KeyValuePair Policy(string uri) => new()
     {
-        Key = new UaQualifiedName(0, UaEphemeralSessionKey.PolicyParameter), Value = new UaVariant(UaBuiltInType.String, uri)
+        Key = new UaQualifiedName(0, UaEphemeralSessionKey.PolicyParameter),
+        Value = new UaVariant(UaBuiltInType.String, uri)
     };
 }

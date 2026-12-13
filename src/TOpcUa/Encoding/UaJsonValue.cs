@@ -11,7 +11,7 @@ public static class UaJsonValue
 {
     /// <summary>产品值使用完整字段及数值枚举；具体类型的外层标记由声明决定。</summary>
     private static readonly UaJsonEncodingOptions JsonOptions = UaJsonEncodingOptions.Verbose with
-        { EnumerationAsNumber = true, OmitDefaultVariantValues = true };
+    { EnumerationAsNumber = true, OmitDefaultVariantValues = true };
 
     /// <summary>仅编码值本身，状态与双时标由调用方各自的 DTO 承载。</summary>
     public static JsonElement ToJson(UaDataValue dataValue, UaTextEncodingContext? context = null,

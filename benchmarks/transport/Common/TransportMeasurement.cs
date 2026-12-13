@@ -45,13 +45,13 @@ internal static class TransportMeasurement
 
     /// <summary>服务器保留真实地址空间和连接，begin与end之间不写日志或主动触发回收。</summary>
     internal static async Task ServeAsync(CancellationToken cancellationToken, TransportSecurity? security = null,
-        Func<CancellationToken, Task>? restart = null)
+        Func<CancellationToken, Task>? restart = null, Action? inspectTransport = null)
     {
         if (restart != null)
         {
             using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var restarting = PersistenceContract.ServeRestartsAsync(restart, lifetime.Token);
-            var serving = ServeAsync(lifetime.Token, security);
+            var serving = ServeAsync(lifetime.Token, security, inspectTransport: inspectTransport);
             try { await await Task.WhenAny(serving, restarting); }
             finally
             {
@@ -62,10 +62,14 @@ internal static class TransportMeasurement
             return;
         }
         Write(new TransportMessage("server-ready", Capture(), Security: security ?? TransportSecurity.None));
+        var measuring = false;
         while (await Console.In.ReadLineAsync(cancellationToken) is { } command)
         {
             if (command == "begin")
+            {
+                measuring = true;
                 Write(new TransportMessage("server-begin", Collect()));
+            }
             else if (command == "end")
             {
                 var after = Capture();
@@ -73,6 +77,9 @@ internal static class TransportMeasurement
             }
             else if (command == "stop")
                 return;
+            // 仅准备阶段允许只读监听诊断，测量窗口不接受额外观察工作。
+            else if (command == "inspect-transport" && !measuring && inspectTransport != null)
+                inspectTransport();
             else
                 throw new InvalidOperationException("Unexpected server measurement command.");
         }
@@ -84,9 +91,19 @@ internal static class TransportMeasurement
         int batchSize, int operations, CancellationToken cancellationToken, TransportSecurity? security = null)
     {
         TransportContract.Validate(workload, batchSize, operations);
-        await client.ConnectAsync(endpoint, cancellationToken);
-        for (var iteration = 0; iteration < TransportContract.WarmupOperations; iteration++)
-            await client.InvokeAsync(iteration, cancellationToken);
+        try
+        {
+            await client.ConnectAsync(endpoint, cancellationToken);
+            for (var iteration = 0; iteration < TransportContract.WarmupOperations; iteration++)
+                await client.InvokeAsync(iteration, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            // 准备失败尚无测量结果，先保留首个异常及栈，避免外层释放错误遮蔽原因。
+            Console.Error.WriteLine(exception);
+            Console.Error.WriteLine(exception.StackTrace);
+            throw;
+        }
         var latencies = new long[operations];
         Write(new TransportMessage("client-ready", Collect(), Security: security ?? TransportSecurity.None));
         if (await Console.In.ReadLineAsync(cancellationToken) != "go")

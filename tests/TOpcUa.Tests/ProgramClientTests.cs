@@ -65,10 +65,16 @@ public sealed class ProgramClientTests
     [TestCase("diagnostics", TestName = "ProgramClient_DiagnosticCount")]
     public async Task MalformedSuccessfulResponsesFailDecoding(string fault)
     {
-        var result = new CallMethodResult { InputArgumentResults = fault == "arguments" ? new uint[2] : null,
-            InputArgumentDiagnosticInfos = fault == "diagnostics" ? new[] { new UaDiagnosticInfo(), new UaDiagnosticInfo() } : null };
-        var response = new CallResponse { ResponseHeader = fault == "header" ? null! : new(),
-            Results = fault == "missing" ? null : fault == "extra" ? new[] { result, result } : fault == "null" ? new CallMethodResult[] { null! } : new[] { result } };
+        var result = new CallMethodResult
+        {
+            InputArgumentResults = fault == "arguments" ? new uint[2] : null,
+            InputArgumentDiagnosticInfos = fault == "diagnostics" ? new[] { new UaDiagnosticInfo(), new UaDiagnosticInfo() } : null
+        };
+        var response = new CallResponse
+        {
+            ResponseHeader = fault == "header" ? null! : new(),
+            Results = fault == "missing" ? null : fault == "extra" ? new[] { result, result } : fault == "null" ? new CallMethodResult[] { null! } : new[] { result }
+        };
         var client = new UaProgramClient(new UaTypeDiscoveryTransport((_, _) => Task.FromResult<IUaServiceResponse>(response)));
         var error = await Assert.ThrowsAsync<UaException>(async () => await client.HaltAsync(new("client", 1), new[] { UaVariant.FromUInt32(1) }));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadDecodingError));

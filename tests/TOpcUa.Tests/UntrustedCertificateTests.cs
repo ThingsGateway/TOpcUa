@@ -5,7 +5,6 @@ using System.Security.Cryptography.X509Certificates;
 
 using NUnit.Framework;
 
-using TOpcUa.Protocol;
 using TOpcUa.Verification;
 
 namespace TOpcUa.Tests;

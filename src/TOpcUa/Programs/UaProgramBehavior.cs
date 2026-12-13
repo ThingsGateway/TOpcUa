@@ -60,10 +60,16 @@ internal sealed class UaProgramBehavior : UaStateMachineBehavior
             }
         }
         _resultValidator = new UaMethod(null, type.ResultFields, static (_, _) => System.Threading.Tasks.ValueTask.FromResult(new CallMethodResult()));
-        var diagnostic = new ProgramDiagnostic2DataType { CreateSessionId = origin?.SessionId ?? default, CreateClientName = origin?.ClientName,
+        var diagnostic = new ProgramDiagnostic2DataType
+        {
+            CreateSessionId = origin?.SessionId ?? default,
+            CreateClientName = origin?.ClientName,
             InvocationCreationTime = manager.Server.TimeProvider.GetUtcNow().UtcDateTime,
-            LastMethodInputArguments = Array.Empty<Argument>(), LastMethodOutputArguments = Array.Empty<Argument>(),
-            LastMethodInputValues = Array.Empty<UaVariant>(), LastMethodOutputValues = Array.Empty<UaVariant>() };
+            LastMethodInputArguments = Array.Empty<Argument>(),
+            LastMethodOutputArguments = Array.Empty<Argument>(),
+            LastMethodInputValues = Array.Empty<UaVariant>(),
+            LastMethodOutputValues = Array.Empty<UaVariant>()
+        };
         InitialData = BuildData(0, false, false, Array.Empty<UaVariant>(), default, diagnostic);
     }
 
@@ -211,8 +217,10 @@ internal sealed class UaProgramBehavior : UaStateMachineBehavior
         var data = (UaProgramData)machine.ReadSnapshot.Data!; var diagnostic = data.Diagnostic;
         var value = path switch
         {
-            "Deletable" => UaVariant.FromBoolean(_options.Deletable), "AutoDelete" => UaVariant.FromBoolean(_options.AutoDelete),
-            "RecycleCount" => new(UaBuiltInType.Int32, data.RecycleCount), "ProgramDiagnostic" => data.EncodedDiagnostic,
+            "Deletable" => UaVariant.FromBoolean(_options.Deletable),
+            "AutoDelete" => UaVariant.FromBoolean(_options.AutoDelete),
+            "RecycleCount" => new(UaBuiltInType.Int32, data.RecycleCount),
+            "ProgramDiagnostic" => data.EncodedDiagnostic,
             "ProgramDiagnostic/CreateSessionId" => new(UaBuiltInType.NodeId, diagnostic.CreateSessionId),
             "ProgramDiagnostic/CreateClientName" => new(UaBuiltInType.String, diagnostic.CreateClientName),
             "ProgramDiagnostic/InvocationCreationTime" => UaVariant.FromDateTime(diagnostic.InvocationCreationTime),
@@ -224,7 +232,8 @@ internal sealed class UaProgramBehavior : UaStateMachineBehavior
             "ProgramDiagnostic/LastMethodInputValues" => new(UaBuiltInType.Variant, diagnostic.LastMethodInputValues, true),
             "ProgramDiagnostic/LastMethodOutputValues" => new(UaBuiltInType.Variant, diagnostic.LastMethodOutputValues, true),
             "ProgramDiagnostic/LastMethodCallTime" => UaVariant.FromDateTime(diagnostic.LastMethodCallTime),
-            "ProgramDiagnostic/LastMethodReturnStatus" => new(UaBuiltInType.StatusCode, diagnostic.LastMethodReturnStatus), _ => default
+            "ProgramDiagnostic/LastMethodReturnStatus" => new(UaBuiltInType.StatusCode, diagnostic.LastMethodReturnStatus),
+            _ => default
         };
         return new(value, SourceTimestamp: diagnostic.LastMethodCallTime > diagnostic.LastTransitionTime
             ? diagnostic.LastMethodCallTime : diagnostic.LastTransitionTime == default ? diagnostic.InvocationCreationTime : diagnostic.LastTransitionTime);
@@ -265,11 +274,18 @@ internal sealed class UaProgramBehavior : UaStateMachineBehavior
     /// <summary>只复制结构包装，旧代次持有的数组保持只读，下一步记录方法时使用全新参数正文。</summary>
     private static ProgramDiagnostic2DataType CopyDiagnostic(ProgramDiagnostic2DataType value) => new()
     {
-        CreateSessionId = value.CreateSessionId, CreateClientName = value.CreateClientName, InvocationCreationTime = value.InvocationCreationTime,
-        LastTransitionTime = value.LastTransitionTime, LastMethodCall = value.LastMethodCall, LastMethodSessionId = value.LastMethodSessionId,
-        LastMethodInputArguments = value.LastMethodInputArguments, LastMethodOutputArguments = value.LastMethodOutputArguments,
-        LastMethodInputValues = value.LastMethodInputValues, LastMethodOutputValues = value.LastMethodOutputValues,
-        LastMethodCallTime = value.LastMethodCallTime, LastMethodReturnStatus = value.LastMethodReturnStatus
+        CreateSessionId = value.CreateSessionId,
+        CreateClientName = value.CreateClientName,
+        InvocationCreationTime = value.InvocationCreationTime,
+        LastTransitionTime = value.LastTransitionTime,
+        LastMethodCall = value.LastMethodCall,
+        LastMethodSessionId = value.LastMethodSessionId,
+        LastMethodInputArguments = value.LastMethodInputArguments,
+        LastMethodOutputArguments = value.LastMethodOutputArguments,
+        LastMethodInputValues = value.LastMethodInputValues,
+        LastMethodOutputValues = value.LastMethodOutputValues,
+        LastMethodCallTime = value.LastMethodCallTime,
+        LastMethodReturnStatus = value.LastMethodReturnStatus
     };
 
     /// <summary>每个发布代次预编码诊断和Argument数组，读操作不创建结构模型或编码缓冲。</summary>

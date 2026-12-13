@@ -21,14 +21,19 @@ internal static class SampleHttpsCertificateUser
         await SampleHttpsBinary.RunManagedSessionAsync(endpoint, http, token, new()
         {
             ApplicationUri = "urn:TOpcUa:HttpsSampleClient",
-            Transport = new() { MessageEncoding = encoding, JsonContext = encoding == UaServiceMessageEncoding.Json
-                ? new(new[] { UaBinarySchema.UaNamespaceUri, "urn:TOpcUa:HttpsSample" }) : null },
+            Transport = new()
+            {
+                MessageEncoding = encoding,
+                JsonContext = encoding == UaServiceMessageEncoding.Json
+                ? new(new[] { UaBinarySchema.UaNamespaceUri, "urn:TOpcUa:HttpsSample" }) : null
+            },
             CertificateIdentity = new() { Certificate = user },
             CertificateUserSecurity = new()
             {
                 SecurityPolicyUri = enhanced ? UaSecurityPolicies.ECC_nistP384_AesGcm : UaSecurityPolicies.Basic256Sha256,
                 ServerSecurityPolicyUri = UaSecurityPolicies.Basic256Sha256,
-                ServerCertificate = server.RawDataMemory, ServerApplicationUri = "urn:TOpcUa:HttpsSample",
+                ServerCertificate = server.RawDataMemory,
+                ServerApplicationUri = "urn:TOpcUa:HttpsSample",
                 CertificateValidator = new(new() { TrustedCertificates = new[] { root }, CheckRevocation = false })
             }
         });

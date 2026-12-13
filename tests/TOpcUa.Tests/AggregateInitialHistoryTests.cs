@@ -75,8 +75,12 @@ public sealed class AggregateInitialHistoryTests
         _clock = new HandshakeClock();
         _origin = _clock.GetUtcNow().UtcDateTime;
         _store = new UaMemoryHistoryStore();
-        var result = await _store.UpdateAsync(new UpdateDataDetails { NodeId = SignalId, PerformInsertReplace = PerformUpdateType.Insert,
-            UpdateValues = Enumerable.Range(0, 5).Select(second => Value(second, second * 10)).ToArray() }, HistoryStoreTests.Context);
+        var result = await _store.UpdateAsync(new UpdateDataDetails
+        {
+            NodeId = SignalId,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            UpdateValues = Enumerable.Range(0, 5).Select(second => Value(second, second * 10)).ToArray()
+        }, HistoryStoreTests.Context);
         Assert.That(result.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
         _clock.Advance(TimeSpan.FromSeconds(4));
         _space = new UaAddressSpace("urn:aggregate-initial-tests");
@@ -200,8 +204,12 @@ public sealed class AggregateInitialHistoryTests
         _probe.Resume();
         await first.WaitAsync(_timeout.Token);
         Assert.That(_probe.Released, Is.EqualTo(1));
-        Assert.That(_manager.DeleteItems(new DeleteMonitoredItemsRequest { RequestHeader = Header(), SubscriptionId = _subscription,
-            MonitoredItemIds = new[] { limited.Results![0].MonitoredItemId } }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Assert.That(_manager.DeleteItems(new DeleteMonitoredItemsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
+            MonitoredItemIds = new[] { limited.Results![0].MonitoredItemId }
+        }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         await _manager.CreateItemsAsync(CreateRequest(), _timeout.Token);
         Check(await Changes(), new[] { 5.0, 25.0 }, _origin);
         Assert.That(_probe.Opened, Is.EqualTo(2));
@@ -271,8 +279,13 @@ public sealed class AggregateInitialHistoryTests
         var old = _manager.ModifyItemsAsync(ModifyRequest(id, UaNodeIds.AggregateFunctionAverage), _timeout.Token).AsTask();
         await _probe.Entered.WaitAsync(_timeout.Token);
         foreach (var mode in new[] { MonitoringMode.Disabled, MonitoringMode.Reporting })
-            Assert.That(_manager.SetMonitoring(new SetMonitoringModeRequest { RequestHeader = Header(), SubscriptionId = _subscription,
-                MonitoringMode = mode, MonitoredItemIds = new[] { id } }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+            Assert.That(_manager.SetMonitoring(new SetMonitoringModeRequest
+            {
+                RequestHeader = Header(),
+                SubscriptionId = _subscription,
+                MonitoringMode = mode,
+                MonitoredItemIds = new[] { id }
+            }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         _probe.Resume();
         await old.WaitAsync(_timeout.Token);
         Advance(1, 50);
@@ -345,8 +358,12 @@ public sealed class AggregateInitialHistoryTests
     {
         var extra = Enumerable.Range(1, 15).Where(index => index % 4 != 0)
             .Select(index => new UaDataValue(UaVariant.FromInt32(index), SourceTimestamp: _origin.AddMilliseconds(index * 250))).ToArray();
-        Assert.That((await _store.UpdateAsync(new UpdateDataDetails { NodeId = SignalId, PerformInsertReplace = PerformUpdateType.Insert,
-            UpdateValues = extra }, HistoryStoreTests.Context)).OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
+        Assert.That((await _store.UpdateAsync(new UpdateDataDetails
+        {
+            NodeId = SignalId,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            UpdateValues = extra
+        }, HistoryStoreTests.Context)).OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
         ReplaceManager(options: new UaSubscriptionOptions { MaximumAggregateSamplesPerItem = 8 });
         await _manager.CreateItemsAsync(CreateRequest(), _timeout.Token);
         var failed = await Changes();
@@ -402,8 +419,12 @@ public sealed class AggregateInitialHistoryTests
     [Test]
     public async Task FutureHistoricalBoundCannotReplaceLiveValuesAfterTheFixedSnapshotEnd()
     {
-        Assert.That((await _store.UpdateAsync(new UpdateDataDetails { NodeId = SignalId, PerformInsertReplace = PerformUpdateType.Insert,
-            UpdateValues = new[] { Value(6, 9999) } }, HistoryStoreTests.Context)).OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Assert.That((await _store.UpdateAsync(new UpdateDataDetails
+        {
+            NodeId = SignalId,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            UpdateValues = new[] { Value(6, 9999) }
+        }, HistoryStoreTests.Context)).OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good }));
         ReplaceManager(pause: true);
         var first = _manager.CreateItemsAsync(CreateRequest(), _timeout.Token).AsTask();
         await _probe.Entered.WaitAsync(_timeout.Token);
@@ -427,10 +448,17 @@ public sealed class AggregateInitialHistoryTests
     {
         _manager.Dispose();
         _store.Dispose();
-        _store = new UaMemoryHistoryStore(new UaHistoryOptions { DataConfigurations = new Dictionary<UaNodeId, UaHistoricalDataConfiguration>
-            { [SignalId] = new() { ConfigurationId = new UaNodeId("Aggregate.Initial.Configuration", 1), Stepped = stepped } } });
-        await _store.UpdateAsync(new UpdateDataDetails { NodeId = SignalId, PerformInsertReplace = PerformUpdateType.Insert,
-            UpdateValues = Enumerable.Range(0, 5).Select(second => Value(second, second * 10)).ToArray() }, HistoryStoreTests.Context);
+        _store = new UaMemoryHistoryStore(new UaHistoryOptions
+        {
+            DataConfigurations = new Dictionary<UaNodeId, UaHistoricalDataConfiguration>
+            { [SignalId] = new() { ConfigurationId = new UaNodeId("Aggregate.Initial.Configuration", 1), Stepped = stepped } }
+        });
+        await _store.UpdateAsync(new UpdateDataDetails
+        {
+            NodeId = SignalId,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            UpdateValues = Enumerable.Range(0, 5).Select(second => Value(second, second * 10)).ToArray()
+        }, HistoryStoreTests.Context);
         _manager = CreateManager(_store);
         _subscription = Subscribe();
         var request = CreateRequest();
@@ -448,11 +476,18 @@ public sealed class AggregateInitialHistoryTests
     {
         _manager.Dispose();
         _store.Dispose();
-        _store = new UaMemoryHistoryStore(new UaHistoryOptions { DataConfigurations = new Dictionary<UaNodeId, UaHistoricalDataConfiguration>
-            { [SignalId] = new() { ConfigurationId = new UaNodeId("Aggregate.Initial.Quality", 1), AggregateConfiguration = new UaAggregateOptions { PercentDataGood = 50 } } } });
-        await _store.UpdateAsync(new UpdateDataDetails { NodeId = SignalId, PerformInsertReplace = PerformUpdateType.Insert,
+        _store = new UaMemoryHistoryStore(new UaHistoryOptions
+        {
+            DataConfigurations = new Dictionary<UaNodeId, UaHistoricalDataConfiguration>
+            { [SignalId] = new() { ConfigurationId = new UaNodeId("Aggregate.Initial.Quality", 1), AggregateConfiguration = new UaAggregateOptions { PercentDataGood = 50 } } }
+        });
+        await _store.UpdateAsync(new UpdateDataDetails
+        {
+            NodeId = SignalId,
+            PerformInsertReplace = PerformUpdateType.Insert,
             UpdateValues = Enumerable.Range(0, 5).Select(second => Value(second, second * 10) with
-                { StatusCode = second % 2 == 0 ? UaStatusCodes.Good : UaStatusCodes.BadNoData }).ToArray() }, HistoryStoreTests.Context);
+            { StatusCode = second % 2 == 0 ? UaStatusCodes.Good : UaStatusCodes.BadNoData }).ToArray()
+        }, HistoryStoreTests.Context);
         _manager = CreateManager(_store);
         _subscription = Subscribe();
         var parameters = Parameters(UaNodeIds.AggregateFunctionCount);
@@ -484,7 +519,10 @@ public sealed class AggregateInitialHistoryTests
             new UaDataValue(new UaVariant(UaBuiltInType.Int32, new[] { 999, 999, 999, 999 }, true), SourceTimestamp: _origin.AddSeconds(4)),
             valueRank: UaValueRanks.OneDimension, options: new UaNodeOptions { AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead }));
         var source = new[] { 10, 20, 30, 40 };
-        Assert.That((await _store.UpdateAsync(new UpdateDataDetails { NodeId = id, PerformInsertReplace = PerformUpdateType.Insert,
+        Assert.That((await _store.UpdateAsync(new UpdateDataDetails
+        {
+            NodeId = id,
+            PerformInsertReplace = PerformUpdateType.Insert,
             UpdateValues = new[] { new UaDataValue(new UaVariant(UaBuiltInType.Int32, source, true), SourceTimestamp: _origin),
                 new UaDataValue(new UaVariant(UaBuiltInType.Int32, new[] { 50, 60, 70, 80 }, true), SourceTimestamp: _origin.AddSeconds(2)),
                 new UaDataValue(new UaVariant(UaBuiltInType.Int32, new[] { 90, 100, 110, 120 }, true), SourceTimestamp: _origin.AddSeconds(4)) }
@@ -501,8 +539,12 @@ public sealed class AggregateInitialHistoryTests
         Assert.That((int[])values[1].Value!.Value.Value!, Is.EqualTo(new[] { 60, 70 }));
         Assert.That(values.Select(value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         ((int[])values[0].Value!.Value.Value!)[0] = -100;
-        var replay = _manager.Republish(new RepublishRequest { RequestHeader = Header(), SubscriptionId = _subscription,
-            RetransmitSequenceNumber = published.NotificationMessage.SequenceNumber });
+        var replay = _manager.Republish(new RepublishRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = _subscription,
+            RetransmitSequenceNumber = published.NotificationMessage.SequenceNumber
+        });
         var repeated = (DataChangeNotification)UaMessageEncoding.DecodeExtension(replay.NotificationMessage.NotificationData![0])!;
         Assert.That((int[])repeated.MonitoredItems![0].Value.Value!.Value.Value!, Is.EqualTo(new[] { 20, 30 }));
         Assert.That(_probe.Released, Is.EqualTo(1));
@@ -547,8 +589,14 @@ public sealed class AggregateInitialHistoryTests
     /// <summary>
     /// 充分大的保活周期确保等待初值时不会用空保活冒充数据通知。
     /// </summary>
-    private uint Subscribe() => _manager.Create(new CreateSubscriptionRequest { RequestHeader = Header(), RequestedPublishingInterval = 20,
-        RequestedMaxKeepAliveCount = 1000, RequestedLifetimeCount = 10000, PublishingEnabled = true }).SubscriptionId;
+    private uint Subscribe() => _manager.Create(new CreateSubscriptionRequest
+    {
+        RequestHeader = Header(),
+        RequestedPublishingInterval = 20,
+        RequestedMaxKeepAliveCount = 1000,
+        RequestedLifetimeCount = 10000,
+        PublishingEnabled = true
+    }).SubscriptionId;
 
     /// <summary>
     /// 不可变来源值明确指定UTC，节点当前值与历史都使用此时间网格。
@@ -563,22 +611,43 @@ public sealed class AggregateInitialHistoryTests
     /// <summary>
     /// 监控参数允许保留两个已完成历史区间及后继实时区间。
     /// </summary>
-    private MonitoringParameters Parameters(UaNodeId function) => new() { ClientHandle = 91, SamplingInterval = 1000, QueueSize = 4, DiscardOldest = true,
-        Filter = UaMessageEncoding.EncodeExtension(new AggregateFilter { AggregateType = function, StartTime = _origin, ProcessingInterval = 2000,
-            AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true } }) };
+    private MonitoringParameters Parameters(UaNodeId function) => new()
+    {
+        ClientHandle = 91,
+        SamplingInterval = 1000,
+        QueueSize = 4,
+        DiscardOldest = true,
+        Filter = UaMessageEncoding.EncodeExtension(new AggregateFilter
+        {
+            AggregateType = function,
+            StartTime = _origin,
+            ProcessingInterval = 2000,
+            AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
+        })
+    };
 
     /// <summary>
     /// 所有请求只监控同一变量的实际Value属性。
     /// </summary>
-    private CreateMonitoredItemsRequest CreateRequest() => new() { RequestHeader = Header(), SubscriptionId = _subscription, TimestampsToReturn = TimestampsToReturn.Both,
+    private CreateMonitoredItemsRequest CreateRequest() => new()
+    {
+        RequestHeader = Header(),
+        SubscriptionId = _subscription,
+        TimestampsToReturn = TimestampsToReturn.Both,
         ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId { NodeId = SignalId, AttributeId = UaAttributeIds.Value },
-            MonitoringMode = MonitoringMode.Reporting, RequestedParameters = Parameters(UaNodeIds.AggregateFunctionAverage) } } };
+            MonitoringMode = MonitoringMode.Reporting, RequestedParameters = Parameters(UaNodeIds.AggregateFunctionAverage) } }
+    };
 
     /// <summary>
     /// 修改使用响应返回的身份，其它参数与原过滤器完全一致以单独验证函数代次。
     /// </summary>
-    private ModifyMonitoredItemsRequest ModifyRequest(uint id, UaNodeId function) => new() { RequestHeader = Header(), SubscriptionId = _subscription,
-        TimestampsToReturn = TimestampsToReturn.Both, ItemsToModify = new[] { new MonitoredItemModifyRequest { MonitoredItemId = id, RequestedParameters = Parameters(function) } } };
+    private ModifyMonitoredItemsRequest ModifyRequest(uint id, UaNodeId function) => new()
+    {
+        RequestHeader = Header(),
+        SubscriptionId = _subscription,
+        TimestampsToReturn = TimestampsToReturn.Both,
+        ItemsToModify = new[] { new MonitoredItemModifyRequest { MonitoredItemId = id, RequestedParameters = Parameters(function) } }
+    };
 
     /// <summary>
     /// 时间推进与源值更新先于调度，同一刻度的重复TimerX回调不会制造额外来源样本。

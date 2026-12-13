@@ -69,13 +69,16 @@ internal sealed class SampleAuthorization
         await client.ConnectAsync(endpoint, cancellationToken);
         await client.OpenSessionAsync(cancellationToken);
         RequireValue(await Read(client, UaAttributeIds.Value, cancellationToken), 42);
-        var write = await client.WriteAsync(new WriteRequest { NodesToWrite = new[]
+        var write = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[]
         {
             new WriteValue { NodeId = Signal, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromInt32(99)) },
             new WriteValue { NodeId = Signal, AttributeId = UaAttributeIds.Description,
                 Value = new UaDataValue(new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("Authorized signal"))) },
             new WriteValue { NodeId = Signal, AttributeId = UaAttributeIds.Historizing, Value = new UaDataValue(UaVariant.FromBoolean(true)) }
-        } }, cancellationToken);
+        }
+        }, cancellationToken);
         if (!write.Results!.SequenceEqual(new[] { UaStatusCodes.BadUserAccessDenied, UaStatusCodes.Good, UaStatusCodes.Good }))
             throw new InvalidOperationException("Attribute writes did not enforce the distinct permission contracts.");
         RequireValue(await Read(client, UaAttributeIds.Value, cancellationToken), 42);
@@ -97,8 +100,11 @@ internal sealed class SampleAuthorization
     /// 同一正式Read服务用于当前值和元数据，所有响应都经过源生成编解码。
     /// </summary>
     private static async Task<UaDataValue> Read(UaClient client, uint attribute, CancellationToken cancellationToken)
-        => (await client.ReadAsync(new ReadRequest { NodesToRead = new[]
-            { new ReadValueId { NodeId = Signal, AttributeId = attribute } } }, cancellationToken)).Results!.Single();
+        => (await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[]
+            { new ReadValueId { NodeId = Signal, AttributeId = attribute } }
+        }, cancellationToken)).Results!.Single();
 
     /// <summary>
     /// 读取成功还必须核对精确数值，空成功或错误正文都不能作为演示通过。

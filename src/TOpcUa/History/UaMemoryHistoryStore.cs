@@ -18,10 +18,20 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
     /// </summary>
     private static readonly UaHistoryCapabilities SupportedCapabilities = new()
     {
-        AccessHistoryData = true, AccessHistoryEvents = true,
-        InsertData = true, ReplaceData = true, UpdateData = true, DeleteRaw = true, DeleteAtTime = true,
-        InsertEvent = true, ReplaceEvent = true, UpdateEvent = true, DeleteEvent = true,
-        InsertAnnotation = true, ServerTimestampSupported = true, AggregateFunctions = CreateAggregateFunctions()
+        AccessHistoryData = true,
+        AccessHistoryEvents = true,
+        InsertData = true,
+        ReplaceData = true,
+        UpdateData = true,
+        DeleteRaw = true,
+        DeleteAtTime = true,
+        InsertEvent = true,
+        ReplaceEvent = true,
+        UpdateEvent = true,
+        DeleteEvent = true,
+        InsertAnnotation = true,
+        ServerTimestampSupported = true,
+        AggregateFunctions = CreateAggregateFunctions()
     };
 
     /// <summary>
@@ -317,8 +327,13 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
         cancellationToken.ThrowIfCancellationRequested();
         if (!delete.IsDeleteModified) series.Modified.EnsureCapacity(series.Modified.Count + last - first);
         if (GetType() != typeof(UaMemoryHistoryStore))
-            Persist(new DeleteRawModifiedDetails { NodeId = delete.NodeId, IsDeleteModified = delete.IsDeleteModified,
-                StartTime = delete.StartTime, EndTime = delete.EndTime }, context);
+            Persist(new DeleteRawModifiedDetails
+            {
+                NodeId = delete.NodeId,
+                IsDeleteModified = delete.IsDeleteModified,
+                StartTime = delete.StartTime,
+                EndTime = delete.EndTime
+            }, context);
         var modification = delete.IsDeleteModified ? null : new UaHistoryModification(context, HistoryUpdateType.Delete);
         for (var index = last - 1; index >= first; index--)
         {

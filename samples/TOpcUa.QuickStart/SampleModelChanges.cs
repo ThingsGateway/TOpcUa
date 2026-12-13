@@ -73,14 +73,17 @@ internal static class SampleModelChanges
         var oldValue = new UaStructureValue(before) { ["Number"] = int.MaxValue };
         var subscription = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
         {
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 10,
-            RequestedLifetimeCount = 300, PublishingEnabled = true
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
         }, token)).SubscriptionId;
         try
         {
             var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
             {
-                SubscriptionId = subscription, ItemsToCreate = new[] { new MonitoredItemCreateRequest
+                SubscriptionId = subscription,
+                ItemsToCreate = new[] { new MonitoredItemCreateRequest
                 {
                     ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
                     MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters
@@ -131,10 +134,13 @@ internal static class SampleModelChanges
     /// </summary>
     private static async Task ChangeWidthAsync(UaClient client, bool useInt64, CancellationToken token)
     {
-        var response = await client.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest
+        var response = await client.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest
         {
             ObjectId = UaNodeIds.Server, MethodId = UpdateId, InputArguments = new[] { UaVariant.FromBoolean(useInt64) }
-        } } }, token);
+        } }
+        }, token);
         var result = response.Results!.Single();
         if (result.StatusCode != UaStatusCodes.Good || result.OutputArguments is not { Length: 1 } values || values[0].GetInt64() <= 0)
             throw new InvalidOperationException("The model update method did not commit a valid version.");
@@ -145,10 +151,13 @@ internal static class SampleModelChanges
     /// </summary>
     private static async Task<string> ReadVersionAsync(UaClient client, CancellationToken token)
     {
-        var response = await client.ReadAsync(new ReadRequest { NodesToRead = new[]
+        var response = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[]
         {
             new ReadValueId { NodeId = VersionId, AttributeId = UaAttributeIds.Value }
-        } }, token);
+        }
+        }, token);
         if (response.ResponseHeader.ServiceResult != UaStatusCodes.Good || response.Results is not { Length: 1 } values
             || values[0].StatusCode != UaStatusCodes.Good || values[0].Value is not { Type: UaBuiltInType.String, IsArray: false } value
             || value.Value is not string { Length: > 0 } version)
@@ -162,7 +171,9 @@ internal static class SampleModelChanges
     private static async Task VerifyManagedChangesAsync(UaClient client, IAsyncEnumerator<UaPublishedNotification> notifications,
         UaComplexTypeLoader loader, uint subscription, CancellationToken token)
     {
-        var created = await client.AddNodesAsync(new AddNodesRequest { NodesToAdd = new[] { new AddNodesItem
+        var created = await client.AddNodesAsync(new AddNodesRequest
+        {
+            NodesToAdd = new[] { new AddNodesItem
         {
             ParentNodeId = new UaExpandedNodeId(UaNodeIds.ObjectsFolder), ReferenceTypeId = UaNodeIds.Organizes,
             RequestedNewNodeId = new UaExpandedNodeId(ManagedId), BrowseName = new UaQualifiedName(1, "ManagedValue"),
@@ -171,30 +182,40 @@ internal static class SampleModelChanges
                 SpecifiedAttributes = (uint)(NodeAttributesMask.DataType | NodeAttributesMask.ValueRank | NodeAttributesMask.Value),
                 DataType = UaNodeIds.Int32, ValueRank = UaValueRanks.Scalar, Value = UaVariant.FromInt32(17)
             })
-        } } }, token);
+        } }
+        }, token);
         if (created.Results is not { Length: 1 } results || results[0].StatusCode != UaStatusCodes.Good || results[0].AddedNodeId != ManagedId)
             throw new InvalidOperationException("The managed model value was not created.");
         try
         {
             if (!await notifications.MoveNextAsync() || notifications.Current.SubscriptionId != subscription || loader.Registry.GetDescriptors().Count != 0)
                 throw new InvalidOperationException("The AddNodes event did not invalidate the model loader.");
-            var read = await client.ReadAsync(new ReadRequest { NodesToRead = new[]
-                { new ReadValueId { NodeId = ManagedId, AttributeId = UaAttributeIds.Value } } }, token);
+            var read = await client.ReadAsync(new ReadRequest
+            {
+                NodesToRead = new[]
+                { new ReadValueId { NodeId = ManagedId, AttributeId = UaAttributeIds.Value } }
+            }, token);
             if (read.Results is not { Length: 1 } values || values[0].StatusCode != UaStatusCodes.Good || values[0].Value?.GetInt32() != 17)
                 throw new InvalidOperationException("The managed model value could not be read exactly.");
         }
         finally
         {
             using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            var deleted = await client.DeleteNodesAsync(new DeleteNodesRequest { NodesToDelete = new[]
-                { new DeleteNodesItem { NodeId = ManagedId, DeleteTargetReferences = true } } }, cleanup.Token);
+            var deleted = await client.DeleteNodesAsync(new DeleteNodesRequest
+            {
+                NodesToDelete = new[]
+                { new DeleteNodesItem { NodeId = ManagedId, DeleteTargetReferences = true } }
+            }, cleanup.Token);
             if (deleted.Results is not { Length: 1 } statuses || statuses[0] != UaStatusCodes.Good)
                 throw new InvalidOperationException("The managed model value could not be deleted.");
         }
         if (!await notifications.MoveNextAsync() || notifications.Current.SubscriptionId != subscription)
             throw new InvalidOperationException("The DeleteNodes model event was not delivered.");
-        var missing = await client.ReadAsync(new ReadRequest { NodesToRead = new[]
-            { new ReadValueId { NodeId = ManagedId, AttributeId = UaAttributeIds.Value } } }, token);
+        var missing = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[]
+            { new ReadValueId { NodeId = ManagedId, AttributeId = UaAttributeIds.Value } }
+        }, token);
         if (missing.Results is not { Length: 1 } retired || retired[0].StatusCode != UaStatusCodes.BadNodeIdUnknown)
             throw new InvalidOperationException("The retired managed model value remained readable.");
         Console.WriteLine("PASS: AddNodes/DeleteNodes emitted model events; the exact value was readable before retirement.");
@@ -206,7 +227,8 @@ internal static class SampleModelChanges
     private static UaNode Model(UaNodeId fieldType) => new(TypeId, NodeClass.DataType,
         new UaQualifiedName(1, "ReloadableType"), new UaLocalizedText("ReloadableType"), dataTypeDefinition: new StructureDefinition
         {
-            BaseDataType = UaNodeIds.Structure, DefaultEncodingId = EncodingId,
+            BaseDataType = UaNodeIds.Structure,
+            DefaultEncodingId = EncodingId,
             Fields = new[] { new StructureField { Name = "Number", DataType = fieldType, ValueRank = UaValueRanks.Scalar } }
         });
 }

@@ -151,10 +151,14 @@ public sealed class UaCertificateValidator
     }
 
     /// <summary>导出独立公开信任快照；原配置没有分组CRL信息时放在TrustedCrls，验证仍检查两组的并集。</summary>
-    internal TrustListDataType ExportTrustList() => new() { SpecifiedLists = (uint)TrustListMasks.All,
+    internal TrustListDataType ExportTrustList() => new()
+    {
+        SpecifiedLists = (uint)TrustListMasks.All,
         TrustedCertificates = Array.ConvertAll(_trusted, static item => item.AsSpan().ToArray()),
         IssuerCertificates = Array.ConvertAll(_issuers, static item => item.AsSpan().ToArray()),
-        TrustedCrls = Array.ConvertAll(_revocations, static item => item.Encoded.ToArray()), IssuerCrls = Array.Empty<byte[]>() };
+        TrustedCrls = Array.ConvertAll(_revocations, static item => item.Encoded.ToArray()),
+        IssuerCrls = Array.Empty<byte[]>()
+    };
 
     /// <summary>从完整公开目录构造新不可变验证器，保留原信任选择、撤销策略和时钟，不更改共享调用方实例。</summary>
     internal UaCertificateValidator WithTrustList(TrustListDataType value, CancellationToken cancellationToken = default)
@@ -167,8 +171,15 @@ public sealed class UaCertificateValidator
             var crls = new ReadOnlyMemory<byte>[checked(first.Length + second.Length)];
             for (var index = 0; index < first.Length; index++) crls[index] = first[index];
             for (var index = 0; index < second.Length; index++) crls[first.Length + index] = second[index];
-            var validator = new UaCertificateValidator(new() { TrustedCertificates = trusted, IssuerCertificates = issuers, RevocationLists = crls,
-                AcceptUntrustedCertificates = _acceptUntrustedCertificates, CheckRevocation = _checkRevocation, TimeProvider = _timeProvider });
+            var validator = new UaCertificateValidator(new()
+            {
+                TrustedCertificates = trusted,
+                IssuerCertificates = issuers,
+                RevocationLists = crls,
+                AcceptUntrustedCertificates = _acceptUntrustedCertificates,
+                CheckRevocation = _checkRevocation,
+                TimeProvider = _timeProvider
+            });
             validator.ValidateTrustContent(trusted, issuers, cancellationToken);
             return validator;
         }
@@ -384,8 +395,13 @@ public sealed class UaCertificateValidator
             if (!selfSigned && supplied.Length == 0)
                 throw new UaException(UaStatusCodes.BadCertificateChainIncomplete, "The HTTPS issuer chain is missing.");
             var root = selfSigned ? certificate : supplied[^1];
-            var validator = new UaCertificateValidator(new() { TrustedCertificates = new[] { root }, IssuerCertificates = supplied,
-                CheckRevocation = false, TimeProvider = clock });
+            var validator = new UaCertificateValidator(new()
+            {
+                TrustedCertificates = new[] { root },
+                IssuerCertificates = supplied,
+                CheckRevocation = false,
+                TimeProvider = clock
+            });
             var items = new List<byte[]>(); var length = 0;
             validator.ValidateChain(certificate, clock.GetUtcNow(), true, supplied, item => { var raw = item.RawData; items.Add(raw); length = checked(length + raw.Length); });
             if (items.Count != supplied.Length + 1)

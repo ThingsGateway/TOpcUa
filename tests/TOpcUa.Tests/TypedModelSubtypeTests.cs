@@ -109,9 +109,15 @@ public sealed class TypedModelSubtypeTests
         var wrong = UaMessageEncoding.EncodeExtension(new BuildInfo());
         var value = new CSharpModel.ConstrainedChoiceValue
         {
-            Selection = shape switch { "Scalar" => CSharpModel.ConstrainedChoiceSelection.Scalar,
-                "Array" => CSharpModel.ConstrainedChoiceSelection.Array, _ => CSharpModel.ConstrainedChoiceSelection.Matrix },
-            Scalar = wrong, Array = new[] { wrong }, Matrix = new UaMatrix(new[] { wrong }, new[] { 1, 1 })
+            Selection = shape switch
+            {
+                "Scalar" => CSharpModel.ConstrainedChoiceSelection.Scalar,
+                "Array" => CSharpModel.ConstrainedChoiceSelection.Array,
+                _ => CSharpModel.ConstrainedChoiceSelection.Matrix
+            },
+            Scalar = wrong,
+            Array = new[] { wrong },
+            Matrix = new UaMatrix(new[] { wrong }, new[] { 1, 1 })
         };
         var (registry, broad, _) = BroadModel(model, new CSharpExternalModel(NamespaceUris), model.ConstrainedChoice);
         var input = registry.Encode(new UaStructureValue(broad) { [Index(shape)] = Payload(shape, wrong) });
@@ -215,26 +221,43 @@ public sealed class TypedModelSubtypeTests
 
     /// <summary>独立宽声明按对应传输编码生成非法接收正文，Binary 身份仍由调用者准确持有。</summary>
     private static byte[] Encode(UaComplexTypeRegistry registry, UaStructureValue value, UaTextEncodingContext context, string encoding)
-        => encoding switch { "Binary" => registry.Encode(value).Body!, "Json" => registry.EncodeJson(value, context),
-            "Xml" => registry.EncodeXml(value, context), _ => throw new ArgumentException("Unknown encoding.") };
+        => encoding switch
+        {
+            "Binary" => registry.Encode(value).Body!,
+            "Json" => registry.EncodeJson(value, context),
+            "Xml" => registry.EncodeXml(value, context),
+            _ => throw new ArgumentException("Unknown encoding.")
+        };
 
     /// <summary>绑定后写入入口是被测边界，正文写入器不代替声明验证。</summary>
     private static byte[] Encode(CSharpModel model, CSharpModel.ConstrainedValue value, UaTextEncodingContext context, string encoding)
-        => encoding switch { "Binary" => model.EncodeConstrained(value).Body!, "Json" => model.EncodeConstrainedJson(value, context),
-            "Xml" => model.EncodeConstrainedXml(value, context), _ => throw new ArgumentException("Unknown encoding.") };
+        => encoding switch
+        {
+            "Binary" => model.EncodeConstrained(value).Body!,
+            "Json" => model.EncodeConstrainedJson(value, context),
+            "Xml" => model.EncodeConstrainedXml(value, context),
+            _ => throw new ArgumentException("Unknown encoding.")
+        };
 
     /// <summary>接收端使用准确模型而非宽声明，完整正文和编码身份仍由原入口检查。</summary>
     private static CSharpModel.ConstrainedValue Decode(CSharpModel model, byte[] input, UaTextEncodingContext context, string encoding)
-        => encoding switch { "Binary" => model.DecodeConstrained(new UaExtensionObject(model.ConstrainedBinaryEncodingId, (byte)UaExtensionObjectEncodings.Binary, input)),
-            "Json" => model.DecodeConstrainedJson(input, context), "Xml" => model.DecodeConstrainedXml(input, context),
-            _ => throw new ArgumentException("Unknown encoding.") };
+        => encoding switch
+        {
+            "Binary" => model.DecodeConstrained(new UaExtensionObject(model.ConstrainedBinaryEncodingId, (byte)UaExtensionObjectEncodings.Binary, input)),
+            "Json" => model.DecodeConstrainedJson(input, context),
+            "Xml" => model.DecodeConstrainedXml(input, context),
+            _ => throw new ArgumentException("Unknown encoding.")
+        };
 
     /// <summary>每次只启用一个可选字段，确保相应容器路径真实参与协议处理。</summary>
     private static CSharpModel.ConstrainedValue Value(string shape, UaExtensionObject value) => new()
     {
-        HasScalar = shape == "Scalar", Scalar = value,
-        HasArray = shape == "Array", Array = new[] { value },
-        HasMatrix = shape == "Matrix", Matrix = new UaMatrix(new[] { value }, new[] { 1, 1 })
+        HasScalar = shape == "Scalar",
+        Scalar = value,
+        HasArray = shape == "Array",
+        Array = new[] { value },
+        HasMatrix = shape == "Matrix",
+        Matrix = new UaMatrix(new[] { value }, new[] { 1, 1 })
     };
 
     /// <summary>宽声明只改变字段类型，字段顺序与存在掩码保持和生成模型一致。</summary>

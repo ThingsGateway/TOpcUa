@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Text;
 using System.Text.Json;
 
@@ -167,8 +166,15 @@ public sealed class StandardTypeCodecTests
     [Test]
     public void OptionalTextModesPreserveNullEmptyAndSuppressedArtifacts()
     {
-        var model = new LogRecord { SourceName = null, HasSourceName = true, HasAdditionalData = true, AdditionalData = Array.Empty<NameValuePair>(),
-            SourceNode = UaNodeIds.Server, TraceContext = new TraceContextDataType { ParentIdentifier = "stale" } };
+        var model = new LogRecord
+        {
+            SourceName = null,
+            HasSourceName = true,
+            HasAdditionalData = true,
+            AdditionalData = Array.Empty<NameValuePair>(),
+            SourceNode = UaNodeIds.Server,
+            TraceContext = new TraceContextDataType { ParentIdentifier = "stale" }
+        };
         foreach (var options in new[] { UaJsonEncodingOptions.Compact, UaJsonEncodingOptions.Verbose, UaJsonEncodingOptions.RawData })
         {
             var bytes = UaJsonEncoding.EncodeMessage(model, options: options);

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -610,7 +610,8 @@ internal sealed class UaSubscriptionState
     {
         var message = new NotificationMessage
         {
-            SequenceNumber = _nextSequence, PublishTime = now,
+            SequenceNumber = _nextSequence,
+            PublishTime = now,
             NotificationData = new[] { UaMessageEncoding.EncodeExtension(new StatusChangeNotification { Status = status }) }
         };
         _nextSequence = _nextSequence == uint.MaxValue ? 1 : _nextSequence + 1;
@@ -755,7 +756,8 @@ internal sealed class UaSubscriptionState
     }
 
     /// <summary>调用方持有订阅锁时仅提取所需标量，累计字段复用源生成投影。</summary>
-    internal UaVariant ReadDiagnostic(UaNodeId publicSessionId, string field) => field switch {
+    internal UaVariant ReadDiagnostic(UaNodeId publicSessionId, string field) => field switch
+    {
         nameof(SubscriptionDiagnosticsDataType.SessionId) => new(UaBuiltInType.NodeId, publicSessionId),
         nameof(SubscriptionDiagnosticsDataType.SubscriptionId) => UaVariant.FromUInt32(Id),
         nameof(SubscriptionDiagnosticsDataType.Priority) => UaVariant.FromByte(Priority),
@@ -770,7 +772,8 @@ internal sealed class UaSubscriptionState
         nameof(SubscriptionDiagnosticsDataType.NextSequenceNumber) => UaVariant.FromUInt32(_nextSequence),
         nameof(SubscriptionDiagnosticsDataType.MonitoredItemCount) => UaVariant.FromUInt32((uint)Items.Count),
         nameof(SubscriptionDiagnosticsDataType.DisabledMonitoredItemCount) => UaVariant.FromUInt32(CountDisabledItems()),
-        _ => UaDiagnosticProjection.Read(Counters, field) };
+        _ => UaDiagnosticProjection.Read(Counters, field)
+    };
 
     /// <summary>只在请求禁用项数量或完整快照时统计实际模式，不维护额外生命周期索引。</summary>
     private uint CountDisabledItems()
@@ -815,9 +818,12 @@ internal sealed class UaSubscriptionState
         writer.WriteString(ClientApplicationUri);
         new CreateSubscriptionRequest
         {
-            RequestedPublishingInterval = PublishingInterval, RequestedLifetimeCount = LifetimeCount,
-            RequestedMaxKeepAliveCount = KeepAliveCount, MaxNotificationsPerPublish = (uint)MaximumNotifications,
-            PublishingEnabled = PublishingEnabled, Priority = Priority
+            RequestedPublishingInterval = PublishingInterval,
+            RequestedLifetimeCount = LifetimeCount,
+            RequestedMaxKeepAliveCount = KeepAliveCount,
+            MaxNotificationsPerPublish = (uint)MaximumNotifications,
+            PublishingEnabled = PublishingEnabled,
+            Priority = Priority
         }.Encode(ref writer);
         writer.WriteUInt32(DurableLifetimeInHours);
         writer.WriteDouble(clock.GetElapsedTime(_lastPublishing, now).TotalMilliseconds);
@@ -868,10 +874,16 @@ internal sealed class UaSubscriptionState
         var subscription = new UaSubscriptionState(id, default, request, options, clock.GetTimestamp(), diagnostics, retransmissionBudget)
         {
             ClientApplicationUri = clientApplicationUri,
-            Owner = new UaSubscriptionOwner(tokenType, key, secure), Durable = true, AwaitingTransfer = true,
-            DurableLifetimeInHours = hours, LifetimeCount = request.RequestedLifetimeCount,
-            _lifetime = reader.ReadUInt64(), _keepAlive = reader.ReadUInt64(),
-            _initial = reader.ReadBoolean(), Ready = reader.ReadBoolean(), _nextSequence = reader.ReadUInt32(),
+            Owner = new UaSubscriptionOwner(tokenType, key, secure),
+            Durable = true,
+            AwaitingTransfer = true,
+            DurableLifetimeInHours = hours,
+            LifetimeCount = request.RequestedLifetimeCount,
+            _lifetime = reader.ReadUInt64(),
+            _keepAlive = reader.ReadUInt64(),
+            _initial = reader.ReadBoolean(),
+            Ready = reader.ReadBoolean(),
+            _nextSequence = reader.ReadUInt32(),
             LastSelected = reader.ReadUInt64()
         };
         if (subscription.PublishingInterval != request.RequestedPublishingInterval || subscription._nextSequence == 0

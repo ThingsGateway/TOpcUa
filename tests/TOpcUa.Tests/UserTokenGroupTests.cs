@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -69,14 +68,20 @@ public sealed class UserTokenGroupTests
         await using var admin = ServerConfigurationTests.Client(_fixture); await ServerConfigurationTests.Open(admin, endpoint, timeout.Token);
         var certificates = await new UaServerConfigurationClient(admin).GetCertificatesAsync(UaServerConfigurationIds.DefaultUserTokenGroup, timeout.Token);
         Assert.That(certificates.CertificateTypeIds, Is.Empty); Assert.That(certificates.Certificates, Is.Empty);
-        var response = await admin.ReadAsync(new() { NodesToRead = new[] {
+        var response = await admin.ReadAsync(new()
+        {
+            NodesToRead = new[] {
             new ReadValueId { NodeId = UaServerConfigurationIds.UserCertificateTypes, AttributeId = UaAttributeIds.Value },
-            new ReadValueId { NodeId = UaServerConfigurationIds.UserPurpose, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+            new ReadValueId { NodeId = UaServerConfigurationIds.UserPurpose, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(response.Results!.Select(item => item.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         Assert.That(response.Results![0].Value!.Value.Value, Is.Empty);
         Assert.That(response.Results[1].Value!.Value.Value, Is.EqualTo(UaServerConfigurationIds.UserCertificateType));
-        var declaration = await server.AddressSpace.CallAsync(new() { ObjectId = UaServerConfigurationIds.DefaultUserTokenGroupDeclaration,
-            MethodId = UaServerConfigurationIds.UserDeclarationGetRejectedListId }, timeout.Token);
+        var declaration = await server.AddressSpace.CallAsync(new()
+        {
+            ObjectId = UaServerConfigurationIds.DefaultUserTokenGroupDeclaration,
+            MethodId = UaServerConfigurationIds.UserDeclarationGetRejectedListId
+        }, timeout.Token);
         Assert.That(declaration.StatusCode, Is.EqualTo(UaStatusCodes.BadNotExecutable));
         Assert.That((await new UaTrustListClient(admin, UaTrustListIds.UserInstance).ReadAsync(cancellationToken: timeout.Token)).TrustedCertificates,
             Is.EquivalentTo(new[] { _first.RawData, _second.RawData }));
@@ -92,7 +97,8 @@ public sealed class UserTokenGroupTests
     {
         await using var server = Server(); var configuration = server.EnableServerConfiguration(new() { EnableUserTokenGroup = true });
         await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint()); var group = UaServerConfigurationIds.DefaultUserTokenGroup;
-        var error = Assert.Throws<UaException>(() => {
+        var error = Assert.Throws<UaException>(() =>
+        {
             if (operation == "request") configuration.CreateSigningRequest(group, UaServerConfigurationIds.UserCertificateType);
             else if (operation == "update") configuration.UpdateCertificate(group, UaServerConfigurationIds.UserCertificateType, _first.RawData);
             else if (operation == "self-signed") configuration.CreateSelfSignedCertificate(group, UaServerConfigurationIds.UserCertificateType);
@@ -305,9 +311,21 @@ public sealed class UserTokenGroupTests
         using var signingKey = _additional.GetRSAPrivateKey()!;
         using var crossSigned = request.Create(_additional.SubjectName, X509SignatureGenerator.CreateForRSA(signingKey, RSASignaturePadding.Pkcs1),
             CertificateFixture.Now.AddDays(-1), CertificateFixture.Now.AddDays(1), RandomNumberGenerator.GetBytes(16));
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, _fixture.Clock) { Security = _fixture.ServerOptions(MessageSecurityMode.SignAndEncrypt),
-            UserCertificateAuthentication = new() { CertificateValidator = new(new() { TrustedCertificates = new[] { _fixture.Certificates.Root },
-                IssuerCertificates = new[] { issuer }, CheckRevocation = false, TimeProvider = _fixture.Clock }), Validator = _ => true } };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, _fixture.Clock)
+        {
+            Security = _fixture.ServerOptions(MessageSecurityMode.SignAndEncrypt),
+            UserCertificateAuthentication = new()
+            {
+                CertificateValidator = new(new()
+                {
+                    TrustedCertificates = new[] { _fixture.Certificates.Root },
+                    IssuerCertificates = new[] { issuer },
+                    CheckRevocation = false,
+                    TimeProvider = _fixture.Clock
+                }),
+                Validator = _ => true
+            }
+        };
         var configuration = server.EnableServerConfiguration(new() { EnableUserTokenGroup = true });
         var role = server.Roles.AddRole("UserGroupChainReader");
         server.Roles.AddIdentity(role, new() { CriteriaType = IdentityCriteriaType.Thumbprint, Criteria = _fixture.Certificates.Root.Thumbprint });
@@ -319,8 +337,14 @@ public sealed class UserTokenGroupTests
         Assert.That((await client.ReadAsync(read, timeout.Token)).Results!.Single().Value!.Value.GetInt32(), Is.EqualTo(42));
         var subscription = server.FindSession(client.AuthenticationToken).Authorization!.ForSubscription();
         Assert.That(subscription.Check(ProtectedValue, PermissionType.Read), Is.EqualTo(UaStatusCodes.Good));
-        configuration.UserTokenTrustList!.Update(new() { SpecifiedLists = (uint)TrustListMasks.All, TrustedCertificates = new[] { _additional.RawData },
-            IssuerCertificates = new[] { crossSigned.RawData }, TrustedCrls = Array.Empty<byte[]>(), IssuerCrls = Array.Empty<byte[]>() });
+        configuration.UserTokenTrustList!.Update(new()
+        {
+            SpecifiedLists = (uint)TrustListMasks.All,
+            TrustedCertificates = new[] { _additional.RawData },
+            IssuerCertificates = new[] { crossSigned.RawData },
+            TrustedCrls = Array.Empty<byte[]>(),
+            IssuerCrls = Array.Empty<byte[]>()
+        });
         configuration.ApplyChanges();
         Assert.That((await client.ReadAsync(read, timeout.Token)).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         Assert.That(subscription.Check(ProtectedValue, PermissionType.Read), Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
@@ -409,17 +433,24 @@ public sealed class UserTokenGroupTests
     /// <summary>真实服务器仅显式授予测试管理员，两个用户证书目录独立于应用根和应用验证器。</summary>
     private UaServer Server(MessageSecurityMode mode = MessageSecurityMode.SignAndEncrypt)
     {
-        var server = new UaServer(SecurityHandshakeFixture.ServerUri, _fixture.Clock) { Security = _fixture.ServerOptions(mode),
-            UserCertificateAuthentication = new() { CertificateValidator = new(new() { TrustedCertificates = new[] { _first, _second }, TimeProvider = _fixture.Clock }), Validator = _ => true } };
+        var server = new UaServer(SecurityHandshakeFixture.ServerUri, _fixture.Clock)
+        {
+            Security = _fixture.ServerOptions(mode),
+            UserCertificateAuthentication = new() { CertificateValidator = new(new() { TrustedCertificates = new[] { _first, _second }, TimeProvider = _fixture.Clock }), Validator = _ => true }
+        };
         server.EnableUserManagement(UserManagementTests.Options()).AddUser("admin", UserManagementTests.InitialPassword);
         server.Roles.AddIdentity(UaRoleIds.SecurityAdmin, RoleManagementTests.Rule("admin"));
         return server;
     }
 
     /// <summary>每个测试客户端独占物理通道和Session，只借用测试类持有的证书私钥。</summary>
-    private UaClient Client(X509Certificate2 user, MessageSecurityMode mode = MessageSecurityMode.SignAndEncrypt) => new() {
-        ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = _fixture.Clock, Security = _fixture.ClientOptions(mode),
-        CertificateIdentity = new() { Certificate = user } };
+    private UaClient Client(X509Certificate2 user, MessageSecurityMode mode = MessageSecurityMode.SignAndEncrypt) => new()
+    {
+        ApplicationUri = SecurityHandshakeFixture.ClientUri,
+        TimeProvider = _fixture.Clock,
+        Security = _fixture.ClientOptions(mode),
+        CertificateIdentity = new() { Certificate = user }
+    };
 
     /// <summary>部分更新只改变用户受信叶，未选择的CRL及签发者保持原目录。</summary>
     private TrustListDataType OnlySecond() => new() { SpecifiedLists = (uint)TrustListMasks.TrustedCertificates, TrustedCertificates = new[] { _second.RawData } };

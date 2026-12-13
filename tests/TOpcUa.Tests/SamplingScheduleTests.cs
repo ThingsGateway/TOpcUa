@@ -192,7 +192,10 @@ public sealed class SamplingScheduleTests
             MonitoringMode = MonitoringMode.Reporting,
             RequestedParameters = new MonitoringParameters
             {
-                ClientHandle = 1, SamplingInterval = interval, QueueSize = 8, DiscardOldest = true
+                ClientHandle = 1,
+                SamplingInterval = interval,
+                QueueSize = 8,
+                DiscardOldest = true
             }
         }, TimestampsToReturn.Both, interval, new UaSubscriptionOptions(), timeProvider ?? _clock);
         _reads = 0;

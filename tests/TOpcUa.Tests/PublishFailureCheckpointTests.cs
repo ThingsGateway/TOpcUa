@@ -43,7 +43,9 @@ public sealed class PublishFailureCheckpointTests
         var store = new UaMemoryDurableSubscriptionStore();
         var options = new UaSubscriptionOptions
         {
-            MaximumConditionRefreshEvents = 5, MaximumFilteredRetainEntries = 3, MaximumFilteredRetainEntriesPerItem = 3
+            MaximumConditionRefreshEvents = 5,
+            MaximumFilteredRetainEntries = 3,
+            MaximumFilteredRetainEntriesPerItem = 3
         };
         var durable = new UaDurableSubscriptionOptions { Store = store, CheckpointInterval = int.MaxValue };
         var authorization = Authorization(server.AddressSpace, clock, Session);
@@ -65,15 +67,21 @@ public sealed class PublishFailureCheckpointTests
                 Assert.That(Events(await Publish(manager, clock, Session)), Has.Length.EqualTo(1));
             manager.Modify(new ModifySubscriptionRequest
             {
-                RequestHeader = Header(Session), SubscriptionId = subscription, RequestedPublishingInterval = 20,
-                RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, MaxNotificationsPerPublish = 20
+                RequestHeader = Header(Session),
+                SubscriptionId = subscription,
+                RequestedPublishingInterval = 20,
+                RequestedLifetimeCount = 300,
+                RequestedMaxKeepAliveCount = 1,
+                MaxNotificationsPerPublish = 20
             });
             Assert.That(manager.ReportEvent(Event(clock, "\ud800", PoisonSeverity)), Is.EqualTo(1));
             allowed = false;
             await Assert.ThrowsAsync<EncoderFallbackException>(async () => await Publish(manager, clock, Session));
             Assert.That(manager.DeleteItems(new DeleteMonitoredItemsRequest
             {
-                RequestHeader = Header(Session), SubscriptionId = subscription, MonitoredItemIds = new[] { poison }
+                RequestHeader = Header(Session),
+                SubscriptionId = subscription,
+                MonitoredItemIds = new[] { poison }
             }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
             allowed = true;
             AssertRefreshBudget(manager, Session, subscription, spare);
@@ -143,8 +151,12 @@ public sealed class PublishFailureCheckpointTests
                 manager.ReportEvent(Event(clock, "second-overflowed", 700));
                 manager.Modify(new ModifySubscriptionRequest
                 {
-                    RequestHeader = Header(Session), SubscriptionId = subscription, RequestedPublishingInterval = 20,
-                    RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, MaxNotificationsPerPublish = 20
+                    RequestHeader = Header(Session),
+                    SubscriptionId = subscription,
+                    RequestedPublishingInterval = 20,
+                    RequestedLifetimeCount = 300,
+                    RequestedMaxKeepAliveCount = 1,
+                    MaxNotificationsPerPublish = 20
                 });
             }
             else manager.ReportEvent(Event(clock, "last", 500));
@@ -163,7 +175,9 @@ public sealed class PublishFailureCheckpointTests
             await Assert.ThrowsAsync<EncoderFallbackException>(async () => await Publish(manager, clock, Session));
             Assert.That(manager.DeleteItems(new DeleteMonitoredItemsRequest
             {
-                RequestHeader = Header(Session), SubscriptionId = subscription, MonitoredItemIds = new[] { poison }
+                RequestHeader = Header(Session),
+                SubscriptionId = subscription,
+                MonitoredItemIds = new[] { poison }
             }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
             allowed = true;
             await manager.SaveCheckpointAsync();
@@ -200,8 +214,12 @@ public sealed class PublishFailureCheckpointTests
     private static uint Subscribe(UaSubscriptionManager manager, UaAuthorizationContext authorization, uint maximum)
         => manager.Create(new CreateSubscriptionRequest
         {
-            RequestHeader = Header(Session), RequestedPublishingInterval = 20, RequestedLifetimeCount = 300,
-            RequestedMaxKeepAliveCount = 1, PublishingEnabled = true, MaxNotificationsPerPublish = maximum
+            RequestHeader = Header(Session),
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true,
+            MaxNotificationsPerPublish = maximum
         }, Owner, authorization).SubscriptionId;
 
     /// <summary>正式创建返回的身份参与后续删除和定向刷新，禁止绕过逐项创建错误。</summary>
@@ -209,7 +227,9 @@ public sealed class PublishFailureCheckpointTests
     {
         var result = manager.CreateItems(new CreateMonitoredItemsRequest
         {
-            RequestHeader = Header(Session), SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+            RequestHeader = Header(Session),
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[] { request }
         }).Results!.Single();
         Assert.That(result.StatusCode, Is.EqualTo(UaStatusCodes.Good));
@@ -250,7 +270,8 @@ public sealed class PublishFailureCheckpointTests
     /// <summary>选择字段按标准限定路径传输，不按C#成员名称推导协议字符串。</summary>
     private static SimpleAttributeOperand Field(string name) => new()
     {
-        TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value,
+        TypeDefinitionId = UaNodeIds.BaseEventType,
+        AttributeId = UaAttributeIds.Value,
         BrowsePath = new[] { new UaQualifiedName(0, name) }
     };
 

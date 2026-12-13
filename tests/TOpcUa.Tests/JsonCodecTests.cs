@@ -7,8 +7,6 @@ using System.Text.Json;
 
 using NUnit.Framework;
 
-using TOpcUa.Protocol;
-
 using UaRange = TOpcUa.Protocol.Range;
 
 namespace TOpcUa.Tests;

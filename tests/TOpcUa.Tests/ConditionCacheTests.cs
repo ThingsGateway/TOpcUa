@@ -141,9 +141,13 @@ public sealed class ConditionCacheTests
         var cache = new UaConditionCache();
         Refresh(cache, state.Event);
         condition.SetActive(false);
-        var response = await _server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = condition.NodeId,
-            MethodId = UaNodeIds.AcknowledgeableConditionTypeAcknowledge, InputArguments = new[]
-            { new UaVariant(UaBuiltInType.ByteString, state.EventId.ToArray()), new UaVariant(UaBuiltInType.LocalizedText, default(UaLocalizedText)) } });
+        var response = await _server.AddressSpace.CallAsync(new CallMethodRequest
+        {
+            ObjectId = condition.NodeId,
+            MethodId = UaNodeIds.AcknowledgeableConditionTypeAcknowledge,
+            InputArguments = new[]
+            { new UaVariant(UaBuiltInType.ByteString, state.EventId.ToArray()), new UaVariant(UaBuiltInType.LocalizedText, default(UaLocalizedText)) }
+        });
         Assert.That(response.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(condition.Current.Retain, Is.False);
         Assert.That(cache.Apply(1, Project(condition.Current.Event)), Is.True);

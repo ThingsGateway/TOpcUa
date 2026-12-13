@@ -42,8 +42,10 @@ public sealed class TcpEncodingQuotaTests
         await peer.SendResponseAsync(UaTcpMessageType.Message, create.RequestId, new CreateSessionResponse
         {
             ResponseHeader = new() { RequestHandle = create.Request.RequestHeader.RequestHandle },
-            SessionId = new UaNodeId("quota-session", 1), AuthenticationToken = new UaNodeId("quota-token", 1),
-            RevisedSessionTimeout = 60000, MaxRequestMessageSize = 4000,
+            SessionId = new UaNodeId("quota-session", 1),
+            AuthenticationToken = new UaNodeId("quota-token", 1),
+            RevisedSessionTimeout = 60000,
+            MaxRequestMessageSize = 4000,
             ServerEndpoints = new[] { new EndpointDescription { EndpointUrl = peer.Endpoint,
                 SecurityMode = MessageSecurityMode.None, SecurityPolicyUri = UaSecurityPolicies.None,
                 UserIdentityTokens = new[] { new UserTokenPolicy { PolicyId = "anonymous", TokenType = UserTokenType.Anonymous } } } }
@@ -114,8 +116,11 @@ public sealed class TcpEncodingQuotaTests
         var pending = client.ReadAsync(Read(), timeout.Token).AsTask();
         var received = await peer.ReadRequestAsync(timeout.Token);
         await peer.SendResponseAsync(UaTcpMessageType.Message, received.RequestId,
-            new ReadResponse { ResponseHeader = new() { RequestHandle = received.Request.RequestHeader.RequestHandle },
-                Results = new[] { new UaDataValue(Value(kind, overflow ? 1 : 0)) } }, timeout.Token);
+            new ReadResponse
+            {
+                ResponseHeader = new() { RequestHandle = received.Request.RequestHeader.RequestHandle },
+                Results = new[] { new UaDataValue(Value(kind, overflow ? 1 : 0)) }
+            }, timeout.Token);
         if (overflow) await AssertLimitAsync(async () => await pending, UaStatusCodes.BadDecodingError);
         else Assert.That((await pending).Results![0].Value!.Value.Value, Is.EqualTo(Value(kind, 0).Value));
         await VerifyDiscoveryAsync(client, peer, timeout.Token);

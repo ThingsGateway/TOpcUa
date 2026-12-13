@@ -80,15 +80,32 @@ public sealed class RoleTransactionTests
     /// <summary>方法及布尔写都使用现有语义入口，提交回调只能通过真实授权检查触发。</summary>
     private static async Task<uint> Invoke(UaServer server, UaAuthorizationContext context, UaNodeId role, string operation, CancellationToken token)
     {
-        if (operation == "flag") return server.AddressSpace.WriteAttribute(new() { NodeId = NamespaceMetadataTests.Field(server.AddressSpace, role, "ApplicationsExclude").NodeId,
-            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromBoolean(false)) }, DateTime.UtcNow, context);
-        var request = operation switch {
-            "add-role" => new CallMethodRequest { ObjectId = UaRoleIds.RoleSet, MethodId = UaRoleIds.AddRoleInstanceMethod,
-                InputArguments = new[] { new UaVariant(UaBuiltInType.String, "Created"), new UaVariant(UaBuiltInType.String, null) } },
-            "remove-role" => new CallMethodRequest { ObjectId = UaRoleIds.RoleSet, MethodId = UaRoleIds.RemoveRoleInstanceMethod,
-                InputArguments = new[] { new UaVariant(UaBuiltInType.NodeId, role) } },
-            _ => new CallMethodRequest { ObjectId = role, MethodId = UaRoleIds.RoleTypeAddIdentity,
-                InputArguments = new[] { new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(RoleManagementTests.Rule("added"))) } }
+        if (operation == "flag") return server.AddressSpace.WriteAttribute(new()
+        {
+            NodeId = NamespaceMetadataTests.Field(server.AddressSpace, role, "ApplicationsExclude").NodeId,
+            AttributeId = UaAttributeIds.Value,
+            Value = new(UaVariant.FromBoolean(false))
+        }, DateTime.UtcNow, context);
+        var request = operation switch
+        {
+            "add-role" => new CallMethodRequest
+            {
+                ObjectId = UaRoleIds.RoleSet,
+                MethodId = UaRoleIds.AddRoleInstanceMethod,
+                InputArguments = new[] { new UaVariant(UaBuiltInType.String, "Created"), new UaVariant(UaBuiltInType.String, null) }
+            },
+            "remove-role" => new CallMethodRequest
+            {
+                ObjectId = UaRoleIds.RoleSet,
+                MethodId = UaRoleIds.RemoveRoleInstanceMethod,
+                InputArguments = new[] { new UaVariant(UaBuiltInType.NodeId, role) }
+            },
+            _ => new CallMethodRequest
+            {
+                ObjectId = role,
+                MethodId = UaRoleIds.RoleTypeAddIdentity,
+                InputArguments = new[] { new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(RoleManagementTests.Rule("added"))) }
+            }
         };
         return (await server.AddressSpace.CallAuthorizedAsync(request, context, token)).StatusCode;
     }

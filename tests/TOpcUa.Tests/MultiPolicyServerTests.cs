@@ -40,8 +40,11 @@ public sealed class MultiPolicyServerTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var additional = new[] { Policies[1], Policies[2], Policies[0], Policies[2] };
         var clock = new HandshakeClock();
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, clock) {
-            Security = Security(additional), UserNameValidator = static (user, password) => user == "operator" && password.SequenceEqual("password"u8) };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, clock)
+        {
+            Security = Security(additional),
+            UserNameValidator = static (user, password) => user == "operator" && password.SequenceEqual("password"u8)
+        };
         server.AddressSpace.AddNode(new UaNode(ValueId, NodeClass.Variable, new UaQualifiedName(1, "PolicyValue"),
             new UaLocalizedText("PolicyValue"), UaNodeIds.Int32, new UaDataValue(UaVariant.FromInt32(10)), writable: true));
         var first = SecurityHandshakeFixture.AllocateEndpoint();
@@ -66,16 +69,27 @@ public sealed class MultiPolicyServerTests
             foreach (var client in clients)
             {
                 await client.RenewSecureChannelAsync(timeout.Token);
-                var subscription = await client.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20,
-                    RequestedMaxKeepAliveCount = 100, RequestedLifetimeCount = 300, PublishingEnabled = true }, timeout.Token);
-                var item = await client.CreateMonitoredItemsAsync(new() { SubscriptionId = subscription.SubscriptionId,
+                var subscription = await client.CreateSubscriptionAsync(new()
+                {
+                    RequestedPublishingInterval = 20,
+                    RequestedMaxKeepAliveCount = 100,
+                    RequestedLifetimeCount = 300,
+                    PublishingEnabled = true
+                }, timeout.Token);
+                var item = await client.CreateMonitoredItemsAsync(new()
+                {
+                    SubscriptionId = subscription.SubscriptionId,
                     ItemsToCreate = new[] { new MonitoredItemCreateRequest {
                         ItemToMonitor = new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
-                        RequestedParameters = new() { ClientHandle = 1, SamplingInterval = 10, QueueSize = 2, DiscardOldest = true } } } }, timeout.Token);
+                        RequestedParameters = new() { ClientHandle = 1, SamplingInterval = 10, QueueSize = 2, DiscardOldest = true } } }
+                }, timeout.Token);
                 Assert.That(item.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
             }
-            var changed = await clients[0].WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = ValueId,
-                AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(27)) } } }, timeout.Token);
+            var changed = await clients[0].WriteAsync(new()
+            {
+                NodesToWrite = new[] { new WriteValue { NodeId = ValueId,
+                AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(27)) } }
+            }, timeout.Token);
             Assert.That(changed.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
             clock.Advance(TimeSpan.FromMilliseconds(20)); server.Subscriptions.ProcessDueWork();
             foreach (var client in clients)
@@ -121,11 +135,19 @@ public sealed class MultiPolicyServerTests
         { reserved.Start(); second = SecurityHandshakeFixture.AllocateEndpoint(); }
         await server.StartAsync(new[] { first, second }, timeout.Token);
         await using var original = Client(Policies[1]); await original.ConnectAsync(first, timeout.Token); await original.OpenSessionAsync(timeout.Token);
-        var subscription = await original.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 10,
-            RequestedLifetimeCount = 1000, RequestedMaxKeepAliveCount = 10, PublishingEnabled = true }, timeout.Token);
-        var monitored = await original.CreateMonitoredItemsAsync(new() { SubscriptionId = subscription.SubscriptionId,
+        var subscription = await original.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 10,
+            RequestedLifetimeCount = 1000,
+            RequestedMaxKeepAliveCount = 10,
+            PublishingEnabled = true
+        }, timeout.Token);
+        var monitored = await original.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = subscription.SubscriptionId,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value },
-                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { ClientHandle = 7, SamplingInterval = 0, QueueSize = 4, DiscardOldest = true } } } }, timeout.Token);
+                MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { ClientHandle = 7, SamplingInterval = 0, QueueSize = 4, DiscardOldest = true } } }
+        }, timeout.Token);
         Assert.That(monitored.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var published = await original.PublishAsync(new(), timeout.Token);
         var token = original.AuthenticationToken;
@@ -139,8 +161,11 @@ public sealed class MultiPolicyServerTests
         var transfer = await successor.TransferSubscriptionsAsync(new() { SubscriptionIds = new[] { subscription.SubscriptionId } }, timeout.Token);
         Assert.That(transfer.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(transfer.Results!.Single().AvailableSequenceNumbers, Is.EqualTo(new[] { published.NotificationMessage.SequenceNumber }));
-        var replay = await successor.RepublishAsync(new() { SubscriptionId = subscription.SubscriptionId,
-            RetransmitSequenceNumber = published.NotificationMessage.SequenceNumber }, timeout.Token);
+        var replay = await successor.RepublishAsync(new()
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            RetransmitSequenceNumber = published.NotificationMessage.SequenceNumber
+        }, timeout.Token);
         Assert.That(replay.NotificationMessage.NotificationData!.Single().Body, Is.EqualTo(published.NotificationMessage.NotificationData!.Single().Body));
         Assert.That((await successor.ReadAsync(ReadValue(), timeout.Token)).Results!.Single().Value!.Value.GetInt32(), Is.EqualTo(10));
         await using var admitted = Client(Policies[0]);
@@ -167,11 +192,17 @@ public sealed class MultiPolicyServerTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var weakPolicy = UaSecurityPolicies.Basic128Rsa15;
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, _fixture.Clock) { Security = new() {
-            SecurityPolicyUri = weakPolicy, AdditionalSecurityPolicyUris = new[] { Policies[0] },
-            ApplicationCertificate = _fixture.ServerCertificate,
-            ApplicationCertificateChain = CertificateFixture.EncodeChain(_fixture.ServerCertificate, _fixture.Certificates.Issuer),
-            CertificateValidator = _fixture.Validator } };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, _fixture.Clock)
+        {
+            Security = new()
+            {
+                SecurityPolicyUri = weakPolicy,
+                AdditionalSecurityPolicyUris = new[] { Policies[0] },
+                ApplicationCertificate = _fixture.ServerCertificate,
+                ApplicationCertificateChain = CertificateFixture.EncodeChain(_fixture.ServerCertificate, _fixture.Certificates.Issuer),
+                CertificateValidator = _fixture.Validator
+            }
+        };
         var configuration = server.EnableServerConfiguration();
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         using var original = server.CopyIdentity();
@@ -232,8 +263,11 @@ public sealed class MultiPolicyServerTests
             foreach (var client in successors)
             {
                 await client.RenewSecureChannelAsync(timeout.Token);
-                var status = await client.ReadAsync(new() { NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.ServerStatusState,
-                    AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+                var status = await client.ReadAsync(new()
+                {
+                    NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.ServerStatusState,
+                    AttributeId = UaAttributeIds.Value } }
+                }, timeout.Token);
                 Assert.That(status.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
                 Assert.That(client.Channel!.ClosedToken.IsCancellationRequested, Is.False);
             }
@@ -279,20 +313,33 @@ public sealed class MultiPolicyServerTests
 
     /// <summary>保留显式三策略配置，调用方数组在启动后不再参与运行状态。</summary>
     private UaServerSecurityOptions Security(string[] additional, X509Certificate2? certificate = null)
-        => new() { ApplicationCertificate = certificate ?? _fixture.ServerCertificate,
+        => new()
+        {
+            ApplicationCertificate = certificate ?? _fixture.ServerCertificate,
             ApplicationCertificateChain = CertificateFixture.EncodeChain(certificate ?? _fixture.ServerCertificate, _fixture.Certificates.Issuer),
-            CertificateValidator = _fixture.Validator, AdditionalSecurityPolicyUris = additional };
+            CertificateValidator = _fixture.Validator,
+            AdditionalSecurityPolicyUris = additional
+        };
 
     /// <summary>每个客户端固定自身算法与完整双向信任链，不借用服务器选中的活动算法。</summary>
     private UaClient Client(string policy, bool userName = false, MessageSecurityMode mode = MessageSecurityMode.SignAndEncrypt,
         X509Certificate2? certificate = null)
-        => new() { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = _fixture.Clock,
+        => new()
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = _fixture.Clock,
             UserIdentity = userName ? new() { UserName = "operator", PasswordUtf8 = "password"u8.ToArray() } : null,
-            Security = certificate == null ? _fixture.ClientOptions(mode, policy) : new() {
-                SecurityPolicyUri = policy, SecurityMode = mode, ApplicationCertificate = _fixture.ClientCertificate,
+            Security = certificate == null ? _fixture.ClientOptions(mode, policy) : new()
+            {
+                SecurityPolicyUri = policy,
+                SecurityMode = mode,
+                ApplicationCertificate = _fixture.ClientCertificate,
                 ApplicationCertificateChain = CertificateFixture.EncodeChain(_fixture.ClientCertificate, _fixture.Certificates.Issuer),
                 ServerCertificate = CertificateFixture.EncodeChain(certificate, _fixture.Certificates.Issuer),
-                ServerApplicationUri = SecurityHandshakeFixture.ServerUri, CertificateValidator = _fixture.Validator } };
+                ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
+                CertificateValidator = _fixture.Validator
+            }
+        };
 
     /// <summary>固定读取业务值，确保协议结果对应各自连接的相同节点。</summary>
     private static ReadRequest ReadValue() => new() { NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } } };

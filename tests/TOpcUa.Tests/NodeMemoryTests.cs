@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
+
 using TOpcUa.Protocol;
 
 namespace TOpcUa.Tests;
@@ -36,21 +37,30 @@ public sealed class NodeMemoryTests
         var firstState = new object();
         var secondState = new object();
         object? received = null;
-        var options = new UaNodeOptions { ValueWriterAsync = (context, _) =>
+        var options = new UaNodeOptions
+        {
+            ValueWriterAsync = (context, _) =>
         {
             received = context.State;
             return new(UaStatusCodes.Good);
-        } };
+        }
+        };
         var first = new UaNode(new(100, 1), NodeClass.Variable, new(1, "First"), default, UaNodeIds.Int32,
-            new(UaVariant.FromInt32(0)), writable: true, options: options) { ValueWriteState = firstState };
+            new(UaVariant.FromInt32(0)), writable: true, options: options)
+        { ValueWriteState = firstState };
         var second = new UaNode(new(101, 1), NodeClass.Variable, new(1, "Second"), default, UaNodeIds.Int32,
-            new(UaVariant.FromInt32(0)), writable: true, options: options) { ValueWriteState = secondState };
+            new(UaVariant.FromInt32(0)), writable: true, options: options)
+        { ValueWriteState = secondState };
         space.AddNode(first);
         space.AddNode(second);
         foreach (var pair in new[] { (first, firstState, 11), (second, secondState, 22) })
         {
-            var status = await pair.Item1.WriteValueAsync(new() { NodeId = pair.Item1.NodeId, AttributeId = UaAttributeIds.Value,
-                Value = new(UaVariant.FromInt32(pair.Item3)) }, DateTime.UtcNow, space, null, CancellationToken.None);
+            var status = await pair.Item1.WriteValueAsync(new()
+            {
+                NodeId = pair.Item1.NodeId,
+                AttributeId = UaAttributeIds.Value,
+                Value = new(UaVariant.FromInt32(pair.Item3))
+            }, DateTime.UtcNow, space, null, CancellationToken.None);
             Assert.That(status, Is.EqualTo(UaStatusCodes.Good));
             Assert.That(received, Is.SameAs(pair.Item2));
         }

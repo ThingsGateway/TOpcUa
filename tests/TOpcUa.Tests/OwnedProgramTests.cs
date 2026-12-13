@@ -22,8 +22,14 @@ public sealed class OwnedProgramTests
     public async Task ParentStateControlsTheConfiguredProgramEntryWithoutForgingAControl(bool halted)
     {
         await using var server = new UaServer(); var initial = halted ? UaNodeIds.ProgramStateMachineTypeHalted : UaNodeIds.ProgramStateMachineTypeReady;
-        var model = new OwnedProgramTestModel(server, new UaProgramOptions { NodeId = new("owned-default-entry", 1), Name = "Defaults",
-            InitialState = initial, AutoDelete = halted, TransitionHandler = ProgramTestModel.Results }, parallel: true);
+        var model = new OwnedProgramTestModel(server, new UaProgramOptions
+        {
+            NodeId = new("owned-default-entry", 1),
+            Name = "Defaults",
+            InitialState = initial,
+            AutoDelete = halted,
+            TransitionHandler = ProgramTestModel.Results
+        }, parallel: true);
         var root = model.Create(); var program = model.Get(root); var sibling = model.Get(root, true);
         Assert.That(program.Current.Active, Is.False); Assert.That(sibling.Current.Active, Is.False);
         Assert.That(model.InstanceCount(), Is.EqualTo(2)); Assert.That(server.Programs.Count, Is.EqualTo(2));
@@ -100,8 +106,13 @@ public sealed class OwnedProgramTests
     [TestCase(true, TestName = "OwnedProgram_AutoDeleteRetiresOriginalGroup")]
     public async Task RemovingAnOwnedProgramRetiresItsOriginalOwnershipGroup(bool automatic)
     {
-        await using var server = new UaServer(); var model = new OwnedProgramTestModel(server, new UaProgramOptions {
-            NodeId = new("owned-removal-defaults", 1), Name = "Defaults", AutoDelete = automatic, TransitionHandler = ProgramTestModel.Results }, parallel: true);
+        await using var server = new UaServer(); var model = new OwnedProgramTestModel(server, new UaProgramOptions
+        {
+            NodeId = new("owned-removal-defaults", 1),
+            Name = "Defaults",
+            AutoDelete = automatic,
+            TransitionHandler = ProgramTestModel.Results
+        }, parallel: true);
         var root = model.Create(); root.Activate(); root.Transition(model.Outer.StartId); var program = model.Get(root); var sibling = model.Get(root, true);
         var field = ProgramTestModel.Resolve(server, program.NodeId, new UaQualifiedName(0, "RecycleCount"));
         if (automatic) await RequireCall(server, program, UaNodeIds.ProgramStateMachineTypeHalt);
@@ -123,14 +134,19 @@ public sealed class OwnedProgramTests
     {
         await using var server = new UaServer(); using var canceled = new CancellationTokenSource(); canceled.Cancel();
         UaStateMachine? root = null; var fail = true;
-        var model = new OwnedProgramTestModel(server, new UaProgramOptions { NodeId = new("owned-failure-defaults", 1), Name = "Defaults",
-            TransitionHandler = context => {
+        var model = new OwnedProgramTestModel(server, new UaProgramOptions
+        {
+            NodeId = new("owned-failure-defaults", 1),
+            Name = "Defaults",
+            TransitionHandler = context =>
+            {
                 if (!fail) return ProgramTestModel.Results(context);
                 if (fault == "throw") throw new InvalidOperationException("The owned program result could not be prepared.");
                 if (fault == "cancel") throw new OperationCanceledException(canceled.Token);
                 try { root!.Remove(); } catch (UaException) { }
                 return ProgramTestModel.Results(context);
-            } });
+            }
+        });
         root = model.Create(); root.Activate(); root.Transition(model.Outer.StartId); var program = model.Get(root);
         var parent = root.Current; var before = program.Current;
         if (fault == "cancel") Assert.That(Assert.Throws<OperationCanceledException>(() => program.Transition(UaNodeIds.ProgramStateMachineTypeReadyToHalted))!.CancellationToken,
@@ -178,8 +194,13 @@ public sealed class OwnedProgramTests
     public async Task CrossLevelEntryCannotForgeAProgramStartOrTerminalResult(string target)
     {
         await using var server = new UaServer(); var model = new OwnedProgramTestModel(server);
-        var state = target switch { "Ready" => UaNodeIds.ProgramStateMachineTypeReady, "Halted" => UaNodeIds.ProgramStateMachineTypeHalted,
-            "Running" => UaNodeIds.ProgramStateMachineTypeRunning, _ => UaNodeIds.ProgramStateMachineTypeSuspended };
+        var state = target switch
+        {
+            "Ready" => UaNodeIds.ProgramStateMachineTypeReady,
+            "Halted" => UaNodeIds.ProgramStateMachineTypeHalted,
+            "Running" => UaNodeIds.ProgramStateMachineTypeRunning,
+            _ => UaNodeIds.ProgramStateMachineTypeSuspended
+        };
         var nodes = new List<UaNode>(); var references = new List<UaModelReference>(); var edge = model.Outer.Id("CrossEntry");
         StateMachineTestModel.AddTransition(nodes, references, model.Outer.TypeId, edge, new(1, "CrossEntry"), CrossEntryNumber, model.Outer.InitialId, state);
         server.AddressSpace.ApplyUpdate(new UaAddressSpaceUpdate(nodes, addedReferences: references));
@@ -230,8 +251,12 @@ public sealed class OwnedProgramTests
     public async Task AProgramParentInstallsItsOwnedProgramInitialStateInTheSamePublication()
     {
         await using var server = new UaServer(); var parentType = ProgramTestModel.Define(server, "program-parent");
-        var childType = ProgramTestModel.Define(server, "program-leaf", defaults: new UaProgramOptions {
-            NodeId = new("program-leaf-defaults", 1), Name = "Leaf", TransitionHandler = ProgramTestModel.Results });
+        var childType = ProgramTestModel.Define(server, "program-leaf", defaults: new UaProgramOptions
+        {
+            NodeId = new("program-leaf-defaults", 1),
+            Name = "Leaf",
+            TransitionHandler = ProgramTestModel.Results
+        });
         var declaration = new UaNodeId("program-parent/Processing", 1);
         var ready = new UaNodeId("program-parent/Ready", 1);
         Assert.That(server.AddressSpace.TryGetNode(UaNodeIds.ProgramStateMachineTypeReadyStateNumber, out var number), Is.True);
@@ -240,8 +265,13 @@ public sealed class OwnedProgramTests
             new(ready, UaNodeIds.HasSubStateMachine, declaration) };
         StateMachineTestModel.AddState(nodes, references, parentType, ready, new(0, "Ready"), number!.Read(UaAttributeIds.Value).Value!.Value.GetUInt32());
         server.AddressSpace.ApplyUpdate(new UaAddressSpaceUpdate(nodes, addedReferences: references));
-        var parent = server.Programs.Create(new UaProgramOptions { NodeId = new("program-parent-instance", 1), Name = "Parent",
-            TypeDefinition = parentType, TransitionHandler = ProgramTestModel.Results });
+        var parent = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("program-parent-instance", 1),
+            Name = "Parent",
+            TypeDefinition = parentType,
+            TransitionHandler = ProgramTestModel.Results
+        });
         var child = server.Programs.Get(parent.GetSubmachine(OwnedProgramTestModel.ProgramName).NodeId);
         Assert.That(child.Current.Active, Is.True); Assert.That(child.Current.StateId, Is.EqualTo(UaNodeIds.ProgramStateMachineTypeReady));
         Assert.That(child.Current.TransitionId.IsNull, Is.True); Assert.That(child.Diagnostic.LastMethodCall, Is.Null);
@@ -260,8 +290,13 @@ public sealed class OwnedProgramTests
     public async Task IndependentProgramDescendantsPreserveTheirOwnedProgramContainer(bool automatic)
     {
         await using var server = new UaServer(); var model = new OwnedProgramTestModel(server);
-        var leafType = ProgramTestModel.Define(server, "owned-independent-leaf", defaults: new UaProgramOptions {
-            NodeId = new("owned-independent-defaults", 1), Name = "Leaf", AutoDelete = automatic, TransitionHandler = ProgramTestModel.Results });
+        var leafType = ProgramTestModel.Define(server, "owned-independent-leaf", defaults: new UaProgramOptions
+        {
+            NodeId = new("owned-independent-defaults", 1),
+            Name = "Leaf",
+            AutoDelete = automatic,
+            TransitionHandler = ProgramTestModel.Results
+        });
         var holder = new UaNode(new("owned-independent-holder", 1), NodeClass.Object, new(1, "Holder"), default, typeDefinition: UaNodeIds.BaseObjectType);
         var leafDeclaration = new UaNode(new("owned-independent-leaf-declaration", 1), NodeClass.Object, new(1, "Leaf"), default, typeDefinition: leafType);
         server.AddressSpace.ApplyUpdate(new UaAddressSpaceUpdate(new[] { holder, leafDeclaration }, addedReferences: new[] {

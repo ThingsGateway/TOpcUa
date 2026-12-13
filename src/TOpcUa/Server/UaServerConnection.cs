@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -143,7 +142,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     /// <summary>
     /// HEL 协商后的当前连接接收上限，不能只依赖设备适配器较大的本地能力。
     /// </summary>
-    private int _receiveChunkLength = UaTcpDevice.DefaultMaximumChunkLength;
+    private int _receiveChunkLength = UaTcpHeader.DefaultMaximumChunkLength;
 
     /// <summary>
     /// HEL 的消息和块数预算换算成可写正文，在 Session 关闭后仍保留。
@@ -275,7 +274,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
         if (frame.Header.Type == UaTcpMessageType.Close)
         {
             Cancel();
-            await UaTcpDevice.CloseTransportAsync(_channel!, "UA secure channel closed.").ConfigureAwait(false);
+            await _channel!.CloseTransportAsync("UA secure channel closed.").ConfigureAwait(false);
             return;
         }
         lock (_gate)
@@ -332,7 +331,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
         var maximumChunks = reader.ReadUInt32();
         var endpoint = reader.ReadString();
         reader.EnsureEnd();
-        if (version != 0 || receiveSize < UaTcpDevice.MinimumChunkLength || sendSize < UaTcpDevice.MinimumChunkLength
+        if (version != 0 || receiveSize < UaTcpHeader.MinimumChunkLength || sendSize < UaTcpHeader.MinimumChunkLength
             || !Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
             || (_server.TransportProfileUri == UaWebSocketProfiles.UacpTransport
                 ? uri.Scheme is not ("wss" or "opc.wss") : uri.Scheme != "opc.tcp"))
@@ -586,7 +585,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
         {
             if (writeResponse != null) ExceptionDispatchInfo.Capture(transportFailure).Throw();
             if (!_closed.IsCancellationRequested)
-                await UaTcpDevice.CloseTransportAsync(_channel!, transportFailure.Message).ConfigureAwait(false);
+                await _channel!.CloseTransportAsync(transportFailure.Message).ConfigureAwait(false);
         }
     }
 
@@ -786,8 +785,11 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             if (_channelMode != MessageSecurityMode.SignAndEncrypt) throw new UaException(UaStatusCodes.BadSecurityModeInsufficient, "An access token requires an encrypted secure channel.");
             if (string.IsNullOrEmpty(token.StringIdentifier) || token.StringIdentifier.Length > UaSessionlessOptions.MaximumAccessTokenLength || options.ValidateAccessToken == null)
                 throw new UaException(UaStatusCodes.BadIdentityTokenRejected, "The TCP sessionless access token is not accepted.");
-            try { identity = await options.ValidateAccessToken(token.StringIdentifier, cancellation).ConfigureAwait(false)
-                ?? throw new UaException(UaStatusCodes.BadIdentityTokenRejected, "The TCP sessionless access token was rejected."); }
+            try
+            {
+                identity = await options.ValidateAccessToken(token.StringIdentifier, cancellation).ConfigureAwait(false)
+                ?? throw new UaException(UaStatusCodes.BadIdentityTokenRejected, "The TCP sessionless access token was rejected.");
+            }
             catch (Exception error) when (error is not (UaException or OperationCanceledException))
             { throw new UaException(UaStatusCodes.BadIdentityTokenRejected, "The TCP sessionless identity provider failed.", error); }
         }
@@ -802,9 +804,13 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
         state.SessionlessIdentity = identity;
         state.SessionlessAuthorization = new(_server.AddressSpace, _server.AuthorizationPolicy,
             new(identity?.TokenType ?? UserTokenType.Anonymous, identity?.Subject, null, default), _channelMode, _server.TimeProvider,
-            identity?.ExpiresAt.UtcDateTime ?? DateTime.MaxValue, new(new EndpointType { EndpointUrl = (_endpoint ?? _server.Endpoint)!.AbsoluteUri,
-                SecurityMode = _channelMode, SecurityPolicyUri = _identity?.Policy.Uri ?? UaSecurityPolicies.None,
-                TransportProfileUri = _server.TransportProfileUri }, false, null));
+            identity?.ExpiresAt.UtcDateTime ?? DateTime.MaxValue, new(new EndpointType
+            {
+                EndpointUrl = (_endpoint ?? _server.Endpoint)!.AbsoluteUri,
+                SecurityMode = _channelMode,
+                SecurityPolicyUri = _identity?.Policy.Uri ?? UaSecurityPolicies.None,
+                TransportProfileUri = _server.TransportProfileUri
+            }, false, null));
     }
 
     /// <summary>只对规范允许的无会话服务验证凭据，不将失效Session令牌、未知标识或错误上游证明降级为匿名。</summary>
@@ -857,10 +863,14 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
         _sessionlessAuthorization = new(_server.AddressSpace, _server.AuthorizationPolicy,
             new(identity?.TokenType ?? UserTokenType.Anonymous, identity?.Subject, null, default),
             MessageSecurityMode.SignAndEncrypt, _server.TimeProvider, identity?.ExpiresAt.UtcDateTime ?? DateTime.MaxValue,
-            new(new EndpointType { EndpointUrl = _https.Endpoint.AbsoluteUri, SecurityMode = _https.RequiresClientCertificate
+            new(new EndpointType
+            {
+                EndpointUrl = _https.Endpoint.AbsoluteUri,
+                SecurityMode = _https.RequiresClientCertificate
                 ? _server.Security!.SecurityMode : MessageSecurityMode.None,
                 SecurityPolicyUri = _https.RequiresClientCertificate ? _server.Security!.SecurityPolicyUri : UaSecurityPolicies.None,
-                TransportProfileUri = _https.ProfileUri }, false, null));
+                TransportProfileUri = _https.ProfileUri
+            }, false, null));
     }
 
     /// <summary>HTTPS按监听入口绑定逻辑Session，TCP仍要求原物理安全通道；两种身份不能相互替代。</summary>
@@ -965,9 +975,12 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     {
         var profile = _https?.ProfileUri ?? _server.TransportProfileUri;
         var include = request.ProfileUris == null || request.ProfileUris.Length == 0 || Array.IndexOf(request.ProfileUris, profile) >= 0;
-        return ValueTask.FromResult(new GetEndpointsResponse { Endpoints = include
+        return ValueTask.FromResult(new GetEndpointsResponse
+        {
+            Endpoints = include
             ? _https == null ? _server.DescribeEndpoints(requestedEndpoint: _endpoint) : new[] { _https.DescribeEndpoint(_identity) }
-            : Array.Empty<EndpointDescription>() });
+            : Array.Empty<EndpointDescription>()
+        });
     }
 
     /// <summary>
@@ -1163,9 +1176,13 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             UaExtensionObject additional = default;
             var nextNonce = RandomNumberGenerator.GetBytes(_identity?.Policy.SessionNonceLength
                 ?? _https?.CertificateUserPolicy?.SessionNonceLength ?? UaBasic256Sha256Parameters.SessionNonceLength);
-            var roleIdentity = new UaRoleSessionIdentity(new EndpointType {
-                    EndpointUrl = (_endpoint ?? _server.Endpoint)?.AbsoluteUri, SecurityMode = _channelMode,
-                    SecurityPolicyUri = session.SecurityPolicyUri, TransportProfileUri = session.TransportProfileUri },
+            var roleIdentity = new UaRoleSessionIdentity(new EndpointType
+            {
+                EndpointUrl = (_endpoint ?? _server.Endpoint)?.AbsoluteUri,
+                SecurityMode = _channelMode,
+                SecurityPolicyUri = session.SecurityPolicyUri,
+                TransportProfileUri = session.TransportProfileUri
+            },
                     HasApplicationProof, session.ApplicationUri, userCertificates?.ToArray());
             var certificateIdentity = userTrust != null && _server.Configuration?.UserTokenTrustList != null
                 ? new UaUserCertificateSessionIdentity(_server, ((X509IdentityToken)token!).CertificateData!, certificatePolicy!.Uri, userTrust, roleIdentity) : null;
@@ -1210,8 +1227,11 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             catch { if (!ReferenceEquals(session.ServerNonce, nextNonce)) CryptographicOperations.ZeroMemory(nextNonce); throw; }
             return ValueTask.FromResult(new ActivateSessionResponse
             {
-                ResponseHeader = new ResponseHeader { AdditionalHeader = additional,
-                    ServiceResult = managedIdentity?.IsRestricted == true ? UaStatusCodes.GoodPasswordChangeRequired : UaStatusCodes.Good },
+                ResponseHeader = new ResponseHeader
+                {
+                    AdditionalHeader = additional,
+                    ServiceResult = managedIdentity?.IsRestricted == true ? UaStatusCodes.GoodPasswordChangeRequired : UaStatusCodes.Good
+                },
                 ServerNonce = nextNonce.AsSpan().ToArray(),
                 Results = Array.Empty<uint>()
             });
@@ -1274,9 +1294,12 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     /// </summary>
     public ValueTask<CancelResponse> CancelAsync(CancelRequest request, CancellationToken cancellationToken)
     {
-        return ValueTask.FromResult(new CancelResponse { CancelCount = _https == null
+        return ValueTask.FromResult(new CancelResponse
+        {
+            CancelCount = _https == null
             ? CancelRequests(request.RequestHeader.AuthenticationToken, request.RequestHandle)
-            : _https.CancelRequests(request.RequestHeader.AuthenticationToken, request.RequestHandle) });
+            : _https.CancelRequests(request.RequestHeader.AuthenticationToken, request.RequestHandle)
+        });
     }
 
     /// <summary>按请求最初绑定的Session和句柄取消，HTTP并发请求与TCP连接复用同一取消计数规则。</summary>

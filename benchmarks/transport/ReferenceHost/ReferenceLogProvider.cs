@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Logging;
-
 namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>为官方传输与服务组件创建只记录异常级别的独立诊断器。</summary>

@@ -15,7 +15,6 @@ using TOpcUa.Protocol;
 using TOpcUa.Verification;
 
 using TouchSocket.Core;
-using TouchSocket.Sockets;
 
 namespace TOpcUa.Tests;
 
@@ -85,7 +84,7 @@ public sealed class HttpsTouchSocketTests
         await host.StartAsync(budget.Token);
         var uri = new Uri(host.Address, "/ua/limits");
         var transport = await server.CreateHttpsTransportAsync(uri.AbsoluteUri, new()
-            { MaximumPendingRequests = 1, Limits = new(1024, 1024) }, budget.Token);
+        { MaximumPendingRequests = 1, Limits = new(1024, 1024) }, budget.Token);
         endpoint = new(transport);
         await using (var connection = new HttpsWireConnection())
         {
@@ -175,7 +174,7 @@ public sealed class HttpsTouchSocketTests
             var address = (IPEndPoint)host.Monitors.Single().Socket.LocalEndPoint!;
             using var http = new HttpsTestClient(new SocketsHttpHandler { UseProxy = false });
             using var message = new HttpRequestMessage(HttpMethod.Post, "http://" + address + "/ua/plain")
-                { Content = new ByteArrayContent(UaMessageEncoding.EncodeMessage(new GetEndpointsRequest())) };
+            { Content = new ByteArrayContent(UaMessageEncoding.EncodeMessage(new GetEndpointsRequest())) };
             message.Headers.Add("X-Forwarded-Proto", "https");
             message.Content.Headers.ContentType = new(UaHttpsServerTransport.ContentType);
             using var response = await http.SendAsync(message, budget.Token);
@@ -188,20 +187,29 @@ public sealed class HttpsTouchSocketTests
     /// <summary>每个连接都由BCL握手选择显式客户端叶，并保留主机名校验和精确服务器信任。</summary>
     private static SocketsHttpHandler Handler(X509Certificate2 server, X509Certificate2? client = null) => new()
     {
-        UseProxy = false, AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.Zero,
-        SslOptions = new() { ClientCertificates = client == null ? null : new X509CertificateCollection { client },
+        UseProxy = false,
+        AllowAutoRedirect = false,
+        PooledConnectionLifetime = TimeSpan.Zero,
+        SslOptions = new()
+        {
+            ClientCertificates = client == null ? null : new X509CertificateCollection { client },
             RemoteCertificateValidationCallback = (_, peer, _, errors) => peer != null
                 && (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) == SslPolicyErrors.None
-                && peer.GetRawCertData().AsSpan().SequenceEqual(server.RawDataMemory.Span) }
+                && peer.GetRawCertData().AsSpan().SequenceEqual(server.RawDataMemory.Span)
+        }
     };
 
     /// <summary>两个客户端各自固定应用私钥和同一受信服务器身份，不能通过共享客户端选项掩盖证书串线。</summary>
     private static UaHttpsClientOptions Options(X509Certificate2 server, X509Certificate2 client) => new()
     {
         ApplicationUri = SecurityHandshakeFixture.ClientUri,
-        Security = new() { ApplicationCertificate = client, ServerCertificate = server.RawDataMemory,
+        Security = new()
+        {
+            ApplicationCertificate = client,
+            ServerCertificate = server.RawDataMemory,
             ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
-            CertificateValidator = new(new() { TrustedCertificates = new[] { server }, CheckRevocation = false }) }
+            CertificateValidator = new(new() { TrustedCertificates = new[] { server }, CheckRevocation = false })
+        }
     };
 
     /// <summary>按实际时间签发有效叶，默认密钥容器用于Schannel，导出临时私钥字节立即清零。</summary>

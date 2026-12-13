@@ -44,7 +44,9 @@ public sealed class ConditionOperationTests
         var calls = new List<UaConditionOperation>();
         var condition = server.Conditions.Create(new UaConditionOptions
         {
-            NodeId = new("control-veto", 1), Name = "control-veto", Latching = true,
+            NodeId = new("control-veto", 1),
+            Name = "control-veto",
+            Latching = true,
             OperationHandler = (operation, _) =>
             {
                 if (!observing) return UaStatusCodes.Good;
@@ -69,8 +71,12 @@ public sealed class ConditionOperationTests
         }
         var target = name.Contains("Shelve", StringComparison.Ordinal) || name.StartsWith("Unshelve", StringComparison.Ordinal)
             ? condition.ShelvingStateId : condition.NodeId;
-        var resolved = server.AddressSpace.Browse(new BrowseDescription { NodeId = target, BrowseDirection = BrowseDirection.Forward,
-            ResultMask = UaBrowseResultMasks.All }).Single(item => item.BrowseName.Name == name).NodeId.NodeId;
+        var resolved = server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = target,
+            BrowseDirection = BrowseDirection.Forward,
+            ResultMask = UaBrowseResultMasks.All
+        }).Single(item => item.BrowseName.Name == name).NodeId.NodeId;
         var requested = instance ? resolved : method;
         var inputs = name.StartsWith("TimedShelve", StringComparison.Ordinal) ? new[] { UaVariant.FromDouble(1000) } : Array.Empty<UaVariant>();
         if (name.EndsWith('2')) inputs = inputs.Append(new UaVariant(UaBuiltInType.LocalizedText, new UaLocalizedText("host approval"))).ToArray();
@@ -98,7 +104,8 @@ public sealed class ConditionOperationTests
         var throwing = true;
         var condition = server.Conditions.Create(new UaConditionOptions
         {
-            NodeId = new("control-errors", 1), Name = "control-errors",
+            NodeId = new("control-errors", 1),
+            Name = "control-errors",
             OperationHandler = (_, _) => { count++; if (throwing) throw new InvalidOperationException("Injected host approval failure."); return UaStatusCodes.Good; }
         });
         var before = condition.Current;
@@ -125,7 +132,8 @@ public sealed class ConditionOperationTests
         var first = true;
         var condition = server.Conditions.Create(new UaConditionOptions
         {
-            NodeId = new("control-reentry", 1), Name = "control-reentry",
+            NodeId = new("control-reentry", 1),
+            Name = "control-reentry",
             OperationHandler = (operation, _) =>
             {
                 if (first)
@@ -161,7 +169,8 @@ public sealed class ConditionOperationTests
         var advance = false;
         var condition = server.Conditions.Create(new UaConditionOptions
         {
-            NodeId = new("control-expiry", 1), Name = "control-expiry",
+            NodeId = new("control-expiry", 1),
+            Name = "control-expiry",
             OperationHandler = (_, _) => { if (advance) { advance = false; clock.Advance(TimeSpan.FromSeconds(1)); } return UaStatusCodes.Good; }
         });
         Assert.That((await Call(server, condition.ShelvingStateId, UaNodeIds.ShelvedStateMachineTypeTimedShelve, new[] { UaVariant.FromDouble(1000) })).StatusCode,
@@ -181,7 +190,8 @@ public sealed class ConditionOperationTests
         UaCondition? replacement = null;
         var condition = server.Conditions.Create(new UaConditionOptions
         {
-            NodeId = new("control-replacement", 1), Name = "control-replacement",
+            NodeId = new("control-replacement", 1),
+            Name = "control-replacement",
             OperationHandler = (operation, _) =>
             {
                 Assert.That(server.Conditions.Remove(operation.Condition.NodeId), Is.True);
@@ -204,10 +214,18 @@ public sealed class ConditionOperationTests
     {
         await using var server = new UaServer();
         var count = 0;
-        var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("control-permissions", 1), Name = "control-permissions",
-            OperationHandler = (_, _) => { count++; return UaStatusCodes.Good; } });
-        var id = server.AddressSpace.Browse(new BrowseDescription { NodeId = condition.NodeId, BrowseDirection = BrowseDirection.Forward,
-            ResultMask = UaBrowseResultMasks.All }).Single(item => item.BrowseName.Name == "Suppress").NodeId.NodeId;
+        var condition = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("control-permissions", 1),
+            Name = "control-permissions",
+            OperationHandler = (_, _) => { count++; return UaStatusCodes.Good; }
+        });
+        var id = server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = condition.NodeId,
+            BrowseDirection = BrowseDirection.Forward,
+            ResultMask = UaBrowseResultMasks.All
+        }).Single(item => item.BrowseName.Name == "Suppress").NodeId.NodeId;
         Assert.That(server.AddressSpace.TryGetNode(id, out var node), Is.True);
         var request = new CallMethodRequest { ObjectId = condition.NodeId, MethodId = id };
         using var cancellation = new CancellationTokenSource();
@@ -235,8 +253,12 @@ public sealed class ConditionOperationTests
         await using var server = new UaServer();
         var allowed = false;
         UaAuthenticatedUser? user = null;
-        var condition = server.Conditions.Create(new UaConditionOptions { NodeId = new("tcp-veto", 1), Name = "tcp-veto",
-            OperationHandler = (operation, _) => { user = operation.Request.User; return allowed ? UaStatusCodes.Good : UaStatusCodes.BadUserAccessDenied; } });
+        var condition = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("tcp-veto", 1),
+            Name = "tcp-veto",
+            OperationHandler = (operation, _) => { user = operation.Request.User; return allowed ? UaStatusCodes.Good : UaStatusCodes.BadUserAccessDenied; }
+        });
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient();

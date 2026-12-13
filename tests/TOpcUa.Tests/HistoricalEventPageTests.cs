@@ -106,8 +106,13 @@ public sealed class HistoricalEventPageTests
     public async Task ChronologicalModeKeepsOtherEndpointContracts(bool chronological, string kind, bool allowed)
     {
         await using var server = new UaServer();
-        var request = new ReadEventDetails { StartTime = Origin.AddSeconds(1), EndTime = Origin.AddSeconds(3),
-            NumValuesPerNode = 1, Filter = Filter(false) };
+        var request = new ReadEventDetails
+        {
+            StartTime = Origin.AddSeconds(1),
+            EndTime = Origin.AddSeconds(3),
+            NumValuesPerNode = 1,
+            Filter = Filter(false)
+        };
         var second = kind == "forward-start" ? 1 : 3;
         if (kind == "equal") request.StartTime = request.EndTime;
         if (kind == "no-start") request.StartTime = default;
@@ -133,10 +138,13 @@ public sealed class HistoricalEventPageTests
     private static EventFilter Filter(bool where) => new()
     {
         SelectClauses = [new() { TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value, BrowsePath = [new(0, "EventId")] }],
-        WhereClause = where ? new() { Elements = [new() { FilterOperator = FilterOperator.GreaterThan,
+        WhereClause = where ? new()
+        {
+            Elements = [new() { FilterOperator = FilterOperator.GreaterThan,
             FilterOperands = [UaMessageEncoding.EncodeExtension(new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType,
                 AttributeId = UaAttributeIds.Value, BrowsePath = [new(0, "Severity")] }),
-                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(500) })] }] } : new()
+                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(500) })] }]
+        } : new()
     };
 
     /// <summary>多页筛选测试固定一个合法有界时间请求。</summary>

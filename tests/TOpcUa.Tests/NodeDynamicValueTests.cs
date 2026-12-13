@@ -26,10 +26,13 @@ public sealed class NodeDynamicValueTests
     {
         var space = new UaAddressSpace("urn:dynamic-denial");
         var calls = 0;
-        var options = new UaNodeOptions { ValueReader = () => { calls++; return new UaDataValue(UaVariant.FromInt32(42)); },
+        var options = new UaNodeOptions
+        {
+            ValueReader = () => { calls++; return new UaDataValue(UaVariant.FromInt32(42)); },
             AccessLevel = partition == "access" ? AccessLevelType.CurrentWrite : AccessLevelType.CurrentRead,
             UserAccessLevel = partition == "user" ? default(AccessLevelType) : AccessLevelType.CurrentRead,
-            RolePermissions = new[] { new RolePermissionType { RoleId = Reader, Permissions = PermissionType.Browse | PermissionType.Read } } };
+            RolePermissions = new[] { new RolePermissionType { RoleId = Reader, Permissions = PermissionType.Browse | PermissionType.Read } }
+        };
         var node = Variable(space, options);
         var context = Context(space, () => partition == "role" ? Array.Empty<UaNodeId>() : new[] { Reader });
         Assert.That(node.Read(UaAttributeIds.BrowseName).StatusCode, Is.EqualTo(UaStatusCodes.Good));
@@ -52,8 +55,12 @@ public sealed class NodeDynamicValueTests
         using var release = new ManualResetEventSlim();
         var calls = 0;
         var roles = new[] { Reader };
-        var node = Variable(space, new UaNodeOptions { WriteMask = (uint)AccessMask, UserWriteMask = (uint)AccessMask,
-            RolePermissions = new[] { new RolePermissionType { RoleId = Reader, Permissions = PermissionType.Read } }, ValueReader = () =>
+        var node = Variable(space, new UaNodeOptions
+        {
+            WriteMask = (uint)AccessMask,
+            UserWriteMask = (uint)AccessMask,
+            RolePermissions = new[] { new RolePermissionType { RoleId = Reader, Permissions = PermissionType.Read } },
+            ValueReader = () =>
             {
                 if (Interlocked.Increment(ref calls) == 1)
                 {
@@ -61,7 +68,8 @@ public sealed class NodeDynamicValueTests
                     if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("The dynamic reader barrier was not released.");
                 }
                 return new UaDataValue(UaVariant.FromInt32(42));
-            } });
+            }
+        });
         var context = Context(space, () => Volatile.Read(ref roles));
         var pending = Task.Run(() => node.ReadAuthorized(UaAttributeIds.Value, context));
         try
@@ -91,12 +99,15 @@ public sealed class NodeDynamicValueTests
         var space = new UaAddressSpace("urn:dynamic-deletion");
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        var node = Variable(space, new UaNodeOptions { ValueReader = () =>
+        var node = Variable(space, new UaNodeOptions
+        {
+            ValueReader = () =>
         {
             entered.Set();
             if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("The dynamic reader barrier was not released.");
             return new UaDataValue(UaVariant.FromInt32(42));
-        } });
+        }
+        });
         var pending = Task.Run(() => node.Read(UaAttributeIds.Value));
         try
         {
@@ -120,20 +131,27 @@ public sealed class NodeDynamicValueTests
         await using var server = new UaServer(timeProvider: clock);
         var source = clock.GetUtcNow().UtcDateTime.AddMinutes(-1);
         var fail = true;
-        var node = Variable(server.AddressSpace, new UaNodeOptions { ValueReader = () => fail
+        var node = Variable(server.AddressSpace, new UaNodeOptions
+        {
+            ValueReader = () => fail
             ? throw new UaException(UaStatusCodes.BadOutOfRange, "The dynamic input is outside its range.")
             : new UaDataValue(new UaVariant(UaBuiltInType.Int32, new[] { 10, 20, 30, 40 }, true),
-                SourceTimestamp: source, SourcePicoseconds: 100) }, rank: UaValueRanks.OneDimension);
+                SourceTimestamp: source, SourcePicoseconds: 100)
+        }, rank: UaValueRanks.OneDimension);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var request = new ReadRequest { TimestampsToReturn = TimestampsToReturn.Both, NodesToRead = new[]
+        var request = new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = new[]
         {
             new ReadValueId { NodeId = node.NodeId, AttributeId = UaAttributeIds.Value, IndexRange = "1:2" },
             new ReadValueId { NodeId = node.NodeId, AttributeId = UaAttributeIds.BrowseName }
-        } };
+        }
+        };
         var failed = (await client.ReadAsync(request, timeout.Token)).Results!;
         Assert.That(failed[0].StatusCode, Is.EqualTo(UaStatusCodes.BadOutOfRange));
         Assert.That(failed[0].Value, Is.Null);
@@ -173,7 +191,10 @@ public sealed class NodeDynamicValueTests
 
     /// <summary>撤销和恢复通过现有属性写入合同提交，不能直接更改节点元数据字段。</summary>
     private static uint SetAccess(UaNode node, UaAddressSpace space, string partition, bool readable)
-        => node.WriteAttribute(new WriteValue { NodeId = node.NodeId,
+        => node.WriteAttribute(new WriteValue
+        {
+            NodeId = node.NodeId,
             AttributeId = partition == "access" ? UaAttributeIds.AccessLevel : UaAttributeIds.UserAccessLevel,
-            Value = new UaDataValue(UaVariant.FromByte(readable ? (byte)AccessLevelType.CurrentRead : (byte)0)) }, DateTime.UtcNow, space, null);
+            Value = new UaDataValue(UaVariant.FromByte(readable ? (byte)AccessLevelType.CurrentRead : (byte)0))
+        }, DateTime.UtcNow, space, null);
 }

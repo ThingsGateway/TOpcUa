@@ -67,8 +67,11 @@ internal static class AggregateVerification
         var inputs = new UaDataValue[6];
         for (var index = 0; index < inputs.Length; index++)
             inputs[index] = new UaDataValue(UaVariant.FromInt32(index * 2), SourceTimestamp: Origin.AddSeconds(index * 2), ServerTimestamp: Origin);
-        var updated = await client.HistoryUpdateAsync(new() { HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(
-            new UpdateDataDetails { NodeId = nodeId, PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = inputs }) } }, cancellationToken);
+        var updated = await client.HistoryUpdateAsync(new()
+        {
+            HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(
+            new UpdateDataDetails { NodeId = nodeId, PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = inputs }) }
+        }, cancellationToken);
         if (updated.ResponseHeader.ServiceResult != UaStatusCodes.Good || updated.Results is not { Length: 1 }
             || updated.Results[0].StatusCode != UaStatusCodes.Good || updated.Results[0].OperationResults is not { Length: 6 } operations)
             throw new InvalidOperationException("The official aggregate fixture did not insert its complete six-point input.");
@@ -81,11 +84,25 @@ internal static class AggregateVerification
             functions[index] = index < Cases.Length ? Cases[index].Function : UaNodeIds.Int32;
             nodes[index] = new HistoryReadValueId { NodeId = nodeId };
         }
-        var response = await client.HistoryReadAsync(new() { TimestampsToReturn = TimestampsToReturn.Both, NodesToRead = nodes,
-            HistoryReadDetails = UaMessageEncoding.EncodeExtension(new ReadProcessedDetails { StartTime = Origin,
-                EndTime = Origin.AddSeconds(10), ProcessingInterval = 10000, AggregateType = functions,
-                AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = false,
-                    TreatUncertainAsBad = true, PercentDataBad = 100, PercentDataGood = 100 } }) }, cancellationToken);
+        var response = await client.HistoryReadAsync(new()
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
+            NodesToRead = nodes,
+            HistoryReadDetails = UaMessageEncoding.EncodeExtension(new ReadProcessedDetails
+            {
+                StartTime = Origin,
+                EndTime = Origin.AddSeconds(10),
+                ProcessingInterval = 10000,
+                AggregateType = functions,
+                AggregateConfiguration = new AggregateConfiguration
+                {
+                    UseServerCapabilitiesDefaults = false,
+                    TreatUncertainAsBad = true,
+                    PercentDataBad = 100,
+                    PercentDataGood = 100
+                }
+            })
+        }, cancellationToken);
         if (response.ResponseHeader.ServiceResult != UaStatusCodes.Good || response.Results == null || response.Results.Length != functions.Length
             || response.Results[^1].StatusCode != UaStatusCodes.BadAggregateNotSupported)
             throw new InvalidOperationException("The official aggregate service did not preserve the complete mixed function list.");
@@ -108,8 +125,13 @@ internal static class AggregateVerification
                     + $"expected type={expected.Type}, status={expected.Status:X8}, source={Origin.AddMilliseconds(expected.Milliseconds):O}.");
                 continue;
             }
-            var actual = value.Type switch { UaBuiltInType.Int32 => value.GetInt32(), UaBuiltInType.Double => value.GetDouble(),
-                UaBuiltInType.StatusCode => value.GetStatusCode(), _ => throw new InvalidOperationException("The aggregate vector has an unsupported output type.") };
+            var actual = value.Type switch
+            {
+                UaBuiltInType.Int32 => value.GetInt32(),
+                UaBuiltInType.Double => value.GetDouble(),
+                UaBuiltInType.StatusCode => value.GetStatusCode(),
+                _ => throw new InvalidOperationException("The aggregate vector has an unsupported output type.")
+            };
             if (!double.IsFinite(actual) || Math.Abs(actual - expected.Value) > 1e-12)
                 failures.Add($"{expected.Function}: actual value={actual}; expected value={expected.Value}.");
         }

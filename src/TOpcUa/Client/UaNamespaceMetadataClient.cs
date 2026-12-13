@@ -108,8 +108,11 @@ public sealed class UaNamespaceMetadataClient
     {
         if (fileId.IsNull) throw new ArgumentException("A namespace file identifier is required.", nameof(fileId));
         cancellationToken.ThrowIfCancellationRequested();
-        var response = await _transport.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest {
-            ObjectId = fileId, MethodId = UaNodeIds.AddressSpaceFileTypeExportNamespace, InputArguments = System.Array.Empty<UaVariant>() } } }, cancellationToken).ConfigureAwait(false);
+        var response = await _transport.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest {
+            ObjectId = fileId, MethodId = UaNodeIds.AddressSpaceFileTypeExportNamespace, InputArguments = System.Array.Empty<UaVariant>() } }
+        }, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (response.ResponseHeader == null) throw InvalidResponse(); RequireGood(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } || response.Results[0] == null) throw InvalidResponse();
@@ -133,9 +136,12 @@ public sealed class UaNamespaceMetadataClient
                 BrowseResult[]? responses; ResponseHeader? header;
                 if (continuation == null)
                 {
-                    var response = await _transport.BrowseAsync(new BrowseRequest { NodesToBrowse = new[] { new BrowseDescription {
+                    var response = await _transport.BrowseAsync(new BrowseRequest
+                    {
+                        NodesToBrowse = new[] { new BrowseDescription {
                         NodeId = owner, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = referenceType, IncludeSubtypes = true,
-                        NodeClassMask = (uint)nodeClass, ResultMask = UaBrowseResultMasks.All } } }, cancellationToken).ConfigureAwait(false);
+                        NodeClassMask = (uint)nodeClass, ResultMask = UaBrowseResultMasks.All } }
+                    }, cancellationToken).ConfigureAwait(false);
                     responses = response.Results; header = response.ResponseHeader;
                 }
                 else

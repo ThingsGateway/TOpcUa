@@ -33,10 +33,15 @@ public sealed class DiagnosticAccessTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var privileged = administrator; UaNodeId adminToken = default;
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, _fixture.Clock) {
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, _fixture.Clock)
+        {
             Security = mode == MessageSecurityMode.None ? null : _fixture.ServerOptions(mode),
-            Authorization = new UaAuthorizationOptions { ResolveRoles = user => privileged && user.SessionToken == adminToken
-                ? new[] { UaNodeIds.WellKnownRoleSecurityAdmin } : Array.Empty<UaNodeId>() } };
+            Authorization = new UaAuthorizationOptions
+            {
+                ResolveRoles = user => privileged && user.SessionToken == adminToken
+                ? new[] { UaNodeIds.WellKnownRoleSecurityAdmin } : Array.Empty<UaNodeId>()
+            }
+        };
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var first = CreateClient(mode); await first.ConnectAsync(endpoint, timeout.Token); await first.OpenSessionAsync(timeout.Token);
         await using var second = CreateClient(mode); await second.ConnectAsync(endpoint, timeout.Token); await second.OpenSessionAsync(timeout.Token);
@@ -70,24 +75,42 @@ public sealed class DiagnosticAccessTests
                 Assert.That(value.ClientUserIdHistory, Is.EqualTo(new[] { SecurityHandshakeFixture.ClientUri }));
             }
         }
-        var browsed = await second.BrowseAsync(new BrowseRequest { NodesToBrowse = new[] { new BrowseDescription {
+        var browsed = await second.BrowseAsync(new BrowseRequest
+        {
+            NodesToBrowse = new[] { new BrowseDescription {
             NodeId = UaNodeIds.SessionsDiagnosticsSummary, BrowseDirection = BrowseDirection.Forward,
-            ReferenceTypeId = UaNodeIds.HasComponent, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All } } }, timeout.Token);
+            ReferenceTypeId = UaNodeIds.HasComponent, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All } }
+        }, timeout.Token);
         var roots = browsed.Results!.Single().References!.Where(reference => reference.NodeClass == NodeClass.Object).Select(reference => reference.NodeId.NodeId);
         Assert.That(roots, Is.EquivalentTo(all ? new[] { own, other } : new[] { own }));
-        var firstSubscription = (await first.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 100,
-            RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 1000 }, timeout.Token)).SubscriptionId;
-        var secondSubscription = (await second.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 100,
-            RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 1000 }, timeout.Token)).SubscriptionId;
+        var firstSubscription = (await first.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 100,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 1000
+        }, timeout.Token)).SubscriptionId;
+        var secondSubscription = (await second.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 100,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 1000
+        }, timeout.Token)).SubscriptionId;
         var subscriptions = DecodeSubscriptions(await Read(second, UaNodeIds.SubscriptionDiagnosticsArray, timeout.Token));
         Assert.That(subscriptions.Select(value => value.SubscriptionId), Is.EquivalentTo(all ? new[] { firstSubscription, secondSubscription } : new[] { secondSubscription }));
         Assert.That(subscriptions.Select(value => value.SessionId), Is.EquivalentTo(all ? new[] { own, other } : new[] { own }));
         Assert.That(DecodeSubscriptions(await Read(first, UaNodeIds.SubscriptionDiagnosticsArray, timeout.Token)).Select(value => value.SubscriptionId), Is.EqualTo(new[] { firstSubscription }));
-        var subscriptionNodes = server.AddressSpace.Browse(new BrowseDescription { NodeId = UaNodeIds.SubscriptionDiagnosticsArray,
-            BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = UaBrowseResultMasks.All });
-        var otherSubscriptionNode = subscriptionNodes.Select(value => value.NodeId.NodeId).Single(id => {
+        var subscriptionNodes = server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = UaNodeIds.SubscriptionDiagnosticsArray,
+            BrowseDirection = BrowseDirection.Forward,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            ResultMask = UaBrowseResultMasks.All
+        });
+        var otherSubscriptionNode = subscriptionNodes.Select(value => value.NodeId.NodeId).Single(id =>
+        {
             Assert.That(server.AddressSpace.TryGetNode(id, out var node), Is.True);
-            return ((SubscriptionDiagnosticsDataType)UaMessageEncoding.DecodeExtension((UaExtensionObject)node!.Read(UaAttributeIds.Value).Value!.Value.Value!)!).SubscriptionId == firstSubscription; });
+            return ((SubscriptionDiagnosticsDataType)UaMessageEncoding.DecodeExtension((UaExtensionObject)node!.Read(UaAttributeIds.Value).Value!.Value.Value!)!).SubscriptionId == firstSubscription;
+        });
         Assert.That((await Read(second, otherSubscriptionNode, timeout.Token)).StatusCode, Is.EqualTo(all ? UaStatusCodes.Good : UaStatusCodes.BadUserAccessDenied));
         privileged = false;
         Assert.That(DecodeSessions(await Read(second, UaNodeIds.SessionDiagnosticsArray, timeout.Token)).Select(value => value.SessionId), Is.EqualTo(new[] { own }));
@@ -102,8 +125,14 @@ public sealed class DiagnosticAccessTests
     public async Task FlagWritesValidateRoleTypeAndRangeBeforeChangingCollection()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)); var privileged = true;
-        await using var server = new UaServer { Authorization = new UaAuthorizationOptions { ResolveRoles = _ => privileged
-            ? new[] { UaNodeIds.WellKnownRoleSecurityAdmin } : Array.Empty<UaNodeId>() } };
+        await using var server = new UaServer
+        {
+            Authorization = new UaAuthorizationOptions
+            {
+                ResolveRoles = _ => privileged
+            ? new[] { UaNodeIds.WellKnownRoleSecurityAdmin } : Array.Empty<UaNodeId>()
+            }
+        };
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient(); await client.ConnectAsync(endpoint, timeout.Token); await client.OpenSessionAsync(timeout.Token);
         var original = server.FindSession(client.AuthenticationToken).SessionId;
@@ -119,8 +148,12 @@ public sealed class DiagnosticAccessTests
     }
 
     /// <summary>客户端应用URI与其证书SAN一致，每条连接拥有独立安全通道和逻辑会话。</summary>
-    private UaClient CreateClient(MessageSecurityMode mode) => new() { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = _fixture.Clock,
-        Security = mode == MessageSecurityMode.None ? null : _fixture.ClientOptions(mode) };
+    private UaClient CreateClient(MessageSecurityMode mode) => new()
+    {
+        ApplicationUri = SecurityHandshakeFixture.ClientUri,
+        TimeProvider = _fixture.Clock,
+        Security = mode == MessageSecurityMode.None ? null : _fixture.ClientOptions(mode)
+    };
     /// <summary>
     /// 每个返回元素必须是独立标准订阅结构，读取品质失败不能被空数组掩盖。
     /// </summary>
@@ -144,8 +177,11 @@ public sealed class DiagnosticAccessTests
     /// <summary>标志写入经过真实TCP和标准Write服务，每次只提交一个有明确类型和范围的操作。</summary>
     private static async Task<uint> Write(UaClient client, UaVariant value, string? range, CancellationToken cancellation)
     {
-        var response = await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue {
-            NodeId = UaNodeIds.ServerDiagnosticsEnabledFlag, AttributeId = UaAttributeIds.Value, IndexRange = range, Value = new UaDataValue(value) } } }, cancellation);
+        var response = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue {
+            NodeId = UaNodeIds.ServerDiagnosticsEnabledFlag, AttributeId = UaAttributeIds.Value, IndexRange = range, Value = new UaDataValue(value) } }
+        }, cancellation);
         Assert.That(response.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good)); return response.Results!.Single();
     }
 }

@@ -2,10 +2,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Bindings;
-using Opc.Ua.Client;
-
 namespace TOpcUa.TransportBenchmarks;
 
 /// <summary>官方原生通道的安全恢复与边界负载，始终保留原会话身份。</summary>
@@ -127,7 +123,8 @@ internal sealed partial class ReferenceClient
     {
         var response = (CallResponse)await _discovery!.TransportChannel.SendRequestAsync(new CallRequest
         {
-            RequestHeader = Header(), MethodsToCall = new[] { new CallMethodRequest
+            RequestHeader = Header(),
+            MethodsToCall = new[] { new CallMethodRequest
             {
                 ObjectId = _calculator,
                 MethodId = new NodeId(FanoutContract.OwnedName(ChannelBarrier.MethodName, _clientIndex), _calculator.NamespaceIndex),
@@ -179,10 +176,12 @@ internal sealed partial class ReferenceClient
             {
                 Description = _selectedEndpoint ?? new EndpointDescription
                 {
-                    EndpointUrl = _endpoint!, SecurityMode = MessageSecurityMode.None,
+                    EndpointUrl = _endpoint!,
+                    SecurityMode = MessageSecurityMode.None,
                     SecurityPolicyUri = SecurityPolicies.None,
                     TransportProfileUri = HostingContract.Scheme == "wss" ? Profiles.UaWssTransport : Profiles.HttpsBinaryTransport
-                }, Configuration = _configuration!,
+                },
+                Configuration = _configuration!,
                 Factory = EncodeableFactory.Create()
             };
             if (_security != null)
@@ -215,8 +214,10 @@ internal sealed partial class ReferenceClient
                 Utils.Append(_security.PeerCertificate.RawData, _serverNonce.ToArray()));
         var activated = (ActivateSessionResponse)await channel.SendRequestAsync(new ActivateSessionRequest
         {
-            RequestHeader = Header(), ClientSignature = signature,
-            UserIdentityToken = user.Item1, UserTokenSignature = user.Item2
+            RequestHeader = Header(),
+            ClientSignature = signature,
+            UserIdentityToken = user.Item1,
+            UserTokenSignature = user.Item2
         }, cancellationToken);
         Good(activated.ResponseHeader.ServiceResult);
         _serverNonce = activated.ServerNonce;

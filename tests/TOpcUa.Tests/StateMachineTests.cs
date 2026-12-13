@@ -93,8 +93,12 @@ public sealed class StateMachineTests
         Assert.That(method.Read(UaAttributeIds.Executable).Value!.Value.GetBoolean(), Is.True);
         if (optional)
         {
-            var invalid = await server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = machine.NodeId, MethodId = method.NodeId,
-                InputArguments = new[] { UaVariant.FromBoolean(true) } });
+            var invalid = await server.AddressSpace.CallAsync(new CallMethodRequest
+            {
+                ObjectId = machine.NodeId,
+                MethodId = method.NodeId,
+                InputArguments = new[] { UaVariant.FromBoolean(true) }
+            });
             Assert.That(invalid.StatusCode, Is.EqualTo(UaStatusCodes.BadInvalidArgument));
             Assert.That(machine.Current.StateId, Is.EqualTo(model.InitialId));
         }
@@ -238,9 +242,12 @@ public sealed class StateMachineTests
         Assert.That(declaration!.Read(UaAttributeIds.Value).Value!.Value.GetBoolean(), Is.False);
         machine.Transition(model.BackId);
         var expression = StateMachineTestModel.InstanceExpression(server, machine);
-        var deny = new ContentFilter { Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.Equals,
+        var deny = new ContentFilter
+        {
+            Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.Equals,
             FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(false) }),
-                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(true) }) } } } };
+                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(true) }) } } }
+        };
         expression.UpdateValue(new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(deny))));
         Reject(() => machine.Transition(model.StartId), UaStatusCodes.BadInvalidState);
         expression.UpdateValue(new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(StateMachineTestModel.Expression(model.TypeId)))));
@@ -256,18 +263,24 @@ public sealed class StateMachineTests
         var model = new StateMachineTestModel(server, expression: true);
         var machine = model.Create();
         var expression = StateMachineTestModel.InstanceExpression(server, machine);
-        var allow = UaMessageEncoding.EncodeExtension(new ContentFilter { Elements = new[] { new ContentFilterElement
+        var allow = UaMessageEncoding.EncodeExtension(new ContentFilter
+        {
+            Elements = new[] { new ContentFilterElement
         {
             FilterOperator = FilterOperator.Equals,
             FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(true) }),
                 UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(true) }) }
-        } } });
-        var deny = UaMessageEncoding.EncodeExtension(new ContentFilter { Elements = new[] { new ContentFilterElement
+        } }
+        });
+        var deny = UaMessageEncoding.EncodeExtension(new ContentFilter
+        {
+            Elements = new[] { new ContentFilterElement
         {
             FilterOperator = FilterOperator.Equals,
             FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(false) }),
                 UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromBoolean(true) }) }
-        } } });
+        } }
+        });
         var original = allow.Body!.AsSpan().ToArray();
         Assert.That(deny.Body, Has.Length.EqualTo(original.Length));
         expression.UpdateValue(new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, allow)));
@@ -381,8 +394,13 @@ public sealed class StateMachineTests
         StateMachineTestModel.AddTransition(nodes, references, model.Id("DerivedType"), model.Id("DerivedStart"), StateMachineTestModel.StartName,
             StateMachineTestModel.StartNumber, model.Id("DerivedInitial"), model.Id("DerivedReady"));
         server.AddressSpace.ApplyUpdate(new UaAddressSpaceUpdate(nodes, addedReferences: references));
-        var machine = server.StateMachines.Create(new UaStateMachineOptions { NodeId = model.Id("DerivedInstance"), Name = "DerivedInstance",
-            TypeDefinition = model.Id("DerivedType"), EventType = model.EventId });
+        var machine = server.StateMachines.Create(new UaStateMachineOptions
+        {
+            NodeId = model.Id("DerivedInstance"),
+            Name = "DerivedInstance",
+            TypeDefinition = model.Id("DerivedType"),
+            EventType = model.EventId
+        });
         Assert.That(machine.Activate(model.Id("DerivedInitial")).StateId, Is.EqualTo(model.InitialId));
         var called = await server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = machine.NodeId, MethodId = model.MethodId });
         Assert.That(called.StatusCode, Is.EqualTo(UaStatusCodes.Good));
@@ -444,8 +462,11 @@ public sealed class StateMachineTests
         await using var server = new UaServer();
         var model = new StateMachineTestModel(server, optional: true, output: true, unbound: true);
         UaVariant observed = default;
-        var machine = model.Create(handler: context => { observed = context.InputArguments.Span[0];
-            return new CallMethodResult { OutputArguments = new[] { UaVariant.FromUInt32(89) } }; });
+        var machine = model.Create(handler: context =>
+        {
+            observed = context.InputArguments.Span[0];
+            return new CallMethodResult { OutputArguments = new[] { UaVariant.FromUInt32(89) } };
+        });
         machine.Activate();
         var result = await server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = machine.NodeId, MethodId = model.MethodId });
         Assert.That(result.StatusCode, Is.EqualTo(UaStatusCodes.Good));
@@ -587,10 +608,17 @@ public sealed class StateMachineTests
         StateMachineTestModel.Resolve(server, machine.NodeId, StateMachineTestModel.InputName).UpdateValue(new UaDataValue(UaVariant.FromBoolean(true)));
         var filter = StateMachineTestModel.Expression(model.TypeId);
         if (partition == "attribute") filter.Elements![0].FilterOperands![0] = UaMessageEncoding.EncodeExtension(new AttributeOperand
-            { NodeId = model.TypeId, AttributeId = UaAttributeIds.Value, BrowsePath = new RelativePath { Elements = new[] {
-                new RelativePathElement { ReferenceTypeId = UaNodeIds.HasComponent, TargetName = StateMachineTestModel.InputName } } } });
+        {
+            NodeId = model.TypeId,
+            AttributeId = UaAttributeIds.Value,
+            BrowsePath = new RelativePath
+            {
+                Elements = new[] {
+                new RelativePathElement { ReferenceTypeId = UaNodeIds.HasComponent, TargetName = StateMachineTestModel.InputName } }
+            }
+        });
         else if (partition == "declaration") filter.Elements![0].FilterOperands![0] = UaMessageEncoding.EncodeExtension(new AttributeOperand
-            { NodeId = model.Id("Input"), AttributeId = UaAttributeIds.Value });
+        { NodeId = model.Id("Input"), AttributeId = UaAttributeIds.Value });
         else if (partition == "advanced") filter.Elements![0].FilterOperator = FilterOperator.OfType;
         else filter.Elements![0].FilterOperands![0] = UaMessageEncoding.EncodeExtension(new ElementOperand { Index = 0 });
         var expression = StateMachineTestModel.InstanceExpression(server, machine);

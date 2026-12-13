@@ -353,7 +353,9 @@ public sealed class SamplingSnapshotTests
             MonitoringMode = MonitoringMode.Reporting,
             RequestedParameters = new MonitoringParameters
             {
-                SamplingInterval = 1, QueueSize = 8, DiscardOldest = true,
+                SamplingInterval = 1,
+                QueueSize = 8,
+                DiscardOldest = true,
                 Filter = UaMessageEncoding.EncodeExtension(new DataChangeFilter
                 { Trigger = trigger, DeadbandType = (uint)deadband, DeadbandValue = threshold })
             }

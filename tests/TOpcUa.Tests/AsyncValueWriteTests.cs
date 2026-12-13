@@ -93,8 +93,11 @@ public sealed class AsyncValueWriteTests
     public async Task RejectedBusinessResultIsPerItemAndPreservesTheValue(uint status)
     {
         _release.SetResult(status);
-        var result = await _client.WriteAsync(new WriteRequest { NodesToWrite = new[] {
-            Item(Signal, new(UaVariant.FromInt32(11))), Item(Other, new(UaVariant.FromInt32(21))) } }, _timeout.Token);
+        var result = await _client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] {
+            Item(Signal, new(UaVariant.FromInt32(11))), Item(Other, new(UaVariant.FromInt32(21))) }
+        }, _timeout.Token);
         Assert.That(result.Results, Is.EqualTo(new[] { status, UaStatusCodes.Good }));
         Assert.That((await Read(Signal)).Value!.Value.GetInt32(), Is.EqualTo(10));
         Assert.That((await Read(Other)).Value!.Value.GetInt32(), Is.EqualTo(21));
@@ -108,8 +111,11 @@ public sealed class AsyncValueWriteTests
     {
         _behavior = (_, _) => throw (protocolFailure ? new UaException(UaStatusCodes.BadOutOfRange, "The value was rejected.")
             : new InvalidOperationException("The business write failed."));
-        var result = await _client.WriteAsync(new WriteRequest { NodesToWrite = new[] {
-            Item(Signal, new(UaVariant.FromInt32(11))), Item(Other, new(UaVariant.FromInt32(21))) } }, _timeout.Token);
+        var result = await _client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] {
+            Item(Signal, new(UaVariant.FromInt32(11))), Item(Other, new(UaVariant.FromInt32(21))) }
+        }, _timeout.Token);
         Assert.That(result.Results, Is.EqualTo(new[] { status, UaStatusCodes.Good }));
         Assert.That((await Read(Signal)).Value!.Value.GetInt32(), Is.EqualTo(10));
         Assert.That((await Read(Other)).Value!.Value.GetInt32(), Is.EqualTo(21));
@@ -138,9 +144,12 @@ public sealed class AsyncValueWriteTests
     {
         var pending = _client.WriteAsync(Request(Signal, new(UaVariant.FromInt32(11))), _timeout.Token).AsTask();
         await _entered.Task.WaitAsync(_timeout.Token);
-        var changed = await _client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue {
+        var changed = await _client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue {
             NodeId = Signal, AttributeId = UaAttributeIds.DataType,
-            Value = new(new UaVariant(UaBuiltInType.NodeId, UaNodeIds.Number)) } } }, _timeout.Token);
+            Value = new(new UaVariant(UaBuiltInType.NodeId, UaNodeIds.Number)) } }
+        }, _timeout.Token);
         Assert.That(changed.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         _release.SetResult(UaStatusCodes.Good);
         Assert.That((await pending).Results, Is.EqualTo(new[] { UaStatusCodes.BadInvalidState }));
@@ -240,8 +249,11 @@ public sealed class AsyncValueWriteTests
     public async Task CallerCancellationReachesHandlerAndStopsFollowingItems()
     {
         using var operation = new CancellationTokenSource();
-        var pending = _client.WriteAsync(new WriteRequest { NodesToWrite = new[] {
-            Item(Signal, new(UaVariant.FromInt32(11))), Item(Other, new(UaVariant.FromInt32(21))) } }, operation.Token).AsTask();
+        var pending = _client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] {
+            Item(Signal, new(UaVariant.FromInt32(11))), Item(Other, new(UaVariant.FromInt32(21))) }
+        }, operation.Token).AsTask();
         await _entered.Task.WaitAsync(_timeout.Token);
         operation.Cancel();
         Assert.That(Assert.CatchAsync<OperationCanceledException>(async () => await pending), Is.Not.Null);
@@ -324,8 +336,11 @@ public sealed class AsyncValueWriteTests
     {
         var id = new UaNodeId("async-write-timestamp", 1);
         var node = new UaNode(id, NodeClass.Variable, new(1, "Timestamp"), default, UaNodeIds.Int32,
-            new(UaVariant.FromInt32(1)), writable: true, options: new UaNodeOptions { ValueWriterAsync = WriteAsync,
-                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite | AccessLevelType.StatusWrite | AccessLevelType.TimestampWrite });
+            new(UaVariant.FromInt32(1)), writable: true, options: new UaNodeOptions
+            {
+                ValueWriterAsync = WriteAsync,
+                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.CurrentWrite | AccessLevelType.StatusWrite | AccessLevelType.TimestampWrite
+            });
         _server.AddressSpace.AddNode(node);
         var time = new DateTime(2026, 12, 9, 0, 0, 0, DateTimeKind.Utc);
         var value = new UaDataValue(UaVariant.FromInt32(2), UaStatusCodes.Uncertain, time, SourcePicoseconds: 25);
@@ -370,8 +385,11 @@ public sealed class AsyncValueWriteTests
         var id = new UaNodeId("async-write-range", 1);
         var node = Install(id, UaNodeIds.Int32, new(new UaVariant(UaBuiltInType.Int32, new[] { 1, 2, 3 }, true)),
             UaValueRanks.OneDimension, WriteAsync);
-        var pending = _client.WriteAsync(new WriteRequest { NodesToWrite = new[] {
-            Item(id, new(new UaVariant(UaBuiltInType.Int32, new[] { 7 }, true)), "1") } }, _timeout.Token).AsTask();
+        var pending = _client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] {
+            Item(id, new(new UaVariant(UaBuiltInType.Int32, new[] { 7 }, true)), "1") }
+        }, _timeout.Token).AsTask();
         var context = await _entered.Task.WaitAsync(_timeout.Token);
         Assert.That(context.IndexRange!.ToString(), Is.EqualTo("1"));
         Assert.That((int[])context.Value.Value!.Value.Value!, Is.EqualTo(new[] { 7 }));
@@ -389,8 +407,11 @@ public sealed class AsyncValueWriteTests
         var id = new UaNodeId("async-write-invalid-range", 1);
         Install(id, UaNodeIds.Int32, new(new UaVariant(UaBuiltInType.Int32, new[] { 1, 2, 3 }, true)),
             UaValueRanks.OneDimension, WriteAsync);
-        var result = await _client.WriteAsync(new WriteRequest { NodesToWrite = new[] {
-            Item(id, new(new UaVariant(UaBuiltInType.Int32, new int[count], true)), range) } }, _timeout.Token);
+        var result = await _client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] {
+            Item(id, new(new UaVariant(UaBuiltInType.Int32, new int[count], true)), range) }
+        }, _timeout.Token);
         Assert.That(result.Results, Is.EqualTo(new[] { status }));
         Assert.That(_calls, Is.Zero);
         Assert.That((int[])(await Read(id)).Value!.Value.Value!, Is.EqualTo(new[] { 1, 2, 3 }));
@@ -417,10 +438,14 @@ public sealed class AsyncValueWriteTests
     private UaNode Install(UaNodeId id, UaNodeId dataType, UaDataValue value, int rank, UaValueWriteHandler? writer = null)
     {
         var node = new UaNode(id, NodeClass.Variable, new(1, id.StringIdentifier), default, dataType, value,
-            writable: true, valueRank: rank, options: new UaNodeOptions { ValueWriterAsync = writer,
-                WriteMask = (uint)AttributeWriteMask.DataType, UserWriteMask = (uint)AttributeWriteMask.DataType,
+            writable: true, valueRank: rank, options: new UaNodeOptions
+            {
+                ValueWriterAsync = writer,
+                WriteMask = (uint)AttributeWriteMask.DataType,
+                UserWriteMask = (uint)AttributeWriteMask.DataType,
                 RolePermissions = new[] { new RolePermissionType { RoleId = Operator, Permissions = PermissionType.Write | PermissionType.Browse },
-                    new RolePermissionType { RoleId = Editor, Permissions = PermissionType.Read | PermissionType.WriteAttribute } } });
+                    new RolePermissionType { RoleId = Editor, Permissions = PermissionType.Read | PermissionType.WriteAttribute } }
+            });
         _server.AddressSpace.AddNode(node);
         return node;
     }
@@ -431,8 +456,11 @@ public sealed class AsyncValueWriteTests
 
     /// <summary>真实Read请求检测服务缓存，不能用委托保存的副本伪造读回。</summary>
     private async Task<UaDataValue> Read(UaNodeId id)
-        => (await _client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId {
-            NodeId = id, AttributeId = UaAttributeIds.Value } } }, _timeout.Token)).Results!.Single();
+        => (await _client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId {
+            NodeId = id, AttributeId = UaAttributeIds.Value } }
+        }, _timeout.Token)).Results!.Single();
 
     /// <summary>每个请求独占模型，不共享可变RequestHeader或结果数组。</summary>
     private static WriteRequest Request(UaNodeId id, UaDataValue value) => new() { NodesToWrite = new[] { Item(id, value) } };

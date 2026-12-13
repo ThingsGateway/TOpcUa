@@ -122,8 +122,14 @@ public sealed class TrustListAlarmTests
         var clock = new HandshakeClock();
         await using var server = new UaServer(timeProvider: clock);
         var metadata = Metadata(clock);
-        var alarm = server.Conditions.Create(new UaConditionOptions { NodeId = new("trust-capacity", 1), Name = "trust-capacity",
-            EventType = UaNodeIds.TrustListOutOfDateAlarmType, TrustListAlarm = metadata, MaximumBranches = 1 });
+        var alarm = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("trust-capacity", 1),
+            Name = "trust-capacity",
+            EventType = UaNodeIds.TrustListOutOfDateAlarmType,
+            TrustListAlarm = metadata,
+            MaximumBranches = 1
+        });
         clock.Advance(metadata.UpdateFrequency);
         var first = alarm.EvaluateTrustList();
         var fresh = metadata with { LastUpdateTime = clock.GetUtcNow().UtcDateTime };
@@ -158,8 +164,13 @@ public sealed class TrustListAlarmTests
         var ordinary = server.Conditions.Create(options with { TrustListAlarm = null });
         Assert.That(Assert.Throws<UaException>(() => ordinary.UpdateTrustList(metadata))!.StatusCode, Is.EqualTo(UaStatusCodes.BadTypeDefinitionInvalid));
         Assert.That(Assert.Throws<UaException>(() => ordinary.EvaluateTrustList())!.StatusCode, Is.EqualTo(UaStatusCodes.BadTypeDefinitionInvalid));
-        var unconfigured = server.Conditions.Create(options with { NodeId = new("unconfigured-trust", 1), Name = "unconfigured-trust",
-            EventType = UaNodeIds.TrustListOutOfDateAlarmType, TrustListAlarm = null });
+        var unconfigured = server.Conditions.Create(options with
+        {
+            NodeId = new("unconfigured-trust", 1),
+            Name = "unconfigured-trust",
+            EventType = UaNodeIds.TrustListOutOfDateAlarmType,
+            TrustListAlarm = null
+        });
         Assert.That(Assert.Throws<UaException>(() => unconfigured.EvaluateTrustList())!.StatusCode, Is.EqualTo(UaStatusCodes.BadTypeDefinitionInvalid));
         Assert.Throws<ArgumentException>(() => Create(server, metadata with { TrustListId = default }));
         Assert.That(server.AddressSpace.TryGetNode(new UaNodeId("trust-alarm", 1), out _), Is.False);
@@ -188,21 +199,39 @@ public sealed class TrustListAlarmTests
         await client.OpenSessionAsync(timeout.Token);
         var fields = new[] { "TrustListId", "LastUpdateTime", "UpdateFrequency" }
             .Select(name => AlarmTypeTestModel.Resolve(server, alarm.NodeId, name)).ToArray();
-        var read = await client.ReadAsync(new ReadRequest { NodesToRead = fields.SelectMany(id => new[]
-            { new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.DataType }, new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.Value } }).ToArray() }, timeout.Token);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = fields.SelectMany(id => new[]
+            { new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.DataType }, new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.Value } }).ToArray()
+        }, timeout.Token);
         Assert.That(read.ResponseHeader!.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(read.Results!.Select(item => item.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         Assert.That(read.Results!.Select(item => item.Value!.Value.Value), Is.EqualTo(new object[]
             { UaNodeIds.NodeId, metadata.TrustListId, UaNodeIds.UtcTime, metadata.LastUpdateTime, UaNodeIds.Duration, metadata.UpdateFrequency.TotalMilliseconds }));
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 10,
-            RequestedLifetimeCount = 3000, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, timeout.Token);
-        var filter = new EventFilter { SelectClauses = new[] { Field("ActiveState", "Id"), Field("TrustListId"), Field("LastUpdateTime"), Field("UpdateFrequency") },
-            WhereClause = new ContentFilter { Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.OfType, FilterOperands = new[]
-                { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, UaNodeIds.TrustListOutOfDateAlarmType) }) } } } } };
-        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId, ItemsToCreate = new[]
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 10,
+            RequestedLifetimeCount = 3000,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, timeout.Token);
+        var filter = new EventFilter
+        {
+            SelectClauses = new[] { Field("ActiveState", "Id"), Field("TrustListId"), Field("LastUpdateTime"), Field("UpdateFrequency") },
+            WhereClause = new ContentFilter
+            {
+                Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.OfType, FilterOperands = new[]
+                { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, UaNodeIds.TrustListOutOfDateAlarmType) }) } } }
+            }
+        };
+        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            ItemsToCreate = new[]
         { new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
             MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters { ClientHandle = 1, QueueSize = 8,
-                DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) } } } }, timeout.Token);
+                DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) } } }
+        }, timeout.Token);
         Assert.That(monitored.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         clock.Advance(metadata.UpdateFrequency);
         var expired = alarm.EvaluateTrustList();
@@ -231,14 +260,19 @@ public sealed class TrustListAlarmTests
 
     /// <summary>每个测试配置相同的明确期限，不读取真实证书存储或机器PKI。</summary>
     private static UaTrustListAlarmOptions Metadata(HandshakeClock clock) => new()
-        { TrustListId = new UaNodeId("trust-list", 1), LastUpdateTime = clock.GetUtcNow().UtcDateTime, UpdateFrequency = TimeSpan.FromSeconds(10) };
+    { TrustListId = new UaNodeId("trust-list", 1), LastUpdateTime = clock.GetUtcNow().UtcDateTime, UpdateFrequency = TimeSpan.FromSeconds(10) };
 
     /// <summary>正式创建入口同时安装标准字段与继承方法，不能把测试状态直接写入条件内部。</summary>
     private static UaCondition Create(UaServer server, UaTrustListAlarmOptions metadata)
-        => server.Conditions.Create(new UaConditionOptions { NodeId = new("trust-alarm", 1), Name = "trust-alarm",
-            EventType = UaNodeIds.TrustListOutOfDateAlarmType, TrustListAlarm = metadata });
+        => server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("trust-alarm", 1),
+            Name = "trust-alarm",
+            EventType = UaNodeIds.TrustListOutOfDateAlarmType,
+            TrustListAlarm = metadata
+        });
 
     /// <summary>事件选择沿真实告警继承图解析，所有限定名均使用标准命名空间。</summary>
     private static SimpleAttributeOperand Field(params string[] path) => new()
-        { TypeDefinitionId = UaNodeIds.TrustListOutOfDateAlarmType, AttributeId = UaAttributeIds.Value, BrowsePath = path.Select(name => new UaQualifiedName(0, name)).ToArray() };
+    { TypeDefinitionId = UaNodeIds.TrustListOutOfDateAlarmType, AttributeId = UaAttributeIds.Value, BrowsePath = path.Select(name => new UaQualifiedName(0, name)).ToArray() };
 }

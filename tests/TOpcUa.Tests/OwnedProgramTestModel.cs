@@ -1,7 +1,4 @@
-using System;
 using System.Collections.Generic;
-
-using TOpcUa.Protocol;
 
 namespace TOpcUa.Tests;
 
@@ -26,8 +23,12 @@ internal sealed class OwnedProgramTestModel
         _server = server;
         Outer = new(server, "owned-program-parent");
         TypeId = ProgramTestModel.Define(server, "owned-program-child", capacity, recycles,
-            defaults: defaults ?? new UaProgramOptions { NodeId = new("owned-program-unused-default", 1), Name = "Defaults",
-                TransitionHandler = ProgramTestModel.Results });
+            defaults: defaults ?? new UaProgramOptions
+            {
+                NodeId = new("owned-program-unused-default", 1),
+                Name = "Defaults",
+                TransitionHandler = ProgramTestModel.Results
+            });
         var nodes = new List<UaNode>(); var references = new List<UaModelReference>();
         HierarchicalStateMachineTestModel.AddChild(nodes, references, Outer, ProgramName, TypeId, Outer.ReadyId);
         if (parallel) HierarchicalStateMachineTestModel.AddChild(nodes, references, Outer, SecondName, TypeId, Outer.ReadyId);

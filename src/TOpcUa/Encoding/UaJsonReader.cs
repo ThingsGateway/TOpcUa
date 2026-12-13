@@ -759,8 +759,16 @@ public ref struct UaJsonReader
         }
         EndObject();
         _state.Claim(64);
-        return new UaDiagnosticInfo { SymbolicId = symbolic, NamespaceUri = namespaceUri, Locale = locale, LocalizedText = localized,
-            AdditionalInfo = additional, InnerStatusCode = status, InnerDiagnosticInfo = inner };
+        return new UaDiagnosticInfo
+        {
+            SymbolicId = symbolic,
+            NamespaceUri = namespaceUri,
+            Locale = locale,
+            LocalizedText = localized,
+            AdditionalInfo = additional,
+            InnerStatusCode = status,
+            InnerDiagnosticInfo = inner
+        };
     }
 
     /// <summary>

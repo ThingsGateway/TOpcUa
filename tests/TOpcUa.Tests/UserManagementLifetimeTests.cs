@@ -5,8 +5,6 @@ using System.Threading.Tasks;
 
 using NUnit.Framework;
 
-using TOpcUa.Protocol;
-
 namespace TOpcUa.Tests;
 
 /// <summary>经真实账户创建和认证观察停机目录根，显式区分管理器持有与调用方保留的旧证明。</summary>

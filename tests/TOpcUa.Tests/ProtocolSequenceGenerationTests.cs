@@ -289,7 +289,9 @@ public sealed class ProtocolSequenceGenerationTests
             .Select(static index => HistoryEventTests.Row((byte)(index + 1), index, (ushort)(500 + index), "事件 " + index)).ToArray();
         var changes = changeCount < 0 ? null : Enumerable.Range(0, changeCount).Select(static index => new ModificationInfo
         {
-            ModificationTime = HistoryStoreTests.Origin.AddSeconds(index), UserName = "user " + index, UpdateType = HistoryUpdateType.Replace
+            ModificationTime = HistoryStoreTests.Origin.AddSeconds(index),
+            UserName = "user " + index,
+            UpdateType = HistoryUpdateType.Replace
         }).ToArray();
         var expected = UaMessageEncoding.EncodeExtension(new HistoryModifiedEvent { Events = events, ModificationInfos = changes });
         var output = new ArrayBufferWriter<byte>();

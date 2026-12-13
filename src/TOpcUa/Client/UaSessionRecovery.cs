@@ -88,8 +88,14 @@ public sealed class UaSessionRecovery : IDisposable
             ServerNonce = created.ServerNonce?.AsSpan().ToArray(),
             ResponseHeader = new ResponseHeader { AdditionalHeader = CloneExtension(created.ResponseHeader?.AdditionalHeader ?? default) }
         };
-        TokenPolicy = new UserTokenPolicy { PolicyId = token.PolicyId, TokenType = token.TokenType,
-            SecurityPolicyUri = token.SecurityPolicyUri, IssuedTokenType = token.IssuedTokenType, IssuerEndpointUrl = token.IssuerEndpointUrl };
+        TokenPolicy = new UserTokenPolicy
+        {
+            PolicyId = token.PolicyId,
+            TokenType = token.TokenType,
+            SecurityPolicyUri = token.SecurityPolicyUri,
+            IssuedTokenType = token.IssuedTokenType,
+            IssuerEndpointUrl = token.IssuerEndpointUrl
+        };
     }
 
     /// <summary>

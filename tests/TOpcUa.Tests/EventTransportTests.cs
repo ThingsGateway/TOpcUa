@@ -42,8 +42,10 @@ public sealed class EventTransportTests
         await client.OpenSessionAsync(timeout.Token);
         var subscription = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
         {
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 100,
-            RequestedLifetimeCount = 300, PublishingEnabled = true
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 100,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
         }, timeout.Token)).SubscriptionId;
         var filter = new EventFilter
         {
@@ -52,7 +54,8 @@ public sealed class EventTransportTests
         };
         var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[]
             {
                 new MonitoredItemCreateRequest
@@ -92,7 +95,8 @@ public sealed class EventTransportTests
         Assert.That(fields.EventFields[2].GetUInt16(), Is.EqualTo(700));
         var replay = await client.RepublishAsync(new RepublishRequest
         {
-            SubscriptionId = subscription, RetransmitSequenceNumber = first.NotificationMessage.SequenceNumber
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = first.NotificationMessage.SequenceNumber
         }, timeout.Token);
         Assert.That(replay.NotificationMessage.NotificationData!.Select(item => item.Body),
             Is.EqualTo(first.NotificationMessage.NotificationData!.Select(item => item.Body)));
@@ -155,7 +159,9 @@ public sealed class EventTransportTests
         var filter = new EventFilter
         {
             SelectClauses = new[] { Field("EventId"), Field("Severity") },
-            WhereClause = new ContentFilter { Elements = new[]
+            WhereClause = new ContentFilter
+            {
+                Elements = new[]
             {
                 FilterElement(FilterOperator.And, FilterReference(1), FilterReference(2)),
                 FilterElement(FilterOperator.And, FilterReference(3), FilterReference(4)),
@@ -174,7 +180,8 @@ public sealed class EventTransportTests
                     FilterLiteral(new UaVariant(UaBuiltInType.NodeId, UaNodeIds.BaseEventType)),
                     FilterLiteral(new UaVariant(UaBuiltInType.NodeId, UaNodeIds.HasComponent)), FilterLiteral(UaVariant.FromInt32(1)),
                     FilterLiteral(default), FilterLiteral(default))
-            } }
+            }
+            }
         };
         var endpoint = Endpoint();
         await server.StartAsync(endpoint, timeout.Token);
@@ -183,11 +190,15 @@ public sealed class EventTransportTests
         await client.OpenSessionAsync(timeout.Token);
         var subscription = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
         {
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 300, PublishingEnabled = true
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
         }, timeout.Token)).SubscriptionId;
         var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
@@ -202,16 +213,22 @@ public sealed class EventTransportTests
         var after = Guid.NewGuid().ToByteArray();
         Assert.That(server.ReportEvent(GraphEvent(instance, before, clock)), Is.EqualTo(1));
         Assert.That(server.ReportEvent(GraphEvent(outside, before, clock)), Is.Zero);
-        var written = await client.WriteAsync(new WriteRequest { NodesToWrite = new[]
+        var written = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[]
         {
             new WriteValue { NodeId = counter, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromInt32(21)) }
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(written.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(server.ReportEvent(GraphEvent(instance, after, clock)), Is.Zero);
-        written = await client.WriteAsync(new WriteRequest { NodesToWrite = new[]
+        written = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[]
         {
             new WriteValue { NodeId = counter, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromInt32(20)) }
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(written.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(server.ReportEvent(GraphEvent(instance, after, clock)), Is.EqualTo(1));
         clock.Advance(TimeSpan.FromMilliseconds(20));
@@ -239,8 +256,11 @@ public sealed class EventTransportTests
         var session = new UaNodeId("stopping-event-session");
         manager.Create(new CreateSubscriptionRequest
         {
-            RequestHeader = new RequestHeader { AuthenticationToken = session }, RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 300, PublishingEnabled = true
+            RequestHeader = new RequestHeader { AuthenticationToken = session },
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
         });
         var request = new PublishRequest { RequestHeader = new RequestHeader { AuthenticationToken = session } };
         var initial = manager.Publish(request, CancellationToken.None).AsTask();
@@ -276,7 +296,8 @@ public sealed class EventTransportTests
     /// </summary>
     private static SimpleAttributeOperand Field(string name) => new()
     {
-        TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value,
+        TypeDefinitionId = UaNodeIds.BaseEventType,
+        AttributeId = UaAttributeIds.Value,
         BrowsePath = new[] { new UaQualifiedName(0, name) }
     };
 

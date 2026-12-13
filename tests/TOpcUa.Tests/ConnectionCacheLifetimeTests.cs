@@ -26,24 +26,32 @@ public sealed class ConnectionCacheLifetimeTests
             HistoryStoreTests.Value(1, 10), HistoryStoreTests.Value(2, 20));
         await using var server = new UaServer { HistoryStore = store, HistoryOptions = new() { PageSize = 1 } };
         server.AddressSpace.AddNode(new(HistoryStoreTests.NodeId, NodeClass.Variable, new(1, "History"), default,
-            UaNodeIds.Int32, HistoryStoreTests.Value(0, 0), options: new() {
-                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead, Historizing = true }));
+            UaNodeIds.Int32, HistoryStoreTests.Value(0, 0), options: new()
+            {
+                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead,
+                Historizing = true
+            }));
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var request = new HistoryReadRequest {
+        var request = new HistoryReadRequest
+        {
             HistoryReadDetails = UaMessageEncoding.EncodeExtension(HistoryStoreTests.Range(0, 3)),
             TimestampsToReturn = TimestampsToReturn.Source,
-            NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryStoreTests.NodeId } } };
+            NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryStoreTests.NodeId } }
+        };
         var first = (await client.HistoryReadAsync(request, timeout.Token)).Results!.Single();
         Assert.That(first.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(first.ContinuationPoint, Has.Length.EqualTo(16));
         if (populateCache)
         {
-            var response = await client.ReadAsync(new() { NodesToRead = Enumerable.Range(0, 1000)
-                .Select(static index => new ReadValueId { NodeId = new("offline-cache-" + index, 1), AttributeId = UaAttributeIds.Value }).ToArray() }, timeout.Token);
+            var response = await client.ReadAsync(new()
+            {
+                NodesToRead = Enumerable.Range(0, 1000)
+                .Select(static index => new ReadValueId { NodeId = new("offline-cache-" + index, 1), AttributeId = UaAttributeIds.Value }).ToArray()
+            }, timeout.Token);
             Assert.That(response.Results!.Select(static value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.BadNodeIdUnknown));
         }
         using var recovery = client.CaptureSessionRecovery();

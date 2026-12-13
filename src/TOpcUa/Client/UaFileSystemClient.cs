@@ -120,11 +120,14 @@ public sealed class UaFileSystemClient
         var failed = false;
         try
         {
-            var response = await _transport.BrowseAsync(new BrowseRequest { NodesToBrowse = new[] { new BrowseDescription
+            var response = await _transport.BrowseAsync(new BrowseRequest
+            {
+                NodesToBrowse = new[] { new BrowseDescription
             {
                 NodeId = directoryId, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HierarchicalReferences,
                 IncludeSubtypes = true, NodeClassMask = (uint)NodeClass.Object, ResultMask = UaBrowseResultMasks.BrowseName
-            } } }, cancellationToken).ConfigureAwait(false);
+            } }
+            }, cancellationToken).ConfigureAwait(false);
             var results = response.Results;
             var pages = 0;
             while (true)
@@ -210,10 +213,13 @@ public sealed class UaFileSystemClient
     private async ValueTask<CallMethodResult> CallAsync(UaNodeId objectId, UaNodeId methodId, int outputCount, CancellationToken cancellationToken, params UaVariant[] arguments)
     {
         if (objectId.IsNull) throw new ArgumentException("A file-system object identity is required.", nameof(objectId));
-        var response = await _transport.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest
+        var response = await _transport.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest
         {
             ObjectId = objectId, MethodId = methodId, InputArguments = arguments
-        } } }, cancellationToken).ConfigureAwait(false);
+        } }
+        }, cancellationToken).ConfigureAwait(false);
         if (response.Results is not { Length: 1 }) throw InvalidResponse();
         var result = response.Results[0];
         if (result == null) throw InvalidResponse();

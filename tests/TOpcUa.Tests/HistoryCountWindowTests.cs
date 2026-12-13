@@ -82,8 +82,12 @@ public sealed class HistoryCountWindowTests
         details.EndTime = HistoryStoreTests.Origin.AddSeconds(reverse ? 2 : 12);
         details.ProcessingInterval = 5000;
         using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, details);
-        await store.UpdateAsync(new DeleteRawModifiedDetails { NodeId = HistoryStoreTests.NodeId,
-            StartTime = HistoryStoreTests.Origin, EndTime = HistoryStoreTests.Origin.AddSeconds(21) },
+        await store.UpdateAsync(new DeleteRawModifiedDetails
+        {
+            NodeId = HistoryStoreTests.NodeId,
+            StartTime = HistoryStoreTests.Origin,
+            EndTime = HistoryStoreTests.Origin.AddSeconds(21)
+        },
             new UaHistoryUpdateContext("count-window-test", HistoryStoreTests.Origin.AddDays(1)));
         store.Dispose();
         using var cancelled = new CancellationTokenSource();

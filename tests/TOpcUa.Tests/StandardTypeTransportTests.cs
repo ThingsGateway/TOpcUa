@@ -25,8 +25,14 @@ public sealed class StandardTypeTransportTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
         await using var server = new UaServer();
-        var log = new LogRecord { Severity = 321, HasSourceName = true, SourceName = null, HasTraceContext = true,
-            TraceContext = new TraceContextDataType { SpanId = ulong.MaxValue, ParentSpanId = 7, ParentIdentifier = "parent" } };
+        var log = new LogRecord
+        {
+            Severity = 321,
+            HasSourceName = true,
+            SourceName = null,
+            HasTraceContext = true,
+            TraceContext = new TraceContextDataType { SpanId = ulong.MaxValue, ParentSpanId = 7, ParentIdentifier = "parent" }
+        };
         var logId = Install(server, "Log", UaDataTypeIds.LogRecord, log);
         var trustId = Install(server, "Trust", UaDataTypeIds.TrustListDataType, new TrustListDataType
         {
@@ -43,8 +49,11 @@ public sealed class StandardTypeTransportTests
         Assert.That(descriptor.XmlEncodingId, Is.EqualTo(UaXmlEncodingIds.LogRecord));
         Assert.That(descriptor.XmlNamespaceUri, Is.EqualTo(UaXmlNames.TypesNamespace));
         await loader.LoadAsync(new UaNodeId(UaDataTypeIds.TrustListDataType), timeout.Token);
-        var read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { Read(logId), Read(trustId) } }, timeout.Token);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { Read(logId), Read(trustId) }
+        }, timeout.Token);
         Assert.That(read.Results!.Select(item => item.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         var dynamicLog = loader.Registry.Decode(Extension(read.Results![0]))!;
         Assert.That(dynamicLog.IsPresent(descriptor.GetFieldIndex("SourceName")), Is.True);
@@ -64,8 +73,11 @@ public sealed class StandardTypeTransportTests
         var wrong = UaMessageEncoding.EncodeExtension(new LldpTlvType { TlvType = 7, TlvInfo = new byte[] { 9 } });
         var write = await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { Write(logId, updated), Write(logId, wrong) } }, timeout.Token);
         Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadTypeMismatch }));
-        var verified = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { Read(logId), Read(logId, UaXmlNames.DefaultXml) } }, timeout.Token);
+        var verified = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { Read(logId), Read(logId, UaXmlNames.DefaultXml) }
+        }, timeout.Token);
         Assert.That(verified.Results!.Select(item => item.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         Assert.That(Extension(verified.Results![0]).Body, Is.EqualTo(updated.Body));
         var typed = (LogRecord)UaMessageEncoding.DecodeExtension(Extension(verified.Results[1]))!;
@@ -83,9 +95,14 @@ public sealed class StandardTypeTransportTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
         await using var server = new UaServer();
-        var configuration = new CertificateGroupDataType { Name = "group", Purpose = UaNodeIds.Server,
+        var configuration = new CertificateGroupDataType
+        {
+            Name = "group",
+            Purpose = UaNodeIds.Server,
             ValidationOptions = TrustListValidationOptions.CheckRevocationStatusOffline,
-            CertificateTypes = new[] { UaNodeIds.ByteString }, IsCertificateAssigned = new[] { true } };
+            CertificateTypes = new[] { UaNodeIds.ByteString },
+            IsCertificateAssigned = new[] { true }
+        };
         var id = Install(server, "Configuration", UaDataTypeIds.CertificateGroupDataType, configuration);
         await using var client = await Connect(server, timeout.Token);
         using var loader = new UaComplexTypeLoader(client);
@@ -149,7 +166,9 @@ public sealed class StandardTypeTransportTests
     /// </summary>
     private static ReadValueId Read(UaNodeId id, string? encoding = null) => new()
     {
-        NodeId = id, AttributeId = UaAttributeIds.Value, DataEncoding = new UaQualifiedName(0, encoding)
+        NodeId = id,
+        AttributeId = UaAttributeIds.Value,
+        DataEncoding = new UaQualifiedName(0, encoding)
     };
 
     /// <summary>
@@ -157,7 +176,9 @@ public sealed class StandardTypeTransportTests
     /// </summary>
     private static WriteValue Write(UaNodeId id, UaExtensionObject value) => new()
     {
-        NodeId = id, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, value))
+        NodeId = id,
+        AttributeId = UaAttributeIds.Value,
+        Value = new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, value))
     };
 
     /// <summary>

@@ -43,8 +43,12 @@ public sealed class AliasNameTests
             Assert.That(value!.Read(UaAttributeIds.Value).Value!.Value.GetUInt32(), Is.Zero);
             Assert.That(server.Aliases.FindAlias(id, "%"), Is.Empty);
         }
-        var input = space.Browse(new BrowseDescription { NodeId = UaNodeIds.AliasNameCategoryTypeFindAlias,
-            ReferenceTypeId = UaNodeIds.HasProperty, BrowseDirection = BrowseDirection.Forward });
+        var input = space.Browse(new BrowseDescription
+        {
+            NodeId = UaNodeIds.AliasNameCategoryTypeFindAlias,
+            ReferenceTypeId = UaNodeIds.HasProperty,
+            BrowseDirection = BrowseDirection.Forward
+        });
         Assert.That(input.Select(item => item.NodeId.NodeId), Is.EquivalentTo(new[] {
             UaNodeIds.AliasNameCategoryTypeFindAliasInputArguments, UaNodeIds.AliasNameCategoryTypeFindAliasOutputArguments }));
     }
@@ -258,7 +262,8 @@ public sealed class AliasNameTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await using var server = new UaServer() { AliasOptions = new() { MaximumMappings = 32 } };
-        var tasks = Enumerable.Range(0, 32).Select(index => Task.Run(() => {
+        var tasks = Enumerable.Range(0, 32).Select(index => Task.Run(() =>
+        {
             var target = new UaExpandedNodeId(new UaNodeId("target-" + index, 1));
             var status = server.Aliases.AddAliases(UaNodeIds.TagVariables, new[] { "concurrent" }, new[] { target }, null, UaNodeIds.AliasFor, timeout.Token);
             Assert.That(status, Is.EqualTo(new[] { UaStatusCodes.Good }));

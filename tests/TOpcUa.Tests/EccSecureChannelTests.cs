@@ -98,11 +98,20 @@ public sealed class EccSecureChannelTests
         var nodeId = new UaNodeId("EccChunkedValue", 1);
         await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, clock)
         {
-            Security = new UaServerSecurityOptions { ApplicationCertificate = serverCertificate, ApplicationCertificateChain = serverChain,
-                CertificateValidator = validator, SecurityMode = mode, SecurityPolicyUri = uri },
+            Security = new UaServerSecurityOptions
+            {
+                ApplicationCertificate = serverCertificate,
+                ApplicationCertificateChain = serverChain,
+                CertificateValidator = validator,
+                SecurityMode = mode,
+                SecurityPolicyUri = uri
+            },
             UserNameValidator = userName ? (name, secret) => { Interlocked.Increment(ref userCalls); return name == "ecc-user" && secret.SequenceEqual(password); } : null,
-            UserCertificateAuthentication = userCertificate ? new UaUserCertificateAuthentication { CertificateValidator = validator,
-                Validator = presented => { Interlocked.Increment(ref userCalls); return presented.RawDataMemory.Span.SequenceEqual(user.RawDataMemory.Span); } } : null
+            UserCertificateAuthentication = userCertificate ? new UaUserCertificateAuthentication
+            {
+                CertificateValidator = validator,
+                Validator = presented => { Interlocked.Increment(ref userCalls); return presented.RawDataMemory.Span.SequenceEqual(user.RawDataMemory.Span); }
+            } : null
         };
         var initial = RandomNumberGenerator.GetBytes(150001);
         server.AddressSpace.AddNode(new UaNode(nodeId, NodeClass.Variable, new UaQualifiedName(1, "EccChunkedValue"),
@@ -123,10 +132,13 @@ public sealed class EccSecureChannelTests
                     TimeProvider = clock,
                     Security = new UaClientSecurityOptions
                     {
-                        ApplicationCertificate = clientCertificate, ApplicationCertificateChain = clientChain,
-                        CertificateValidator = validator, ServerCertificate = serverChain,
+                        ApplicationCertificate = clientCertificate,
+                        ApplicationCertificateChain = clientChain,
+                        CertificateValidator = validator,
+                        ServerCertificate = serverChain,
                         ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
-                        SecurityMode = mode, SecurityPolicyUri = uri
+                        SecurityMode = mode,
+                        SecurityPolicyUri = uri
                     }
                 };
                 var clientRejected = await Assert.ThrowsAsync<UaException>(async () => await unavailable.ConnectAsync(endpoint, timeout.Token));
@@ -144,9 +156,16 @@ public sealed class EccSecureChannelTests
         {
             ApplicationUri = SecurityHandshakeFixture.ClientUri,
             TimeProvider = clock,
-            Security = new UaClientSecurityOptions { ApplicationCertificate = clientCertificate, ApplicationCertificateChain = clientChain,
-                CertificateValidator = validator, ServerCertificate = serverChain, ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
-                SecurityMode = mode, SecurityPolicyUri = uri },
+            Security = new UaClientSecurityOptions
+            {
+                ApplicationCertificate = clientCertificate,
+                ApplicationCertificateChain = clientChain,
+                CertificateValidator = validator,
+                ServerCertificate = serverChain,
+                ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
+                SecurityMode = mode,
+                SecurityPolicyUri = uri
+            },
             CertificateIdentity = userCertificate ? new UaUserCertificateIdentity { Certificate = user } : null,
             UserIdentity = userName ? new UaUserNameIdentity { UserName = "ecc-user", PasswordUtf8 = password } : null
         };
@@ -154,8 +173,11 @@ public sealed class EccSecureChannelTests
         await client.OpenSessionAsync(timeout.Token);
         await AssertReadAsync(client, nodeId, initial, timeout.Token);
         var updated = RandomNumberGenerator.GetBytes(190007);
-        var write = await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue { NodeId = nodeId,
-            AttributeId = UaAttributeIds.Value, Value = new UaDataValue(new UaVariant(UaBuiltInType.ByteString, updated)) } } }, timeout.Token);
+        var write = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = nodeId,
+            AttributeId = UaAttributeIds.Value, Value = new UaDataValue(new UaVariant(UaBuiltInType.ByteString, updated)) } }
+        }, timeout.Token);
         Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         await client.RenewSecureChannelAsync(timeout.Token);
         await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => AssertReadAsync(client, nodeId, updated, timeout.Token)));
@@ -174,8 +196,11 @@ public sealed class EccSecureChannelTests
     /// </summary>
     private static async Task AssertReadAsync(UaClient client, UaNodeId nodeId, byte[] expected, CancellationToken cancellationToken)
     {
-        var read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         Assert.That(read.Results, Has.Length.EqualTo(1));
         Assert.That(read.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(read.Results[0].Value?.Value, Is.EqualTo(expected));
@@ -199,8 +224,13 @@ public sealed class EccSecureChannelTests
         var expected = "recovered-ecc-session"u8.ToArray();
         await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, clock)
         {
-            Security = new UaServerSecurityOptions { ApplicationCertificate = serverCertificate, CertificateValidator = validator,
-                SecurityMode = mode, SecurityPolicyUri = policy.Uri }
+            Security = new UaServerSecurityOptions
+            {
+                ApplicationCertificate = serverCertificate,
+                CertificateValidator = validator,
+                SecurityMode = mode,
+                SecurityPolicyUri = policy.Uri
+            }
         };
         server.AddressSpace.AddNode(new UaNode(nodeId, NodeClass.Variable, new UaQualifiedName(1, "EccRecovery"),
             new UaLocalizedText("EccRecovery"), UaNodeIds.ByteString, new UaDataValue(new UaVariant(UaBuiltInType.ByteString, expected))));
@@ -210,10 +240,15 @@ public sealed class EccSecureChannelTests
         await client.ConnectAsync(endpoint, timeout.Token);
         var malformed = new UaExtensionObject(new UaNodeId(new AdditionalParametersType().BinaryEncodingId),
             (byte)UaExtensionObjectEncodings.Binary, new byte[] { 1 });
-        var create = new CreateSessionRequest { RequestHeader = new RequestHeader { AdditionalHeader = malformed },
+        var create = new CreateSessionRequest
+        {
+            RequestHeader = new RequestHeader { AdditionalHeader = malformed },
             ClientDescription = new ApplicationDescription { ApplicationUri = SecurityHandshakeFixture.ClientUri, ApplicationType = ApplicationType.Client },
-            ClientCertificate = clientCertificate.RawData, ClientNonce = RandomNumberGenerator.GetBytes(policy.SessionNonceLength),
-            EndpointUrl = endpoint, RequestedSessionTimeout = 60000 };
+            ClientCertificate = clientCertificate.RawData,
+            ClientNonce = RandomNumberGenerator.GetBytes(policy.SessionNonceLength),
+            EndpointUrl = endpoint,
+            RequestedSessionTimeout = 60000
+        };
         var failedCreate = await client.RequestAsync(create, timeout.Token);
         Assert.That(failedCreate.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.BadDecodingError));
         create.RequestHeader.AdditionalHeader = UaEphemeralSessionKey.Request(policy.Uri);
@@ -221,13 +256,20 @@ public sealed class EccSecureChannelTests
         client.AuthenticationToken = created.AuthenticationToken;
         Assert.That(created.AuthenticationToken.IsNull, Is.False);
         Assert.That(UaEphemeralSessionKey.ReadResponse(created.ResponseHeader.AdditionalHeader, policy, serverCertificate), Has.Length.EqualTo(policy.NonceLength));
-        var activate = new ActivateSessionRequest { RequestHeader = new RequestHeader { AuthenticationToken = created.AuthenticationToken, AdditionalHeader = malformed },
+        var activate = new ActivateSessionRequest
+        {
+            RequestHeader = new RequestHeader { AuthenticationToken = created.AuthenticationToken, AdditionalHeader = malformed },
             ClientSignature = policy.SignApplication(clientCertificate, created.ServerCertificate, created.ServerNonce),
-            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" }) };
+            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" })
+        };
         var failedActivate = await client.RequestAsync(activate, timeout.Token);
         Assert.That(failedActivate.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.BadDecodingError));
-        var read = new ReadRequest { RequestHeader = new RequestHeader { AuthenticationToken = created.AuthenticationToken },
-            TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value } } };
+        var read = new ReadRequest
+        {
+            RequestHeader = new RequestHeader { AuthenticationToken = created.AuthenticationToken },
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value } }
+        };
         var inactive = await client.RequestAsync(read, timeout.Token);
         Assert.That(inactive.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.BadSessionNotActivated));
         activate.RequestHeader.AdditionalHeader = default;
@@ -236,8 +278,11 @@ public sealed class EccSecureChannelTests
         var recovered = (ReadResponse)await client.RequestAsync(read, timeout.Token);
         Assert.That(recovered.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(recovered.Results[0].Value?.Value, Is.EqualTo(expected));
-        await client.RequestAsync(new CloseSessionRequest { RequestHeader = new RequestHeader { AuthenticationToken = created.AuthenticationToken },
-            DeleteSubscriptions = true }, timeout.Token);
+        await client.RequestAsync(new CloseSessionRequest
+        {
+            RequestHeader = new RequestHeader { AuthenticationToken = created.AuthenticationToken },
+            DeleteSubscriptions = true
+        }, timeout.Token);
     }
 
     /// <summary>

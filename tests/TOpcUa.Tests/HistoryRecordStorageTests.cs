@@ -26,12 +26,15 @@ public sealed class HistoryRecordStorageTests
         var values = Enumerable.Range(1, count).Select(static index => HistoryStoreTests.Value(index, index)).ToArray();
         var insert = new UpdateDataDetails
         {
-            NodeId = HistoryStoreTests.NodeId, PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = values
+            NodeId = HistoryStoreTests.NodeId,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            UpdateValues = values
         };
         HistoryUpdateDetails delete = range
             ? new DeleteRawModifiedDetails
             {
-                NodeId = HistoryStoreTests.NodeId, StartTime = HistoryStoreTests.Origin,
+                NodeId = HistoryStoreTests.NodeId,
+                StartTime = HistoryStoreTests.Origin,
                 EndTime = HistoryStoreTests.Origin.AddSeconds(count + 1)
             }
             : new DeleteAtTimeDetails
@@ -41,8 +44,10 @@ public sealed class HistoryRecordStorageTests
             };
         var purge = new DeleteRawModifiedDetails
         {
-            NodeId = HistoryStoreTests.NodeId, IsDeleteModified = true,
-            StartTime = HistoryStoreTests.Origin, EndTime = HistoryStoreTests.Origin.AddSeconds(count + 1)
+            NodeId = HistoryStoreTests.NodeId,
+            IsDeleteModified = true,
+            StartTime = HistoryStoreTests.Origin,
+            EndTime = HistoryStoreTests.Origin.AddSeconds(count + 1)
         };
         for (var warmup = 0; warmup < 2; warmup++)
         {
@@ -83,18 +88,21 @@ public sealed class HistoryRecordStorageTests
         var third = new UaHistoryUpdateContext(null, HistoryStoreTests.Origin.AddDays(3));
         await store.UpdateAsync(new UpdateDataDetails
         {
-            NodeId = HistoryStoreTests.NodeId, PerformInsertReplace = PerformUpdateType.Replace,
+            NodeId = HistoryStoreTests.NodeId,
+            PerformInsertReplace = PerformUpdateType.Replace,
             UpdateValues = [HistoryStoreTests.Value(1, 11), HistoryStoreTests.Value(2, 22)]
         }, first);
         using var original = await store.OpenReaderAsync(HistoryStoreTests.NodeId, HistoryStoreTests.Range(0, 3, modified: true));
         await store.UpdateAsync(new UpdateDataDetails
         {
-            NodeId = HistoryStoreTests.NodeId, PerformInsertReplace = PerformUpdateType.Replace,
+            NodeId = HistoryStoreTests.NodeId,
+            PerformInsertReplace = PerformUpdateType.Replace,
             UpdateValues = [HistoryStoreTests.Value(1, 111)]
         }, second);
         await store.UpdateAsync(new DeleteAtTimeDetails
         {
-            NodeId = HistoryStoreTests.NodeId, ReqTimes = [HistoryStoreTests.Origin.AddSeconds(2)]
+            NodeId = HistoryStoreTests.NodeId,
+            ReqTimes = [HistoryStoreTests.Origin.AddSeconds(2)]
         }, third);
         using var latest = await store.OpenReaderAsync(HistoryStoreTests.NodeId, HistoryStoreTests.Range(0, 3, modified: true));
         store.Dispose();
@@ -130,7 +138,8 @@ public sealed class HistoryRecordStorageTests
             foreach (var value in values)
                 await store.UpdateAsync(new DeleteAtTimeDetails
                 {
-                    NodeId = HistoryStoreTests.NodeId, ReqTimes = [value.SourceTimestamp!.Value]
+                    NodeId = HistoryStoreTests.NodeId,
+                    ReqTimes = [value.SourceTimestamp!.Value]
                 }, new UaHistoryUpdateContext(new string('a', authorLength), HistoryStoreTests.Context.ModificationTime));
         }
         else

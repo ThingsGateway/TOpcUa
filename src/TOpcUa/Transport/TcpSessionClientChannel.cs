@@ -10,7 +10,7 @@ namespace TOpcUa;
 internal class TcpSessionClientChannel : TcpSessionClient, IClientChannel
 {
     /// <summary>反向连接交接后所属的客户端，普通服务器连接由监听器分派。</summary>
-    internal UaTcpDevice? Device { get; set; }
+    internal IUaChannelHandler? Handler { get; set; }
 
     /// <inheritdoc/>
     public UaChannelReceivedEvent ChannelReceived { get; } = new();
@@ -42,7 +42,7 @@ internal class TcpSessionClientChannel : TcpSessionClient, IClientChannel
     {
         await Transport.CloseAsync(e.Message, CancellationToken.None).ConfigureAwait(false);
         WaitHandlePool.CancelAll();
-        if (Device != null) await Device.NotifyChannelStoppedAsync(this).ConfigureAwait(false);
+        if (Handler != null) await Handler.ChannelStoppedAsync(this).ConfigureAwait(false);
         await base.OnTcpClosed(e).ConfigureAwait(false);
     }
 
@@ -50,7 +50,7 @@ internal class TcpSessionClientChannel : TcpSessionClient, IClientChannel
     protected override async Task OnTcpReceived(ReceivedDataEventArgs e)
     {
         await base.OnTcpReceived(e).ConfigureAwait(false);
-        if (!e.Handled && Device != null) await ChannelReceived.DispatchAsync(Device, this, e).ConfigureAwait(false);
+        if (!e.Handled && Handler != null) await ChannelReceived.DispatchAsync(Handler, this, e).ConfigureAwait(false);
     }
 
     /// <summary>会话释放后结束其全部等待租约。</summary>

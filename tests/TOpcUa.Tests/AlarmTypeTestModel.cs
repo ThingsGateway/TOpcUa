@@ -1,4 +1,3 @@
-using System;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -15,8 +14,12 @@ internal static class AlarmTypeTestModel
     internal static UaNodeId Resolve(UaServer server, UaNodeId root, params string[] path)
     {
         foreach (var name in path)
-            root = server.AddressSpace.Browse(new BrowseDescription { NodeId = root, BrowseDirection = BrowseDirection.Forward,
-                ResultMask = UaBrowseResultMasks.All }).Single(item => item.BrowseName.Name == name).NodeId.NodeId;
+            root = server.AddressSpace.Browse(new BrowseDescription
+            {
+                NodeId = root,
+                BrowseDirection = BrowseDirection.Forward,
+                ResultMask = UaBrowseResultMasks.All
+            }).Single(item => item.BrowseName.Name == name).NodeId.NodeId;
         return root;
     }
 

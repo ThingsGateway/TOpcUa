@@ -146,11 +146,16 @@ public sealed class UaHttpsTransport : IUaServiceTransport, IAsyncDisposable
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token, _shutdown.Token);
             uint handle;
             do { handle = _nextHandle?.Invoke() ?? unchecked((uint)Interlocked.Increment(ref _requestCounter)); } while (handle == 0);
-            var header = new RequestHeader {
+            var header = new RequestHeader
+            {
                 AuthenticationToken = authenticationToken ?? (_options.AuthenticationToken.IsNull ? supplied?.AuthenticationToken ?? default : _options.AuthenticationToken),
-                RequestHandle = handle, Timestamp = _options.TimeProvider.GetUtcNow().UtcDateTime,
-                TimeoutHint = (uint)Math.Ceiling(timeout.TotalMilliseconds), ReturnDiagnostics = supplied?.ReturnDiagnostics ?? 0,
-                AuditEntryId = supplied?.AuditEntryId, AdditionalHeader = supplied?.AdditionalHeader ?? default };
+                RequestHandle = handle,
+                Timestamp = _options.TimeProvider.GetUtcNow().UtcDateTime,
+                TimeoutHint = (uint)Math.Ceiling(timeout.TotalMilliseconds),
+                ReturnDiagnostics = supplied?.ReturnDiagnostics ?? 0,
+                AuditEntryId = supplied?.AuditEntryId,
+                AdditionalHeader = supplied?.AdditionalHeader ?? default
+            };
             byte[]? body = null;
             try
             {
@@ -338,12 +343,14 @@ public sealed class UaHttpsTransport : IUaServiceTransport, IAsyncDisposable
     private static void RequireHttpSuccess(HttpStatusCode status)
     {
         if ((int)status is >= 200 and < 300) return;
-        var code = status switch {
+        var code = status switch
+        {
             HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable => UaStatusCodes.BadServerTooBusy,
             HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => UaStatusCodes.BadUserAccessDenied,
             HttpStatusCode.RequestEntityTooLarge => UaStatusCodes.BadRequestTooLarge,
             HttpStatusCode.RequestTimeout or HttpStatusCode.GatewayTimeout => UaStatusCodes.BadRequestTimeout,
-            _ => UaStatusCodes.BadUnknownResponse };
+            _ => UaStatusCodes.BadUnknownResponse
+        };
         throw new UaException(code, "The HTTPS endpoint rejected the HTTP service request.");
     }
 

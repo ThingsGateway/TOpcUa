@@ -32,25 +32,35 @@ public sealed class HistoryTransportTests
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         await using var client = await OpenClient(endpoint, timeout.Token);
-        var insert = new UpdateDataDetails { NodeId = HistoryStoreTests.NodeId, PerformInsertReplace = PerformUpdateType.Insert,
-            UpdateValues = new[] { HistoryStoreTests.Value(1, 10), HistoryStoreTests.Value(2, 20), HistoryStoreTests.Value(3, 30) } };
-        var first = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[]
+        var insert = new UpdateDataDetails
+        {
+            NodeId = HistoryStoreTests.NodeId,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            UpdateValues = new[] { HistoryStoreTests.Value(1, 10), HistoryStoreTests.Value(2, 20), HistoryStoreTests.Value(3, 30) }
+        };
+        var first = await client.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[]
         {
             UaMessageEncoding.EncodeExtension(insert),
             UaMessageEncoding.EncodeExtension(new UpdateDataDetails { NodeId = DeniedId, PerformInsertReplace = PerformUpdateType.Insert,
                 UpdateValues = new[] { HistoryStoreTests.Value(1, 99) } }),
             UaMessageEncoding.EncodeExtension(new UpdateDataDetails { NodeId = new UaNodeId("Unknown", 1),
                 PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = new[] { HistoryStoreTests.Value(1, 99) } })
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(first.Results!.Select(item => item.StatusCode), Is.EqualTo(new[] { UaStatusCodes.Good,
             UaStatusCodes.BadUserAccessDenied, UaStatusCodes.BadNodeIdUnknown }));
         Assert.That(first.Results![0].OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good, UaStatusCodes.Good }));
-        var modify = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[]
+        var modify = await client.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[]
         {
             UaMessageEncoding.EncodeExtension(new UpdateDataDetails { NodeId = HistoryStoreTests.NodeId, PerformInsertReplace = PerformUpdateType.Replace,
                 UpdateValues = new[] { HistoryStoreTests.Value(2, 22), HistoryStoreTests.Value(1, 99) with
                     { Value = new UaVariant(UaBuiltInType.String, "wrong") }, new UaDataValue(UaVariant.FromInt32(88)) } })
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(modify.Results![0].OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.BadTypeMismatch, UaStatusCodes.BadInvalidTimestamp }));
         var request = ReadRequest(HistoryStoreTests.Range(0, 4));
         request.NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryStoreTests.NodeId },
@@ -221,7 +231,9 @@ public sealed class HistoryTransportTests
         var probe = new HistoryProviderProbe(store);
         await using var server = CreateServer(probe, new UaHistoryOptions
         {
-            PageSize = 1, MaximumContinuationPoints = 1, MaximumRetainedBytesPerSession = budget
+            PageSize = 1,
+            MaximumContinuationPoints = 1,
+            MaximumRetainedBytesPerSession = budget
         });
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
@@ -274,7 +286,8 @@ public sealed class HistoryTransportTests
         var values = Enumerable.Range(1, 3).Select(static index => HistoryStoreTests.Value(index, index) with
         {
             Value = new UaVariant(UaBuiltInType.Int32, new[] { index * 10, index * 10 + 1, index * 10 + 2 }, true),
-            SourcePicoseconds = (ushort)(index + 1), ServerPicoseconds = (ushort)(index + 2)
+            SourcePicoseconds = (ushort)(index + 1),
+            ServerPicoseconds = (ushort)(index + 2)
         }).ToArray();
         await HistoryStoreTests.Update(store, PerformUpdateType.Insert, values);
         if (modified) await HistoryStoreTests.Update(store, PerformUpdateType.Replace, values);
@@ -337,7 +350,7 @@ public sealed class HistoryTransportTests
         using var store = new UaMemoryHistoryStore();
         const int payloadLength = 48 * 1024;
         var values = Enumerable.Range(1, 4).Select(static index => HistoryStoreTests.Value(index, index) with
-            { Value = new UaVariant(UaBuiltInType.ByteString, Enumerable.Repeat((byte)index, payloadLength).ToArray()) }).ToArray();
+        { Value = new UaVariant(UaBuiltInType.ByteString, Enumerable.Repeat((byte)index, payloadLength).ToArray()) }).ToArray();
         await HistoryStoreTests.Update(store, PerformUpdateType.Insert, values);
         if (modified) await HistoryStoreTests.Update(store, PerformUpdateType.Replace, values);
         await using var server = new UaServer { HistoryStore = store, HistoryOptions = new UaHistoryOptions { PageSize = 2 } };
@@ -356,7 +369,7 @@ public sealed class HistoryTransportTests
             Assert.That(last.ContinuationPoint, Is.Null.Or.Empty);
         }
         await HistoryStoreTests.Update(store, PerformUpdateType.Replace, values.Select(static value => value with
-            { Value = new UaVariant(UaBuiltInType.ByteString, new byte[payloadLength]) }).ToArray());
+        { Value = new UaVariant(UaBuiltInType.ByteString, new byte[payloadLength]) }).ToArray());
         Assert.That(retained, Has.Length.EqualTo(2));
         for (var index = 0; index < retained.Length; index++)
         {
@@ -408,7 +421,7 @@ public sealed class HistoryTransportTests
         var server = new UaServer(timeProvider: timeProvider) { HistoryStore = store, HistoryOptions = options };
         server.AddressSpace.AddNode(new UaNode(HistoryStoreTests.NodeId, NodeClass.Variable, new UaQualifiedName(1, "HistoryValue"),
             new UaLocalizedText("HistoryValue"), UaNodeIds.Int32, HistoryStoreTests.Value(0, 0), options: new UaNodeOptions
-                { AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite, Historizing = true }));
+            { AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite, Historizing = true }));
         server.AddressSpace.AddNode(new UaNode(DeniedId, NodeClass.Variable, new UaQualifiedName(1, "NoHistory"),
             new UaLocalizedText("NoHistory"), UaNodeIds.Int32, HistoryStoreTests.Value(0, 0)));
         return server;
@@ -438,7 +451,8 @@ public sealed class HistoryTransportTests
     /// </summary>
     private static HistoryReadRequest ReadRequest(HistoryReadDetails details, byte[]? token = null) => new()
     {
-        HistoryReadDetails = UaMessageEncoding.EncodeExtension(details), TimestampsToReturn = TimestampsToReturn.Both,
+        HistoryReadDetails = UaMessageEncoding.EncodeExtension(details),
+        TimestampsToReturn = TimestampsToReturn.Both,
         NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryStoreTests.NodeId, ContinuationPoint = token } }
     };
 

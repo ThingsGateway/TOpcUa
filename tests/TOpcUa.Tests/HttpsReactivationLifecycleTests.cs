@@ -27,10 +27,13 @@ public sealed class HttpsReactivationLifecycleTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var hold = false;
-        var probe = new HttpsSessionProbe(fixture) { Before = async (request, token) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Before = async (request, token) =>
         {
             if (hold && request is ActivateSessionRequest) { entered.TrySetResult(); await release.Task.WaitAsync(token); }
-        } };
+        }
+        };
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http, Options(pki, maximumPending: 2));
         await client.OpenSessionAsync(fixture.Budget.Token);
@@ -65,19 +68,27 @@ public sealed class HttpsReactivationLifecycleTests
     [Test]
     public async Task QueuedReplacementPasswordUsesItsOwnedSnapshot()
     {
-        await using var fixture = new HttpsServerFixture(new() { UserNameValidator = (name, secret) => name == "operator"
-            && (secret.SequenceEqual("initial-password"u8) || secret.SequenceEqual("next-password"u8)) });
+        await using var fixture = new HttpsServerFixture(new()
+        {
+            UserNameValidator = (name, secret) => name == "operator"
+            && (secret.SequenceEqual("initial-password"u8) || secret.SequenceEqual("next-password"u8))
+        });
         await fixture.StartAsync(new() { AllowAnonymous = false });
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var hold = false;
-        var probe = new HttpsSessionProbe(fixture) { Before = async (request, token) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Before = async (request, token) =>
         {
             if (hold && request is ActivateSessionRequest) { entered.TrySetResult(); await release.Task.WaitAsync(token); }
-        } };
+        }
+        };
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
-        await using var client = new UaHttpsClient(new(HttpsServerFixture.EndpointUrl), http, new() {
-            UserIdentity = new() { UserName = "operator", PasswordUtf8 = "initial-password"u8.ToArray() } });
+        await using var client = new UaHttpsClient(new(HttpsServerFixture.EndpointUrl), http, new()
+        {
+            UserIdentity = new() { UserName = "operator", PasswordUtf8 = "initial-password"u8.ToArray() }
+        });
         await client.OpenSessionAsync(fixture.Budget.Token);
         var original = client.AuthenticationToken;
         hold = true;
@@ -114,13 +125,16 @@ public sealed class HttpsReactivationLifecycleTests
         await fixture.StartAsync(new() { RequireClientCertificate = true }, Endpoint.AbsoluteUri);
         using var cancellation = new CancellationTokenSource();
         var lose = false; uint? committed = null;
-        var probe = new HttpsSessionProbe(fixture) { Rewrite = (_, response) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Rewrite = (_, response) =>
         {
             if (!lose || response is not ActivateSessionResponse active) return response;
             committed = active.ResponseHeader.ServiceResult;
             if (cancel) { cancellation.Cancel(); throw new OperationCanceledException(cancellation.Token); }
             throw new HttpRequestException(HttpRequestError.ConnectionError, "The committed activation response was lost.");
-        } };
+        }
+        };
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http, Options(pki));
         await client.OpenSessionAsync(fixture.Budget.Token);
@@ -161,14 +175,17 @@ public sealed class HttpsReactivationLifecycleTests
         var cancellationSeen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var hold = false;
-        var probe = new HttpsSessionProbe(fixture) { Before = async (request, token) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Before = async (request, token) =>
         {
             if (!hold || request is not ActivateSessionRequest) return;
             entered.TrySetResult();
             using var registration = token.Register(() => cancellationSeen.TrySetResult());
             await release.Task.WaitAsync(fixture.Budget.Token);
             token.ThrowIfCancellationRequested();
-        } };
+        }
+        };
         using var handler = new HttpsBinaryHandler(probe.SendAsync);
         using var http = new HttpsTestClient(handler);
         var client = new UaHttpsClient(Endpoint, http, Options(pki));
@@ -211,10 +228,13 @@ public sealed class HttpsReactivationLifecycleTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var hold = false;
-        var probe = new HttpsSessionProbe(fixture) { Before = async (request, token) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Before = async (request, token) =>
         {
             if (hold && request is ActivateSessionRequest) { entered.TrySetResult(); await release.Task.WaitAsync(token); }
-        } };
+        }
+        };
         using var http = new HttpsTestClient(new HttpsBinaryHandler(probe.SendAsync));
         await using var client = new UaHttpsClient(Endpoint, http, Options(pki));
         await client.OpenSessionAsync(fixture.Budget.Token);
@@ -245,11 +265,18 @@ public sealed class HttpsReactivationLifecycleTests
     }
 
     /// <summary>单会话容量使遗失激活后的未清理Token可从正常后继创建直接观察。</summary>
-    private static HttpsServerFixture Fixture(SecurityHandshakeFixture pki) => new(new(SecurityHandshakeFixture.ServerUri, pki.Clock) {
-        MaximumSessions = 1, Security = pki.ServerOptions(MessageSecurityMode.SignAndEncrypt) }) { TlsClientCertificate = pki.ClientCertificate };
+    private static HttpsServerFixture Fixture(SecurityHandshakeFixture pki) => new(new(SecurityHandshakeFixture.ServerUri, pki.Clock)
+    {
+        MaximumSessions = 1,
+        Security = pki.ServerOptions(MessageSecurityMode.SignAndEncrypt)
+    })
+    { TlsClientCertificate = pki.ClientCertificate };
 
     /// <summary>固定应用链和URI，每例独占传输容量，避免发现广告成为新的信任来源。</summary>
-    private static UaHttpsClientOptions Options(SecurityHandshakeFixture pki, int maximumPending = 32) => new() {
-        ApplicationUri = SecurityHandshakeFixture.ClientUri, Security = pki.ClientOptions(MessageSecurityMode.SignAndEncrypt),
-        Transport = new() { TimeProvider = pki.Clock, MaximumPendingRequests = maximumPending } };
+    private static UaHttpsClientOptions Options(SecurityHandshakeFixture pki, int maximumPending = 32) => new()
+    {
+        ApplicationUri = SecurityHandshakeFixture.ClientUri,
+        Security = pki.ClientOptions(MessageSecurityMode.SignAndEncrypt),
+        Transport = new() { TimeProvider = pki.Clock, MaximumPendingRequests = maximumPending }
+    };
 }

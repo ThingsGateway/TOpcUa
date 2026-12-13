@@ -125,8 +125,10 @@ public sealed class ConditionClientTests
         var error = await Assert.ThrowsAsync<UaException>(async () => await new UaConditionClient(transport).AddCommentAsync(Condition, new byte[] { 1 }, default));
         Assert.That(error!.StatusCode, Is.EqualTo(fault switch
         {
-            "service" => UaStatusCodes.BadTimeout, "method" => UaStatusCodes.BadInvalidState,
-            "input-status" => UaStatusCodes.BadOutOfRange, _ => UaStatusCodes.BadDecodingError
+            "service" => UaStatusCodes.BadTimeout,
+            "method" => UaStatusCodes.BadInvalidState,
+            "input-status" => UaStatusCodes.BadOutOfRange,
+            _ => UaStatusCodes.BadDecodingError
         }));
     }
 
@@ -155,10 +157,13 @@ public sealed class ConditionClientTests
     [TestCase(true)]
     public async Task EmptyGroupArraysHaveTheStandardNullAndZeroLengthForms(bool nullArray)
     {
-        var transport = new UaTypeDiscoveryTransport((_, _) => Reply(new CallMethodResult { OutputArguments = new[]
+        var transport = new UaTypeDiscoveryTransport((_, _) => Reply(new CallMethodResult
+        {
+            OutputArguments = new[]
         {
             new UaVariant(UaBuiltInType.NodeId, nullArray ? null : Array.Empty<UaNodeId>(), true)
-        } }));
+        }
+        }));
         Assert.That((await new UaConditionClient(transport).GetGroupMembershipsAsync(Condition)).IsEmpty, Is.True);
     }
 

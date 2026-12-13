@@ -64,8 +64,11 @@ public sealed class FoundationTransportTests
         Assert.That(client.Channel, Is.SameAs(channel));
         Assert.That(channel!.Online, Is.True);
         Assert.That(client.AuthenticationToken, Is.EqualTo(authentication));
-        var read = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
-        { NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
+        { NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(read.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(read.Results[0].Value!.Value.GetInt32(), Is.EqualTo((int)ServerState.Running));
     }

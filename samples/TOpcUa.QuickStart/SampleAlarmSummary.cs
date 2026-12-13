@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -32,7 +31,9 @@ internal static class SampleAlarmSummary
         if ((await ReadAsync(client, summary.NodeId, cancellationToken, "UnacknowledgedCount")).GetUInt32() != 1
             || (await ReadAsync(client, summary.NodeId, cancellationToken, "HighestUnackSeverity")).GetUInt16() != 400)
             throw new InvalidOperationException("Historical acknowledgement changed the current branch or retained the old severity.");
-        summary.UpdateFilter(new ContentFilter { Elements = new[] { new ContentFilterElement
+        summary.UpdateFilter(new ContentFilter
+        {
+            Elements = new[] { new ContentFilterElement
         {
             FilterOperator = FilterOperator.GreaterThanOrEqual, FilterOperands = new[]
             {
@@ -40,7 +41,8 @@ internal static class SampleAlarmSummary
                     AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, "Severity") } }),
                 UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(700) })
             }
-        } } });
+        } }
+        });
         if ((await ReadAsync(client, summary.NodeId, cancellationToken, "ActiveCount")).GetUInt32() != 0)
             throw new InvalidOperationException("The committed content filter did not remove the lower-severity alarm.");
         alarm.SetActive(true, severity: 750);
@@ -48,8 +50,11 @@ internal static class SampleAlarmSummary
             throw new InvalidOperationException("The summary did not accept the next event entering its content filter.");
         await conditions.AcknowledgeAsync(alarm.NodeId, alarm.Current.EventId.ToArray(), new UaLocalizedText("Current trip reviewed"), cancellationToken);
         alarm.SetActive(false);
-        var root = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
-            { NodeId = summary.NodeId, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var root = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
+            { NodeId = summary.NodeId, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         if (root.ResponseHeader?.ServiceResult != UaStatusCodes.Good || root.Results is not { Length: 1 }
             || root.Results[0].StatusCode != UaStatusCodes.Good || root.Results[0].Value?.GetUInt16() != 0)
             throw new InvalidOperationException("The summary did not return to an empty alarm mask after completion.");
@@ -63,16 +68,22 @@ internal static class SampleAlarmSummary
     /// <summary>标准浏览名经TCP解析后读取，任何服务失败或缺失正文都使例子明确失败。</summary>
     private static async Task<UaVariant> ReadAsync(UaClient client, UaNodeId root, CancellationToken token, string name)
     {
-        var translated = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest { BrowsePaths = new[]
+        var translated = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest
+        {
+            BrowsePaths = new[]
         {
             new BrowsePath { StartingNode = root, RelativePath = new RelativePath { Elements = new[] { new RelativePathElement
                 { ReferenceTypeId = UaNodeIds.HasProperty, IncludeSubtypes = true, TargetName = new UaQualifiedName(0, name) } } } }
-        } }, token);
+        }
+        }, token);
         if (translated.ResponseHeader?.ServiceResult != UaStatusCodes.Good || translated.Results is not { Length: 1 }
             || translated.Results[0].StatusCode != UaStatusCodes.Good || translated.Results[0].Targets is not { Length: 1 })
             throw new InvalidOperationException("The standard alarm summary property could not be resolved.");
-        var read = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
-            { NodeId = translated.Results[0].Targets![0].TargetId.NodeId, AttributeId = UaAttributeIds.Value } } }, token);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
+            { NodeId = translated.Results[0].Targets![0].TargetId.NodeId, AttributeId = UaAttributeIds.Value } }
+        }, token);
         if (read.ResponseHeader?.ServiceResult != UaStatusCodes.Good || read.Results is not { Length: 1 }
             || read.Results[0].StatusCode != UaStatusCodes.Good || read.Results[0].Value is not { } value)
             throw new InvalidOperationException("The standard alarm summary property did not return a successful typed value.");

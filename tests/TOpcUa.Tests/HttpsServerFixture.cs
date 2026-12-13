@@ -73,7 +73,8 @@ internal sealed class HttpsServerFixture : IAsyncDisposable
     {
         var created = (CreateSessionResponse)await ExchangeAsync(new CreateSessionRequest
         {
-            ClientDescription = new() { ApplicationUri = "urn:https:test:client" }, RequestedSessionTimeout = timeout
+            ClientDescription = new() { ApplicationUri = "urn:https:test:client" },
+            RequestedSessionTimeout = timeout
         });
         var active = await ExchangeAsync(new ActivateSessionRequest
         {
@@ -111,8 +112,12 @@ internal sealed class HttpsServerFixture : IAsyncDisposable
     internal async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken token)
     {
         var endpoint = new UaHttpsEndpoint(Transport);
-        var request = new TouchSocket.Http.HttpRequest { URL = Uri.UnescapeDataString(message.RequestUri!.PathAndQuery),
-            Method = new(message.Method.Method), ContentType = message.Content!.Headers.ContentType!.ToString() };
+        var request = new TouchSocket.Http.HttpRequest
+        {
+            URL = Uri.UnescapeDataString(message.RequestUri!.PathAndQuery),
+            Method = new(message.Method.Method),
+            ContentType = message.Content!.Headers.ContentType!.ToString()
+        };
         if (message.Content.Headers.ContentLength is { } length) request.ContentLength = length;
         else request.IsChunk = true;
         if (message.Content.Headers.TryGetValues(UaHttpsServerTransport.SecurityPolicyHeader, out var policies))

@@ -28,7 +28,8 @@ internal static class SampleFileSystem
             await using var server = new UaServer(SampleModel.ApplicationUri);
             await using var mount = await server.MountFileSystemAsync(provider, new UaFileSystemOptions
             {
-                Name = "SampleFiles", MaximumByteStringLength = BlockSize
+                Name = "SampleFiles",
+                MaximumByteStringLength = BlockSize
             }, cancellationToken);
             byte[]? committed = null;
             var contentProvider = new UaContentFileProvider(ReadOnlyMemory<byte>.Empty, (content, _) =>
@@ -38,12 +39,16 @@ internal static class SampleFileSystem
             }, maximumBytes: BlockSize);
             await using var contentMount = await server.MountFileSystemAsync(contentProvider, new UaFileSystemOptions
             {
-                Name = "Metadata.bin", ParentNodeId = UaNodeIds.Server, MaximumByteStringLength = BlockSize
+                Name = "Metadata.bin",
+                ParentNodeId = UaNodeIds.Server,
+                MaximumByteStringLength = BlockSize
             }, cancellationToken);
             var temporaryProvider = new SampleTemporaryFileProvider(directory);
             await using var temporaryTransfer = server.CreateTemporaryFileTransfer(temporaryProvider, new UaTemporaryFileTransferOptions
             {
-                Name = "TemporaryTransfer", MaximumByteStringLength = BlockSize, MaximumFileSize = BlockSize * 4
+                Name = "TemporaryTransfer",
+                MaximumByteStringLength = BlockSize,
+                MaximumFileSize = BlockSize * 4
             });
             await server.StartAsync(endpoint, cancellationToken);
             await using var first = new UaClient();

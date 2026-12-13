@@ -9,7 +9,7 @@
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <!-- 独立构建使用 SDK 的包输出目录；联调构建可复用相邻的本地包源。 -->
     <PackageOutputPath Condition="'$(PackageOutputPath)' == '' AND '$(OpcUaArtifacts)' != ''">$(OpcUaArtifacts)\packages</PackageOutputPath>
-    <PackageOutputPath Condition="'$(PackageOutputPath)' == '' AND Exists('$(MSBuildThisFileDirectory)..\nupkgs') AND '$(UseLocalWorkspaceReferences)' == 'true'">$(MSBuildThisFileDirectory)..\nupkgs</PackageOutputPath>
+    <PackageOutputPath Condition="'$(PackageOutputPath)' == '' AND Exists('$(MSBuildThisFileDirectory)..\nupkgs')">$(MSBuildThisFileDirectory)..\nupkgs</PackageOutputPath>
     <!-- 四个产品包共用源码仓库、主页和许可证。 -->
     <PackageTags>OPC-UA;OPC;IIoT;Client;Server</PackageTags>
     <PackageProjectUrl>https://gitee.com/ThingsGateway/TOpcUa</PackageProjectUrl>

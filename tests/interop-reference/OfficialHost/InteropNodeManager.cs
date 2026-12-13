@@ -4,12 +4,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 
-using Opc.Ua;
-using Opc.Ua.Server;
-using Opc.Ua.Server.Historian;
-
-using OfficialStructure = Opc.Ua.Encoders.Structure;
 using OfficialOptional = Opc.Ua.Encoders.StructureWithOptionalFields;
+using OfficialStructure = Opc.Ua.Encoders.Structure;
 using OfficialUnion = Opc.Ua.Encoders.Union;
 
 namespace TOpcUa.InteropReference;
@@ -151,9 +147,14 @@ internal sealed class InteropNodeManager : AsyncCustomNodeManager
             Expanded("PacketType", namespaceIndex), Expanded("PacketType.Binary", namespaceIndex), default, packetDefinition,
             new Dictionary<string, BuiltInType>
             {
-                ["Sequence"] = BuiltInType.UInt64, ["Primary"] = BuiltInType.Null, ["Choice"] = BuiltInType.Null,
-                ["Records"] = BuiltInType.Null, ["Opaque"] = BuiltInType.ExtensionObject, ["Note"] = BuiltInType.String,
-                ["Numbers"] = BuiltInType.Int32, ["Raw"] = BuiltInType.ByteString
+                ["Sequence"] = BuiltInType.UInt64,
+                ["Primary"] = BuiltInType.Null,
+                ["Choice"] = BuiltInType.Null,
+                ["Records"] = BuiltInType.Null,
+                ["Opaque"] = BuiltInType.ExtensionObject,
+                ["Note"] = BuiltInType.String,
+                ["Numbers"] = BuiltInType.Int32,
+                ["Raw"] = BuiltInType.ByteString
             });
         var builder = Server.Factory.Builder;
         builder.AddEncodeableType(reading).AddEncodeableType(selection).AddEncodeableType(packet).Commit();

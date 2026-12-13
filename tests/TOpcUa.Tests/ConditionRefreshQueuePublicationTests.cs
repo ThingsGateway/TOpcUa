@@ -57,7 +57,9 @@ public sealed class ConditionRefreshQueuePublicationTests
             }));
         _condition = _server.Conditions.Create(new UaConditionOptions
         {
-            NodeId = new("queue-publication-alarm", 1), Name = "queue-publication-alarm", SourceNode = Source,
+            NodeId = new("queue-publication-alarm", 1),
+            Name = "queue-publication-alarm",
+            SourceNode = Source,
             NodeOptions = new UaNodeOptions { ContextAccess = (_, _) => _allowCondition ? UaStatusCodes.Good : UaStatusCodes.BadUserAccessDenied }
         });
     }
@@ -225,11 +227,19 @@ public sealed class ConditionRefreshQueuePublicationTests
     {
         var options = new UaSubscriptionOptions { UseEventQueueForConditionRefresh = shared, MaximumConditionRefreshEvents = 3 };
         using var manager = new UaSubscriptionManager(_server.AddressSpace, _clock, options);
-        var subscription = manager.Create(new CreateSubscriptionRequest { RequestHeader = Header(), RequestedPublishingInterval = 20,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }).SubscriptionId;
+        var subscription = manager.Create(new CreateSubscriptionRequest
+        {
+            RequestHeader = Header(),
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }).SubscriptionId;
         var created = manager.CreateItems(new CreateMonitoredItemsRequest
         {
-            RequestHeader = Header(), SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[] { Item(EventHandle, 4), Item(PoisonHandle, 4) }
         }).Results!;
         Assert.That(created.Select(static value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
@@ -274,15 +284,20 @@ public sealed class ConditionRefreshQueuePublicationTests
             await manager.RestoreAsync();
             subscription = manager.Create(new CreateSubscriptionRequest
             {
-                RequestHeader = Header(), RequestedPublishingInterval = 20, RequestedLifetimeCount = 300,
-                RequestedMaxKeepAliveCount = 1, PublishingEnabled = true
+                RequestHeader = Header(),
+                RequestedPublishingInterval = 20,
+                RequestedLifetimeCount = 300,
+                RequestedMaxKeepAliveCount = 1,
+                PublishingEnabled = true
             }, owner, Authorization(Session)).SubscriptionId;
             manager.SetDurable(Session, subscription, 1);
             var poisonRequest = Item(PoisonHandle, 1);
             poisonRequest.ItemToMonitor.NodeId = poisonSource;
             var created = manager.CreateItems(new CreateMonitoredItemsRequest
             {
-                RequestHeader = Header(), SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+                RequestHeader = Header(),
+                SubscriptionId = subscription,
+                TimestampsToReturn = TimestampsToReturn.Neither,
                 ItemsToCreate = new[] { Item(EventHandle, 8), poisonRequest }
             }).Results!;
             Assert.That(created.Select(static value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
@@ -297,7 +312,9 @@ public sealed class ConditionRefreshQueuePublicationTests
             await Assert.ThrowsAsync<EncoderFallbackException>(async () => await Publish(manager, Session));
             Assert.That(manager.DeleteItems(new DeleteMonitoredItemsRequest
             {
-                RequestHeader = Header(), SubscriptionId = subscription, MonitoredItemIds = new[] { created[1].MonitoredItemId }
+                RequestHeader = Header(),
+                SubscriptionId = subscription,
+                MonitoredItemIds = new[] { created[1].MonitoredItemId }
             }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
             _allowCondition = true;
             await manager.SaveCheckpointAsync();
@@ -309,7 +326,8 @@ public sealed class ConditionRefreshQueuePublicationTests
         var restoredSession = new UaNodeId("queue-checkpoint-restored");
         Assert.That(restored.Transfer(new TransferSubscriptionsRequest
         {
-            RequestHeader = new RequestHeader { AuthenticationToken = restoredSession }, SubscriptionIds = new[] { subscription }
+            RequestHeader = new RequestHeader { AuthenticationToken = restoredSession },
+            SubscriptionIds = new[] { subscription }
         }, owner, Authorization(restoredSession)).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var result = await Publish(restored, restoredSession);
         Assert.That(result.NotificationMessage.SequenceNumber, Is.EqualTo(1));
@@ -357,8 +375,13 @@ public sealed class ConditionRefreshQueuePublicationTests
     {
         ItemToMonitor = new ReadValueId { NodeId = Source, AttributeId = UaAttributeIds.EventNotifier },
         MonitoringMode = MonitoringMode.Reporting,
-        RequestedParameters = new MonitoringParameters { ClientHandle = handle, QueueSize = capacity, DiscardOldest = true,
-            Filter = UaMessageEncoding.EncodeExtension(ConditionRefreshQueueTests.CreateFilter()) }
+        RequestedParameters = new MonitoringParameters
+        {
+            ClientHandle = handle,
+            QueueSize = capacity,
+            DiscardOldest = true,
+            Filter = UaMessageEncoding.EncodeExtension(ConditionRefreshQueueTests.CreateFilter())
+        }
     };
 
     /// <summary>普通事件使用真实来源和独立身份，能够区分新旧正文。</summary>

@@ -211,7 +211,7 @@ public sealed class ContinuationFrameTests
                 Assert.That(async () => await pending, Throws.InstanceOf<OperationCanceledException>());
             }
             if (closeConnection)
-                await UaTcpDevice.CloseTransportAsync((IClientChannel)client.Channel!, "The observer lifetime test closed its channel.");
+                await ((IClientChannel)client.Channel!).CloseTransportAsync("The observer lifetime test closed its channel.");
             Assert.That(observed.Content.Span.SequenceEqual(copy), Is.True);
         }
         finally { release.TrySetResult(); }
@@ -462,12 +462,18 @@ public sealed class ContinuationFrameTests
         {
             var bytes = new byte[payloadLength];
             bytes.AsSpan().Fill((byte)(round + 1));
-            var written = await client.WriteAsync(new WriteRequest { NodesToWrite = new[]
+            var written = await client.WriteAsync(new WriteRequest
+            {
+                NodesToWrite = new[]
                 { new WriteValue { NodeId = nodeId, AttributeId = UaAttributeIds.Value,
-                    Value = new(new UaVariant(UaBuiltInType.ByteString, bytes)) } } }, timeout.Token);
+                    Value = new(new UaVariant(UaBuiltInType.ByteString, bytes)) } }
+            }, timeout.Token);
             Assert.That(written.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
-            var read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-                NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+            var read = await client.ReadAsync(new ReadRequest
+            {
+                TimestampsToReturn = TimestampsToReturn.Neither,
+                NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value } }
+            }, timeout.Token);
             Assert.That(read.Results![0].Value!.Value.Value, Is.EqualTo(bytes));
         }
         Assert.That(receivedByClient.Any(static frame => frame.Header.Type == UaTcpMessageType.Open), Is.True);
@@ -537,13 +543,16 @@ public sealed class ContinuationFrameTests
         bytes.AsSpan().Fill(37);
         var expectedName = new string('x', length);
         var extension = UaMessageEncoding.EncodeExtension(new Argument { Name = expectedName });
-        var pending = client.CallAsync(new CallRequest { MethodsToCall = new[] { new CallMethodRequest
+        var pending = client.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest
         {
             ObjectId = UaNodeIds.ObjectsFolder, MethodId = methodId, InputArguments = new[]
             {
                 new UaVariant(UaBuiltInType.ByteString, bytes), new UaVariant(UaBuiltInType.ExtensionObject, extension)
             }
-        } } }, timeout.Token).AsTask();
+        } }
+        }, timeout.Token).AsTask();
         UaMethodContext saved;
         try
         {
@@ -554,14 +563,20 @@ public sealed class ContinuationFrameTests
             {
                 var traffic = new byte[length];
                 traffic.AsSpan().Fill((byte)(round + 1));
-                var written = await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue
+                var written = await client.WriteAsync(new WriteRequest
+                {
+                    NodesToWrite = new[] { new WriteValue
                 {
                     NodeId = valueId, AttributeId = UaAttributeIds.Value,
                     Value = new(new UaVariant(UaBuiltInType.ByteString, traffic))
-                } } }, timeout.Token);
+                } }
+                }, timeout.Token);
                 Assert.That(written.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
-                var read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-                    NodesToRead = new[] { new ReadValueId { NodeId = valueId, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+                var read = await client.ReadAsync(new ReadRequest
+                {
+                    TimestampsToReturn = TimestampsToReturn.Neither,
+                    NodesToRead = new[] { new ReadValueId { NodeId = valueId, AttributeId = UaAttributeIds.Value } }
+                }, timeout.Token);
                 Assert.That(read.Results![0].Value!.Value.Value, Is.EqualTo(traffic));
             }
             Assert.That(pending.IsCompleted, Is.False);

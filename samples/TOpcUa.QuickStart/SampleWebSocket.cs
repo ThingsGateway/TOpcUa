@@ -51,8 +51,11 @@ internal static class SampleWebSocket
         if (before.Results is not { Length: 1 } || before.Results[0].StatusCode != UaStatusCodes.Good
             || before.Results[0].Value!.Value.GetInt32() != 42)
             throw new InvalidOperationException("The WSS sample did not read its initial Int32 value.");
-        var write = await transport.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = ValueId,
-            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(43)) } } }, token);
+        var write = await transport.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = ValueId,
+            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(43)) } }
+        }, token);
         var after = await transport.ReadAsync(Read(), token);
         if (write.Results is not { Length: 1 } || write.Results[0] != UaStatusCodes.Good || after.Results is not { Length: 1 }
             || after.Results[0].StatusCode != UaStatusCodes.Good || after.Results[0].Value!.Value.GetInt32() != 43)

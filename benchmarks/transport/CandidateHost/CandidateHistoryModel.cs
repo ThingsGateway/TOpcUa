@@ -28,8 +28,11 @@ internal static class CandidateHistoryModel
         var id = new UaNodeId(name, ns);
         server.AddressSpace.AddNode(new UaNode(id, NodeClass.Variable, new UaQualifiedName(ns, name), new UaLocalizedText(name),
             dataType, new UaDataValue(initial), typeDefinition: UaNodeIds.BaseDataVariableType,
-            options: new UaNodeOptions { Historizing = true,
-                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite }));
+            options: new UaNodeOptions
+            {
+                Historizing = true,
+                AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite
+            }));
         server.AddressSpace.AddReference(UaNodeIds.ObjectsFolder, UaNodeIds.Organizes, id);
     }
 }

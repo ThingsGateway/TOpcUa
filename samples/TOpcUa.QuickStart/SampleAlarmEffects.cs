@@ -60,14 +60,20 @@ internal static class SampleAlarmEffects
             var id = alarm.NodeId;
             foreach (var name in paths[index])
             {
-                var browse = await client.BrowseAsync(new BrowseRequest { NodesToBrowse = new[] { new BrowseDescription
-                    { NodeId = id, BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All } } }, cancellationToken);
+                var browse = await client.BrowseAsync(new BrowseRequest
+                {
+                    NodesToBrowse = new[] { new BrowseDescription
+                    { NodeId = id, BrowseDirection = BrowseDirection.Forward, ResultMask = UaBrowseResultMasks.All } }
+                }, cancellationToken);
                 id = browse.Results!.Single().References!.Single(value => value.BrowseName == new UaQualifiedName(0, name)).NodeId.NodeId;
             }
             ids[index] = id;
         }
-        var read = await client.ReadAsync(new ReadRequest { NodesToRead = ids.Select(id => new ReadValueId
-            { NodeId = id, AttributeId = UaAttributeIds.Value }).ToArray() }, cancellationToken);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = ids.Select(id => new ReadValueId
+            { NodeId = id, AttributeId = UaAttributeIds.Value }).ToArray()
+        }, cancellationToken);
         var expected = new[] { enabled, suppressed, enabled };
         if (read.ResponseHeader!.ServiceResult != UaStatusCodes.Good || read.Results!.Length != expected.Length
             || read.Results.Where((value, index) => value.StatusCode != UaStatusCodes.Good || value.Value!.Value.GetBoolean() != expected[index]).Any())

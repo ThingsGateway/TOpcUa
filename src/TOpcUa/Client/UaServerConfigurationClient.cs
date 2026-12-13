@@ -24,8 +24,11 @@ public sealed partial class UaServerConfigurationClient
     {
         cancellationToken.ThrowIfCancellationRequested();
         var group = certificateGroupId.IsNull ? UaServerConfigurationIds.DefaultApplicationGroup : certificateGroupId;
-        var translated = await _transport.TranslateBrowsePathsToNodeIdsAsync(new() { BrowsePaths = new[] { new BrowsePath { StartingNode = group,
-            RelativePath = new() { Elements = new[] { new RelativePathElement { ReferenceTypeId = UaNodeIds.HasComponent, TargetName = new(0, "GetRejectedList") } } } } } },
+        var translated = await _transport.TranslateBrowsePathsToNodeIdsAsync(new()
+        {
+            BrowsePaths = new[] { new BrowsePath { StartingNode = group,
+            RelativePath = new() { Elements = new[] { new RelativePathElement { ReferenceTypeId = UaNodeIds.HasComponent, TargetName = new(0, "GetRejectedList") } } } } }
+        },
             cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (translated.ResponseHeader == null) throw InvalidResponse(); RequireGood(translated.ResponseHeader.ServiceResult);
@@ -44,9 +47,16 @@ public sealed partial class UaServerConfigurationClient
         cancellationToken.ThrowIfCancellationRequested(); var fields = UaServerConfigurationDeclarations.Diagnostics[^1].Fields;
         var paths = new BrowsePath[fields.Length];
         for (var index = 0; index < fields.Length; index++)
-            paths[index] = new() { StartingNode = UaServerConfigurationIds.InstanceId, RelativePath = new() { Elements = new[] {
+            paths[index] = new()
+            {
+                StartingNode = UaServerConfigurationIds.InstanceId,
+                RelativePath = new()
+                {
+                    Elements = new[] {
                 new RelativePathElement { ReferenceTypeId = UaNodeIds.HasComponent, TargetName = new(0, "TransactionDiagnostics") },
-                new RelativePathElement { ReferenceTypeId = UaNodeIds.HasProperty, TargetName = new(0, fields[index].Name) } } } };
+                new RelativePathElement { ReferenceTypeId = UaNodeIds.HasProperty, TargetName = new(0, fields[index].Name) } }
+                }
+            };
         var translated = await _transport.TranslateBrowsePathsToNodeIdsAsync(new() { BrowsePaths = paths }, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (translated.ResponseHeader == null) throw InvalidResponse(); RequireGood(translated.ResponseHeader.ServiceResult);
@@ -86,7 +96,8 @@ public sealed partial class UaServerConfigurationClient
         }
         if (active && values[1].GetDateTime() != DateTime.MinValue) throw InvalidResponse();
         return new(values[0].GetDateTime(), values[1].GetDateTime(), (uint)values[2].Value!,
-            (UaNodeId[]?)values[3].Value ?? Array.Empty<UaNodeId>(), (UaNodeId[]?)values[4].Value ?? Array.Empty<UaNodeId>(), errors) { HasStarted = true, IsActive = active };
+            (UaNodeId[]?)values[3].Value ?? Array.Empty<UaNodeId>(), (UaNodeId[]?)values[4].Value ?? Array.Empty<UaNodeId>(), errors)
+        { HasStarted = true, IsActive = active };
     }
 
     /// <summary>批量读取标准配置属性，使用浏览路径适配合法的实例属性身份。</summary>
@@ -96,8 +107,15 @@ public sealed partial class UaServerConfigurationClient
         var fields = UaServerConfigurationDeclarations.Fields;
         var paths = new BrowsePath[fields.Length];
         for (var index = 0; index < paths.Length; index++)
-            paths[index] = new() { StartingNode = UaServerConfigurationIds.InstanceId, RelativePath = new() { Elements = new[] {
-                new RelativePathElement { ReferenceTypeId = UaNodeIds.HasProperty, TargetName = new(0, fields[index].Name) } } } };
+            paths[index] = new()
+            {
+                StartingNode = UaServerConfigurationIds.InstanceId,
+                RelativePath = new()
+                {
+                    Elements = new[] {
+                new RelativePathElement { ReferenceTypeId = UaNodeIds.HasProperty, TargetName = new(0, fields[index].Name) } }
+                }
+            };
         var translated = await _transport.TranslateBrowsePathsToNodeIdsAsync(new() { BrowsePaths = paths }, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (translated.ResponseHeader == null) throw InvalidResponse();
@@ -130,22 +148,28 @@ public sealed partial class UaServerConfigurationClient
             values[selectedFields[index]] = value;
         }
         return new((string[]?)values[0].Value ?? Array.Empty<string>(), (string[]?)values[1].Value ?? Array.Empty<string>(),
-            values[2].Value is uint maximum ? maximum : 0, values[3].GetBoolean()) {
-                ApplicationUri = (string?)values[4].Value, ProductUri = (string?)values[5].Value,
-                ApplicationType = values[6].Value is int applicationType ? (ApplicationType)applicationType : null,
-                ApplicationNames = (UaLocalizedText[]?)values[7].Value ?? Array.Empty<UaLocalizedText>(),
-                HasSecureElement = values[8].Value is bool secure ? secure : null,
-                SupportsTransactions = values[9].Value is bool transactions ? transactions : null,
-                InApplicationSetup = values[10].Value is bool setup ? setup : null };
+            values[2].Value is uint maximum ? maximum : 0, values[3].GetBoolean())
+        {
+            ApplicationUri = (string?)values[4].Value,
+            ProductUri = (string?)values[5].Value,
+            ApplicationType = values[6].Value is int applicationType ? (ApplicationType)applicationType : null,
+            ApplicationNames = (UaLocalizedText[]?)values[7].Value ?? Array.Empty<UaLocalizedText>(),
+            HasSecureElement = values[8].Value is bool secure ? secure : null,
+            SupportsTransactions = values[9].Value is bool transactions ? transactions : null,
+            InApplicationSetup = values[10].Value is bool setup ? setup : null
+        };
     }
 
     /// <summary>发送一次标准Call，坏服务、逐参数错误或损坏输出均拒绝，不重放已可能提交的变更。</summary>
     private async ValueTask<UaVariant[]> CallAsync(UaServerConfigurationMethod method, UaVariant[] inputs, CancellationToken token, UaNodeId objectId = default, UaNodeId methodId = default)
     {
         token.ThrowIfCancellationRequested();
-        var response = await _transport.CallAsync(new() { MethodsToCall = new[] { new CallMethodRequest {
+        var response = await _transport.CallAsync(new()
+        {
+            MethodsToCall = new[] { new CallMethodRequest {
             ObjectId = objectId.IsNull ? UaServerConfigurationIds.InstanceId : objectId,
-            MethodId = methodId.IsNull ? method.InstanceId : methodId, InputArguments = inputs } } }, token).ConfigureAwait(false);
+            MethodId = methodId.IsNull ? method.InstanceId : methodId, InputArguments = inputs } }
+        }, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (response.ResponseHeader == null) throw InvalidResponse(); RequireGood(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } results || results[0] == null) throw InvalidResponse();

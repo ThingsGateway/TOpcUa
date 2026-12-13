@@ -37,14 +37,26 @@ internal static class SampleHttpsCertificateGroup
         using var administrator = new SampleUserName();
         await using var server = new UaServer(SampleSecurity.ServerApplicationUri)
         {
-            Security = new() { ApplicationCertificate = serverApplication, SecurityMode = MessageSecurityMode.SignAndEncrypt,
-                SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256, CertificateValidator = new(new() {
-                    TrustedCertificates = new[] { clientApplication }, CheckRevocation = false }) }
+            Security = new()
+            {
+                ApplicationCertificate = serverApplication,
+                SecurityMode = MessageSecurityMode.SignAndEncrypt,
+                SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256,
+                CertificateValidator = new(new()
+                {
+                    TrustedCertificates = new[] { clientApplication },
+                    CheckRevocation = false
+                })
+            }
         };
         var configuration = server.EnableServerConfiguration(new()
         {
-            HttpsCertificate = new() { Certificate = initial, RequestClientCertificate = true,
-                CertificateValidator = new(new() { TrustedCertificates = new[] { clientApplication }, CheckRevocation = false }) }
+            HttpsCertificate = new()
+            {
+                Certificate = initial,
+                RequestClientCertificate = true,
+                CertificateValidator = new(new() { TrustedCertificates = new[] { clientApplication }, CheckRevocation = false })
+            }
         });
         var user = administrator.ClientIdentity;
         server.EnableUserManagement().AddUser(user.UserName, Encoding.UTF8.GetString(user.PasswordUtf8.Span));
@@ -72,8 +84,11 @@ internal static class SampleHttpsCertificateGroup
             var application = await current.GetCertificatesAsync(default, token);
             if (!application.Certificates.Single().AsSpan().SequenceEqual(serverApplication.RawDataMemory.Span))
                 throw new InvalidOperationException("The HTTPS group rotation changed the UA application certificate.");
-            var result = await successor.ReadAsync(new() { NodesToRead = new[] { new ReadValueId {
-                NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } } }, token);
+            var result = await successor.ReadAsync(new()
+            {
+                NodesToRead = new[] { new ReadValueId {
+                NodeId = UaNodeIds.ServerStatusState, AttributeId = UaAttributeIds.Value } }
+            }, token);
             if (result.Results is not { Length: 1 } values || values[0].StatusCode != UaStatusCodes.Good
                 || values[0].Value?.GetInt32() != (int)ServerState.Running)
                 throw new InvalidOperationException("The successor HTTPS session did not read a running server.");
@@ -92,19 +107,32 @@ internal static class SampleHttpsCertificateGroup
     private static UaHttpsClient Client(Uri endpoint, UaHttpsConnectionPool http, X509Certificate2 local, X509Certificate2 peer, UaUserNameIdentity user)
         => new(endpoint, http, new()
         {
-            ApplicationUri = SampleSecurity.ClientApplicationUri, UserIdentity = user,
-            Security = new() { ApplicationCertificate = local, ServerCertificate = peer.RawDataMemory,
-                ServerApplicationUri = SampleSecurity.ServerApplicationUri, SecurityMode = MessageSecurityMode.SignAndEncrypt,
-                SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256, CertificateValidator = new(new() {
-                    TrustedCertificates = new[] { peer }, CheckRevocation = false }) }
+            ApplicationUri = SampleSecurity.ClientApplicationUri,
+            UserIdentity = user,
+            Security = new()
+            {
+                ApplicationCertificate = local,
+                ServerCertificate = peer.RawDataMemory,
+                ServerApplicationUri = SampleSecurity.ServerApplicationUri,
+                SecurityMode = MessageSecurityMode.SignAndEncrypt,
+                SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256,
+                CertificateValidator = new(new()
+                {
+                    TrustedCertificates = new[] { peer },
+                    CheckRevocation = false
+                })
+            }
         });
 
     /// <summary>只在调用期间持有更新PFX，远端完成暂存后立即清零私钥字节。</summary>
     private static async Task Stage(UaServerConfigurationClient remote, X509Certificate2 certificate, CancellationToken token)
     {
         var pfx = certificate.Export(X509ContentType.Pkcs12);
-        try { await remote.UpdateCertificateAsync(UaServerConfigurationIds.DefaultHttpsGroup, UaServerConfigurationIds.HttpsCertificateType,
-            certificate.RawData, null, "PFX", pfx, token); }
+        try
+        {
+            await remote.UpdateCertificateAsync(UaServerConfigurationIds.DefaultHttpsGroup, UaServerConfigurationIds.HttpsCertificateType,
+            certificate.RawData, null, "PFX", pfx, token);
+        }
         finally { CryptographicOperations.ZeroMemory(pfx); }
     }
 

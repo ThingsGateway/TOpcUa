@@ -203,8 +203,14 @@ internal sealed class UaStateMachineGraph
                 AddUnique(causes, References(space, ancestor.NodeId, UaNodeIds.HasCause));
                 AddUnique(guards, References(space, ancestor.NodeId, UaNodeIds.HasGuard));
                 var controlsAlarms = false;
-                foreach (var reference in space.Browse(new BrowseDescription { NodeId = ancestor.NodeId, BrowseDirection = BrowseDirection.Forward,
-                    ReferenceTypeId = UaNodeIds.HasEffect, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All }))
+                foreach (var reference in space.Browse(new BrowseDescription
+                {
+                    NodeId = ancestor.NodeId,
+                    BrowseDirection = BrowseDirection.Forward,
+                    ReferenceTypeId = UaNodeIds.HasEffect,
+                    IncludeSubtypes = true,
+                    ResultMask = UaBrowseResultMasks.All
+                }))
                 {
                     if (reference.NodeId.ServerIndex != 0 || reference.NodeId.NamespaceUri != null)
                         throw new UaException(UaStatusCodes.BadNotSupported, "A state machine effect cannot reference a remote target.");
@@ -289,7 +295,7 @@ internal sealed class UaStateMachineGraph
             if (!input && !output) continue;
             if (input && inputs != null || output && outputs != null || property.DataType != UaNodeIds.Argument
                 || property.ValueRank != UaValueRanks.OneDimension || property.Read(UaAttributeIds.Value) is not
-                    { StatusCode: UaStatusCodes.Good, Value: { Type: UaBuiltInType.ExtensionObject, IsArray: true, Value: UaExtensionObject[] encoded } })
+                { StatusCode: UaStatusCodes.Good, Value: { Type: UaBuiltInType.ExtensionObject, IsArray: true, Value: UaExtensionObject[] encoded } })
                 throw Invalid("A state machine method requires unique good Argument array properties.");
             if (encoded.Length > MaximumTransitions) throw Limit();
             var arguments = new Argument[encoded.Length];
@@ -364,8 +370,14 @@ internal sealed class UaStateMachineGraph
     internal static List<UaNode> References(UaAddressSpace space, UaNodeId source, UaNodeId reference, BrowseDirection direction = BrowseDirection.Forward)
     {
         var result = new List<UaNode>();
-        foreach (var item in space.Browse(new BrowseDescription { NodeId = source, BrowseDirection = direction,
-            ReferenceTypeId = reference, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All }))
+        foreach (var item in space.Browse(new BrowseDescription
+        {
+            NodeId = source,
+            BrowseDirection = direction,
+            ReferenceTypeId = reference,
+            IncludeSubtypes = true,
+            ResultMask = UaBrowseResultMasks.All
+        }))
         {
             if (item.NodeId.ServerIndex != 0 || item.NodeId.NamespaceUri != null)
                 throw new UaException(UaStatusCodes.BadNotSupported, "A state machine graph cannot use remote declarations.");

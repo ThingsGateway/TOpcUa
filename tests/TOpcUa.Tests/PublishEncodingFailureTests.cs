@@ -102,8 +102,10 @@ public sealed class PublishEncodingFailureTests
         {
             var created = manager.CreateItems(new CreateMonitoredItemsRequest
             {
-                RequestHeader = new RequestHeader { AuthenticationToken = session }, SubscriptionId = subscription,
-                ItemsToCreate = new[] { EventItem(1, 5) }, TimestampsToReturn = TimestampsToReturn.Neither
+                RequestHeader = new RequestHeader { AuthenticationToken = session },
+                SubscriptionId = subscription,
+                ItemsToCreate = new[] { EventItem(1, 5) },
+                TimestampsToReturn = TimestampsToReturn.Neither
             });
             Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
             var value = new UaEvent(UaNodeIds.BaseEventType, UaNodeIds.Server, new string('x', LargeBodyLength),
@@ -121,8 +123,10 @@ public sealed class PublishEncodingFailureTests
                 space.AddNode(node);
                 Assert.That(manager.CreateItems(new CreateMonitoredItemsRequest
                 {
-                    RequestHeader = new RequestHeader { AuthenticationToken = session }, SubscriptionId = subscription,
-                    ItemsToCreate = new[] { DataItem(id, (uint)index + 1) }, TimestampsToReturn = TimestampsToReturn.Neither
+                    RequestHeader = new RequestHeader { AuthenticationToken = session },
+                    SubscriptionId = subscription,
+                    ItemsToCreate = new[] { DataItem(id, (uint)index + 1) },
+                    TimestampsToReturn = TimestampsToReturn.Neither
                 }).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
             }
         }
@@ -137,8 +141,11 @@ public sealed class PublishEncodingFailureTests
         Assert.That(exception!.StatusCode, Is.EqualTo(UaStatusCodes.BadEncodingLimitsExceeded));
         manager.Modify(new ModifySubscriptionRequest
         {
-            RequestHeader = new RequestHeader { AuthenticationToken = session }, SubscriptionId = subscription,
-            RequestedPublishingInterval = 20, RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 10,
+            RequestHeader = new RequestHeader { AuthenticationToken = session },
+            SubscriptionId = subscription,
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 10,
             MaxNotificationsPerPublish = 1
         });
         var successor = await manager.Publish(new PublishRequest
@@ -503,7 +510,8 @@ public sealed class PublishEncodingFailureTests
         var subscription = (await client.CreateSubscriptionAsync(Request(), timeout.Token)).SubscriptionId;
         var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = events ? new[] { EventItem(1, 2) } : new[] { DataItem(id, 1), DataItem(id, 2) }
         }, timeout.Token);
         Assert.That(created.Results!.All(static result => result.StatusCode == UaStatusCodes.Good), Is.True);
@@ -520,13 +528,17 @@ public sealed class PublishEncodingFailureTests
         Assert.That(exception!.StatusCode, Is.EqualTo(UaStatusCodes.BadResponseTooLarge));
         var repeated = await Assert.ThrowsAsync<UaException>(async () => await client.RepublishAsync(new RepublishRequest
         {
-            SubscriptionId = subscription, RetransmitSequenceNumber = 1
+            SubscriptionId = subscription,
+            RetransmitSequenceNumber = 1
         }, timeout.Token));
         Assert.That(repeated!.StatusCode, Is.EqualTo(UaStatusCodes.BadResponseTooLarge));
         await client.ModifySubscriptionAsync(new ModifySubscriptionRequest
         {
-            SubscriptionId = subscription, RequestedPublishingInterval = 20, RequestedLifetimeCount = 300,
-            RequestedMaxKeepAliveCount = 10, MaxNotificationsPerPublish = 1
+            SubscriptionId = subscription,
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 10,
+            MaxNotificationsPerPublish = 1
         }, timeout.Token);
         clock.Advance(TimeSpan.FromMilliseconds(200));
         server.Subscriptions.ProcessDueWork();
@@ -548,8 +560,11 @@ public sealed class PublishEncodingFailureTests
     /// <summary>固定周期与足够生存期，使编码边界不被保活或过期掩盖。</summary>
     private static CreateSubscriptionRequest Request() => new()
     {
-        RequestedPublishingInterval = 20, RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 10,
-        PublishingEnabled = true, MaxNotificationsPerPublish = 10
+        RequestedPublishingInterval = 20,
+        RequestedLifetimeCount = 300,
+        RequestedMaxKeepAliveCount = 10,
+        PublishingEnabled = true,
+        MaxNotificationsPerPublish = 10
     };
 
     /// <summary>每个独立数据项保留一个初始通知，句柄可验证原发布次序。</summary>
@@ -567,7 +582,9 @@ public sealed class PublishEncodingFailureTests
         MonitoringMode = MonitoringMode.Reporting,
         RequestedParameters = new MonitoringParameters
         {
-            ClientHandle = handle, QueueSize = queue, DiscardOldest = true,
+            ClientHandle = handle,
+            QueueSize = queue,
+            DiscardOldest = true,
             Filter = UaMessageEncoding.EncodeExtension(new EventFilter
             {
                 SelectClauses = new[] { new SimpleAttributeOperand

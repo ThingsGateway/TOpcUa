@@ -29,13 +29,23 @@ public sealed class UserManagementTransactionTests
             else if (fault == "cancel") cancellation.Cancel();
             else if (fault == "replace")
             {
-                Assert.That(server.AddressSpace.DeleteReference(new() { SourceNodeId = UaUserManagementIds.InstanceId, ReferenceTypeId = UaNodeIds.HasProperty,
-                    IsForward = true, TargetNodeId = new(UaUserManagementIds.PasswordLengthInstanceId), DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+                Assert.That(server.AddressSpace.DeleteReference(new()
+                {
+                    SourceNodeId = UaUserManagementIds.InstanceId,
+                    ReferenceTypeId = UaNodeIds.HasProperty,
+                    IsForward = true,
+                    TargetNodeId = new(UaUserManagementIds.PasswordLengthInstanceId),
+                    DeleteBidirectional = true
+                }), Is.EqualTo(UaStatusCodes.Good));
             }
             else users.AddUser("reentrant", UserManagementTests.InitialPassword);
         });
-        var request = new CallMethodRequest { ObjectId = UaUserManagementIds.InstanceId, MethodId = UaUserManagementIds.AddUserInstanceId,
-            InputArguments = new[] { UserManagementTests.S("created"), UserManagementTests.S(UserManagementTests.InitialPassword), UaVariant.FromUInt32(0), UserManagementTests.S(null) } };
+        var request = new CallMethodRequest
+        {
+            ObjectId = UaUserManagementIds.InstanceId,
+            MethodId = UaUserManagementIds.AddUserInstanceId,
+            InputArguments = new[] { UserManagementTests.S("created"), UserManagementTests.S(UserManagementTests.InitialPassword), UaVariant.FromUInt32(0), UserManagementTests.S(null) }
+        };
         if (fault == "cancel") await Assert.ThrowsAsync<OperationCanceledException>(async () => await server.AddressSpace.CallAuthorizedAsync(request, authorization, cancellation.Token));
         else
         {
@@ -152,11 +162,14 @@ public sealed class UserManagementTransactionTests
             options: new() { RolePermissions = new[] { new RolePermissionType { RoleId = UaRoleIds.Observer, Permissions = PermissionType.Read } } });
         server.AddressSpace.AddNode(type); server.AddressSpace.AddReference(UaNodeIds.BaseObjectType, UaNodeIds.HasSubtype, type.NodeId);
         users.AddUser("operator", UserManagementTests.InitialPassword); var proof = UserManagementTests.Proof(users, "operator"); var revoked = false;
-        var context = new UaAuthorizationContext(server.AddressSpace, new UaAuthorizationPolicy(new() { ResolveRoles = _ =>
+        var context = new UaAuthorizationContext(server.AddressSpace, new UaAuthorizationPolicy(new()
+        {
+            ResolveRoles = _ =>
         {
             if (!revoked) { revoked = true; users.ModifyUser("operator", false, null, true, UserConfigurationMask.Disabled, false, null); }
             return new[] { UaRoleIds.SecurityAdmin };
-        } }), new(UserTokenType.UserName, "operator", "urn:revoked", new("revoked", 1)), MessageSecurityMode.SignAndEncrypt, server.TimeProvider, managedUser: proof);
+        }
+        }), new(UserTokenType.UserName, "operator", "urn:revoked", new("revoked", 1)), MessageSecurityMode.SignAndEncrypt, server.TimeProvider, managedUser: proof);
         Assert.That(context.Check(type.NodeId, PermissionType.Read), Is.EqualTo(UaStatusCodes.BadSessionClosed));
         Assert.That(revoked, Is.True); Assert.That(proof.Check(), Is.EqualTo(UaStatusCodes.BadSessionClosed));
         users.ModifyUser("operator", false, null, true, default, false, null);

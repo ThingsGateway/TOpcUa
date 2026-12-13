@@ -12,16 +12,45 @@ using TOpcUa.Protocol;
 
 using TUtility;
 
-using TouchSocket.Core;
-using TouchSocket.Sockets;
-
 namespace TOpcUa;
 
 /// <summary>
 /// UA服务器，TCP连接或外部HTTPS宿主共用同一地址空间和逻辑会话运行时。
 /// </summary>
-public sealed class UaServer : UaTcpDevice
+public sealed class UaServer : SafetyAsyncDisposableObject, IUaChannelHandler
 {
+    /// <summary>主 TCP 监听入口，附加监听与全部协议连接由服务器统一管理。</summary>
+    public IUaChannel? Channel { get; private set; }
+
+    /// <summary>主监听及反向主动连接的本地接收分块上限。</summary>
+    public int MaximumChunkLength
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, UaTcpHeader.MinimumChunkLength);
+            field = value;
+        }
+    } = UaTcpHeader.DefaultMaximumChunkLength;
+
+    /// <summary>服务器消息的编码与解码限额，配置对象不可变。</summary>
+    public UaEncodingLimits Limits
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = UaEncodingLimits.Default;
+
+    /// <summary>单条消息允许的分块数，包含最后一块，与字节限额分别校验。</summary>
+    public int MaximumMessageChunks
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            field = value;
+        }
+    } = UaChunkReassembler.DefaultMaximumChunks;
+
     /// <summary>
     /// 端点描述和发现注册共同使用的产品身份。
     /// </summary>
@@ -724,7 +753,7 @@ public sealed class UaServer : UaTcpDevice
             if (item.Value.CheckTrust && item.Value.Connection.IsTrusted(CertificateValidator)) continue;
             lock (_lifecycleGate)
                 if (_stopping || !_connections.TryGetValue(item.Key, out var connection) || !ReferenceEquals(connection, item.Value.Connection)) continue;
-            await UaTcpDevice.CloseTransportAsync(item.Key, "The application certificate configuration changed.").ConfigureAwait(false);
+            await item.Key.CloseTransportAsync("The application certificate configuration changed.").ConfigureAwait(false);
         }
     }
 
@@ -788,7 +817,8 @@ public sealed class UaServer : UaTcpDevice
         foreach (var descriptor in UaServerMethods.Bind(HandleSubscriptionMethod, HandleSubscriptionMethod, HandleSubscriptionMethod))
         {
             var declaration = new UaMethod(descriptor.Inputs, descriptor.Outputs,
-                static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable })) { Executable = false };
+                static (_, _) => ValueTask.FromResult(new CallMethodResult { StatusCode = UaStatusCodes.BadNotExecutable }))
+            { Executable = false };
             AddressSpace.AddMethod(UaNodeIds.ServerType,
                 new UaNode(descriptor.TypeId, NodeClass.Method, new UaQualifiedName(0, descriptor.Name), new UaLocalizedText(descriptor.Name), method: declaration),
                 descriptor.TypeInputId, descriptor.TypeOutputId);
@@ -827,11 +857,14 @@ public sealed class UaServer : UaTcpDevice
             if (context.MethodId == UaNodeIds.ServerGetMonitoredItems)
             {
                 var handles = manager.GetMonitoredItems(session.AuthenticationToken, subscription);
-                return ValueTask.FromResult(new CallMethodResult { OutputArguments = new[]
+                return ValueTask.FromResult(new CallMethodResult
+                {
+                    OutputArguments = new[]
                 {
                     new UaVariant(UaBuiltInType.UInt32, handles.ServerHandles, true),
                     new UaVariant(UaBuiltInType.UInt32, handles.ClientHandles, true)
-                } });
+                }
+                });
             }
             if (context.MethodId == UaNodeIds.ServerSetSubscriptionDurable)
             {
@@ -971,7 +1004,9 @@ public sealed class UaServer : UaTcpDevice
             var change = changes!.Changes[index];
             values[index] = UaMessageEncoding.EncodeExtension(new ModelChangeStructureDataType
             {
-                Affected = change.Affected, AffectedType = change.AffectedType, Verb = (byte)change.Verb
+                Affected = change.Affected,
+                AffectedType = change.AffectedType,
+                Verb = (byte)change.Verb
             });
         }
         var fields = detailed ? new[] { new UaEventField(new[] { new UaQualifiedName(0, "Changes") },
@@ -1144,12 +1179,12 @@ public sealed class UaServer : UaTcpDevice
                 {
                     _options = new ChannelOptions
                     {
-                        ChannelType = ChannelTypeEnum.TcpService,
+                        MaximumChunkLength = MaximumChunkLength,
                         BindUrl = await ResolveListenAddressAsync(endpoint, startup.Token).ConfigureAwait(false),
                         MaxClientCount = MaximumListenerClients
                     };
-                    _listener = (TcpServiceChannel<TcpSessionClientChannel>)CreateChannel(_options);
-                    InitChannel(_listener);
+                    _listener = _options.CreateListener(this);
+                    Channel = _listener;
                     await _listener.SetupAsync(_options.Config).ConfigureAwait(false);
                     startup.Token.ThrowIfCancellationRequested();
                     await _listener.StartAsync(startup.Token).ConfigureAwait(false);
@@ -1218,7 +1253,7 @@ public sealed class UaServer : UaTcpDevice
     /// <summary>
     /// 将已分帧的稳定消息交给对应连接的 UASC 状态。
     /// </summary>
-    protected override ValueTask OnFrameAsync(IClientChannel client, UaTcpMessage message)
+    ValueTask IUaChannelHandler.OnFrameAsync(IClientChannel client, UaTcpMessage message)
         => ReceiveConnectionFrameAsync(client, message);
 
     /// <summary>
@@ -1231,7 +1266,7 @@ public sealed class UaServer : UaTcpDevice
         lock (_lifecycleGate)
         {
             if (_stopping || !_acceptingConnections)
-                return CloseTransportAsync(client, "The server is not accepting connections.");
+                return client.CloseTransportAsync("The server is not accepting connections.");
             connection = _connections.GetOrAdd(client, static (channel, server) => new UaServerConnection(server, channel), this);
         }
         return connection.ProcessFrameAsync(message);
@@ -1331,7 +1366,7 @@ public sealed class UaServer : UaTcpDevice
     /// </summary>
     internal ValueTask SendOwnedFrameAsync(IClientChannel client, ReadOnlyMemory<byte> frame, CancellationToken cancellationToken)
     {
-        return SendFrameAsync(client, frame, cancellationToken);
+        return client.SendFrameAsync(frame, cancellationToken);
     }
 
     /// <summary>
@@ -1450,10 +1485,10 @@ public sealed class UaServer : UaTcpDevice
     /// <summary>
     /// 连接停止后取消其全部请求，并释放重组及会话状态。
     /// </summary>
-    protected override async ValueTask<bool> ChannelStopped(IClientChannel channel, bool last)
+    async ValueTask IUaChannelHandler.ChannelStoppedAsync(IClientChannel channel)
     {
         await ConnectionStoppedAsync(channel).ConfigureAwait(false);
-        return await base.ChannelStopped(channel, last).ConfigureAwait(false);
+        channel.WaitHandlePool.CancelAll();
     }
 
     /// <summary>
@@ -1521,12 +1556,18 @@ public sealed class UaServer : UaTcpDevice
         }
         catch (Exception error) { checkpointFailure = ExceptionDispatchInfo.Capture(error); }
         try { await aliasShutdown.ConfigureAwait(false); }
-        catch (Exception error) { checkpointFailure = ExceptionDispatchInfo.Capture(checkpointFailure == null ? error
-            : new AggregateException(checkpointFailure.SourceException, error)); }
+        catch (Exception error)
+        {
+            checkpointFailure = ExceptionDispatchInfo.Capture(checkpointFailure == null ? error
+            : new AggregateException(checkpointFailure.SourceException, error));
+        }
         if (Configuration != null) await Configuration.DrainTrustFilesAsync().ConfigureAwait(false);
         try { await resetShutdown.ConfigureAwait(false); }
-        catch (Exception error) { checkpointFailure = ExceptionDispatchInfo.Capture(checkpointFailure == null ? error
-            : new AggregateException(checkpointFailure.SourceException, error)); }
+        catch (Exception error)
+        {
+            checkpointFailure = ExceptionDispatchInfo.Capture(checkpointFailure == null ? error
+            : new AggregateException(checkpointFailure.SourceException, error));
+        }
         _shutdown.Cancel();
         foreach (var registration in reverseRegistrations) await registration.DisposeAsync().ConfigureAwait(false);
         foreach (var connection in reverseConnections) await connection.DisposeAsync().ConfigureAwait(false);
@@ -1575,7 +1616,7 @@ public sealed class UaServer : UaTcpDevice
                     try { await listener.DisposeAsync().ConfigureAwait(false); }
                     catch (Exception error) { failure ??= ExceptionDispatchInfo.Capture(error); }
             if (_listener != null)
-                try { await base.SafetyDisposeAsync(disposing).ConfigureAwait(false); }
+                try { if (disposing) await _listener.CloseAsync("The UA device is stopping.", CancellationToken.None).ConfigureAwait(false); }
                 catch (Exception error) { failure ??= ExceptionDispatchInfo.Capture(error); }
             foreach (var connection in _connections.Values)
                 try { await connection.DisposeAsync().ConfigureAwait(false); }

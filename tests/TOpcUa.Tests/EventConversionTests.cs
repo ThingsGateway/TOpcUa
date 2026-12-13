@@ -170,7 +170,9 @@ public sealed class EventConversionTests
         {
             SelectClauses = new[] { new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType,
                 BrowsePath = new[] { new UaQualifiedName(0, "Severity") }, AttributeId = UaAttributeIds.Value } },
-            WhereClause = new ContentFilter { Elements = new[]
+            WhereClause = new ContentFilter
+            {
+                Elements = new[]
             {
                 new ContentFilterElement { FilterOperator = FilterOperator.Equals, FilterOperands = new[]
                 {
@@ -182,7 +184,8 @@ public sealed class EventConversionTests
                     UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = Text("1") }),
                     UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, custom) })
                 } }
-            } }
+            }
+            }
         };
         var plan = new UaEventFilterPlan(filter, space);
         Assert.That(plan.Status, Is.EqualTo(UaStatusCodes.Good));

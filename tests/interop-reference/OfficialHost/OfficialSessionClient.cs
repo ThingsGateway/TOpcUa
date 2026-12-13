@@ -4,10 +4,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Client;
-using Opc.Ua.Configuration;
-
 namespace TOpcUa.InteropReference;
 
 /// <summary>

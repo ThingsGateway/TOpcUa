@@ -30,7 +30,7 @@ internal sealed class TcpServiceChannel<TClient> : TcpService<TClient>, IUaChann
     public override TouchSocketConfig Config => base.Config ?? _options.Config;
 
     /// <summary>监听所属协议设备负责连接和服务状态。</summary>
-    internal UaTcpDevice? Device { get; set; }
+    internal IUaChannelHandler? Handler { get; set; }
 
     /// <inheritdoc/>
     public bool Online => ServerState == ServerState.Running;
@@ -65,13 +65,13 @@ internal sealed class TcpServiceChannel<TClient> : TcpService<TClient>, IUaChann
     protected override async Task OnTcpConnected(TClient client, ConnectedEventArgs e)
     {
         await base.OnTcpConnected(client, e).ConfigureAwait(false);
-        if (Device != null) await Device.NotifyChannelStartedAsync(client).ConfigureAwait(false);
+        if (Handler != null) await Handler.ChannelStartedAsync(client).ConfigureAwait(false);
     }
 
     /// <summary>物理接收退出后移除服务器连接和未完成握手。</summary>
     protected override async Task OnTcpClosed(TClient client, ClosedEventArgs e)
     {
-        if (Device != null) await Device.NotifyChannelStoppedAsync(client).ConfigureAwait(false);
+        if (Handler != null) await Handler.ChannelStoppedAsync(client).ConfigureAwait(false);
         await base.OnTcpClosed(client, e).ConfigureAwait(false);
     }
 
@@ -79,6 +79,6 @@ internal sealed class TcpServiceChannel<TClient> : TcpService<TClient>, IUaChann
     protected override async Task OnTcpReceived(TClient client, ReceivedDataEventArgs e)
     {
         await base.OnTcpReceived(client, e).ConfigureAwait(false);
-        if (!e.Handled && Device != null) await ChannelReceived.DispatchAsync(Device, client, e).ConfigureAwait(false);
+        if (!e.Handled && Handler != null) await ChannelReceived.DispatchAsync(Handler, client, e).ConfigureAwait(false);
     }
 }

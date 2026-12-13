@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
@@ -57,8 +55,11 @@ public sealed class HttpsJsonTlsTests
             var certificateOptions = fixture.Options();
             var options = certificateOptions with
             {
-                Transport = certificateOptions.Transport with { MessageEncoding = UaServiceMessageEncoding.Json,
-                    JsonContext = fixture.Server.Server.AddressSpace.TextEncodingContext },
+                Transport = certificateOptions.Transport with
+                {
+                    MessageEncoding = UaServiceMessageEncoding.Json,
+                    JsonContext = fixture.Server.Server.AddressSpace.TextEncodingContext
+                },
                 CertificateIdentity = identity == UserTokenType.Certificate ? certificateOptions.CertificateIdentity : null,
                 CertificateUserSecurity = identity == UserTokenType.Certificate ? certificateOptions.CertificateUserSecurity : null,
                 UserIdentity = identity == UserTokenType.UserName ? new() { UserName = "operator", PasswordUtf8 = "password"u8.ToArray() } : null
@@ -76,8 +77,11 @@ public sealed class HttpsJsonTlsTests
             var original = client.AuthenticationToken; var session = client.SessionId; var captured = client.CaptureSession();
             await Task.WhenAll(client.ReactivateSessionAsync(budget.Token).AsTask(), client.ReactivateSessionAsync(budget.Token).AsTask());
             Assert.That(client.AuthenticationToken, Is.EqualTo(original)); Assert.That(client.SessionId, Is.EqualTo(session));
-            Assert.That((await captured.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = HttpsServerFixture.ValueId,
-                AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(87)) } } }, budget.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+            Assert.That((await captured.WriteAsync(new()
+            {
+                NodesToWrite = new[] { new WriteValue { NodeId = HttpsServerFixture.ValueId,
+                AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(87)) } }
+            }, budget.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
             Assert.That(HttpsClientTests.Value(await captured.ReadAsync(HttpsServerFixture.ReadValue(), budget.Token)), Is.EqualTo(87));
             await client.CloseSessionAsync(budget.Token);
             Assert.That((await Assert.ThrowsAsync<UaException>(async () => await captured.ReadAsync(HttpsServerFixture.ReadValue(), budget.Token)))!.StatusCode,
@@ -96,9 +100,19 @@ public sealed class HttpsJsonTlsTests
     /// <summary>离线根仅影响本处理器，BCL保留主机/用途/链校验且每次请求强制新TLS连接。</summary>
     private static SocketsHttpHandler Handler(X509Certificate2 root) => new()
     {
-        UseProxy = false, AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.Zero,
-        SslOptions = new() { CertificateChainPolicy = new() { TrustMode = X509ChainTrustMode.CustomRootTrust, CustomTrustStore = { root },
-            RevocationMode = X509RevocationMode.NoCheck, DisableCertificateDownloads = true },
-            RemoteCertificateValidationCallback = (_, _, _, errors) => errors == SslPolicyErrors.None }
+        UseProxy = false,
+        AllowAutoRedirect = false,
+        PooledConnectionLifetime = TimeSpan.Zero,
+        SslOptions = new()
+        {
+            CertificateChainPolicy = new()
+            {
+                TrustMode = X509ChainTrustMode.CustomRootTrust,
+                CustomTrustStore = { root },
+                RevocationMode = X509RevocationMode.NoCheck,
+                DisableCertificateDownloads = true
+            },
+            RemoteCertificateValidationCallback = (_, _, _, errors) => errors == SslPolicyErrors.None
+        }
     };
 }

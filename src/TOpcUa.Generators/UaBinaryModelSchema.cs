@@ -67,8 +67,12 @@ internal sealed class UaBinaryModelSchema
             {
                 throw new InvalidOperationException("Combined BSD XML exceeds the model character budget.");
             }
-            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
-                MaxCharactersInDocument = MaximumCharacters };
+            var settings = new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                MaxCharactersInDocument = MaximumCharacters
+            };
             using (var input = new StringReader(text))
             using (var preflight = XmlReader.Create(input, settings))
             {
@@ -176,7 +180,10 @@ internal sealed class UaBinaryModelSchema
             }
             var storage = Required(definition, "LengthInBits") switch
             {
-                "8" => "SByte", "16" => "Int16", "32" => "Int32", "64" => "Int64",
+                "8" => "SByte",
+                "16" => "Int16",
+                "32" => "Int32",
+                "64" => "Int64",
                 _ => throw new InvalidOperationException("BSD enumeration requires a signed integer storage width.")
             };
             var rawMembers = definition.Elements(XName.Get("EnumeratedValue", BinaryNamespace)).ToArray();

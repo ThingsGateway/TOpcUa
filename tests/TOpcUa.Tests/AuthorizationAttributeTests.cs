@@ -58,8 +58,12 @@ public sealed class AuthorizationAttributeTests
         _server = new UaServer { Authorization = new UaAuthorizationOptions { ResolveRoles = _ => Volatile.Read(ref _roles) } };
         _node = new UaNode(Signal, NodeClass.Variable, new UaQualifiedName(1, "WritableAttributes"), new UaLocalizedText("Signal"),
             UaNodeIds.Int32, new UaDataValue(UaVariant.FromInt32(42)), writable: true,
-            options: new UaNodeOptions { WriteMask = (uint)Writable, UserWriteMask = (uint)Writable,
-                RolePermissions = Grants() });
+            options: new UaNodeOptions
+            {
+                WriteMask = (uint)Writable,
+                UserWriteMask = (uint)Writable,
+                RolePermissions = Grants()
+            });
         _server.AddressSpace.AddNode(_node);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await _server.StartAsync(endpoint, _timeout.Token);
@@ -138,8 +142,11 @@ public sealed class AuthorizationAttributeTests
     {
         var revoked = UaMessageEncoding.EncodeExtension(new RolePermissionType { RoleId = Reader, Permissions = PermissionType.Browse });
         var invalid = partition == "wrong-model" ? UaMessageEncoding.EncodeExtension(new Argument { Name = "wrong" })
-            : UaMessageEncoding.EncodeExtension(new RolePermissionType { RoleId = partition == "null-role" ? default : PermissionWriter,
-                Permissions = partition == "reserved-permission" ? ~UaRolePermissions.All : PermissionType.Read });
+            : UaMessageEncoding.EncodeExtension(new RolePermissionType
+            {
+                RoleId = partition == "null-role" ? default : PermissionWriter,
+                Permissions = partition == "reserved-permission" ? ~UaRolePermissions.All : PermissionType.Read
+            });
         var items = partition == "too-many" ? Enumerable.Repeat(revoked, UaRolePermissions.MaximumRoles + 1).ToArray() : new[] { revoked, invalid };
         Assert.That(await Write(UaAttributeIds.RolePermissions, new UaVariant(UaBuiltInType.ExtensionObject, items, true)), Is.EqualTo(expected));
         Assert.That((await Read(UaAttributeIds.Value)).Value!.Value.GetInt32(), Is.EqualTo(42));
@@ -220,10 +227,15 @@ public sealed class AuthorizationAttributeTests
                 | AccessRestrictionType.SessionRequired | AccessRestrictionType.ApplyRestrictionsToBrowse)),
             _ => new UaVariant(UaBuiltInType.LocalizedText, text)
         };
-        var request = new WriteValue { NodeId = Signal, AttributeId = attribute, IndexRange = partition == "range" ? "0" : null,
+        var request = new WriteValue
+        {
+            NodeId = Signal,
+            AttributeId = attribute,
+            IndexRange = partition == "range" ? "0" : null,
             Value = new UaDataValue(variant, partition == "status" ? UaStatusCodes.BadUnexpectedError : UaStatusCodes.Good,
                 SourceTimestamp: partition is "timestamp" or "picoseconds" ? DateTime.UtcNow : null,
-                SourcePicoseconds: partition == "picoseconds" ? (ushort)1 : (ushort)0) };
+                SourcePicoseconds: partition == "picoseconds" ? (ushort)1 : (ushort)0)
+        };
         Assert.That((await _client.WriteAsync(new WriteRequest { NodesToWrite = new[] { request } }, _timeout.Token)).Results,
             Is.EqualTo(new[] { expected }));
         Assert.That(_node.Read(attribute), Is.EqualTo(before));
@@ -252,13 +264,19 @@ public sealed class AuthorizationAttributeTests
     /// 元数据写入没有附带质量和时间戳，失败状态来自被测属性本身。
     /// </summary>
     private async Task<uint> Write(uint attribute, UaVariant value)
-        => (await _client.WriteAsync(new WriteRequest { NodesToWrite = new[]
-            { new WriteValue { NodeId = Signal, AttributeId = attribute, Value = new UaDataValue(value) } } }, _timeout.Token)).Results!.Single();
+        => (await _client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[]
+            { new WriteValue { NodeId = Signal, AttributeId = attribute, Value = new UaDataValue(value) } }
+        }, _timeout.Token)).Results!.Single();
 
     /// <summary>
     /// 属性读回仍通过真实会话授权和TCP正文，不能用本地属性代替线上可见性。
     /// </summary>
     private async Task<UaDataValue> Read(uint attribute)
-        => (await _client.ReadAsync(new ReadRequest { NodesToRead = new[]
-            { new ReadValueId { NodeId = Signal, AttributeId = attribute } } }, _timeout.Token)).Results!.Single();
+        => (await _client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[]
+            { new ReadValueId { NodeId = Signal, AttributeId = attribute } }
+        }, _timeout.Token)).Results!.Single();
 }

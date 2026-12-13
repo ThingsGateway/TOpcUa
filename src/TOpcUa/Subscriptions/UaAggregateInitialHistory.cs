@@ -67,7 +67,9 @@ internal sealed class UaAggregateInitialHistory
             ?? throw new UaException(UaStatusCodes.BadAggregateNotSupported, "AnnotationCount requires an annotation history provider.");
         using var reader = await annotations.OpenAnnotationReaderAsync(Item.NodeId, new ReadRawModifiedDetails
         {
-            StartTime = _start, EndTime = _end == DateTime.MaxValue ? default : _end.AddTicks(1), NumValuesPerNode = (uint)pageSize
+            StartTime = _start,
+            EndTime = _end == DateTime.MaxValue ? default : _end.AddTicks(1),
+            NumValuesPerNode = (uint)pageSize
         }, cancellationToken).ConfigureAwait(false);
         long bytes = 0;
         foreach (var value in values) bytes += value.Body.LongLength + 64L;
@@ -115,7 +117,10 @@ internal sealed class UaAggregateInitialHistory
     {
         using var reader = await store.OpenReaderAsync(Item.NodeId, new ReadRawModifiedDetails
         {
-            StartTime = _start, EndTime = _end, NumValuesPerNode = (uint)pageSize, ReturnBounds = true
+            StartTime = _start,
+            EndTime = _end,
+            NumValuesPerNode = (uint)pageSize,
+            ReturnBounds = true
         }, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (reader.RetainedBytes < 0 || reader.RetainedBytes > Filter.MaximumBytes)

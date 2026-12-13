@@ -48,8 +48,11 @@ public sealed class SessionDiagnosticLookupTests
         Assert.That(Ids(manager.CaptureDiagnosticArray(null, target)), Is.EqualTo(new[] { second }));
         Transfer(manager, first, target);
         Assert.That(Ids(manager.CaptureDiagnosticArray(null, target)), Is.EqualTo(new[] { first, second }));
-        Assert.That(manager.Delete(new DeleteSubscriptionsRequest { RequestHeader = new() { AuthenticationToken = target },
-            SubscriptionIds = new[] { first } }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Assert.That(manager.Delete(new DeleteSubscriptionsRequest
+        {
+            RequestHeader = new() { AuthenticationToken = target },
+            SubscriptionIds = new[] { first }
+        }).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(Ids(manager.CaptureDiagnosticArray(null, target)), Is.EqualTo(new[] { second }));
         manager.RemoveSession(target, false);
         Assert.That(manager.CaptureDiagnosticArray(null, target), Is.Empty);
@@ -77,8 +80,11 @@ public sealed class SessionDiagnosticLookupTests
     /// <summary>所有测试订阅通过标准创建入口发布到主目录和会话目录。</summary>
     private static uint Create(UaSubscriptionManager manager, UaNodeId target) => manager.Create(new CreateSubscriptionRequest
     {
-        RequestHeader = new() { AuthenticationToken = target }, RequestedPublishingInterval = 600000,
-        RequestedMaxKeepAliveCount = 2, RequestedLifetimeCount = 100, PublishingEnabled = true
+        RequestHeader = new() { AuthenticationToken = target },
+        RequestedPublishingInterval = 600000,
+        RequestedMaxKeepAliveCount = 2,
+        RequestedLifetimeCount = 100,
+        PublishingEnabled = true
     }, Owner).SubscriptionId;
 
     /// <summary>转移使用相同身份，结果必须确认成功后才继续检查目录视图。</summary>

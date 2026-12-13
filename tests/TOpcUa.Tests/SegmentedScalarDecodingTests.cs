@@ -58,9 +58,15 @@ public sealed class SegmentedScalarDecodingTests
     /// <summary>黄金字节独立于生产写入器，覆盖有符号边界、浮点负零、日期零值和GUID字节序。</summary>
     private static byte[] GoldenBytes(string shape) => Convert.FromHexString(shape switch
     {
-        "Int16" => "0080", "UInt16" => "FFFF", "Int32" => "00000080", "UInt32" => "FFFFFFFF",
-        "Int64" => "0000000000000080", "UInt64" => "FFFFFFFFFFFFFFFF", "Float" => "00000080",
-        "Double" => "0000000000000080", "DateTime" => "0000000000000000",
+        "Int16" => "0080",
+        "UInt16" => "FFFF",
+        "Int32" => "00000080",
+        "UInt32" => "FFFFFFFF",
+        "Int64" => "0000000000000080",
+        "UInt64" => "FFFFFFFFFFFFFFFF",
+        "Float" => "00000080",
+        "Double" => "0000000000000080",
+        "DateTime" => "0000000000000000",
         "Guid" => "33221100554477668899AABBCCDDEEFF",
         _ => throw new ArgumentException("Unknown scalar shape.", nameof(shape))
     });
@@ -149,8 +155,14 @@ public sealed class SegmentedScalarDecodingTests
     /// <summary>各标量的预期值明确来自黄金字节，不调用生产解码器构造断言。</summary>
     private static long ExpectedValue(string shape) => shape switch
     {
-        "Int16" => short.MinValue, "UInt16" => ushort.MaxValue, "Int32" => int.MinValue, "UInt32" => uint.MaxValue,
-        "Int64" or "Double" => long.MinValue, "UInt64" => -1, "Float" => int.MinValue, "DateTime" => 0,
+        "Int16" => short.MinValue,
+        "UInt16" => ushort.MaxValue,
+        "Int32" => int.MinValue,
+        "UInt32" => uint.MaxValue,
+        "Int64" or "Double" => long.MinValue,
+        "UInt64" => -1,
+        "Float" => int.MinValue,
+        "DateTime" => 0,
         "Guid" => new Guid("00112233-4455-6677-8899-aabbccddeeff").GetHashCode(),
         _ => throw new ArgumentException("Unknown scalar shape.", nameof(shape))
     };
@@ -168,10 +180,16 @@ public sealed class SegmentedScalarDecodingTests
     /// <summary>调用对应公开标量入口，浮点按位消费，避免值相等性掩盖负零或NaN负载变化。</summary>
     private static long ReadValue(ref UaBinaryReader reader, string shape) => shape switch
     {
-        "Int16" => reader.ReadInt16(), "UInt16" => reader.ReadUInt16(), "Int32" => reader.ReadInt32(),
-        "UInt32" => reader.ReadUInt32(), "Int64" => reader.ReadInt64(), "UInt64" => unchecked((long)reader.ReadUInt64()),
-        "Float" => BitConverter.SingleToInt32Bits(reader.ReadFloat()), "Double" => BitConverter.DoubleToInt64Bits(reader.ReadDouble()),
-        "DateTime" => reader.ReadDateTime().Ticks, "Guid" => reader.ReadGuid().GetHashCode(),
+        "Int16" => reader.ReadInt16(),
+        "UInt16" => reader.ReadUInt16(),
+        "Int32" => reader.ReadInt32(),
+        "UInt32" => reader.ReadUInt32(),
+        "Int64" => reader.ReadInt64(),
+        "UInt64" => unchecked((long)reader.ReadUInt64()),
+        "Float" => BitConverter.SingleToInt32Bits(reader.ReadFloat()),
+        "Double" => BitConverter.DoubleToInt64Bits(reader.ReadDouble()),
+        "DateTime" => reader.ReadDateTime().Ticks,
+        "Guid" => reader.ReadGuid().GetHashCode(),
         _ => throw new ArgumentException("Unknown scalar shape.", nameof(shape))
     };
 

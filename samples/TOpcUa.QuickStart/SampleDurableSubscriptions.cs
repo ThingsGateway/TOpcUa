@@ -75,14 +75,18 @@ internal static class SampleDurableSubscriptions
     {
         var subscription = (await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
         {
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 100,
-            RequestedLifetimeCount = 1000, PublishingEnabled = true
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 100,
+            RequestedLifetimeCount = 1000,
+            PublishingEnabled = true
         }, cancellationToken)).SubscriptionId;
         var hours = await new UaSubscriptionClient(client).SetSubscriptionDurableAsync(subscription, 1, cancellationToken);
         if (hours != 1) throw new InvalidOperationException("The sample durable lifetime was not accepted.");
         var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Both, ItemsToCreate = new[]
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Both,
+            ItemsToCreate = new[]
             {
                 new MonitoredItemCreateRequest
                 {
@@ -115,7 +119,7 @@ internal static class SampleDurableSubscriptions
         uint item, NotificationMessage message, CancellationToken cancellationToken)
     {
         var transfer = (await client.TransferSubscriptionsAsync(new TransferSubscriptionsRequest
-            { SubscriptionIds = new[] { subscription } }, cancellationToken)).Results?.Single()
+        { SubscriptionIds = new[] { subscription } }, cancellationToken)).Results?.Single()
             ?? throw new InvalidOperationException("The sample transfer result is missing.");
         RequireGood(transfer.StatusCode);
         if (transfer.AvailableSequenceNumbers?.Contains(message.SequenceNumber) != true)
@@ -124,7 +128,7 @@ internal static class SampleDurableSubscriptions
         if (!handles.ServerHandles.Span.SequenceEqual(new[] { item }) || !handles.ClientHandles.Span.SequenceEqual(new[] { ClientHandle }))
             throw new InvalidOperationException("The restored monitor handles changed across processes.");
         var replay = await client.RepublishAsync(new RepublishRequest
-            { SubscriptionId = subscription, RetransmitSequenceNumber = message.SequenceNumber }, cancellationToken);
+        { SubscriptionId = subscription, RetransmitSequenceNumber = message.SequenceNumber }, cancellationToken);
         if (!Encode(replay.NotificationMessage).AsSpan().SequenceEqual(Encode(message)))
             throw new InvalidOperationException("The restored notification changed its original bytes, sequence or timestamp.");
         source.UpdateValue(new UaDataValue(UaVariant.FromInt32(99), SourceTimestamp: DateTime.UtcNow));
@@ -133,7 +137,7 @@ internal static class SampleDurableSubscriptions
         if (next.SequenceNumber == message.SequenceNumber)
             throw new InvalidOperationException("The new value reused an already published sequence.");
         var removed = await client.DeleteSubscriptionsAsync(new DeleteSubscriptionsRequest
-            { SubscriptionIds = new[] { subscription } }, cancellationToken);
+        { SubscriptionIds = new[] { subscription } }, cancellationToken);
         RequireGood(removed.Results?.Single() ?? UaStatusCodes.BadDecodingError);
         await server.SaveSubscriptionCheckpointAsync(cancellationToken);
     }

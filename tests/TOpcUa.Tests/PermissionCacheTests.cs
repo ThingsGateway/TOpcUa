@@ -92,8 +92,11 @@ public sealed class PermissionCacheTests
     {
         var values = new RolePermissionType[count];
         for (var index = 0; index < count; index++)
-            values[index] = new RolePermissionType { RoleId = new UaNodeId("permission-role-" + index, 1),
-                Permissions = PermissionType.Read | PermissionType.Browse };
+            values[index] = new RolePermissionType
+            {
+                RoleId = new UaNodeId("permission-role-" + index, 1),
+                Permissions = PermissionType.Read | PermissionType.Browse
+            };
         return values;
     }
 }

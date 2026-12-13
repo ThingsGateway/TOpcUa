@@ -46,8 +46,8 @@ public sealed class UaChannelReceivedEvent
         }
     }
 
-    /// <summary>前后观察器和协议消费共用一次快照，异常交给所属设备的连接关闭边界。</summary>
-    internal async ValueTask DispatchAsync(UaTcpDevice device, IClientChannel channel, ReceivedDataEventArgs args)
+    /// <summary>前后观察器和协议消费共用一次快照，协议故障先通知拥有者再关闭所属连接。</summary>
+    internal async ValueTask DispatchAsync(IUaChannelHandler handler, IClientChannel channel, ReceivedDataEventArgs args)
     {
         var subscriptions = Volatile.Read(ref _subscriptions);
         foreach (var subscription in subscriptions)
@@ -56,7 +56,21 @@ public sealed class UaChannelReceivedEvent
                 await subscription.Handler(channel, args, false).ConfigureAwait(false);
                 if (args.Handled) return;
             }
-        await device.ReceiveFrameAsync(channel, args).ConfigureAwait(false);
+        if (args.RequestInfo is UaTcpMessage message)
+        {
+            args.Handled = true;
+            try
+            {
+                if (message.Exception != null) throw message.Exception;
+                await handler.OnFrameAsync(channel, message).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                handler.OnTransportFault(exception);
+                channel.WaitHandlePool.CancelAll();
+                await channel.CloseTransportAsync(exception.Message).ConfigureAwait(false);
+            }
+        }
         if (args.Handled) return;
         for (var index = 0; index < subscriptions.Length; index++)
             if (!subscriptions[index].Prepend)

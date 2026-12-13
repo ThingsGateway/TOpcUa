@@ -45,6 +45,12 @@ public enum UaTcpMessageType : uint
 /// </summary>
 public readonly record struct UaTcpHeader(UaTcpMessageType Type, byte Chunk, int Length)
 {
+    /// <summary>默认本地分块能力，单位字节，握手只能协商为该值或更小。</summary>
+    public const int DefaultMaximumChunkLength = 64 * 1024;
+
+    /// <summary>UA TCP 协议允许的最小收发缓冲尺寸，单位字节。</summary>
+    internal const int MinimumChunkLength = 8192;
+
     /// <summary>
     /// 固定头低三字节保存消息类型，最高字节单独保存分块标记。
     /// </summary>

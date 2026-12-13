@@ -23,8 +23,11 @@ public sealed class ClientSessionOptionsTests
         using var peer = new UaTcpTestServer();
         await using var client = configured ? new UaClient
         {
-            ApplicationUri = "urn:factory:configured", ApplicationName = "工厂客户端",
-            ProductUri = "https://factory.example/products/opcua", SessionName = name, RequestedSessionTimeout = 600000
+            ApplicationUri = "urn:factory:configured",
+            ApplicationName = "工厂客户端",
+            ProductUri = "https://factory.example/products/opcua",
+            SessionName = name,
+            RequestedSessionTimeout = 600000
         } : new UaClient();
         await peer.ConnectAsync(client, timeout.Token);
         var opening = client.OpenSessionAsync(timeout.Token).AsTask();
@@ -48,10 +51,22 @@ public sealed class ClientSessionOptionsTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         using var firstPeer = new UaTcpTestServer();
         using var secondPeer = new UaTcpTestServer();
-        await using var first = new UaClient { ApplicationUri = "urn:first", ApplicationName = "first app",
-            ProductUri = "urn:first:product", SessionName = "first session", RequestedSessionTimeout = 1234 };
-        await using var second = new UaClient { ApplicationUri = "urn:second", ApplicationName = "second app",
-            ProductUri = "urn:second:product", SessionName = "second session", RequestedSessionTimeout = 5678 };
+        await using var first = new UaClient
+        {
+            ApplicationUri = "urn:first",
+            ApplicationName = "first app",
+            ProductUri = "urn:first:product",
+            SessionName = "first session",
+            RequestedSessionTimeout = 1234
+        };
+        await using var second = new UaClient
+        {
+            ApplicationUri = "urn:second",
+            ApplicationName = "second app",
+            ProductUri = "urn:second:product",
+            SessionName = "second session",
+            RequestedSessionTimeout = 5678
+        };
         await Task.WhenAll(firstPeer.ConnectAsync(first, timeout.Token), secondPeer.ConnectAsync(second, timeout.Token));
         var firstOpen = first.OpenSessionAsync(timeout.Token).AsTask();
         var secondOpen = second.OpenSessionAsync(timeout.Token).AsTask();
@@ -84,9 +99,13 @@ public sealed class ClientSessionOptionsTests
         await server.StartAsync(endpoint, timeout.Token);
         await using var first = new UaClient
         {
-            ApplicationUri = SecurityHandshakeFixture.ClientUri, ApplicationName = "configured app", ProductUri = "urn:configured:product",
-            SessionName = "configured session", RequestedSessionTimeout = 500,
-            Security = secure ? certificates.ClientOptions(MessageSecurityMode.SignAndEncrypt) : null, TimeProvider = certificates.Clock
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            ApplicationName = "configured app",
+            ProductUri = "urn:configured:product",
+            SessionName = "configured session",
+            RequestedSessionTimeout = 500,
+            Security = secure ? certificates.ClientOptions(MessageSecurityMode.SignAndEncrypt) : null,
+            TimeProvider = certificates.Clock
         };
         await first.ConnectAsync(endpoint, timeout.Token);
         await first.OpenSessionAsync(timeout.Token);
@@ -117,8 +136,13 @@ public sealed class ClientSessionOptionsTests
         await using var server = new UaServer();
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
-        await using var first = new UaClient { ApplicationName = "original app", ProductUri = "urn:original:product",
-            SessionName = "original session", RequestedSessionTimeout = 12000 };
+        await using var first = new UaClient
+        {
+            ApplicationName = "original app",
+            ProductUri = "urn:original:product",
+            SessionName = "original session",
+            RequestedSessionTimeout = 12000
+        };
         await first.ConnectAsync(endpoint, timeout.Token);
         await first.OpenSessionAsync(timeout.Token);
         using var recovery = first.CaptureSessionRecovery();
@@ -155,8 +179,14 @@ public sealed class ClientSessionOptionsTests
         {
             ApplicationName = failure switch { "empty-name" => "", "blank-name" => "  ", "null-name" => null!, _ => "valid" },
             ProductUri = failure switch { "relative-product" => "relative", "null-product" => null!, _ => "urn:valid" },
-            RequestedSessionTimeout = failure switch { "zero-timeout" => 0, "negative-timeout" => -1,
-                "nan-timeout" => double.NaN, "infinite-timeout" => double.PositiveInfinity, _ => 10000 }
+            RequestedSessionTimeout = failure switch
+            {
+                "zero-timeout" => 0,
+                "negative-timeout" => -1,
+                "nan-timeout" => double.NaN,
+                "infinite-timeout" => double.PositiveInfinity,
+                _ => 10000
+            }
         };
         await peer.ConnectAsync(client, timeout.Token);
         await Assert.ThrowsAsync<ArgumentException>(async () => await client.OpenSessionAsync(timeout.Token));
@@ -211,7 +241,8 @@ public sealed class ClientSessionOptionsTests
     /// <summary>夹具固定匿名 None 端点，仅期限来自被测场景，不使用产品内部会话字段。</summary>
     private static CreateSessionResponse CreateResponse(string endpoint, double revised) => new()
     {
-        SessionId = new UaNodeId("configured-session", 1), AuthenticationToken = new UaNodeId("configured-token", 1),
+        SessionId = new UaNodeId("configured-session", 1),
+        AuthenticationToken = new UaNodeId("configured-token", 1),
         RevisedSessionTimeout = revised,
         ServerEndpoints = new[] { new EndpointDescription { EndpointUrl = endpoint, SecurityMode = MessageSecurityMode.None,
             SecurityPolicyUri = UaSecurityPolicies.None, UserIdentityTokens = new[] { new UserTokenPolicy

@@ -142,7 +142,8 @@ public sealed class HistoryEndpointAggregateTests
     {
         using var store = new UaMemoryHistoryStore();
         var values = Enumerable.Range(0, 1024).Select(static index => HistoryStoreTests.Value(index, 0)
-            with { Value = new UaVariant(UaBuiltInType.ByteString, new byte[256]) }).ToArray();
+            with
+        { Value = new UaVariant(UaBuiltInType.ByteString, new byte[256]) }).ToArray();
         var inserted = HistoryStoreTests.Update(store, PerformUpdateType.Insert, values).GetAwaiter().GetResult();
         Assert.That(inserted.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
         var details = Details(last, false);

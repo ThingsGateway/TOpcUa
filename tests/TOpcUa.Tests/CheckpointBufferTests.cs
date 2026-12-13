@@ -95,11 +95,18 @@ public sealed class CheckpointBufferTests
         Assert.That(recovered.Length, Is.LessThan(expected.Length));
         var space = Model(64, out _);
         using var restored = new UaSubscriptionManager(space, clock, Options(),
-            durableOptions: new UaDurableSubscriptionOptions { Store = store, CheckpointInterval = int.MaxValue,
-                MaximumSnapshotBytes = 4 * 1024 * 1024 });
+            durableOptions: new UaDurableSubscriptionOptions
+            {
+                Store = store,
+                CheckpointInterval = int.MaxValue,
+                MaximumSnapshotBytes = 4 * 1024 * 1024
+            });
         await restored.RestoreAsync();
-        Assert.That(restored.Transfer(new TransferSubscriptionsRequest { RequestHeader = new() { AuthenticationToken = Session },
-            SubscriptionIds = new[] { 1u } }, Owner).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(restored.Transfer(new TransferSubscriptionsRequest
+        {
+            RequestHeader = new() { AuthenticationToken = Session },
+            SubscriptionIds = new[] { 1u }
+        }, Owner).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
     }
 
     /// <summary>较大快照退场后重新保存小值，结果长度和尾部内容不受旧缓冲影响。</summary>
@@ -125,8 +132,11 @@ public sealed class CheckpointBufferTests
         using var restored = new UaSubscriptionManager(Model(128, out _), clock, Options(),
             durableOptions: new UaDurableSubscriptionOptions { Store = store, CheckpointInterval = int.MaxValue });
         await restored.RestoreAsync();
-        Assert.That(restored.Transfer(new TransferSubscriptionsRequest { RequestHeader = new() { AuthenticationToken = Session },
-            SubscriptionIds = new[] { 1u } }, Owner).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(restored.Transfer(new TransferSubscriptionsRequest
+        {
+            RequestHeader = new() { AuthenticationToken = Session },
+            SubscriptionIds = new[] { 1u }
+        }, Owner).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
     }
 
     /// <summary>通过标准创建、持久化和监控入口建立具有真实排队正文的检查点。</summary>
@@ -134,18 +144,31 @@ public sealed class CheckpointBufferTests
         int size, int maximumSnapshotBytes, out UaNode node)
     {
         var manager = new UaSubscriptionManager(Model(size, out node), clock, Options(),
-            durableOptions: new UaDurableSubscriptionOptions { Store = store, CheckpointInterval = int.MaxValue,
-                MaximumSnapshotBytes = maximumSnapshotBytes });
+            durableOptions: new UaDurableSubscriptionOptions
+            {
+                Store = store,
+                CheckpointInterval = int.MaxValue,
+                MaximumSnapshotBytes = maximumSnapshotBytes
+            });
         manager.RestoreAsync().GetAwaiter().GetResult();
-        var id = manager.Create(new CreateSubscriptionRequest { RequestHeader = new() { AuthenticationToken = Session },
-            RequestedPublishingInterval = 600000, RequestedMaxKeepAliveCount = 2, RequestedLifetimeCount = 100,
-            PublishingEnabled = true }, Owner).SubscriptionId;
+        var id = manager.Create(new CreateSubscriptionRequest
+        {
+            RequestHeader = new() { AuthenticationToken = Session },
+            RequestedPublishingInterval = 600000,
+            RequestedMaxKeepAliveCount = 2,
+            RequestedLifetimeCount = 100,
+            PublishingEnabled = true
+        }, Owner).SubscriptionId;
         Assert.That(manager.SetDurable(Session, id, 1), Is.EqualTo(1));
-        var item = manager.CreateItems(new CreateMonitoredItemsRequest { RequestHeader = new() { AuthenticationToken = Session },
-            SubscriptionId = id, ItemsToCreate = new[] { new MonitoredItemCreateRequest {
+        var item = manager.CreateItems(new CreateMonitoredItemsRequest
+        {
+            RequestHeader = new() { AuthenticationToken = Session },
+            SubscriptionId = id,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest {
                 ItemToMonitor = new ReadValueId { NodeId = Node, AttributeId = UaAttributeIds.Value },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters
-                { ClientHandle = 1, SamplingInterval = 600000, QueueSize = 1 } } } }).Results!.Single();
+                { ClientHandle = 1, SamplingInterval = 600000, QueueSize = 1 } } }
+        }).Results!.Single();
         Assert.That(item.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         manager.ProcessDueWork();
         return manager;

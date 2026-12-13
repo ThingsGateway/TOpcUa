@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -141,9 +140,12 @@ public sealed class NamespaceFileTransportTests
         try
         {
             if (change == "closed-session") await client.CloseSessionAsync(new CloseSessionRequest(), timeout.Token);
-            else if (change == "revoked-permission") server.NamespaceMetadata.Set(new() { NamespaceUri = ModelUri,
+            else if (change == "revoked-permission") server.NamespaceMetadata.Set(new()
+            {
+                NamespaceUri = ModelUri,
                 DefaultRolePermissions = new[] { new RolePermissionType { RoleId = UaNodeIds.WellKnownRoleAnonymous,
-                    Permissions = PermissionType.Browse | PermissionType.Read } } });
+                    Permissions = PermissionType.Browse | PermissionType.Read } }
+            });
             else
             {
                 replacement = new(mount.RootId, NodeClass.Object, new(0, "NamespaceFile"), new("external replacement"), typeDefinition: UaNodeIds.AddressSpaceFileType);

@@ -16,7 +16,9 @@ internal static class SampleAlarmMetrics
         await using var server = new UaServer("urn:example:alarm-metrics");
         var metrics = server.Conditions.CreateMetrics(new UaAlarmMetricsOptions
         {
-            NodeId = new("PlantAlarmMetrics", 1), Name = "PlantAlarmMetrics", Rate = 1
+            NodeId = new("PlantAlarmMetrics", 1),
+            Name = "PlantAlarmMetrics",
+            Rate = 1
         });
         var alarm = server.Conditions.Create(new UaConditionOptions { NodeId = new("PumpTrip", 1), Name = "PumpTrip" });
         alarm.SetActive(true);
@@ -49,15 +51,21 @@ internal static class SampleAlarmMetrics
     /// <summary>消费者按标准浏览名经TCP解析路径，不依赖宿主私有字段编号；每层协议状态均须成功。</summary>
     private static async Task<UaVariant> ReadAsync(UaClient client, UaNodeId root, CancellationToken token, params string[] path)
     {
-        var translated = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest { BrowsePaths = new[]
+        var translated = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest
+        {
+            BrowsePaths = new[]
         {
             new BrowsePath { StartingNode = root, RelativePath = new RelativePath { Elements = path.Select(name => new RelativePathElement
                 { ReferenceTypeId = UaNodeIds.HierarchicalReferences, IncludeSubtypes = true, TargetName = new UaQualifiedName(0, name) }).ToArray() } }
-        } }, token);
+        }
+        }, token);
         if (translated.Results is not { Length: 1 } || translated.Results[0].StatusCode != UaStatusCodes.Good || translated.Results[0].Targets is not { Length: 1 })
             throw new InvalidOperationException("The standard metric browse path could not be resolved.");
-        var read = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
-            { NodeId = translated.Results[0].Targets![0].TargetId.NodeId, AttributeId = UaAttributeIds.Value } } }, token);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
+            { NodeId = translated.Results[0].Targets![0].TargetId.NodeId, AttributeId = UaAttributeIds.Value } }
+        }, token);
         if (read.Results is not { Length: 1 } || read.Results[0].StatusCode != UaStatusCodes.Good || read.Results[0].Value is not { } value)
             throw new InvalidOperationException("The standard metric did not return a successful typed value.");
         return value;

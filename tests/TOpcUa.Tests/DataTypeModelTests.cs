@@ -32,8 +32,13 @@ public sealed class DataTypeModelTests
         var definition = (StructureDefinition)UaMessageEncoding.DecodeExtension((UaExtensionObject)type!.Read(UaAttributeIds.DataTypeDefinition).Value!.Value.Value!)!;
         Assert.That(definition.BaseDataType, Is.EqualTo(UaNodeIds.Structure)); Assert.That(definition.DefaultEncodingId, Is.EqualTo(packet.BinaryEncodingId));
         Assert.That(definition.Fields, Has.Length.EqualTo(1)); Assert.That(definition.Fields![0].DataType, Is.EqualTo(counter.DataTypeId));
-        var encodings = space.Browse(new() { NodeId = packet.DataTypeId, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasEncoding,
-            ResultMask = UaBrowseResultMasks.All });
+        var encodings = space.Browse(new()
+        {
+            NodeId = packet.DataTypeId,
+            BrowseDirection = BrowseDirection.Forward,
+            ReferenceTypeId = UaNodeIds.HasEncoding,
+            ResultMask = UaBrowseResultMasks.All
+        });
         Assert.That(encodings.Select(item => item.NodeId.NodeId), Is.EquivalentTo(new[] { packet.BinaryEncodingId, packet.XmlEncodingId }));
         Assert.That(encodings.Select(item => item.BrowseName.Name), Is.EquivalentTo(new[] { UaXmlNames.DefaultBinary, UaXmlNames.DefaultXml }));
         Assert.That(encodings.Select(item => item.TypeDefinition.NodeId), Is.All.EqualTo(UaNodeIds.DataTypeEncodingType));

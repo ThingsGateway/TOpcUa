@@ -49,9 +49,14 @@ internal sealed class TcpSessionlessFixture : IAsyncDisposable
         UaHistoryOptions? historyOptions = null, string policy = UaSecurityPolicies.Basic256Sha256)
     {
         _mode = mode; _policy = policy; Clock = clock ?? _security.Clock;
-        Server = new(SecurityHandshakeFixture.ServerUri, Clock) { Sessionless = options,
+        Server = new(SecurityHandshakeFixture.ServerUri, Clock)
+        {
+            Sessionless = options,
             Security = mode == MessageSecurityMode.None ? null : _security.ServerOptions(mode, policyUri: policy),
-            Authorization = authorization, HistoryStore = history, HistoryOptions = historyOptions ?? new() };
+            Authorization = authorization,
+            HistoryStore = history,
+            HistoryOptions = historyOptions ?? new()
+        };
         Server.AddressSpace.AddNode(new(ValueId, NodeClass.Variable, new(1, "Value"), default, UaNodeIds.Int32,
             new(UaVariant.FromInt32(InitialValue)), writable: true));
         Server.AddressSpace.AddNode(new(RootId, NodeClass.Object, new(1, "Root"), default));
@@ -64,8 +69,13 @@ internal sealed class TcpSessionlessFixture : IAsyncDisposable
     /// <summary>仅建立安全通道，不偷偷创建Session；需要共存时由测试明确激活。</summary>
     internal async ValueTask<UaClient> ConnectAsync()
     {
-        var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = Clock,
-            Security = _mode == MessageSecurityMode.None ? null : _security.ClientOptions(_mode, _policy), OperationTimeout = 10000 };
+        var client = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = Clock,
+            Security = _mode == MessageSecurityMode.None ? null : _security.ClientOptions(_mode, _policy),
+            OperationTimeout = 10000
+        };
         _clients.Add(client);
         await client.ConnectAsync(Endpoint, Token);
         return client;
@@ -78,8 +88,11 @@ internal sealed class TcpSessionlessFixture : IAsyncDisposable
     internal static IUaServiceTransport Wire(UaClient client, UaNodeId token) => new UaTcpSessionlessTransport(client, (IClientChannel)client.Channel!, token);
 
     /// <summary>所有读取都通过源生成服务及真实UASC，不能直接访问服务器当前值代替网络结果。</summary>
-    internal static ReadRequest Read(UaNodeId? node = null) => new() { NodesToRead = new[] { new ReadValueId
-        { NodeId = node ?? ValueId, AttributeId = UaAttributeIds.Value } } };
+    internal static ReadRequest Read(UaNodeId? node = null) => new()
+    {
+        NodesToRead = new[] { new ReadValueId
+        { NodeId = node ?? ValueId, AttributeId = UaAttributeIds.Value } }
+    };
 
     /// <summary>方法请求在业务屏障前通过原对象与方法关系解析。</summary>
     internal static CallRequest Call() => new() { MethodsToCall = new[] { new CallMethodRequest { ObjectId = RootId, MethodId = MethodId } } };

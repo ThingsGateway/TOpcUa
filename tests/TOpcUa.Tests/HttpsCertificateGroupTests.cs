@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Net.Http;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -41,8 +40,11 @@ public sealed class HttpsCertificateGroupTests
         Assert.That(server.AddressSpace.TryGetNode(UaServerConfigurationIds.HttpsCertificateTypes, out var types), Is.True);
         Assert.That(purpose!.Read(UaAttributeIds.Value).Value!.Value.Value, Is.EqualTo(UaServerConfigurationIds.HttpsCertificateType));
         Assert.That(types!.Read(UaAttributeIds.Value).Value!.Value.Value, Is.EqualTo(new[] { UaServerConfigurationIds.HttpsCertificateType }));
-        var declaration = await server.AddressSpace.CallAsync(new() { ObjectId = UaServerConfigurationIds.DefaultHttpsGroupDeclaration,
-            MethodId = UaServerConfigurationIds.HttpsDeclarationGetRejectedListId });
+        var declaration = await server.AddressSpace.CallAsync(new()
+        {
+            ObjectId = UaServerConfigurationIds.DefaultHttpsGroupDeclaration,
+            MethodId = UaServerConfigurationIds.HttpsDeclarationGetRejectedListId
+        });
         Assert.That(declaration.StatusCode, Is.EqualTo(UaStatusCodes.BadNotExecutable));
     }
 
@@ -138,8 +140,11 @@ public sealed class HttpsCertificateGroupTests
                 Stage(configuration, fixture.Next); configuration.HttpsTrustList!.RemoveCertificate(fixture.FirstClient.Thumbprint, true);
                 configuration.UserTokenTrustList!.RemoveCertificate(fixture.SecondClient.Thumbprint, true);
                 var applicationPfx = nextApplication.Export(X509ContentType.Pkcs12);
-                try { configuration.UpdateCertificate(default, UaServerConfigurationIds.RsaSha256ApplicationCertificateType,
-                    nextApplication.RawData, privateKeyFormat: "PFX", privateKey: applicationPfx); }
+                try
+                {
+                    configuration.UpdateCertificate(default, UaServerConfigurationIds.RsaSha256ApplicationCertificateType,
+                    nextApplication.RawData, privateKeyFormat: "PFX", privateKey: applicationPfx);
+                }
                 finally { CryptographicOperations.ZeroMemory(applicationPfx); }
                 configuration.ApplyChanges(); var before = File.ReadAllBytes(file);
                 Stage(configuration, fixture.Initial); configuration.HttpsTrustList.RemoveCertificate(fixture.SecondClient.Thumbprint, true);
@@ -197,10 +202,12 @@ public sealed class HttpsCertificateGroupTests
         await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), budget.Token);
         await using var host = new HttpsTlsHost(configuration);
         var observed = new TaskCompletionSource<UaHttpsSessionClient>(TaskCreationOptions.RunContinuationsAsynchronously);
-        host.Run(async (session, context) => {
+        host.Run(async (session, context) =>
+        {
             Assert.That(session.TlsClientCertificate.IsEmpty, Is.False);
             if (session.TlsClientCertificate.Span.SequenceEqual(fixture.FirstClient.RawDataMemory.Span)) observed.TrySetResult(session);
-            await context.Response.SetContent("ready").AnswerAsync(); });
+            await context.Response.SetContent("ready").AnswerAsync();
+        });
         await host.StartAsync(budget.Token);
         await using var first = new HttpsWireConnection(); await first.ConnectAsync(host.Address, fixture.Initial, budget.Token, fixture.FirstClient);
         await Request(first, host.Address, budget.Token); var original = await observed.Task.WaitAsync(budget.Token);
@@ -210,12 +217,18 @@ public sealed class HttpsCertificateGroupTests
         configuration.ApplyChanges();
         await Assert.ThrowsAsync<TaskCanceledException>(async () => await Task.Delay(Timeout.Infinite, original.ClosedToken).WaitAsync(budget.Token));
         Assert.That(original.ClosedToken.IsCancellationRequested, Is.True); await Request(second, host.Address, budget.Token);
-        var result = await server.AddressSpace.CallAsync(new() { ObjectId = UaServerConfigurationIds.DefaultHttpsGroup,
-            MethodId = UaServerConfigurationIds.HttpsInstanceGetRejectedListId }, budget.Token);
+        var result = await server.AddressSpace.CallAsync(new()
+        {
+            ObjectId = UaServerConfigurationIds.DefaultHttpsGroup,
+            MethodId = UaServerConfigurationIds.HttpsInstanceGetRejectedListId
+        }, budget.Token);
         Assert.That(result.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That((byte[][])result.OutputArguments!.Single().Value!, Has.One.EqualTo(fixture.FirstClient.RawData));
-        var application = await server.AddressSpace.CallAsync(new() { ObjectId = UaServerConfigurationIds.DefaultApplicationGroup,
-            MethodId = UaServerConfigurationIds.InstanceGetRejectedListId }, budget.Token);
+        var application = await server.AddressSpace.CallAsync(new()
+        {
+            ObjectId = UaServerConfigurationIds.DefaultApplicationGroup,
+            MethodId = UaServerConfigurationIds.InstanceGetRejectedListId
+        }, budget.Token);
         Assert.That((byte[][])application.OutputArguments!.Single().Value!, Is.Empty);
         await using var successor = new HttpsWireConnection(); await successor.ConnectAsync(host.Address, fixture.Initial, budget.Token, fixture.SecondClient);
         await Request(successor, host.Address, budget.Token);
@@ -235,8 +248,11 @@ public sealed class HttpsCertificateGroupTests
         await using var server = fixture.CreateServer(); var configuration = server.EnableServerConfiguration(fixture.Options());
         await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), budget.Token);
         var pfx = certificate.Export(X509ContentType.Pkcs12);
-        try { configuration.UpdateCertificate(UaServerConfigurationIds.DefaultHttpsGroup, UaServerConfigurationIds.HttpsCertificateType,
-            certificate.RawData, new[] { issuer.RawData, root.RawData }, "PFX", pfx); }
+        try
+        {
+            configuration.UpdateCertificate(UaServerConfigurationIds.DefaultHttpsGroup, UaServerConfigurationIds.HttpsCertificateType,
+            certificate.RawData, new[] { issuer.RawData, root.RawData }, "PFX", pfx);
+        }
         finally { CryptographicOperations.ZeroMemory(pfx); }
         configuration.ApplyChanges();
         await using var host = new HttpsTlsHost(configuration); host.Run(async (_, context) => await context.Response.SetContent("ready").AnswerAsync());
@@ -244,7 +260,8 @@ public sealed class HttpsCertificateGroupTests
         using var socket = new TcpClient(); await socket.ConnectAsync(host.Address.Host, host.Address.Port, budget.Token);
         using var capture = new TlsCertificateCaptureStream(socket.GetStream());
         var sawIssuer = false;
-        await using var tls = new SslStream(capture, true, (_, leaf, chain, errors) => {
+        await using var tls = new SslStream(capture, true, (_, leaf, chain, errors) =>
+        {
             if (leaf == null || chain == null || (errors & SslPolicyErrors.RemoteCertificateNameMismatch) != 0) return false;
             foreach (var item in chain.ChainElements) sawIssuer |= item.Certificate.RawDataMemory.Span.SequenceEqual(issuer.RawDataMemory.Span);
             using var explicitChain = new X509Chain(); explicitChain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
@@ -254,8 +271,11 @@ public sealed class HttpsCertificateGroupTests
             using var peer = X509CertificateLoader.LoadCertificate(leaf.GetRawCertData());
             return sawIssuer && explicitChain.Build(peer);
         });
-        await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = host.Address.Host,
-            EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 }, budget.Token);
+        await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+        {
+            TargetHost = host.Address.Host,
+            EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12
+        }, budget.Token);
         Assert.That(sawIssuer, Is.True);
         var sent = capture.ReadCertificates();
         Assert.That(sent, Is.Not.Empty);
@@ -269,8 +289,15 @@ public sealed class HttpsCertificateGroupTests
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(35)); using var tlsFixture = new HttpsCertificateGroupFixture();
         await using var fixture = new HttpsEnhancedFixture(UaSecurityPolicies.RSA_DH_AesGcm);
-        var configuration = fixture.Server.Server.EnableServerConfiguration(new() { HttpsCertificate = new() {
-            Certificate = tlsFixture.Initial, CertificateValidator = tlsFixture.Validator, RequestClientCertificate = true } });
+        var configuration = fixture.Server.Server.EnableServerConfiguration(new()
+        {
+            HttpsCertificate = new()
+            {
+                Certificate = tlsFixture.Initial,
+                CertificateValidator = tlsFixture.Validator,
+                RequestClientCertificate = true
+            }
+        });
         UaHttpsEndpoint? entry = null;
         await using var host = new HttpsTlsHost(configuration); host.Run((session, context) => HttpsTlsHost.HandleAsync(entry!, session, context));
         await host.StartAsync(budget.Token); var uri = new Uri(host.Address, "/ua/online-tls");
@@ -279,8 +306,12 @@ public sealed class HttpsCertificateGroupTests
         {
             if (ReferenceEquals(certificate, tlsFixture.Next)) { Stage(configuration, certificate); configuration.ApplyChanges(); }
             var binding = new UaHttpsTlsBinding(uri, certificate, tlsFixture.FirstClient);
-            using var http = new UaHttpsConnectionPool(uri, new() { ClientCertificate = tlsFixture.FirstClient,
-                TrustedRoot = certificate, ServerCertificateValidation = binding.ValidateServerCertificate });
+            using var http = new UaHttpsConnectionPool(uri, new()
+            {
+                ClientCertificate = tlsFixture.FirstClient,
+                TrustedRoot = certificate,
+                ServerCertificateValidation = binding.ValidateServerCertificate
+            });
             await using var client = new UaHttpsClient(uri, http, fixture.Options(UserTokenType.UserName) with { TlsBinding = binding });
             await client.OpenSessionAsync(budget.Token);
             Assert.That(HttpsClientTests.Value(await client.ReadAsync(HttpsServerFixture.ReadValue(), budget.Token)), Is.EqualTo(10));
@@ -296,8 +327,14 @@ public sealed class HttpsCertificateGroupTests
         using var tls = new HttpsCertificateGroupFixture(); await using var fixture = new HttpsEnhancedFixture(UaSecurityPolicies.RSA_DH_AesGcm);
         using var certificate = tls.Application.Certificates.CreateApplication(uri: null, host: CertificateFixture.HostName,
             client: false, server: true, selfSigned: true);
-        fixture.Server.Server.EnableServerConfiguration(tls.Options() with { HttpsCertificate = new() {
-            Certificate = certificate, CertificateValidator = tls.Validator } });
+        fixture.Server.Server.EnableServerConfiguration(tls.Options() with
+        {
+            HttpsCertificate = new()
+            {
+                Certificate = certificate,
+                CertificateValidator = tls.Validator
+            }
+        });
         await fixture.StartAsync(); Assert.That(fixture.ValidateTls(), Is.True);
         using var http = fixture.Server.CreateClient(); await using var client = new UaHttpsClient(HttpsEnhancedFixture.Endpoint, http, fixture.Options());
         var error = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(fixture.Server.Budget.Token));
@@ -314,12 +351,16 @@ public sealed class HttpsCertificateGroupTests
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20)); using var fixture = new HttpsCertificateGroupFixture();
         using var certificate = fixture.CreateEllipticTlsClient(curve == "P256" ? ECCurve.NamedCurves.nistP256 : ECCurve.NamedCurves.nistP384);
         var validator = new UaCertificateValidator(new() { TrustedCertificates = new[] { certificate }, CheckRevocation = false, TimeProvider = fixture.Application.Clock });
-        await using var server = fixture.CreateServer(); var configuration = server.EnableServerConfiguration(fixture.Options() with {
-            HttpsCertificate = new() { Certificate = fixture.Initial, CertificateValidator = validator, RequestClientCertificate = true } });
+        await using var server = fixture.CreateServer(); var configuration = server.EnableServerConfiguration(fixture.Options() with
+        {
+            HttpsCertificate = new() { Certificate = fixture.Initial, CertificateValidator = validator, RequestClientCertificate = true }
+        });
         await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint(), budget.Token);
         ReadOnlyMemory<byte> observed = default;
-        await using var host = new HttpsTlsHost(configuration); host.Run(async (session, context) => {
-            observed = session.TlsClientCertificate; await context.Response.SetContent("ready").AnswerAsync(); });
+        await using var host = new HttpsTlsHost(configuration); host.Run(async (session, context) =>
+        {
+            observed = session.TlsClientCertificate; await context.Response.SetContent("ready").AnswerAsync();
+        });
         await host.StartAsync(budget.Token);
         await using var wire = new HttpsWireConnection(); await wire.ConnectAsync(host.Address, fixture.Initial, budget.Token, certificate);
         await Request(wire, host.Address, budget.Token);
@@ -338,10 +379,16 @@ public sealed class HttpsCertificateGroupTests
         using var certificate = fixture.Application.Certificates.CreateApplication(uri: null, authority: fault == "ca-leaf",
             server: fault != "client-only", client: true, selfSigned: fault is "ca-leaf" or "client-only");
         var chain = fault == "foreign-root" ? CertificateFixture.EncodeChain(certificate, fixture.Application.Certificates.Root) : certificate.RawData;
-        var error = Assert.Throws<UaException>(() => server.EnableServerConfiguration(fixture.Options() with {
-            HttpsCertificate = new() { Certificate = certificate, CertificateChain = chain, CertificateValidator = fixture.Validator } }));
-        var expected = fault switch { "ca-leaf" or "client-only" => UaStatusCodes.BadCertificateUseNotAllowed,
-            "foreign-root" => UaStatusCodes.BadCertificateInvalid, _ => UaStatusCodes.BadCertificateChainIncomplete };
+        var error = Assert.Throws<UaException>(() => server.EnableServerConfiguration(fixture.Options() with
+        {
+            HttpsCertificate = new() { Certificate = certificate, CertificateChain = chain, CertificateValidator = fixture.Validator }
+        }));
+        var expected = fault switch
+        {
+            "ca-leaf" or "client-only" => UaStatusCodes.BadCertificateUseNotAllowed,
+            "foreign-root" => UaStatusCodes.BadCertificateInvalid,
+            _ => UaStatusCodes.BadCertificateChainIncomplete
+        };
         Assert.That(error!.StatusCode, Is.EqualTo(expected));
         Assert.That(server.Configuration, Is.Null); Assert.That(server.AddressSpace.TryGetNode(UaServerConfigurationIds.DefaultHttpsGroup, out _), Is.False);
         var configuration = server.EnableServerConfiguration(fixture.Options()); await server.StartAsync(SecurityHandshakeFixture.AllocateEndpoint());
@@ -361,8 +408,11 @@ public sealed class HttpsCertificateGroupTests
         await using var foreign = ServerConfigurationTests.Client(fixture.Application); await ServerConfigurationTests.Open(foreign, endpoint, budget.Token);
         var remote = new UaServerConfigurationClient(owner); var other = new UaServerConfigurationClient(foreign);
         var pfx = fixture.Next.Export(X509ContentType.Pkcs12);
-        try { await remote.UpdateCertificateAsync(UaServerConfigurationIds.DefaultHttpsGroup, UaServerConfigurationIds.HttpsCertificateType,
-            fixture.Next.RawData, issuerCertificates: null, privateKeyFormat: "PFX", privateKey: pfx, cancellationToken: budget.Token); }
+        try
+        {
+            await remote.UpdateCertificateAsync(UaServerConfigurationIds.DefaultHttpsGroup, UaServerConfigurationIds.HttpsCertificateType,
+            fixture.Next.RawData, issuerCertificates: null, privateKeyFormat: "PFX", privateKey: pfx, cancellationToken: budget.Token);
+        }
         finally { CryptographicOperations.ZeroMemory(pfx); }
         var error = await Assert.ThrowsAsync<UaException>(async () => await other.ApplyChangesAsync(budget.Token));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadSessionIdInvalid));
@@ -385,8 +435,11 @@ public sealed class HttpsCertificateGroupTests
     private static void Stage(UaServerConfiguration configuration, X509Certificate2 certificate)
     {
         var pfx = certificate.Export(X509ContentType.Pkcs12);
-        try { Assert.That(configuration.UpdateCertificate(UaServerConfigurationIds.DefaultHttpsGroup, UaServerConfigurationIds.HttpsCertificateType,
-            certificate.RawData, privateKeyFormat: "PFX", privateKey: pfx), Is.True); }
+        try
+        {
+            Assert.That(configuration.UpdateCertificate(UaServerConfigurationIds.DefaultHttpsGroup, UaServerConfigurationIds.HttpsCertificateType,
+            certificate.RawData, privateKeyFormat: "PFX", privateKey: pfx), Is.True);
+        }
         finally { CryptographicOperations.ZeroMemory(pfx); }
     }
 

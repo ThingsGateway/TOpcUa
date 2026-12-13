@@ -39,8 +39,11 @@ public sealed class WebSocketReverseTests
         Assert.That(WebSocketFixture.Value(await first.ReadAsync(WebSocketFixture.Read(), fixture.Token)), Is.EqualTo(WebSocketFixture.InitialValue));
         Assert.That((await first.ReadAsync(WebSocketFixture.Read(WebSocketFixture.TextId), fixture.Token)).Results!.Single().Value!.Value.Value,
             Is.EqualTo(new string('中', 80000)));
-        Assert.That((await first.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = WebSocketFixture.ValueId,
-            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(43)) } } }, fixture.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Assert.That((await first.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = WebSocketFixture.ValueId,
+            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(43)) } }
+        }, fixture.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         using var recovery = first.CaptureSessionRecovery(); var original = first.AuthenticationToken;
         await first.DisposeAsync(); await outgoing.DisposeAsync();
         var next = fixture.CreateClient();
@@ -101,7 +104,7 @@ public sealed class WebSocketReverseTests
                 UaReverseHelloMessage.Encode("urn:websocket:wrong-server", fixture.Endpoint.AbsoluteUri), fixture.Token);
             var rejected = await wire.ReadAsync(fixture.Token);
             Assert.That(rejected.Opcode, Is.EqualTo(WSDataType.Binary));
-            var header = UaTcpHeader.Read(rejected.Payload, UaTcpDevice.DefaultMaximumChunkLength);
+            var header = UaTcpHeader.Read(rejected.Payload, UaTcpHeader.DefaultMaximumChunkLength);
             Assert.That(header.Type, Is.EqualTo(UaTcpMessageType.Error));
             Assert.That(header.Length, Is.EqualTo(rejected.Payload.Length));
             var reader = new UaBinaryReader(rejected.Payload.AsSpan(8));
@@ -135,8 +138,14 @@ public sealed class WebSocketReverseTests
         await using var reverse = new WebSocketReverseFixture(fixture); await reverse.StartAsync();
         var first = fixture.CreateClient();
         var accepting = first.ConnectReverseAsync(reverse.Listener, fixture.Endpoint.AbsoluteUri, fixture.Server.ApplicationUri, fixture.Token).AsTask();
-        await using var target = fixture.Server.AddReverseWebSocketConnection(new() { ListenerUrl = reverse.Endpoint.AbsoluteUri,
-            ReconnectInterval = 20, InitialRetryDelay = 20, MaximumRetryDelay = 80, OperationTimeout = 2000 }, new() { TrustedRoot = fixture.Root });
+        await using var target = fixture.Server.AddReverseWebSocketConnection(new()
+        {
+            ListenerUrl = reverse.Endpoint.AbsoluteUri,
+            ReconnectInterval = 20,
+            InitialRetryDelay = 20,
+            MaximumRetryDelay = 80,
+            OperationTimeout = 2000
+        }, new() { TrustedRoot = fixture.Root });
         await accepting; await first.OpenSessionAsync(fixture.Token);
         using var recovery = first.CaptureSessionRecovery(); var original = first.AuthenticationToken;
         await first.DisposeAsync();

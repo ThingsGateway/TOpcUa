@@ -59,9 +59,17 @@ public sealed class ProgramEventTests
         var store = new UaMemoryDurableSubscriptionStore();
         var durable = new UaDurableSubscriptionOptions { Store = store, CheckpointInterval = int.MaxValue };
         await using var server = new UaServer(timeProvider: clock) { DurableSubscriptions = durable };
-        var program = server.Programs.Create(new UaProgramOptions { NodeId = new("checkpoint-program", 1), Name = "Checkpoint", AutoDelete = true,
-            NodeOptions = new UaNodeOptions { RolePermissions = new[] { new RolePermissionType { RoleId = Operator,
-                Permissions = PermissionType.Browse | PermissionType.Read | PermissionType.Call | PermissionType.ReceiveEvents } } } });
+        var program = server.Programs.Create(new UaProgramOptions
+        {
+            NodeId = new("checkpoint-program", 1),
+            Name = "Checkpoint",
+            AutoDelete = true,
+            NodeOptions = new UaNodeOptions
+            {
+                RolePermissions = new[] { new RolePermissionType { RoleId = Operator,
+                Permissions = PermissionType.Browse | PermissionType.Read | PermissionType.Call | PermissionType.ReceiveEvents } }
+            }
+        });
         var manager = server.Subscriptions; await manager.RestoreAsync();
         var subscription = Subscribe(manager, Authorization(server.AddressSpace, clock, Session, _ => Volatile.Read(ref roles)));
         Assert.That(manager.SetDurable(Session, subscription, 1), Is.EqualTo(1));
@@ -77,8 +85,11 @@ public sealed class ProgramEventTests
         Assert.That(((byte[])expected.EventFields[2].Value!), Is.Not.Empty);
         using var restored = new UaSubscriptionManager(server.AddressSpace, clock, new UaSubscriptionOptions(), durableOptions: durable);
         await restored.RestoreAsync();
-        Assert.That(restored.Transfer(new TransferSubscriptionsRequest { RequestHeader = new() { AuthenticationToken = Target },
-            SubscriptionIds = new[] { subscription } }, Owner, Authorization(server.AddressSpace, clock, Target, _ => Volatile.Read(ref roles))).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(restored.Transfer(new TransferSubscriptionsRequest
+        {
+            RequestHeader = new() { AuthenticationToken = Target },
+            SubscriptionIds = new[] { subscription }
+        }, Owner, Authorization(server.AddressSpace, clock, Target, _ => Volatile.Read(ref roles))).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var response = sent ? null : await Publish(restored, clock, Target);
         var sequence = response?.NotificationMessage.SequenceNumber ?? original.NotificationMessage.SequenceNumber;
         var replay = Replay(restored, subscription, sequence);
@@ -93,8 +104,14 @@ public sealed class ProgramEventTests
 
     /// <summary>正常订阅和持久模式都从同一标准创建服务进入，不能直接写队列。</summary>
     private static uint Subscribe(UaSubscriptionManager manager, UaAuthorizationContext? authorization = null)
-        => manager.Create(new CreateSubscriptionRequest { RequestHeader = new() { AuthenticationToken = Session }, RequestedPublishingInterval = 20,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, Owner, authorization).SubscriptionId;
+        => manager.Create(new CreateSubscriptionRequest
+        {
+            RequestHeader = new() { AuthenticationToken = Session },
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, Owner, authorization).SubscriptionId;
 
     /// <summary>恢复后的会话仍在每次发送时解析业务角色，不把检查点中的历史准入当作永久许可。</summary>
     private static UaAuthorizationContext Authorization(UaAddressSpace space, TimeProvider clock, UaNodeId session,
@@ -105,7 +122,10 @@ public sealed class ProgramEventTests
     /// <summary>投影选择包括真实类型、来源、唯一事件身份及专属程序字段，队列不截断完整效果集。</summary>
     private static void Monitor(UaSubscriptionManager manager, uint subscription, UaNodeId eventType = default)
     {
-        var result = manager.CreateItems(new CreateMonitoredItemsRequest { RequestHeader = new() { AuthenticationToken = Session }, SubscriptionId = subscription,
+        var result = manager.CreateItems(new CreateMonitoredItemsRequest
+        {
+            RequestHeader = new() { AuthenticationToken = Session },
+            SubscriptionId = subscription,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { ClientHandle = 37, QueueSize = 16, DiscardOldest = true,
                     Filter = UaMessageEncoding.EncodeExtension(new EventFilter { WhereClause = eventType.IsNull ? ProgramEffects() : new ContentFilter { Elements = new[] {
@@ -113,12 +133,15 @@ public sealed class ProgramEventTests
                             new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, eventType) }) } } } },
                         SelectClauses = new[] { Field(UaNodeIds.BaseEventType, "EventType"),
                         Field(UaNodeIds.BaseEventType, "SourceNode"), Field(UaNodeIds.BaseEventType, "EventId"),
-                        Field(UaNodeIds.ProgramTransitionEventType, "IntermediateResult"), Field(UaNodeIds.AuditEventType, "Status") } }) } } } });
+                        Field(UaNodeIds.ProgramTransitionEventType, "IntermediateResult"), Field(UaNodeIds.AuditEventType, "Status") } }) } } }
+        });
         Assert.That(result.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
     }
 
     /// <summary>按真实类型及其派生筛选程序和审计效果，诊断目录的合法模型变更不混入程序通知集合。</summary>
-    private static ContentFilter ProgramEffects() => new() { Elements = new[] {
+    private static ContentFilter ProgramEffects() => new()
+    {
+        Elements = new[] {
         new ContentFilterElement { FilterOperator = FilterOperator.Or, FilterOperands = new[] {
             UaMessageEncoding.EncodeExtension(new ElementOperand { Index = 1 }),
             UaMessageEncoding.EncodeExtension(new ElementOperand { Index = 2 }) } },
@@ -126,11 +149,12 @@ public sealed class ProgramEventTests
             UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, UaNodeIds.ProgramTransitionEventType) }) } },
         new ContentFilterElement { FilterOperator = FilterOperator.OfType, FilterOperands = new[] {
             UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, UaNodeIds.AuditProgramTransitionEventType) }) } }
-    } };
+    }
+    };
 
     /// <summary>字段路径使用真实标准限定名，过滤器由生产编译器校验。</summary>
     private static SimpleAttributeOperand Field(UaNodeId type, string name) => new()
-        { TypeDefinitionId = type, AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, name) } };
+    { TypeDefinitionId = type, AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, name) } };
     /// <summary>显式推进单调时钟，不以墙钟延时控制调度交错。</summary>
     private static async Task<PublishResponse> Publish(UaSubscriptionManager manager, HandshakeClock clock, UaNodeId session)
     {

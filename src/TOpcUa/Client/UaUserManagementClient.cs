@@ -40,8 +40,11 @@ public sealed partial class UaUserManagementClient
     private async ValueTask CallAsync(UaUserManagementMethod method, UaVariant[] inputs, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var response = await _transport.CallAsync(new() { MethodsToCall = new[] { new CallMethodRequest {
-            ObjectId = UaUserManagementIds.InstanceId, MethodId = method.InstanceId, InputArguments = inputs } } }, token).ConfigureAwait(false);
+        var response = await _transport.CallAsync(new()
+        {
+            MethodsToCall = new[] { new CallMethodRequest {
+            ObjectId = UaUserManagementIds.InstanceId, MethodId = method.InstanceId, InputArguments = inputs } }
+        }, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (response.ResponseHeader == null) throw InvalidResponse(); RequireGood(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } results || results[0] == null) throw InvalidResponse(); var result = results[0]; RequireGood(result.StatusCode);
@@ -54,9 +57,15 @@ public sealed partial class UaUserManagementClient
     {
         token.ThrowIfCancellationRequested(); var fields = UaUserManagementDeclarations.Fields; var first = includeUsers ? 0 : 1;
         var paths = new BrowsePath[fields.Length - first];
-        for (var position = 0; position < paths.Length; position++) paths[position] = new() { StartingNode = UaUserManagementIds.InstanceId,
-            RelativePath = new() { Elements = new[] { new RelativePathElement { ReferenceTypeId = UaNodeIds.HasProperty,
-                TargetName = new(0, fields[first + position].Name) } } } };
+        for (var position = 0; position < paths.Length; position++) paths[position] = new()
+        {
+            StartingNode = UaUserManagementIds.InstanceId,
+            RelativePath = new()
+            {
+                Elements = new[] { new RelativePathElement { ReferenceTypeId = UaNodeIds.HasProperty,
+                TargetName = new(0, fields[first + position].Name) } }
+            }
+        };
         var translated = await _transport.TranslateBrowsePathsToNodeIdsAsync(new() { BrowsePaths = paths }, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested(); if (translated.ResponseHeader == null) throw InvalidResponse(); RequireGood(translated.ResponseHeader.ServiceResult);
         if (translated.Results == null || translated.Results.Length != paths.Length) throw InvalidResponse();

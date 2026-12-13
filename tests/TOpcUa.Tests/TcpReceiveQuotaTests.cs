@@ -50,8 +50,11 @@ public sealed class TcpReceiveQuotaTests
     public async Task ServerRejectsPeerThatExceedsAdvertisedChunkCount(int chunks)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        await using var server = new UaServer { MaximumMessageChunks = 2,
-            Limits = new UaEncodingLimits(MessageLimit, MessageLimit) };
+        await using var server = new UaServer
+        {
+            MaximumMessageChunks = 2,
+            Limits = new UaEncodingLimits(MessageLimit, MessageLimit)
+        };
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         using var peer = new UaTcpTestPeer();
@@ -71,8 +74,16 @@ public sealed class TcpReceiveQuotaTests
     private static async Task SendBodyAsync(UaTcpTestPeer peer, int length, CancellationToken token)
     {
         var headerType = new UaNodeId("quota-body", 1);
-        var request = new GetEndpointsRequest { RequestHeader = new() { AuthenticationToken = peer.AuthenticationToken,
-            RequestHandle = RequestId, AdditionalHeader = new(headerType, (byte)UaExtensionObjectEncodings.Binary, Array.Empty<byte>()) }, EndpointUrl = "" };
+        var request = new GetEndpointsRequest
+        {
+            RequestHeader = new()
+            {
+                AuthenticationToken = peer.AuthenticationToken,
+                RequestHandle = RequestId,
+                AdditionalHeader = new(headerType, (byte)UaExtensionObjectEncodings.Binary, Array.Empty<byte>())
+            },
+            EndpointUrl = ""
+        };
         request.RequestHeader.AdditionalHeader = new(headerType, (byte)UaExtensionObjectEncodings.Binary,
             new byte[length - UaMessageEncoding.EncodeMessage(request).Length]);
         var body = UaMessageEncoding.EncodeMessage(request);

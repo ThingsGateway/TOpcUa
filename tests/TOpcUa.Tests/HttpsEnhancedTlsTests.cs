@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
@@ -79,8 +77,11 @@ public sealed class HttpsEnhancedTlsTests
             await using var thief = new UaHttpsTransport(uri, thiefHttp, new() { AuthenticationToken = original, SecurityPolicyUri = policy });
             var theft = await Assert.ThrowsAsync<UaException>(async () => await thief.ReadAsync(HttpsServerFixture.ReadValue(), budget.Token));
             Assert.That(theft!.StatusCode, Is.EqualTo(UaStatusCodes.BadCertificateInvalid));
-            Assert.That((await captured.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = HttpsServerFixture.ValueId,
-                AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(74)) } } }, budget.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+            Assert.That((await captured.WriteAsync(new()
+            {
+                NodesToWrite = new[] { new WriteValue { NodeId = HttpsServerFixture.ValueId,
+                AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(74)) } }
+            }, budget.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
             Assert.That(HttpsClientTests.Value(await captured.ReadAsync(HttpsServerFixture.ReadValue(), budget.Token)), Is.EqualTo(74));
             await client.ReactivateSessionAsync(budget.Token);
             await client.CloseSessionAsync(budget.Token);
@@ -103,13 +104,23 @@ public sealed class HttpsEnhancedTlsTests
     private static HttpMessageHandler Handler(Uri endpoint, bool nativeClient, X509Certificate2 root, X509Certificate2 client, UaHttpsTlsBinding binding)
         => nativeClient ? new HttpsPoolMessageHandler(new UaHttpsConnectionPool(endpoint, new()
         { TrustedRoot = root, ClientCertificate = client, MaximumConnections = 1, ServerCertificateValidation = binding.ValidateServerCertificate })) : new SocketsHttpHandler
-    {
-        UseProxy = false, AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.Zero,
-        SslOptions = new() { ClientCertificates = new X509CertificateCollection { client },
-            CertificateChainPolicy = new() { TrustMode = X509ChainTrustMode.CustomRootTrust, CustomTrustStore = { root },
-                RevocationMode = X509RevocationMode.NoCheck, DisableCertificateDownloads = true },
-            RemoteCertificateValidationCallback = binding.ValidateServerCertificate }
-    };
+        {
+            UseProxy = false,
+            AllowAutoRedirect = false,
+            PooledConnectionLifetime = TimeSpan.Zero,
+            SslOptions = new()
+            {
+                ClientCertificates = new X509CertificateCollection { client },
+                CertificateChainPolicy = new()
+                {
+                    TrustMode = X509ChainTrustMode.CustomRootTrust,
+                    CustomTrustStore = { root },
+                    RevocationMode = X509RevocationMode.NoCheck,
+                    DisableCertificateDownloads = true
+                },
+                RemoteCertificateValidationCallback = binding.ValidateServerCertificate
+            }
+        };
 
     /// <summary>TLS证书有效期围绕实际系统时间，UA应用证书继续使用独立固定时钟；Schannel句柄随测试释放。</summary>
     private static X509Certificate2 TlsCertificate(CertificateFixture issuer, X509Certificate2 root, string uri)

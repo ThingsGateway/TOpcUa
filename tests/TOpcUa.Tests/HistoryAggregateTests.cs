@@ -148,8 +148,12 @@ public sealed class HistoryAggregateTests
         var result = await Read(store, function);
         Assert.That(result.Value, Is.Not.Null);
         Assert.That(result.Value!.Value.Type, Is.EqualTo(type));
-        var number = type switch { UaBuiltInType.Int32 => result.Value.Value.GetInt32(), UaBuiltInType.StatusCode => result.Value.Value.GetStatusCode(),
-            _ => result.Value.Value.GetDouble() };
+        var number = type switch
+        {
+            UaBuiltInType.Int32 => result.Value.Value.GetInt32(),
+            UaBuiltInType.StatusCode => result.Value.Value.GetStatusCode(),
+            _ => result.Value.Value.GetDouble()
+        };
         Assert.That(number, Is.EqualTo(expected).Within(1e-12));
         Assert.That(result.StatusCode, Is.EqualTo(status));
         Assert.That(result.SourceTimestamp, Is.EqualTo(HistoryStoreTests.Origin.AddMilliseconds(milliseconds)));
@@ -325,7 +329,7 @@ public sealed class HistoryAggregateTests
     public async Task ClassicAndSimpleExtremaKeepTheirDifferentUncertainRules()
     {
         using var store = new UaMemoryHistoryStore(new UaHistoryOptions
-            { AggregateConfiguration = new UaAggregateOptions { TreatUncertainAsBad = true, PercentDataGood = 0, PercentDataBad = 100 } });
+        { AggregateConfiguration = new UaAggregateOptions { TreatUncertainAsBad = true, PercentDataGood = 0, PercentDataBad = 100 } });
         await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(0, 1),
             HistoryStoreTests.Value(4, -100) with { StatusCode = UaStatusCodes.Uncertain }, HistoryStoreTests.Value(8, 4), HistoryStoreTests.Value(10, 5));
         var classic = await Read(store, UaNodeIdValues.AggregateFunctionMinimum);
@@ -367,7 +371,7 @@ public sealed class HistoryAggregateTests
     public async Task QualityDurationsPreserveTheThirdUncertainPartition(bool treatUncertainAsBad)
     {
         using var store = new UaMemoryHistoryStore(new UaHistoryOptions
-            { AggregateConfiguration = new UaAggregateOptions { TreatUncertainAsBad = treatUncertainAsBad } });
+        { AggregateConfiguration = new UaAggregateOptions { TreatUncertainAsBad = treatUncertainAsBad } });
         await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(0, 1),
             HistoryStoreTests.Value(2, 2) with { StatusCode = UaStatusCodes.Uncertain }, HistoryStoreTests.Value(5, 3) with { StatusCode = UaStatusCodes.BadNoData },
             HistoryStoreTests.Value(8, 4), HistoryStoreTests.Value(10, 5));
@@ -494,8 +498,10 @@ public sealed class HistoryAggregateTests
     /// </summary>
     internal static ReadProcessedDetails Details(uint function) => new()
     {
-        StartTime = HistoryStoreTests.Origin, EndTime = HistoryStoreTests.Origin.AddSeconds(10),
-        AggregateType = new[] { new UaNodeId(function) }, AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
+        StartTime = HistoryStoreTests.Origin,
+        EndTime = HistoryStoreTests.Origin.AddSeconds(10),
+        AggregateType = new[] { new UaNodeId(function) },
+        AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
     };
 
     /// <summary>

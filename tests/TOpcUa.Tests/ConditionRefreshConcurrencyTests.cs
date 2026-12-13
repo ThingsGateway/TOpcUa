@@ -40,7 +40,11 @@ public sealed class ConditionRefreshConcurrencyTests
         _clock = new HandshakeClock();
         var reader = new UaNodeId("refresh-concurrency-reader", 1);
         var source = new UaNodeId("refresh-concurrency-source", 1);
-        _server = new UaServer(timeProvider: _clock) { Authorization = new UaAuthorizationOptions { ResolveRoles = _ =>
+        _server = new UaServer(timeProvider: _clock)
+        {
+            Authorization = new UaAuthorizationOptions
+            {
+                ResolveRoles = _ =>
         {
             if (Environment.CurrentManagedThreadId == Volatile.Read(ref _refreshThread) && !_insideAuthorization)
             {
@@ -49,10 +53,15 @@ public sealed class ConditionRefreshConcurrencyTests
                 finally { _insideAuthorization = false; }
             }
             return new[] { reader };
-        } } };
+        }
+            }
+        };
         _server.AddressSpace.AddNode(new UaNode(source, NodeClass.Object, new UaQualifiedName(1, "Source"), new UaLocalizedText("Source"),
-            eventNotifier: EventNotifierType.SubscribeToEvents, options: new UaNodeOptions { RolePermissions = new[]
-            { new RolePermissionType { RoleId = reader, Permissions = PermissionType.Browse | PermissionType.ReceiveEvents } } }));
+            eventNotifier: EventNotifierType.SubscribeToEvents, options: new UaNodeOptions
+            {
+                RolePermissions = new[]
+            { new RolePermissionType { RoleId = reader, Permissions = PermissionType.Browse | PermissionType.ReceiveEvents } }
+            }));
         _condition = _server.Conditions.Create(new UaConditionOptions { NodeId = new("refresh-concurrency-alarm", 1), Name = "refresh-concurrency-alarm", SourceNode = source });
         _condition.SetActive(true, severity: 600);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
@@ -60,15 +69,24 @@ public sealed class ConditionRefreshConcurrencyTests
         _client = new UaClient();
         await _client.ConnectAsync(endpoint, _timeout.Token);
         await _client.OpenSessionAsync(_timeout.Token);
-        _subscription = (await _client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 20,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 10, PublishingEnabled = true }, _timeout.Token)).SubscriptionId;
-        var created = await _client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = _subscription,
-            TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = new[] { new MonitoredItemCreateRequest
+        _subscription = (await _client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 10,
+            PublishingEnabled = true
+        }, _timeout.Token)).SubscriptionId;
+        var created = await _client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = _subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = source, AttributeId = UaAttributeIds.EventNotifier }, MonitoringMode = MonitoringMode.Reporting,
                 RequestedParameters = new MonitoringParameters { ClientHandle = 47, QueueSize = 64, DiscardOldest = true,
                     Filter = UaMessageEncoding.EncodeExtension(UaConditionCache.CreateFilter()) }
-            } } }, _timeout.Token);
+            } }
+        }, _timeout.Token);
         Assert.That(created.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
     }
 
@@ -150,9 +168,13 @@ public sealed class ConditionRefreshConcurrencyTests
         Volatile.Write(ref _refreshThread, Environment.CurrentManagedThreadId);
         try
         {
-            var pending = _server.RefreshConditions(new UaMethodContext { ObjectId = UaNodeIds.ConditionType,
-                MethodId = UaNodeIds.ConditionTypeConditionRefresh, InputArguments = new[] { UaVariant.FromUInt32(_subscription) },
-                User = new UaAuthenticatedUser(UserTokenType.Anonymous, "anonymous", "urn:refresh-concurrency-client", _client.AuthenticationToken) }, cancellationToken);
+            var pending = _server.RefreshConditions(new UaMethodContext
+            {
+                ObjectId = UaNodeIds.ConditionType,
+                MethodId = UaNodeIds.ConditionTypeConditionRefresh,
+                InputArguments = new[] { UaVariant.FromUInt32(_subscription) },
+                User = new UaAuthenticatedUser(UserTokenType.Anonymous, "anonymous", "urn:refresh-concurrency-client", _client.AuthenticationToken)
+            }, cancellationToken);
             Assert.That(pending.IsCompletedSuccessfully, Is.True);
             Assert.That(pending.Result.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         }

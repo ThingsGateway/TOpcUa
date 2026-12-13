@@ -27,11 +27,14 @@ public sealed class AlarmSummaryProtocolTests
         await using var client = new UaClient { TimeProvider = clock };
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var browse = await client.BrowseAsync(new BrowseRequest { NodesToBrowse = new[] { new BrowseDescription
+        var browse = await client.BrowseAsync(new BrowseRequest
+        {
+            NodesToBrowse = new[] { new BrowseDescription
         {
             NodeId = summary.NodeId, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasProperty,
             IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All
-        } } }, timeout.Token);
+        } }
+        }, timeout.Token);
         Assert.That(browse.ResponseHeader!.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(browse.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var properties = browse.Results![0].References!;
@@ -47,17 +50,29 @@ public sealed class AlarmSummaryProtocolTests
         Assert.That(initial[2].Value, Is.EqualTo(UaNodeIds.ContentFilter));
         Assert.That(initial[3].Value, Is.EqualTo(default(UaExtensionObject)));
         Assert.That(initial[4].Value, Is.EqualTo(UaNodeIds.UInt32));
-        var parent = await client.BrowseAsync(new BrowseRequest { NodesToBrowse = new[] { new BrowseDescription
-            { NodeId = summary.NodeId, BrowseDirection = BrowseDirection.Inverse, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = UaBrowseResultMasks.All } } }, timeout.Token);
+        var parent = await client.BrowseAsync(new BrowseRequest
+        {
+            NodesToBrowse = new[] { new BrowseDescription
+            { NodeId = summary.NodeId, BrowseDirection = BrowseDirection.Inverse, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = UaBrowseResultMasks.All } }
+        }, timeout.Token);
         Assert.That(parent.Results!.Single().References!.Single().NodeId.NodeId, Is.EqualTo(UaNodeIds.Server));
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 10,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, timeout.Token);
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 10,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, timeout.Token);
         Assert.That(subscription.ResponseHeader!.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
-        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
-            TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = new[]
+        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            ItemsToCreate = new[]
             {
                 Monitored(summary.NodeId, 1), Monitored(count, 2)
-            } }, timeout.Token);
+            }
+        }, timeout.Token);
         Assert.That(monitored.Results!.Select(item => item.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         clock.Advance(TimeSpan.FromMilliseconds(100));
         server.Subscriptions.ProcessDueWork();
@@ -71,13 +86,16 @@ public sealed class AlarmSummaryProtocolTests
         Assert.That(changed.Single(item => item.ClientHandle == 1).Value.Value!.Value.GetUInt16(), Is.EqualTo((ushort)(AlarmMask.Active | AlarmMask.Unacknowledged)));
         Assert.That(changed.Single(item => item.ClientHandle == 2).Value.Value!.Value.GetUInt32(), Is.EqualTo(1));
         Assert.That(changed.Select(item => item.Value.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
-        var writes = await client.WriteAsync(new WriteRequest { NodesToWrite = new[]
+        var writes = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[]
         {
             new WriteValue { NodeId = summary.NodeId, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromUInt16(0)) },
             new WriteValue { NodeId = count, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromUInt32(99)) },
             new WriteValue { NodeId = filter, AttributeId = UaAttributeIds.Value,
                 Value = new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, UaMessageEncoding.EncodeExtension(new ContentFilter()))) }
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(writes.ResponseHeader!.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(writes.Results, Is.All.EqualTo(UaStatusCodes.BadNotWritable));
         Assert.That((await Read(client, timeout.Token, (count, UaAttributeIds.Value)))[0].GetUInt32(), Is.EqualTo(1));
@@ -94,10 +112,17 @@ public sealed class AlarmSummaryProtocolTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var role = new UaNodeId("summary-reader", 1);
-        await using var server = new UaServer { Authorization = new UaAuthorizationOptions
-            { ResolveRoles = principal => principal.ApplicationUri == "urn:summary:reader" ? new[] { role } : Array.Empty<UaNodeId>() } };
-        var summary = server.Conditions.CreateSummary(new UaAlarmSummaryOptions { NodeId = new("protected-summary", 1), Name = "protected-summary",
-            NodeOptions = new UaNodeOptions { RolePermissions = new[] { new RolePermissionType { RoleId = role, Permissions = PermissionType.Browse | PermissionType.Read } } } });
+        await using var server = new UaServer
+        {
+            Authorization = new UaAuthorizationOptions
+            { ResolveRoles = principal => principal.ApplicationUri == "urn:summary:reader" ? new[] { role } : Array.Empty<UaNodeId>() }
+        };
+        var summary = server.Conditions.CreateSummary(new UaAlarmSummaryOptions
+        {
+            NodeId = new("protected-summary", 1),
+            Name = "protected-summary",
+            NodeOptions = new UaNodeOptions { RolePermissions = new[] { new RolePermissionType { RoleId = role, Permissions = PermissionType.Browse | PermissionType.Read } } }
+        });
         var count = AlarmTypeTestModel.Resolve(server, summary.NodeId, "ActiveCount");
         var alarm = server.Conditions.Create(new UaConditionOptions { NodeId = new("protected-source", 1), Name = "protected-source" });
         alarm.SetActive(true);
@@ -106,14 +131,25 @@ public sealed class AlarmSummaryProtocolTests
         await using var denied = new UaClient();
         await denied.ConnectAsync(endpoint, timeout.Token);
         await denied.OpenSessionAsync(timeout.Token);
-        var read = await denied.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId { NodeId = summary.NodeId, AttributeId = UaAttributeIds.Value },
-            new ReadValueId { NodeId = count, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var read = await denied.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId { NodeId = summary.NodeId, AttributeId = UaAttributeIds.Value },
+            new ReadValueId { NodeId = count, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(read.ResponseHeader!.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(read.Results!.Select(item => item.StatusCode), Is.All.EqualTo(UaStatusCodes.BadUserAccessDenied));
-        var subscription = await denied.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 10,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, timeout.Token);
-        var monitored = await denied.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
-            ItemsToCreate = new[] { Monitored(summary.NodeId, 1), Monitored(count, 2) } }, timeout.Token);
+        var subscription = await denied.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 10,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, timeout.Token);
+        var monitored = await denied.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            ItemsToCreate = new[] { Monitored(summary.NodeId, 1), Monitored(count, 2) }
+        }, timeout.Token);
         Assert.That(monitored.Results!.Select(item => item.StatusCode), Is.All.EqualTo(UaStatusCodes.BadUserAccessDenied));
         Assert.That(summary.Current.ActiveCount, Is.EqualTo(1));
         await using var reader = new UaClient { ApplicationUri = "urn:summary:reader" };
@@ -134,13 +170,18 @@ public sealed class AlarmSummaryProtocolTests
         var clock = new HandshakeClock();
         await using var server = new UaServer(timeProvider: clock);
         var summary = server.Conditions.CreateSummary(new UaAlarmSummaryOptions { NodeId = new("busy-summary", 1), Name = "busy-summary" });
-        var alarm = server.Conditions.Create(new UaConditionOptions { NodeId = new("busy-source", 1), Name = "busy-source", OperationHandler = (_, token) =>
+        var alarm = server.Conditions.Create(new UaConditionOptions
+        {
+            NodeId = new("busy-source", 1),
+            Name = "busy-source",
+            OperationHandler = (_, token) =>
         {
             entered.Set();
             release.Wait(token);
             server.Conditions.CreateGroup(new UaAlarmGroupOptions { NodeId = new("summary-approval-group", 1), Name = "summary-approval-group" });
             return UaStatusCodes.Good;
-        } });
+        }
+        });
         alarm.SetActive(true);
         var count = AlarmTypeTestModel.Resolve(server, summary.NodeId, "ActiveCount");
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
@@ -148,13 +189,24 @@ public sealed class AlarmSummaryProtocolTests
         await using var client = new UaClient { TimeProvider = clock };
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 10,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, timeout.Token);
-        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
-            ItemsToCreate = new[] { Monitored(count, 1) } }, timeout.Token);
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 10,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, timeout.Token);
+        var monitored = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            ItemsToCreate = new[] { Monitored(count, 1) }
+        }, timeout.Token);
         Assert.That(monitored.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
-        var approval = Task.Run(async () => await server.AddressSpace.CallAsync(new CallMethodRequest { ObjectId = alarm.NodeId,
-            MethodId = UaNodeIds.AlarmConditionTypeSuppress }, timeout.Token), timeout.Token);
+        var approval = Task.Run(async () => await server.AddressSpace.CallAsync(new CallMethodRequest
+        {
+            ObjectId = alarm.NodeId,
+            MethodId = UaNodeIds.AlarmConditionTypeSuppress
+        }, timeout.Token), timeout.Token);
         try
         {
             Assert.That(entered.Wait(TimeSpan.FromSeconds(5), timeout.Token), Is.True);
@@ -175,7 +227,8 @@ public sealed class AlarmSummaryProtocolTests
     /// <summary>监控只采样真实动态变量，足够队列保存初值和本例全部边沿。</summary>
     private static MonitoredItemCreateRequest Monitored(UaNodeId node, uint handle) => new()
     {
-        ItemToMonitor = new ReadValueId { NodeId = node, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
+        ItemToMonitor = new ReadValueId { NodeId = node, AttributeId = UaAttributeIds.Value },
+        MonitoringMode = MonitoringMode.Reporting,
         RequestedParameters = new MonitoringParameters { ClientHandle = handle, SamplingInterval = 10, QueueSize = 8, DiscardOldest = true }
     };
 
@@ -196,8 +249,11 @@ public sealed class AlarmSummaryProtocolTests
     /// <summary>逐项核对协议结果和正文，不把缺失字段或访问失败当作空汇总。</summary>
     private static async Task<UaVariant[]> Read(UaClient client, CancellationToken token, params (UaNodeId Node, uint Attribute)[] fields)
     {
-        var response = await client.ReadAsync(new ReadRequest { NodesToRead = fields.Select(field => new ReadValueId
-            { NodeId = field.Node, AttributeId = field.Attribute }).ToArray() }, token);
+        var response = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = fields.Select(field => new ReadValueId
+            { NodeId = field.Node, AttributeId = field.Attribute }).ToArray()
+        }, token);
         Assert.That(response.ResponseHeader!.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(response.Results, Has.Length.EqualTo(fields.Length));
         Assert.That(response.Results!.Select(value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));

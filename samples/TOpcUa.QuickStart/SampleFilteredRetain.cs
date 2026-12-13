@@ -18,7 +18,7 @@ internal static class SampleFilteredRetain
     {
         await using var server = new UaServer("urn:topcua:filtered-retain-sample");
         var condition = server.Conditions.Create(new UaConditionOptions
-            { NodeId = new("filtered-temperature-alarm", 1), Name = "FilteredTemperatureAlarm", SupportsFilteredRetain = true });
+        { NodeId = new("filtered-temperature-alarm", 1), Name = "FilteredTemperatureAlarm", SupportsFilteredRetain = true });
         await server.StartAsync(endpoint, cancellationToken);
         await using var narrow = new UaClient();
         await using var broad = new UaClient();
@@ -26,8 +26,11 @@ internal static class SampleFilteredRetain
         var broadSubscription = await MonitorAsync(broad, endpoint, UaEvent.MinimumSeverity, cancellationToken);
         var narrowCache = new UaConditionCache();
         var broadCache = new UaConditionCache();
-        var capability = await narrow.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.ConditionTypeSupportsFilteredRetain, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var capability = await narrow.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.ConditionTypeSupportsFilteredRetain, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         if (capability.Results is not { Length: 1 } || capability.Results[0].StatusCode != UaStatusCodes.Good
             || capability.Results[0].Value is not { } supported || !supported.GetBoolean())
             throw new InvalidOperationException("The server did not expose the standard filtered retain capability.");
@@ -56,10 +59,17 @@ internal static class SampleFilteredRetain
     {
         await client.ConnectAsync(endpoint, cancellationToken);
         await client.OpenSessionAsync(cancellationToken);
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 1, RequestedLifetimeCount = 300, PublishingEnabled = true }, cancellationToken);
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 1,
+            RequestedLifetimeCount = 300,
+            PublishingEnabled = true
+        }, cancellationToken);
         var filter = UaConditionCache.CreateFilter();
-        filter.WhereClause = new ContentFilter { Elements = new[] { new ContentFilterElement
+        filter.WhereClause = new ContentFilter
+        {
+            Elements = new[] { new ContentFilterElement
         {
             FilterOperator = FilterOperator.GreaterThanOrEqual, FilterOperands = new[]
             {
@@ -67,14 +77,19 @@ internal static class SampleFilteredRetain
                     BrowsePath = new[] { new UaQualifiedName(0, "Severity") } }),
                 UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(minimum) })
             }
-        } } };
-        var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
-            TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = new[] { new MonitoredItemCreateRequest
+        } }
+        };
+        var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters { ClientHandle = ClientHandle,
                     QueueSize = 16, DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) }
-            } } }, cancellationToken);
+            } }
+        }, cancellationToken);
         if (created.Results is not { Length: 1 } || created.Results[0].StatusCode != UaStatusCodes.Good)
             throw new InvalidOperationException("The filtered condition event item could not be created.");
         return subscription.SubscriptionId;

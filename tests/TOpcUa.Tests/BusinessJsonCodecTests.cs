@@ -146,7 +146,7 @@ public sealed class BusinessJsonCodecTests
         Assert.That(Assert.Throws<UaException>(() => registry.DecodeJson(model.ChoiceDataTypeId, input, Context))!.StatusCode,
             Is.EqualTo(UaStatusCodes.BadDecodingError));
         Assert.That(Assert.Throws<UaException>(() => model.EncodeChoiceJson(new FixtureModel.ChoiceValue
-            { Selection = (FixtureModel.ChoiceSelection)uint.MaxValue }, Context))!.StatusCode, Is.EqualTo(UaStatusCodes.BadEncodingError));
+        { Selection = (FixtureModel.ChoiceSelection)uint.MaxValue }, Context))!.StatusCode, Is.EqualTo(UaStatusCodes.BadEncodingError));
     }
 
     /// <summary>

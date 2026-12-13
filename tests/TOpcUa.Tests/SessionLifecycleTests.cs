@@ -256,8 +256,12 @@ public sealed class SessionLifecycleTests
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await using var server = CreateServer(_fixture.Clock, mode);
         await server.StartAsync(endpoint, timeout.Token);
-        await using var client = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri,
-            TimeProvider = _fixture.Clock, Security = mode == MessageSecurityMode.None ? null : _fixture.ClientOptions(mode) };
+        await using var client = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = _fixture.Clock,
+            Security = mode == MessageSecurityMode.None ? null : _fixture.ClientOptions(mode)
+        };
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
         var original = client.AuthenticationToken;
@@ -406,7 +410,9 @@ public sealed class SessionLifecycleTests
         Assert.That(create.Request, Is.TypeOf<CreateSessionRequest>());
         await ReplyAsync(peer, create, new CreateSessionResponse
         {
-            SessionId = new UaNodeId(Guid.NewGuid(), 1), AuthenticationToken = token, RevisedSessionTimeout = 60000,
+            SessionId = new UaNodeId(Guid.NewGuid(), 1),
+            AuthenticationToken = token,
+            RevisedSessionTimeout = 60000,
             ServerEndpoints = new[] { new EndpointDescription { SecurityMode = MessageSecurityMode.None, SecurityPolicyUri = UaSecurityPolicies.None,
                 UserIdentityTokens = new[] { new UserTokenPolicy { PolicyId = "anonymous", TokenType = UserTokenType.Anonymous } } } }
         }, cancellationToken);
@@ -470,9 +476,13 @@ public sealed class SessionLifecycleTests
     /// </summary>
     private CreateSessionRequest SecureCreate(MessageSecurityMode mode)
     {
-        return new CreateSessionRequest { ClientDescription = new ApplicationDescription { ApplicationUri = SecurityHandshakeFixture.ClientUri },
+        return new CreateSessionRequest
+        {
+            ClientDescription = new ApplicationDescription { ApplicationUri = SecurityHandshakeFixture.ClientUri },
             ClientCertificate = _fixture.ClientOptions(mode).ApplicationCertificateChain.ToArray(),
-            ClientNonce = RandomNumberGenerator.GetBytes(UaBasic256Sha256Parameters.SecureChannelNonceLength), RequestedSessionTimeout = 1000 };
+            ClientNonce = RandomNumberGenerator.GetBytes(UaBasic256Sha256Parameters.SecureChannelNonceLength),
+            RequestedSessionTimeout = 1000
+        };
     }
 
     /// <summary>
@@ -481,8 +491,11 @@ public sealed class SessionLifecycleTests
     private SignatureData Sign(CreateSessionResponse created)
     {
         using var key = _fixture.ClientCertificate.GetRSAPrivateKey()!;
-        return new SignatureData { Algorithm = UaBasic256Sha256Parameters.AsymmetricSignatureUri,
-            Signature = key.SignData(created.ServerCertificate!.Concat(created.ServerNonce!).ToArray(), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1) };
+        return new SignatureData
+        {
+            Algorithm = UaBasic256Sha256Parameters.AsymmetricSignatureUri,
+            Signature = key.SignData(created.ServerCertificate!.Concat(created.ServerNonce!).ToArray(), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+        };
     }
 
     /// <summary>
@@ -490,8 +503,11 @@ public sealed class SessionLifecycleTests
     /// </summary>
     private static ActivateSessionRequest Activation(SignatureData signature)
     {
-        return new ActivateSessionRequest { ClientSignature = signature,
-            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" }) };
+        return new ActivateSessionRequest
+        {
+            ClientSignature = signature,
+            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" })
+        };
     }
 
     /// <summary>

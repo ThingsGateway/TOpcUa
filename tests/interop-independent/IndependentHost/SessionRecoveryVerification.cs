@@ -20,17 +20,26 @@ internal static class SessionRecoveryVerification
     internal static async Task VerifyAsync(UaClient original, UaNodeId nodeId, CancellationToken cancellationToken)
     {
         var token = original.AuthenticationToken;
-        var created = await original.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20,
-            RequestedMaxKeepAliveCount = 2, RequestedLifetimeCount = 1000, PublishingEnabled = true }, cancellationToken);
+        var created = await original.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 2,
+            RequestedLifetimeCount = 1000,
+            PublishingEnabled = true
+        }, cancellationToken);
         RequireGood(created.ResponseHeader.ServiceResult);
         var id = created.SubscriptionId;
         if (id == 0 || token.IsNull)
             throw new InvalidOperationException("The official recovery fixture did not establish subscription and session identities.");
-        var monitored = await original.CreateMonitoredItemsAsync(new() { SubscriptionId = id, TimestampsToReturn = TimestampsToReturn.Both,
+        var monitored = await original.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = id,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest {
                 ItemToMonitor = new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
                 RequestedParameters = new MonitoringParameters { ClientHandle = ClientHandle, SamplingInterval = 0, QueueSize = 4, DiscardOldest = true }
-            } } }, cancellationToken);
+            } }
+        }, cancellationToken);
         RequireGood(monitored.ResponseHeader.ServiceResult);
         if (monitored.Results is not { Length: 1 } || monitored.Results[0].StatusCode != UaStatusCodes.Good || monitored.Results[0].MonitoredItemId == 0)
             throw new InvalidOperationException("The official recovery monitored item was not created.");
@@ -89,8 +98,15 @@ internal static class SessionRecoveryVerification
 
     /// <summary>只借用相同应用及用户身份，恢复不读取私有状态、不克隆服务器资源或重建逻辑会话。</summary>
     private static UaClient NewClient(UaClient source)
-        => new() { ApplicationUri = source.ApplicationUri, Security = source.Security, UserIdentity = source.UserIdentity,
-            CertificateIdentity = source.CertificateIdentity, OperationTimeout = source.OperationTimeout, TimeProvider = source.TimeProvider };
+        => new()
+        {
+            ApplicationUri = source.ApplicationUri,
+            Security = source.Security,
+            UserIdentity = source.UserIdentity,
+            CertificateIdentity = source.CertificateIdentity,
+            OperationTimeout = source.OperationTimeout,
+            TimeProvider = source.TimeProvider
+        };
 
     /// <summary>匿名Sign迁移必须由官方服务精确拒绝，拒绝后的原订阅重传、发布及目标通道新建会话仍正常。</summary>
     private static async Task VerifyAnonymousSignRefusalAsync(UaClient original, UaNodeId nodeId, uint id, NotificationMessage first,
@@ -132,10 +148,13 @@ internal static class SessionRecoveryVerification
     private static async Task AcknowledgeAsync(UaClient client, uint id, NotificationMessage first, NotificationMessage changed,
         CancellationToken cancellationToken)
     {
-        var response = await client.PublishAsync(new() { SubscriptionAcknowledgements = new[] {
+        var response = await client.PublishAsync(new()
+        {
+            SubscriptionAcknowledgements = new[] {
             new SubscriptionAcknowledgement { SubscriptionId = id, SequenceNumber = first.SequenceNumber },
             new SubscriptionAcknowledgement { SubscriptionId = id, SequenceNumber = first.SequenceNumber }
-        } }, cancellationToken);
+        }
+        }, cancellationToken);
         RequireGood(response.ResponseHeader.ServiceResult);
         if (response.SubscriptionId != id || response.Results is not { Length: 2 } results || results[0] != UaStatusCodes.Good
             || results[1] != UaStatusCodes.BadSequenceNumberUnknown || response.AvailableSequenceNumbers == null
@@ -188,8 +207,11 @@ internal static class SessionRecoveryVerification
     /// <summary>业务读取同时确认服务、逐项状态、准确类型和值，不只检查恢复调用本身返回。</summary>
     private static async Task ReadAsync(UaClient client, UaNodeId nodeId, double expected, CancellationToken cancellationToken)
     {
-        var response = await client.ReadAsync(new() { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var response = await client.ReadAsync(new()
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = nodeId, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         RequireGood(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } || response.Results[0].StatusCode != UaStatusCodes.Good
             || response.Results[0].Value is not { Type: UaBuiltInType.Double, IsArray: false } value || value.GetDouble() != expected)
@@ -199,9 +221,12 @@ internal static class SessionRecoveryVerification
     /// <summary>恢复后只提交一次写入，取消或失败不做不确定副作用重放。</summary>
     private static async Task WriteAsync(UaClient client, UaNodeId nodeId, double value, CancellationToken cancellationToken)
     {
-        var response = await client.WriteAsync(new() { NodesToWrite = new[] {
+        var response = await client.WriteAsync(new()
+        {
+            NodesToWrite = new[] {
             new WriteValue { NodeId = nodeId, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromDouble(value)) }
-        } }, cancellationToken);
+        }
+        }, cancellationToken);
         RequireGood(response.ResponseHeader.ServiceResult);
         if (response.Results is not { Length: 1 } || response.Results[0] != UaStatusCodes.Good)
             throw new InvalidOperationException("The official recovered session did not commit its expected write.");

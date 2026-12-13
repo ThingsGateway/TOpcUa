@@ -16,8 +16,12 @@ internal static class SampleAlarmGroups
         await using var server = new UaServer("urn:example:alarm-groups");
         var master = server.Conditions.Create(new UaConditionOptions { NodeId = new("MasterTrip", 1), Name = "MasterTrip" });
         var follower = server.Conditions.Create(new UaConditionOptions { NodeId = new("MotorTemperature", 1), Name = "MotorTemperature" });
-        var maintenance = server.Conditions.CreateGroup(new UaAlarmGroupOptions { NodeId = new("MaintenanceAlarms", 1), Name = "MaintenanceAlarms",
-            TypeDefinition = UaNodeIds.AlarmSuppressionGroupType });
+        var maintenance = server.Conditions.CreateGroup(new UaAlarmGroupOptions
+        {
+            NodeId = new("MaintenanceAlarms", 1),
+            Name = "MaintenanceAlarms",
+            TypeDefinition = UaNodeIds.AlarmSuppressionGroupType
+        });
         maintenance.AddMember(follower);
         master.FirstInGroup.AddMember(follower);
         var maintenanceActive = true;
@@ -39,17 +43,27 @@ internal static class SampleAlarmGroups
         var memberships = (await methods.GetGroupMembershipsAsync(follower.NodeId, cancellationToken)).ToArray();
         if (memberships.Length != 2 || !memberships.Contains(maintenance.NodeId) || !memberships.Contains(firstGroupId))
             throw new InvalidOperationException("The TCP membership query lost a dynamic alarm group.");
-        var path = new BrowsePath { StartingNode = master.NodeId, RelativePath = new RelativePath { Elements = new[] { new RelativePathElement
+        var path = new BrowsePath
+        {
+            StartingNode = master.NodeId,
+            RelativePath = new RelativePath
+            {
+                Elements = new[] { new RelativePathElement
         {
             ReferenceTypeId = UaNodeIds.HasComponent, IncludeSubtypes = true, TargetName = new UaQualifiedName(0, "FirstInGroupFlag")
-        } } } };
+        } }
+            }
+        };
         var resolved = await client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest { BrowsePaths = new[] { path } }, cancellationToken);
         if (resolved.Results is not { Length: 1 } || resolved.Results[0].StatusCode != UaStatusCodes.Good || resolved.Results[0].Targets is not { Length: 1 })
             throw new InvalidOperationException("The first-in-group flag could not be resolved.");
-        var flag = await client.ReadAsync(new ReadRequest { NodesToRead = new[] { new ReadValueId
+        var flag = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
         {
             NodeId = resolved.Results[0].Targets![0].TargetId.NodeId, AttributeId = UaAttributeIds.Value
-        } } }, cancellationToken);
+        } }
+        }, cancellationToken);
         if (flag.Results is not { Length: 1 } || flag.Results[0].StatusCode != UaStatusCodes.Good || flag.Results[0].Value?.GetBoolean() != true)
             throw new InvalidOperationException("The TCP first-in-group flag did not reflect the active master alarm.");
         maintenanceActive = false;

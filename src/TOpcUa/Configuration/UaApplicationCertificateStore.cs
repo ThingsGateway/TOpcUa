@@ -61,8 +61,16 @@ internal sealed class UaApplicationCertificateStore : IDisposable
         try
         {
             httpsPfx = https?.Certificate.Export(X509ContentType.Pkcs12, _password);
-            bytes = JsonSerializer.SerializeToUtf8Bytes(new UaStoredApplicationCertificate { Pfx = pfx, Chain = identity.Encoded, TrustList = trustList,
-                UserTokenTrustList = userTokenTrustList, HttpsPfx = httpsPfx, HttpsChain = https?.Encoded, HttpsTrustList = httpsTrustList }, UaServerConfigurationJsonContext.Default.UaStoredApplicationCertificate);
+            bytes = JsonSerializer.SerializeToUtf8Bytes(new UaStoredApplicationCertificate
+            {
+                Pfx = pfx,
+                Chain = identity.Encoded,
+                TrustList = trustList,
+                UserTokenTrustList = userTokenTrustList,
+                HttpsPfx = httpsPfx,
+                HttpsChain = https?.Encoded,
+                HttpsTrustList = httpsTrustList
+            }, UaServerConfigurationJsonContext.Default.UaStoredApplicationCertificate);
             if (bytes.Length > _maximumBytes) throw new InvalidDataException("The application certificate file exceeds its byte limit.");
             temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))

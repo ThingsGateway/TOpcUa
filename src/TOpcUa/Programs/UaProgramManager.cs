@@ -83,10 +83,19 @@ public sealed class UaProgramManager
                     throw new UaException(UaStatusCodes.BadResourceUnavailable, "The program type instance capacity has been reached.");
             var frozen = options with { ControlMethods = options.ControlMethods?.AsSpan().ToArray(), NodeOptions = UaFileModel.CopyOptions(options.NodeOptions) };
             var behavior = new UaProgramBehavior(this, type, frozen, origin);
-            var machine = Server.StateMachines.Create(new UaStateMachineOptions { NodeId = frozen.NodeId, Name = frozen.Name,
-                TypeDefinition = frozen.TypeDefinition, ParentId = frozen.ParentId, NodeOptions = frozen.NodeOptions,
-                GuardEvaluator = frozen.GuardEvaluator, MethodHandler = frozen.MethodHandler, InitialState = frozen.InitialState,
-                Behavior = behavior, CreationContext = origin });
+            var machine = Server.StateMachines.Create(new UaStateMachineOptions
+            {
+                NodeId = frozen.NodeId,
+                Name = frozen.Name,
+                TypeDefinition = frozen.TypeDefinition,
+                ParentId = frozen.ParentId,
+                NodeOptions = frozen.NodeOptions,
+                GuardEvaluator = frozen.GuardEvaluator,
+                MethodHandler = frozen.MethodHandler,
+                InitialState = frozen.InitialState,
+                Behavior = behavior,
+                CreationContext = origin
+            });
             return _programs[machine.NodeId];
         }
     }
@@ -100,12 +109,25 @@ public sealed class UaProgramManager
         var defaults = type.Options.InstanceDefaults ?? new UaProgramOptions { NodeId = options.NodeId, Name = options.Name };
         if (defaults.InitialState != UaNodeIds.ProgramStateMachineTypeReady && defaults.InitialState != UaNodeIds.ProgramStateMachineTypeHalted)
             throw new UaException(UaStatusCodes.BadInvalidState, "A component program initial state must be Ready or Halted.");
-        var frozen = defaults with { NodeId = options.NodeId, Name = options.Name, TypeDefinition = options.TypeDefinition,
-            ParentId = options.ParentId, NodeOptions = UaFileModel.CopyOptions(defaults.NodeOptions ?? options.NodeOptions),
-            ControlMethods = defaults.ControlMethods?.AsSpan().ToArray(), Deletable = !stateOwned && defaults.Deletable };
-        return options with { InitialState = frozen.InitialState, NodeOptions = frozen.NodeOptions, EventType = default,
-            GuardEvaluator = frozen.GuardEvaluator, MethodHandler = frozen.MethodHandler,
-            Behavior = new UaProgramBehavior(this, type, frozen, options.CreationContext) };
+        var frozen = defaults with
+        {
+            NodeId = options.NodeId,
+            Name = options.Name,
+            TypeDefinition = options.TypeDefinition,
+            ParentId = options.ParentId,
+            NodeOptions = UaFileModel.CopyOptions(defaults.NodeOptions ?? options.NodeOptions),
+            ControlMethods = defaults.ControlMethods?.AsSpan().ToArray(),
+            Deletable = !stateOwned && defaults.Deletable
+        };
+        return options with
+        {
+            InitialState = frozen.InitialState,
+            NodeOptions = frozen.NodeOptions,
+            EventType = default,
+            GuardEvaluator = frozen.GuardEvaluator,
+            MethodHandler = frozen.MethodHandler,
+            Behavior = new UaProgramBehavior(this, type, frozen, options.CreationContext)
+        };
     }
 
     /// <summary>整组全部程序及派生类型共享祖先配额，使用临时累计表而不在失败安装期间预扣真实数量。</summary>
@@ -180,8 +202,12 @@ public sealed class UaProgramManager
         var fields = validator.CopyArguments(false);
         var inherited = !standard ? _types[options.BaseType] : null;
         if (options.FinalResultFields == null && inherited != null) fields = inherited.ResultFields;
-        var snapshot = options with { FinalResultFields = null, NodeOptions = UaFileModel.CopyOptions(options.NodeOptions),
-            InstanceDefaults = options.InstanceDefaults is { } defaults ? defaults with { ControlMethods = defaults.ControlMethods?.AsSpan().ToArray(), NodeOptions = UaFileModel.CopyOptions(defaults.NodeOptions) } : null };
+        var snapshot = options with
+        {
+            FinalResultFields = null,
+            NodeOptions = UaFileModel.CopyOptions(options.NodeOptions),
+            InstanceDefaults = options.InstanceDefaults is { } defaults ? defaults with { ControlMethods = defaults.ControlMethods?.AsSpan().ToArray(), NodeOptions = UaFileModel.CopyOptions(defaults.NodeOptions) } : null
+        };
         var nodes = new List<UaNode>();
         var references = new List<UaModelReference>();
         var type = standard ? UaStateMachineGraph.RequireNode(space, options.NodeId, NodeClass.ObjectType)
@@ -231,8 +257,17 @@ public sealed class UaProgramManager
             }
         }
         else if (inherited != null) foreach (var item in inherited.ResultSlots) slots.Add(item.Key, item.Value);
-        var registration = new UaProgramType { Node = type, Options = snapshot, ResultFields = fields, ResultSlots = slots,
-            OwnedNodes = nodes.AsReadOnly(), EventType = eventId, AuditType = auditId, CountNode = propertyNodes["InstanceCount"] };
+        var registration = new UaProgramType
+        {
+            Node = type,
+            Options = snapshot,
+            ResultFields = fields,
+            ResultSlots = slots,
+            OwnedNodes = nodes.AsReadOnly(),
+            EventType = eventId,
+            AuditType = auditId,
+            CountNode = propertyNodes["InstanceCount"]
+        };
         if (options.Creatable) AddCreate(registration, nodes, references);
         space.ApplyUpdate(new UaAddressSpaceUpdate(nodes, addedReferences: references));
         _types.Add(type.NodeId, registration);

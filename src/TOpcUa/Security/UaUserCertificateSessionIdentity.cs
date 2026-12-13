@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 
-using TOpcUa.Protocol;
-
 namespace TOpcUa;
 
 /// <summary>用户证书激活后的公开证明，信任换代时同时刷新授权和实际证书链的角色依据。</summary>

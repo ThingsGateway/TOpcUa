@@ -4,7 +4,6 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -22,12 +21,15 @@ public sealed class HttpsJsonServerTests
     public async Task JsonSessionsPreserveIdentityHeadersAndCapturedLifetimes(bool username)
     {
         var accounts = 0;
-        await using var fixture = new HttpsServerFixture(new() { UserNameValidator = (name, password) =>
-            { accounts++; return name == "operator" && password.SequenceEqual("json-password"u8); } });
+        await using var fixture = new HttpsServerFixture(new()
+        {
+            UserNameValidator = (name, password) =>
+            { accounts++; return name == "operator" && password.SequenceEqual("json-password"u8); }
+        });
         await fixture.StartAsync(new() { MessageEncoding = UaServiceMessageEncoding.Json });
         using var http = fixture.CreateClient();
         await using var client = new UaHttpsClient(new(HttpsServerFixture.EndpointUrl), http, Options(fixture) with
-            { UserIdentity = username ? new() { UserName = "operator", PasswordUtf8 = "json-password"u8.ToArray() } : null });
+        { UserIdentity = username ? new() { UserName = "operator", PasswordUtf8 = "json-password"u8.ToArray() } : null });
         var endpoints = (await client.GetEndpointsAsync(new() { ProfileUris = new[] { UaHttpsServerTransport.JsonTransportProfileUri } }, fixture.Budget.Token)).Endpoints!;
         Assert.That(endpoints, Has.Length.EqualTo(1));
         Assert.That((endpoints[0].TransportProfileUri, endpoints[0].SecurityMode, endpoints[0].SecurityPolicyUri),
@@ -46,8 +48,11 @@ public sealed class HttpsJsonServerTests
         Assert.That(values.Select(value => value.ResponseHeader.RequestHandle).Distinct().Count(), Is.EqualTo(8));
         Assert.That(request.RequestHeader, Is.SameAs(original)); Assert.That(original.RequestHandle, Is.EqualTo(uint.MaxValue));
         Assert.That(original.AuthenticationToken, Is.EqualTo(new UaNodeId("unrelated", 1)));
-        Assert.That((await captured.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = HttpsServerFixture.ValueId,
-            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(73)) } } }, fixture.Budget.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
+        Assert.That((await captured.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = HttpsServerFixture.ValueId,
+            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(73)) } }
+        }, fixture.Budget.Token)).Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         Assert.That(HttpsClientTests.Value(await client.ReadAsync(request, fixture.Budget.Token)), Is.EqualTo(73));
         await client.CloseSessionAsync(fixture.Budget.Token);
         await client.OpenSessionAsync(fixture.Budget.Token);
@@ -67,7 +72,7 @@ public sealed class HttpsJsonServerTests
         using var http = fixture.Server.CreateClient();
         var options = fixture.Options();
         await using var client = new UaHttpsClient(HttpsCertificateUserFixture.Endpoint, http, options with
-            { Transport = options.Transport with { MessageEncoding = UaServiceMessageEncoding.Json, JsonContext = fixture.Server.Server.AddressSpace.TextEncodingContext } });
+        { Transport = options.Transport with { MessageEncoding = UaServiceMessageEncoding.Json, JsonContext = fixture.Server.Server.AddressSpace.TextEncodingContext } });
         await client.OpenSessionAsync(fixture.Server.Budget.Token);
         var token = client.AuthenticationToken;
         fixture.AcceptUser = false;
@@ -95,13 +100,18 @@ public sealed class HttpsJsonServerTests
         var id = new UaNodeId("Added", ns);
         fixture.Server.AddressSpace.AddNode(new(id, NodeClass.Variable, new(ns, "Added"), default, UaNodeIds.NodeId,
             new(new UaVariant(UaBuiltInType.NodeId, id))));
-        var directory = await client.ReadAsync(new() { NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.NamespaceArray,
-            AttributeId = UaAttributeIds.Value } } }, fixture.Budget.Token);
+        var directory = await client.ReadAsync(new()
+        {
+            NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.NamespaceArray,
+            AttributeId = UaAttributeIds.Value } }
+        }, fixture.Budget.Token);
         var uris = (string[])directory.Results!.Single().Value!.Value.Value!;
         Assert.That(uris[ns], Is.EqualTo("urn:json:added")); Assert.That(old.NamespaceUris, Does.Not.Contain("urn:json:added"));
         await using var refreshed = new UaHttpsTransport(new(HttpsServerFixture.EndpointUrl), http, new()
         {
-            MessageEncoding = UaServiceMessageEncoding.Json, JsonContext = new(uris), AuthenticationToken = originalToken
+            MessageEncoding = UaServiceMessageEncoding.Json,
+            JsonContext = new(uris),
+            AuthenticationToken = originalToken
         });
         var response = await refreshed.ReadAsync(new() { NodesToRead = new[] { new ReadValueId { NodeId = id, AttributeId = UaAttributeIds.Value } } }, fixture.Budget.Token);
         Assert.That(response.Results!.Single().Value!.Value.Value, Is.EqualTo(id));
@@ -121,9 +131,12 @@ public sealed class HttpsJsonServerTests
         using var http = fixture.CreateClient();
         await using var client = new UaHttpsClient(new(HttpsServerFixture.EndpointUrl), http, Options(fixture));
         await client.OpenSessionAsync(fixture.Budget.Token);
-        var write = new WriteRequest { NodesToWrite = new[] { new WriteValue { NodeId = HttpsServerFixture.ValueId,
+        var write = new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue { NodeId = HttpsServerFixture.ValueId,
             AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(999)) }, new WriteValue { NodeId = HttpsServerFixture.ValueId,
-            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(998)) } } };
+            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(998)) } }
+        };
         var body = Encoding.UTF8.GetString(UaJsonEncoding.EncodeRequest(write, new() { RequestHandle = 41, AuthenticationToken = client.AuthenticationToken },
             fixture.Server.AddressSpace.TextEncodingContext));
         body = invalid switch
@@ -153,7 +166,7 @@ public sealed class HttpsJsonServerTests
         if (invalid is "binary-media" or "plain-json")
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, HttpsServerFixture.EndpointUrl)
-                { Content = new ByteArrayContent(UaJsonEncoding.EncodeMessage(new GetEndpointsRequest())) };
+            { Content = new ByteArrayContent(UaJsonEncoding.EncodeMessage(new GetEndpointsRequest())) };
             request.Content.Headers.ContentType = new(invalid == "binary-media" ? "application/octet-stream" : "application/json");
             using var response = await http.SendAsync(request, fixture.Budget.Token);
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.UnsupportedMediaType));
@@ -177,7 +190,7 @@ public sealed class HttpsJsonServerTests
     {
         await using var fixture = new HttpsServerFixture();
         Assert.That((await Assert.ThrowsAsync<UaException>(async () => await fixture.StartAsync(new()
-            { MessageEncoding = UaServiceMessageEncoding.Json, RequireClientCertificate = true })))!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecurityPolicyRejected));
+        { MessageEncoding = UaServiceMessageEncoding.Json, RequireClientCertificate = true })))!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecurityPolicyRejected));
         await fixture.StartAsync(new() { MessageEncoding = UaServiceMessageEncoding.Json });
         using var http = fixture.CreateClient();
         await using var client = new UaHttpsClient(new(HttpsServerFixture.EndpointUrl), http, Options(fixture));

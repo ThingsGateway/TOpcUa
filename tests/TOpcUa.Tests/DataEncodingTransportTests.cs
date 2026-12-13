@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -45,7 +44,8 @@ public sealed class DataEncodingTransportTests
         Assert.That(server.AddressSpace.TextEncodingContext, Is.SameAs(context));
         var definition = new StructureDefinition
         {
-            DefaultEncodingId = model.BaseBinaryEncodingId, BaseDataType = UaNodeIds.Structure,
+            DefaultEncodingId = model.BaseBinaryEncodingId,
+            BaseDataType = UaNodeIds.Structure,
             Fields = new[] { new StructureField { Name = "Sequence", DataType = UaNodeIds.UInt16, ValueRank = UaValueRanks.Scalar } }
         };
         server.AddressSpace.AddNode(new UaNode(model.BaseDataTypeId, NodeClass.DataType, new UaQualifiedName(index, "Base"),
@@ -213,8 +213,11 @@ public sealed class DataEncodingTransportTests
         }));
         Assert.That(Extension(result.Results![0]).EncodingId, Is.EqualTo(UaXmlEncodingIds.Range));
         Assert.That(Extension(result.Results[9]).Body, Is.EqualTo(vendor.Body));
-        var recovered = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { Read(arrayId, null), Read(knownId, UaXmlNames.DefaultXml), Read(scalarId, null) } }, timeout.Token);
+        var recovered = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { Read(arrayId, null), Read(knownId, UaXmlNames.DefaultXml), Read(scalarId, null) }
+        }, timeout.Token);
         Assert.That(recovered.Results!.Select(value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         var values = (UaExtensionObject[])recovered.Results![0].Value!.Value.Value!;
         Assert.That(values.Select(value => value.Encoding), Is.All.EqualTo((byte)UaExtensionObjectEncodings.Binary));
@@ -236,11 +239,14 @@ public sealed class DataEncodingTransportTests
         await using var client = await Connect(server, timeout.Token);
         var wrong = UaXmlEncoding.EncodeExtension(new Argument { Name = "wrong" });
         var accepted = UaXmlEncoding.EncodeExtension(new UaRange { Low = -1.25, High = 5.5 });
-        var result = await client.WriteAsync(new WriteRequest { NodesToWrite = new[]
+        var result = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[]
         {
             new WriteValue { NodeId = id, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, wrong)) },
             new WriteValue { NodeId = id, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, accepted)) }
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(result.Results, Is.EqualTo(new[] { UaStatusCodes.BadTypeMismatch, UaStatusCodes.Good }));
         var reads = await Task.WhenAll(Enumerable.Range(0, 24).Select(index => client.ReadAsync(new ReadRequest
         {

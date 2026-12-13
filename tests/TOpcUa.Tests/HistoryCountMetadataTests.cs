@@ -37,7 +37,7 @@ public sealed class HistoryCountMetadataTests
         bytes.AsSpan().Fill(255);
         var details = HistoryAggregateTests.Details(UaNodeIdValues.AggregateFunctionCount);
         details.AggregateConfiguration = new AggregateConfiguration
-            { PercentDataGood = 60, PercentDataBad = 40, TreatUncertainAsBad = treatUncertainAsBad };
+        { PercentDataGood = 60, PercentDataBad = 40, TreatUncertainAsBad = treatUncertainAsBad };
         using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, details);
         var value = (await reader.ReadAsync(1)).DataValues.Single();
         Assert.That(value.Value!.Value.GetInt32(), Is.EqualTo(3));
@@ -143,7 +143,8 @@ public sealed class HistoryCountMetadataTests
     {
         using var store = new UaMemoryHistoryStore();
         var values = Enumerable.Range(0, 1024).Select(static index => HistoryStoreTests.Value(index, 0)
-            with { Value = new UaVariant(UaBuiltInType.ByteString, new byte[256]) }).ToArray();
+            with
+        { Value = new UaVariant(UaBuiltInType.ByteString, new byte[256]) }).ToArray();
         var inserted = HistoryStoreTests.Update(store, PerformUpdateType.Insert, values).GetAwaiter().GetResult();
         Assert.That(inserted.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
         var details = HistoryAggregateTests.Details(UaNodeIdValues.AggregateFunctionCount);

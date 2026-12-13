@@ -144,13 +144,13 @@ public sealed class LocalizedTextScalarTests
     public void MalformedLocalizedStorageRemainsNullInFilters()
     {
         foreach (var storage in new object?[] { null, "message", new[] { new UaLocalizedText("message") }, 17 })
-        foreach (var dimensions in new int[]?[] { null, new[] { 1 } })
-        {
-            var value = new UaVariant(UaBuiltInType.LocalizedText, storage, Dimensions: dimensions);
-            Assert.That(UaFilterOperations.IsNull(value), Is.True);
-            Assert.That(UaFilterOperations.StringValue(value), Is.Null);
-            Assert.That(UaFilterConversions.ConvertValue(value, UaBuiltInType.String), Is.EqualTo(default(UaVariant)));
-        }
+            foreach (var dimensions in new int[]?[] { null, new[] { 1 } })
+            {
+                var value = new UaVariant(UaBuiltInType.LocalizedText, storage, Dimensions: dimensions);
+                Assert.That(UaFilterOperations.IsNull(value), Is.True);
+                Assert.That(UaFilterOperations.StringValue(value), Is.Null);
+                Assert.That(UaFilterConversions.ConvertValue(value, UaBuiltInType.String), Is.EqualTo(default(UaVariant)));
+            }
         var array = new UaVariant(UaBuiltInType.LocalizedText, new[] { new UaLocalizedText("message") }, true);
         Assert.That(UaFilterOperations.IsNull(array), Is.False);
         Assert.That(UaFilterOperations.StringValue(array), Is.Null);

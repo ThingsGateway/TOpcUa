@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Net.Http;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
@@ -31,15 +30,26 @@ public sealed class HttpsApplicationLifecycleTests
         await using var client = new UaHttpsClient(Endpoint, http, Options(pki));
         await client.OpenSessionAsync(fixture.Budget.Token);
         var original = client.AuthenticationToken;
-        configuration.TrustList.Update(new() { SpecifiedLists = (uint)(TrustListMasks.TrustedCertificates | TrustListMasks.IssuerCertificates),
-            TrustedCertificates = Array.Empty<byte[]>(), IssuerCertificates = new[] { pki.Certificates.Root.RawData, pki.Certificates.Issuer.RawData } }, fixture.Budget.Token);
+        configuration.TrustList.Update(new()
+        {
+            SpecifiedLists = (uint)(TrustListMasks.TrustedCertificates | TrustListMasks.IssuerCertificates),
+            TrustedCertificates = Array.Empty<byte[]>(),
+            IssuerCertificates = new[] { pki.Certificates.Root.RawData, pki.Certificates.Issuer.RawData }
+        }, fixture.Budget.Token);
         configuration.ApplyChanges(fixture.Budget.Token);
-        var denied = await Assert.ThrowsAsync<UaException>(async () => await client.WriteAsync(new() { NodesToWrite = new[] { new WriteValue {
-            NodeId = HttpsServerFixture.ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(-9)) } } }, fixture.Budget.Token));
+        var denied = await Assert.ThrowsAsync<UaException>(async () => await client.WriteAsync(new()
+        {
+            NodesToWrite = new[] { new WriteValue {
+            NodeId = HttpsServerFixture.ValueId, AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(-9)) } }
+        }, fixture.Budget.Token));
         Assert.That(denied!.StatusCode, Is.EqualTo(UaStatusCodes.BadCertificateUntrusted));
         Assert.That(configuration.GetRejectedList().Single(), Is.EqualTo(pki.ClientCertificate.RawData));
-        configuration.TrustList.Update(new() { SpecifiedLists = (uint)(TrustListMasks.TrustedCertificates | TrustListMasks.IssuerCertificates),
-            TrustedCertificates = new[] { pki.Certificates.Root.RawData }, IssuerCertificates = new[] { pki.Certificates.Issuer.RawData } }, fixture.Budget.Token);
+        configuration.TrustList.Update(new()
+        {
+            SpecifiedLists = (uint)(TrustListMasks.TrustedCertificates | TrustListMasks.IssuerCertificates),
+            TrustedCertificates = new[] { pki.Certificates.Root.RawData },
+            IssuerCertificates = new[] { pki.Certificates.Issuer.RawData }
+        }, fixture.Budget.Token);
         configuration.ApplyChanges(fixture.Budget.Token);
         Assert.That(HttpsClientTests.Value(await client.ReadAsync(HttpsServerFixture.ReadValue(), fixture.Budget.Token)), Is.EqualTo(10));
         Assert.That(client.AuthenticationToken, Is.EqualTo(original));
@@ -59,11 +69,17 @@ public sealed class HttpsApplicationLifecycleTests
         await using var old = new UaHttpsClient(Endpoint, http, Options(pki));
         await old.OpenSessionAsync(fixture.Budget.Token);
         var captured = old.CaptureSession();
-        configuration.TrustList.Update(new() { SpecifiedLists = (uint)TrustListMasks.IssuerCertificates,
-            IssuerCertificates = new[] { pki.Certificates.Issuer.RawData } }, fixture.Budget.Token);
+        configuration.TrustList.Update(new()
+        {
+            SpecifiedLists = (uint)TrustListMasks.IssuerCertificates,
+            IssuerCertificates = new[] { pki.Certificates.Issuer.RawData }
+        }, fixture.Budget.Token);
         var pfx = next.Export(X509ContentType.Pkcs12);
-        try { Assert.That(configuration.UpdateCertificate(default, UaServerConfigurationIds.RsaSha256ApplicationCertificateType, next.RawData,
-            privateKeyFormat: "PFX", privateKey: pfx, cancellationToken: fixture.Budget.Token), Is.True); }
+        try
+        {
+            Assert.That(configuration.UpdateCertificate(default, UaServerConfigurationIds.RsaSha256ApplicationCertificateType, next.RawData,
+            privateKeyFormat: "PFX", privateKey: pfx, cancellationToken: fixture.Budget.Token), Is.True);
+        }
         finally { CryptographicOperations.ZeroMemory(pfx); }
         configuration.ApplyChanges(fixture.Budget.Token);
         var retired = await Assert.ThrowsAsync<UaException>(async () => await captured.ReadAsync(HttpsServerFixture.ReadValue(), fixture.Budget.Token));
@@ -83,9 +99,21 @@ public sealed class HttpsApplicationLifecycleTests
         using var pki = new SecurityHandshakeFixture();
         using var user = pki.Certificates.CreateApplication(uri: null, host: null, usage: X509KeyUsageFlags.DigitalSignature, server: false);
         using var tlsLeaf = X509CertificateLoader.LoadCertificate(pki.ClientCertificate.RawDataMemory.Span);
-        var server = new UaServer(SecurityHandshakeFixture.ServerUri, pki.Clock) { Security = pki.ServerOptions(MessageSecurityMode.SignAndEncrypt),
-            UserCertificateAuthentication = new() { CertificateValidator = new(new() { TrustedCertificates = new[] { pki.Certificates.Root },
-                IssuerCertificates = new[] { pki.Certificates.Issuer }, CheckRevocation = false, TimeProvider = pki.Clock }), Validator = _ => true } };
+        var server = new UaServer(SecurityHandshakeFixture.ServerUri, pki.Clock)
+        {
+            Security = pki.ServerOptions(MessageSecurityMode.SignAndEncrypt),
+            UserCertificateAuthentication = new()
+            {
+                CertificateValidator = new(new()
+                {
+                    TrustedCertificates = new[] { pki.Certificates.Root },
+                    IssuerCertificates = new[] { pki.Certificates.Issuer },
+                    CheckRevocation = false,
+                    TimeProvider = pki.Clock
+                }),
+                Validator = _ => true
+            }
+        };
         await using var fixture = new HttpsServerFixture(server) { TlsClientCertificate = tlsLeaf };
         await fixture.StartAsync(new() { RequireClientCertificate = true }, Endpoint.AbsoluteUri);
         using var http = fixture.CreateClient();
@@ -111,9 +139,16 @@ public sealed class HttpsApplicationLifecycleTests
         untrustedDirectory.IssuerCertificates = new[] { pki.Certificates.Root.RawData, pki.Certificates.Issuer.RawData };
         var trust = pki.Validator.WithTrustList(untrustedDirectory);
         var server = new UaServer(SecurityHandshakeFixture.ServerUri, pki.Clock)
-        { Security = new() { ApplicationCertificate = pki.ServerCertificate, ApplicationCertificateChain = CertificateFixture.EncodeChain(pki.ServerCertificate, pki.Certificates.Issuer),
-                CertificateValidator = trust }, MaximumSessions = 1,
-            UserNameValidator = (_, _) => { calls++; return true; } };
+        {
+            Security = new()
+            {
+                ApplicationCertificate = pki.ServerCertificate,
+                ApplicationCertificateChain = CertificateFixture.EncodeChain(pki.ServerCertificate, pki.Certificates.Issuer),
+                CertificateValidator = trust
+            },
+            MaximumSessions = 1,
+            UserNameValidator = (_, _) => { calls++; return true; }
+        };
         var configuration = server.EnableServerConfiguration();
         await using var fixture = new HttpsServerFixture(server) { TlsClientCertificate = pki.ClientCertificate };
         await fixture.StartAsync(new() { RequireClientCertificate = true }, Endpoint.AbsoluteUri);
@@ -121,8 +156,11 @@ public sealed class HttpsApplicationLifecycleTests
         await using var client = new UaHttpsClient(Endpoint, http, Options(pki) with { UserIdentity = new() { UserName = "operator", PasswordUtf8 = "secret"u8.ToArray() } });
         var denied = await Assert.ThrowsAsync<UaException>(async () => await client.OpenSessionAsync(fixture.Budget.Token));
         Assert.That(denied!.StatusCode, Is.EqualTo(UaStatusCodes.BadCertificateUntrusted)); Assert.That(calls, Is.Zero);
-        configuration.TrustList.Update(new() { SpecifiedLists = (uint)TrustListMasks.TrustedCertificates,
-            TrustedCertificates = new[] { pki.Certificates.Root.RawData } }, fixture.Budget.Token);
+        configuration.TrustList.Update(new()
+        {
+            SpecifiedLists = (uint)TrustListMasks.TrustedCertificates,
+            TrustedCertificates = new[] { pki.Certificates.Root.RawData }
+        }, fixture.Budget.Token);
         configuration.ApplyChanges(fixture.Budget.Token);
         await client.OpenSessionAsync(fixture.Budget.Token);
         Assert.That(calls, Is.EqualTo(1));
@@ -139,7 +177,9 @@ public sealed class HttpsApplicationLifecycleTests
         using var pki = new SecurityHandshakeFixture();
         await using var fixture = new HttpsServerFixture(ServerConfigurationTests.Server(pki)) { TlsClientCertificate = pki.ClientCertificate };
         await fixture.StartAsync(new() { RequireClientCertificate = true }, Endpoint.AbsoluteUri);
-        var probe = new HttpsSessionProbe(fixture) { Rewrite = (_, response) =>
+        var probe = new HttpsSessionProbe(fixture)
+        {
+            Rewrite = (_, response) =>
         {
             if (response is not GetEndpointsResponse discovery) return response;
             var endpoint = discovery.Endpoints!.Single();
@@ -148,7 +188,8 @@ public sealed class HttpsApplicationLifecycleTests
             if (invalid == "mode") endpoint.SecurityMode = MessageSecurityMode.None;
             if (invalid == "policy") endpoint.SecurityPolicyUri = UaSecurityPolicies.None;
             return new GetEndpointsResponse { ResponseHeader = discovery.ResponseHeader, Endpoints = discovery.Endpoints };
-        } };
+        }
+        };
         using var handler = new HttpsBinaryHandler(probe.SendAsync);
         using var http = new HttpsTestClient(handler);
         await using var client = new UaHttpsClient(Endpoint, http, Options(pki));
@@ -172,8 +213,13 @@ public sealed class HttpsApplicationLifecycleTests
         var role = server.Roles.AddRole("ProvenHttpsApplication");
         var rule = new IdentityMappingRuleType { CriteriaType = IdentityCriteriaType.Application, Criteria = SecurityHandshakeFixture.ClientUri };
         server.Roles.Configure(role, new() { Identities = new[] { rule }, EndpointsExclude = false });
-        var endpointRule = new EndpointType { EndpointUrl = Endpoint.AbsoluteUri, SecurityMode = mutualTls ? MessageSecurityMode.SignAndEncrypt : MessageSecurityMode.None,
-            SecurityPolicyUri = mutualTls ? UaSecurityPolicies.Basic256Sha256 : UaSecurityPolicies.None, TransportProfileUri = UaHttpsServerTransport.TransportProfileUri };
+        var endpointRule = new EndpointType
+        {
+            EndpointUrl = Endpoint.AbsoluteUri,
+            SecurityMode = mutualTls ? MessageSecurityMode.SignAndEncrypt : MessageSecurityMode.None,
+            SecurityPolicyUri = mutualTls ? UaSecurityPolicies.Basic256Sha256 : UaSecurityPolicies.None,
+            TransportProfileUri = UaHttpsServerTransport.TransportProfileUri
+        };
         var protectedId = new UaNodeId("ProtectedHttpsApplication", 1);
         server.AddressSpace.AddNode(new(protectedId, NodeClass.Variable, new(1, "Protected"), default, UaNodeIds.Int32, new(UaVariant.FromInt32(79)),
             options: new() { RolePermissions = new[] { new RolePermissionType { RoleId = role, Permissions = PermissionType.Read } } }));
@@ -230,7 +276,8 @@ public sealed class HttpsApplicationLifecycleTests
             invalid == "enhanced" ? UaSecurityPolicies.RSA_DH_AesGcm : UaSecurityPolicies.Basic256Sha256);
         var rejected = Assert.Throws<UaException>(() => new UaHttpsClient(Endpoint, http, new()
         {
-            ApplicationUri = SecurityHandshakeFixture.ClientUri, Security = security,
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            Security = security,
             Transport = new() { TimeProvider = pki.Clock, SecurityPolicyUri = invalid == "header" ? UaSecurityPolicies.Basic256 : UaSecurityPolicies.None }
         }));
         Assert.That(rejected!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecurityPolicyRejected));
@@ -240,10 +287,15 @@ public sealed class HttpsApplicationLifecycleTests
     /// <summary>固定新服务器证书时仍保持客户端应用、URI和离线信任，不能用发现结果更新信任。</summary>
     private static UaHttpsClientOptions Options(SecurityHandshakeFixture pki, X509Certificate2? server = null) => new()
     {
-        ApplicationUri = SecurityHandshakeFixture.ClientUri, Transport = new() { TimeProvider = pki.Clock },
-        Security = new() { ApplicationCertificate = pki.ClientCertificate,
+        ApplicationUri = SecurityHandshakeFixture.ClientUri,
+        Transport = new() { TimeProvider = pki.Clock },
+        Security = new()
+        {
+            ApplicationCertificate = pki.ClientCertificate,
             ApplicationCertificateChain = CertificateFixture.EncodeChain(pki.ClientCertificate, pki.Certificates.Issuer),
             ServerCertificate = CertificateFixture.EncodeChain(server ?? pki.ServerCertificate, pki.Certificates.Issuer),
-            ServerApplicationUri = SecurityHandshakeFixture.ServerUri, CertificateValidator = pki.Validator }
+            ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
+            CertificateValidator = pki.Validator
+        }
     };
 }

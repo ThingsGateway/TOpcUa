@@ -66,8 +66,11 @@ public sealed class HistoryFileStoreTests
         {
             await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(1, 10), HistoryStoreTests.Value(2, 20));
             await HistoryStoreTests.Update(store, PerformUpdateType.Replace, HistoryStoreTests.Value(1, 11));
-            await store.UpdateAsync(new DeleteAtTimeDetails { NodeId = HistoryStoreTests.NodeId,
-                ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(2) } }, HistoryStoreTests.Context);
+            await store.UpdateAsync(new DeleteAtTimeDetails
+            {
+                NodeId = HistoryStoreTests.NodeId,
+                ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(2) }
+            }, HistoryStoreTests.Context);
         }
         var length = new FileInfo(_path).Length;
         using (var restored = new UaFileHistoryStore(_path, Namespaces))
@@ -95,14 +98,17 @@ public sealed class HistoryFileStoreTests
     public async Task ReopeningUsesTheCurrentHostConfigurationWithoutChangingArchivedValues(bool provideConfiguration)
     {
         var configuration = new UaHistoricalDataConfiguration { ConfigurationId = new UaNodeId("Stepped.Configuration", 1), Stepped = true };
-        var options = new UaHistoryOptions { DataConfigurations = new Dictionary<UaNodeId, UaHistoricalDataConfiguration>
-            { [HistoryStoreTests.NodeId] = configuration } };
+        var options = new UaHistoryOptions
+        {
+            DataConfigurations = new Dictionary<UaNodeId, UaHistoricalDataConfiguration>
+            { [HistoryStoreTests.NodeId] = configuration }
+        };
         using (var store = new UaFileHistoryStore(_path, Namespaces, options))
         {
             var inserted = await HistoryStoreTests.Update(store, PerformUpdateType.Insert, HistoryStoreTests.Value(0, 0), HistoryStoreTests.Value(10, 100));
             Assert.That(inserted.OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good }));
             using var initial = await store.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails
-                { UseSimpleBounds = true, ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5) } });
+            { UseSimpleBounds = true, ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5) } });
             Assert.That((await initial.ReadAsync(1)).DataValues.Single().Value!.Value.GetInt32(), Is.Zero);
         }
         var journal = File.ReadAllBytes(_path);
@@ -114,14 +120,16 @@ public sealed class HistoryFileStoreTests
         Assert.That(originals.Select(value => value.SourceTimestamp), Is.EqualTo(new[] { HistoryStoreTests.Origin, HistoryStoreTests.Origin.AddSeconds(10) }));
         Assert.That(originals.Select(value => value.StatusCode), Is.All.EqualTo(UaStatusCodes.Good));
         using var atTime = await reopened.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadAtTimeDetails
-            { UseSimpleBounds = true, ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5) } });
+        { UseSimpleBounds = true, ReqTimes = new[] { HistoryStoreTests.Origin.AddSeconds(5) } });
         var interpolated = (await atTime.ReadAsync(1)).DataValues.Single();
         Assert.That(interpolated.Value!.Value.GetInt32(), Is.EqualTo(provideConfiguration ? 0 : 50));
         Assert.That(interpolated.StatusCode, Is.EqualTo(UaStatusCodeMasks.DataValueInfoType | UaStatusCodeMasks.HistorianInterpolated));
         Assert.That(interpolated.SourceTimestamp, Is.EqualTo(HistoryStoreTests.Origin.AddSeconds(5)));
         using var processed = await reopened.OpenReaderAsync(HistoryStoreTests.NodeId, new ReadProcessedDetails
         {
-            StartTime = HistoryStoreTests.Origin, EndTime = HistoryStoreTests.Origin.AddSeconds(10), ProcessingInterval = 10000,
+            StartTime = HistoryStoreTests.Origin,
+            EndTime = HistoryStoreTests.Origin.AddSeconds(10),
+            ProcessingInterval = 10000,
             AggregateType = new[] { UaNodeIds.AggregateFunctionTimeAverage2 },
             AggregateConfiguration = new AggregateConfiguration { UseServerCapabilitiesDefaults = true }
         });
@@ -279,7 +287,9 @@ public sealed class HistoryFileStoreTests
         writer.WriteString(HistoryStoreTests.Context.UserName);
         writer.WriteExtensionObject(UaMessageEncoding.EncodeExtension(new UpdateDataDetails
         {
-            NodeId = HistoryStoreTests.NodeId, PerformInsertReplace = PerformUpdateType.Insert, UpdateValues = new[] { value }
+            NodeId = HistoryStoreTests.NodeId,
+            PerformInsertReplace = PerformUpdateType.Insert,
+            UpdateValues = new[] { value }
         }));
         return output.WrittenSpan.ToArray();
     }

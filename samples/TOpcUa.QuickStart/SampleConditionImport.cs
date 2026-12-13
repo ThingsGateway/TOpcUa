@@ -18,18 +18,31 @@ internal static class SampleConditionImport
         var received = DateTime.UtcNow;
         var state = new UaConditionUpdate
         {
-            Active = true, Acked = false, Retain = true, Time = received.AddSeconds(-2), ReceiveTime = received,
-            SourceName = "Pump A", Message = new UaLocalizedText("Pressure exceeds the operating limit."),
-            Comment = new UaLocalizedText("Detected by the host."), Severity = 800, Quality = UaStatusCodes.Good
+            Active = true,
+            Acked = false,
+            Retain = true,
+            Time = received.AddSeconds(-2),
+            ReceiveTime = received,
+            SourceName = "Pump A",
+            Message = new UaLocalizedText("Pressure exceeds the operating limit."),
+            Comment = new UaLocalizedText("Detected by the host."),
+            Severity = 800,
+            Quality = UaStatusCodes.Good
         };
         var condition = server.Conditions.Create(new UaConditionOptions
         {
-            NodeId = new UaNodeId("pump-alarm", 1), Name = "PumpAlarm",
+            NodeId = new UaNodeId("pump-alarm", 1),
+            Name = "PumpAlarm",
             OperationHandler = (operation, _) =>
             {
                 if (operation.StandardMethodId == UaNodeIds.AcknowledgeableConditionTypeAcknowledge)
-                    pending = state with { Acked = true, Time = DateTime.UtcNow, ReceiveTime = DateTime.UtcNow,
-                        Comment = new UaLocalizedText("Confirmed by the host.") };
+                    pending = state with
+                    {
+                        Acked = true,
+                        Time = DateTime.UtcNow,
+                        ReceiveTime = DateTime.UtcNow,
+                        Comment = new UaLocalizedText("Confirmed by the host.")
+                    };
                 return UaStatusCodes.Good;
             }
         });
@@ -45,7 +58,8 @@ internal static class SampleConditionImport
             && clause.BrowsePath[0].Name == "EventType");
         var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription.SubscriptionId, TimestampsToReturn = TimestampsToReturn.Neither,
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },

@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
-using TUtility;
-
 using TouchSocket.Core;
 using TouchSocket.Http;
 
@@ -101,8 +99,11 @@ public sealed class UaWebSocketEndpoint : PluginBase, IHttpPlugin, IAsyncDisposa
         options ??= new();
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaximumConnections, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.OperationTimeout, 1);
-        options = options with { MaximumConnections = Math.Min(options.MaximumConnections, listener.MaximumConnections),
-            OperationTimeout = Math.Min(options.OperationTimeout, listener.HandshakeTimeout) };
+        options = options with
+        {
+            MaximumConnections = Math.Min(options.MaximumConnections, listener.MaximumConnections),
+            OperationTimeout = Math.Min(options.OperationTimeout, listener.HandshakeTimeout)
+        };
         var endpoint = UaWebSocketProfiles.ParseEndpoint(endpointUrl);
         var entry = new UaWebSocketEndpoint(listener, endpoint, options);
         try { await listener.StartExternalAsync(endpoint, entry, cancellationToken).ConfigureAwait(false); return entry; }

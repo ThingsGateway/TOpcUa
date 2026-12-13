@@ -65,7 +65,7 @@ internal sealed class WebSocketWireConnection : IAsyncDisposable
             await _wire.Stream.ReadExactlyAsync(extension, token);
             length = extension.Length == 2 ? BinaryPrimitives.ReadUInt16BigEndian(extension) : BinaryPrimitives.ReadUInt64BigEndian(extension);
         }
-        if (length > UaTcpDevice.DefaultMaximumChunkLength) throw new InvalidDataException("The server WS frame exceeded its chunk budget.");
+        if (length > UaTcpHeader.DefaultMaximumChunkLength) throw new InvalidDataException("The server WS frame exceeded its chunk budget.");
         var payload = new byte[checked((int)length)];
         await _wire.Stream.ReadExactlyAsync(payload, token);
         return ((WSDataType)(header[0] & ~FinalFlag), payload);

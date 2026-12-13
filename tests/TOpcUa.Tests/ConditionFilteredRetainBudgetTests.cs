@@ -46,8 +46,12 @@ public sealed class ConditionFilteredRetainBudgetTests
         }
         else
         {
-            Assert.That(manager.DeleteItems(new DeleteMonitoredItemsRequest { RequestHeader = Header(), SubscriptionId = subscription,
-                MonitoredItemIds = new[] { accepted == 61 ? first : second } }).Results!.Single(), Is.EqualTo(UaStatusCodes.Good));
+            Assert.That(manager.DeleteItems(new DeleteMonitoredItemsRequest
+            {
+                RequestHeader = Header(),
+                SubscriptionId = subscription,
+                MonitoredItemIds = new[] { accepted == 61 ? first : second }
+            }).Results!.Single(), Is.EqualTo(UaStatusCodes.Good));
             remainingHandle = accepted == 61 ? 62u : 61u;
         }
         condition.SetActive(true, severity: 900);
@@ -122,7 +126,7 @@ public sealed class ConditionFilteredRetainBudgetTests
             eventNotifier: EventNotifierType.SubscribeToEvents, options: new UaNodeOptions
             { RolePermissions = new[] { new RolePermissionType { RoleId = Reader, Permissions = PermissionType.ReceiveEvents } } }));
         var authorization = new UaAuthorizationContext(server.AddressSpace, new UaAuthorizationPolicy(new UaAuthorizationOptions
-            { ResolveRoles = _ => Volatile.Read(ref roles) }), new UaAuthenticatedUser(UserTokenType.UserName, Owner.Key, "urn:filtered-client", Session),
+        { ResolveRoles = _ => Volatile.Read(ref roles) }), new UaAuthenticatedUser(UserTokenType.UserName, Owner.Key, "urn:filtered-client", Session),
             MessageSecurityMode.SignAndEncrypt, clock);
         var manager = server.Subscriptions;
         var condition = Alarm(server, "pause-alarm", source);
@@ -187,11 +191,13 @@ public sealed class ConditionFilteredRetainBudgetTests
         await using var server = new UaServer(timeProvider: clock) { SubscriptionOptions = Options(capacity, capacity) };
         var roles = new[] { Reader };
         var authorization = new UaAuthorizationContext(server.AddressSpace, new UaAuthorizationPolicy(new UaAuthorizationOptions
-            { ResolveRoles = _ => Volatile.Read(ref roles) }), new UaAuthenticatedUser(UserTokenType.UserName, Owner.Key, "urn:filtered-client", Session),
+        { ResolveRoles = _ => Volatile.Read(ref roles) }), new UaAuthenticatedUser(UserTokenType.UserName, Owner.Key, "urn:filtered-client", Session),
             MessageSecurityMode.SignAndEncrypt, clock);
         var condition = server.Conditions.Create(new UaConditionOptions
         {
-            NodeId = new("removed-filter-alarm", 1), Name = "removed-filter-alarm", SupportsFilteredRetain = true,
+            NodeId = new("removed-filter-alarm", 1),
+            Name = "removed-filter-alarm",
+            SupportsFilteredRetain = true,
             NodeOptions = new UaNodeOptions { RolePermissions = new[] { new RolePermissionType { RoleId = Reader, Permissions = PermissionType.ReceiveEvents } } }
         });
         var manager = server.Subscriptions;
@@ -206,7 +212,8 @@ public sealed class ConditionFilteredRetainBudgetTests
             _ = await Publish(manager, clock);
             condition.Execute(UaNodeIds.AcknowledgeableConditionTypeAcknowledge, new UaMethodContext
             {
-                ObjectId = condition.NodeId, MethodId = UaNodeIds.AcknowledgeableConditionTypeAcknowledge,
+                ObjectId = condition.NodeId,
+                MethodId = UaNodeIds.AcknowledgeableConditionTypeAcknowledge,
                 InputArguments = new[] { new UaVariant(UaBuiltInType.ByteString, first.EventId.ToArray()), new UaVariant(UaBuiltInType.LocalizedText, default(UaLocalizedText)) }
             });
             Assert.That((await Publish(manager, clock)).Single().EventFields![UaConditionEventLayout.Retain].GetBoolean(), Is.False);
@@ -233,11 +240,13 @@ public sealed class ConditionFilteredRetainBudgetTests
         await using var server = new UaServer(timeProvider: clock) { SubscriptionOptions = Options(1) };
         var roles = new[] { Reader };
         var authorization = new UaAuthorizationContext(server.AddressSpace, new UaAuthorizationPolicy(new UaAuthorizationOptions
-            { ResolveRoles = _ => Volatile.Read(ref roles) }), new UaAuthenticatedUser(UserTokenType.UserName, Owner.Key, "urn:filtered-client", Session),
+        { ResolveRoles = _ => Volatile.Read(ref roles) }), new UaAuthenticatedUser(UserTokenType.UserName, Owner.Key, "urn:filtered-client", Session),
             MessageSecurityMode.SignAndEncrypt, clock);
         var condition = server.Conditions.Create(new UaConditionOptions
         {
-            NodeId = new("instance-revoked-alarm", 1), Name = "instance-revoked-alarm", SupportsFilteredRetain = true,
+            NodeId = new("instance-revoked-alarm", 1),
+            Name = "instance-revoked-alarm",
+            SupportsFilteredRetain = true,
             NodeOptions = new UaNodeOptions { RolePermissions = new[] { new RolePermissionType { RoleId = Reader, Permissions = PermissionType.ReceiveEvents } } }
         });
         var manager = server.Subscriptions;
@@ -265,11 +274,13 @@ public sealed class ConditionFilteredRetainBudgetTests
         await using var server = new UaServer(timeProvider: clock) { SubscriptionOptions = Options(1) };
         var roles = new[] { Reader };
         var authorization = new UaAuthorizationContext(server.AddressSpace, new UaAuthorizationPolicy(new UaAuthorizationOptions
-            { ResolveRoles = _ => Volatile.Read(ref roles) }), new UaAuthenticatedUser(UserTokenType.UserName, Owner.Key, "urn:filtered-client", Session),
+        { ResolveRoles = _ => Volatile.Read(ref roles) }), new UaAuthenticatedUser(UserTokenType.UserName, Owner.Key, "urn:filtered-client", Session),
             MessageSecurityMode.SignAndEncrypt, clock);
         var condition = server.Conditions.Create(new UaConditionOptions
         {
-            NodeId = new("private-filtered-alarm", 1), Name = "private-filtered-alarm", SupportsFilteredRetain = true,
+            NodeId = new("private-filtered-alarm", 1),
+            Name = "private-filtered-alarm",
+            SupportsFilteredRetain = true,
             NodeOptions = new UaNodeOptions { RolePermissions = new[] { new RolePermissionType { RoleId = Reader, Permissions = PermissionType.ReceiveEvents } } }
         });
         var manager = server.Subscriptions;
@@ -403,22 +414,33 @@ public sealed class ConditionFilteredRetainBudgetTests
 
     /// <summary>每个条件由目录创建，全部事件保留其原实例授权身份。</summary>
     private static UaCondition Alarm(UaServer server, string name, UaNodeId source = default) => server.Conditions.Create(new UaConditionOptions
-        { NodeId = new(name, 1), Name = name, SupportsFilteredRetain = true, SourceNode = source.IsNull ? UaNodeIds.Server : source });
+    { NodeId = new(name, 1), Name = name, SupportsFilteredRetain = true, SourceNode = source.IsNull ? UaNodeIds.Server : source });
 
     /// <summary>绑定稳定主体和实际会话，KeepAlive为一使空队列也能在精确下一周期完成检查。</summary>
     private static uint Subscribe(UaSubscriptionManager manager, UaAuthorizationContext? authorization = null)
-        => manager.Create(new CreateSubscriptionRequest { RequestHeader = Header(), RequestedPublishingInterval = 20,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, Owner, authorization).SubscriptionId;
+        => manager.Create(new CreateSubscriptionRequest
+        {
+            RequestHeader = Header(),
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, Owner, authorization).SubscriptionId;
 
     /// <summary>监控项从正式请求创建并核对逐项结果，失败身份不能进入后续生命周期断言。</summary>
     private static uint Monitor(UaSubscriptionManager manager, uint subscription, uint handle, UaNodeId source = default)
     {
-        var result = manager.CreateItems(new CreateMonitoredItemsRequest { RequestHeader = Header(), SubscriptionId = subscription,
-            TimestampsToReturn = TimestampsToReturn.Neither, ItemsToCreate = new[] { new MonitoredItemCreateRequest
+        var result = manager.CreateItems(new CreateMonitoredItemsRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = source.IsNull ? UaNodeIds.Server : source, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = Parameters(handle)
-            } } }).Results!.Single();
+            } }
+        }).Results!.Single();
         Assert.That(result.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         return result.MonitoredItemId;
     }
@@ -427,20 +449,28 @@ public sealed class ConditionFilteredRetainBudgetTests
     private static MonitoringParameters Parameters(uint handle)
     {
         var filter = UaConditionCache.CreateFilter();
-        filter.WhereClause = new ContentFilter { Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.GreaterThanOrEqual,
+        filter.WhereClause = new ContentFilter
+        {
+            Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.GreaterThanOrEqual,
             FilterOperands = new[]
             {
                 UaMessageEncoding.EncodeExtension(new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value,
                     BrowsePath = new[] { new UaQualifiedName(0, "Severity") } }),
                 UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = UaVariant.FromUInt16(700) })
-            } } } };
+            } } }
+        };
         return new MonitoringParameters { ClientHandle = handle, QueueSize = 16, DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) };
     }
 
     /// <summary>模式改变走标准服务，不能直接写监控项的内部Mode字段。</summary>
     private static uint SetMode(UaSubscriptionManager manager, uint subscription, uint item, MonitoringMode mode)
-        => manager.SetMonitoring(new SetMonitoringModeRequest { RequestHeader = Header(), SubscriptionId = subscription,
-            MonitoringMode = mode, MonitoredItemIds = new[] { item } }).Results!.Single();
+        => manager.SetMonitoring(new SetMonitoringModeRequest
+        {
+            RequestHeader = Header(),
+            SubscriptionId = subscription,
+            MonitoringMode = mode,
+            MonitoredItemIds = new[] { item }
+        }).Results!.Single();
 
     /// <summary>共享实际时钟推进周期并解码生产通知，合法空保活单独返回空集合。</summary>
     private static async Task<EventFieldList[]> Publish(UaSubscriptionManager manager, HandshakeClock clock)

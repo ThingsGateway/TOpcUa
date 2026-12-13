@@ -46,17 +46,22 @@ public sealed class AuthorizationTransportTests
             {
                 CertificateValidator = new UaCertificateValidator(new UaCertificateValidationOptions
                 {
-                    TrustedCertificates = new[] { fixture.Certificates.Root }, IssuerCertificates = new[] { fixture.Certificates.Issuer },
+                    TrustedCertificates = new[] { fixture.Certificates.Root },
+                    IssuerCertificates = new[] { fixture.Certificates.Issuer },
                     RevocationLists = new ReadOnlyMemory<byte>[] { CertificateFixture.CreateCrl(fixture.Certificates.Root),
-                        CertificateFixture.CreateCrl(fixture.Certificates.Issuer) }, TimeProvider = fixture.Clock
+                        CertificateFixture.CreateCrl(fixture.Certificates.Issuer) },
+                    TimeProvider = fixture.Clock
                 }),
                 Validator = certificate => certificate.RawDataMemory.Span.SequenceEqual(user.RawDataMemory.Span)
             },
-            Authorization = new UaAuthorizationOptions { ResolveRoles = principal =>
+            Authorization = new UaAuthorizationOptions
+            {
+                ResolveRoles = principal =>
             {
                 observed = principal;
                 return principal.TokenType == UserTokenType.Anonymous ? Array.Empty<UaNodeId>() : new[] { Role };
-            } }
+            }
+            }
         };
         server.AddressSpace.AddNode(Variable(Value, PermissionType.Read | PermissionType.Browse));
         server.AddressSpace.AddNode(new UaNode(Other, NodeClass.Variable, new UaQualifiedName(1, "OtherValue"), default,
@@ -65,15 +70,19 @@ public sealed class AuthorizationTransportTests
         await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient
         {
-            ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock,
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
             Security = mode == MessageSecurityMode.None ? null : fixture.ClientOptions(mode),
             UserIdentity = tokenType == UserTokenType.UserName ? new UaUserNameIdentity { UserName = "operator", PasswordUtf8 = "password"u8.ToArray() } : null,
             CertificateIdentity = tokenType == UserTokenType.Certificate ? new UaUserCertificateIdentity { Certificate = user } : null
         };
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var read = await client.ReadAsync(new ReadRequest { NodesToRead = new[]
-            { new ReadValueId { NodeId = Value, AttributeId = UaAttributeIds.Value }, new ReadValueId { NodeId = Other, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            NodesToRead = new[]
+            { new ReadValueId { NodeId = Value, AttributeId = UaAttributeIds.Value }, new ReadValueId { NodeId = Other, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(read.Results![0].StatusCode, Is.EqualTo(tokenType == UserTokenType.Anonymous ? UaStatusCodes.BadUserAccessDenied : UaStatusCodes.Good));
         if (tokenType != UserTokenType.Anonymous) Assert.That(read.Results[0].Value!.Value.GetInt32(), Is.EqualTo(42));
         else Assert.That(read.Results[0].Value, Is.Null);
@@ -84,14 +93,18 @@ public sealed class AuthorizationTransportTests
         Assert.That(observed.Value.SessionToken, Is.EqualTo(client.AuthenticationToken));
         Assert.That(observed.Value.Subject, Is.EqualTo(tokenType switch
         {
-            UserTokenType.Anonymous => SecurityHandshakeFixture.ClientUri, UserTokenType.UserName => "operator",
+            UserTokenType.Anonymous => SecurityHandshakeFixture.ClientUri,
+            UserTokenType.UserName => "operator",
             _ => Convert.ToHexString(SHA256.HashData(user.RawData))
         }));
-        var written = await client.WriteAsync(new WriteRequest { NodesToWrite = new[]
+        var written = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[]
         {
             new WriteValue { NodeId = Value, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromInt32(99)) },
             new WriteValue { NodeId = Other, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromInt32(88)) }
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(written.Results, Is.EqualTo(new[] { UaStatusCodes.BadUserAccessDenied, UaStatusCodes.Good }));
         server.AddressSpace.TryGetNode(Value, out var original);
         server.AddressSpace.TryGetNode(Other, out var changed);
@@ -108,8 +121,11 @@ public sealed class AuthorizationTransportTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var allowed = true;
-        await using var server = new UaServer { Authorization = new UaAuthorizationOptions
-            { ResolveRoles = _ => Volatile.Read(ref allowed) ? new[] { Role } : Array.Empty<UaNodeId>() } };
+        await using var server = new UaServer
+        {
+            Authorization = new UaAuthorizationOptions
+            { ResolveRoles = _ => Volatile.Read(ref allowed) ? new[] { Role } : Array.Empty<UaNodeId>() }
+        };
         server.AddressSpace.AddNode(new UaNode(Root, NodeClass.Object, new UaQualifiedName(1, "AuthorizedRoot"), default,
             options: restrictRoot ? Options(PermissionType.Browse) : null));
         server.AddressSpace.AddNode(Variable(Value, PermissionType.Read | PermissionType.Browse));
@@ -121,8 +137,11 @@ public sealed class AuthorizationTransportTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var first = (await client.BrowseAsync(new BrowseRequest { RequestedMaxReferencesPerNode = 1,
-            NodesToBrowse = new[] { Browse(Root) } }, timeout.Token)).Results![0];
+        var first = (await client.BrowseAsync(new BrowseRequest
+        {
+            RequestedMaxReferencesPerNode = 1,
+            NodesToBrowse = new[] { Browse(Root) }
+        }, timeout.Token)).Results![0];
         Assert.That(first.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(first.References!.Single().NodeId.NodeId, Is.EqualTo(Value));
         Assert.That(first.ContinuationPoint, Has.Length.EqualTo(16));
@@ -159,8 +178,11 @@ public sealed class AuthorizationTransportTests
     public async Task BrowsePagesPreserveFilteredOrderAndExactLength(string visibility, uint maximum, int[] expectedPageSizes)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        await using var server = new UaServer { Authorization = new UaAuthorizationOptions
-            { ResolveRoles = _ => Array.Empty<UaNodeId>() } };
+        await using var server = new UaServer
+        {
+            Authorization = new UaAuthorizationOptions
+            { ResolveRoles = _ => Array.Empty<UaNodeId>() }
+        };
         server.AddressSpace.AddNode(new UaNode(Root, NodeClass.Object, new UaQualifiedName(1, "AuthorizedRoot"), default));
         var nodes = new UaNodeId[visibility.Length];
         for (var index = 0; index < nodes.Length; index++)
@@ -178,8 +200,11 @@ public sealed class AuthorizationTransportTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var page = (await client.BrowseAsync(new BrowseRequest { RequestedMaxReferencesPerNode = maximum,
-            NodesToBrowse = new[] { Browse(Root) } }, timeout.Token)).Results!.Single();
+        var page = (await client.BrowseAsync(new BrowseRequest
+        {
+            RequestedMaxReferencesPerNode = maximum,
+            NodesToBrowse = new[] { Browse(Root) }
+        }, timeout.Token)).Results!.Single();
         var first = page.References!;
         var firstIds = first.Select(item => item.NodeId.NodeId).ToArray();
         var offset = 0;
@@ -231,8 +256,11 @@ public sealed class AuthorizationTransportTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = 0;
-        await using var server = new UaServer { Authorization = new UaAuthorizationOptions
-            { ResolveRoles = _ => Volatile.Read(ref allowed) ? new[] { Role } : Array.Empty<UaNodeId>() } };
+        await using var server = new UaServer
+        {
+            Authorization = new UaAuthorizationOptions
+            { ResolveRoles = _ => Volatile.Read(ref allowed) ? new[] { Role } : Array.Empty<UaNodeId>() }
+        };
         server.AddressSpace.AddNode(new UaNode(Root, NodeClass.Object, new UaQualifiedName(1, "AuthorizedRoot"), default));
         server.AddressSpace.AddMethod(Root, new UaNode(Method, NodeClass.Method, new UaQualifiedName(1, "AuthorizedMethod"), default,
             method: new UaMethod(null, null, async (context, cancellationToken) =>
@@ -249,8 +277,11 @@ public sealed class AuthorizationTransportTests
         await server.StartAsync(endpoint, timeout.Token);
         using var peer = new UaTcpTestPeer();
         await peer.ConnectAsync(endpoint, timeout.Token);
-        var request = new CallRequest { MethodsToCall = new[] { new CallMethodRequest { ObjectId = Root, MethodId = Method },
-            new CallMethodRequest { ObjectId = Root, MethodId = Method } } };
+        var request = new CallRequest
+        {
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = Root, MethodId = Method },
+            new CallMethodRequest { ObjectId = Root, MethodId = Method } }
+        };
         var callId = await peer.SendAsync(request, 10, timeout.Token);
         await entered.Task.WaitAsync(timeout.Token);
         try
@@ -258,7 +289,7 @@ public sealed class AuthorizationTransportTests
             if (reactivate)
             {
                 var activation = await peer.SendAsync(new ActivateSessionRequest
-                    { UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" }) }, 11, timeout.Token);
+                { UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" }) }, 11, timeout.Token);
                 var activated = await peer.ReadResponseAsync(timeout.Token);
                 Assert.That(activated.RequestId, Is.EqualTo(activation));
                 Assert.That(activated.Response.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
@@ -292,8 +323,11 @@ public sealed class AuthorizationTransportTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var allowed = true;
-        await using var server = new UaServer { Authorization = new UaAuthorizationOptions
-            { ResolveRoles = _ => Volatile.Read(ref allowed) ? new[] { Role } : Array.Empty<UaNodeId>() } };
+        await using var server = new UaServer
+        {
+            Authorization = new UaAuthorizationOptions
+            { ResolveRoles = _ => Volatile.Read(ref allowed) ? new[] { Role } : Array.Empty<UaNodeId>() }
+        };
         server.AddressSpace.AddNode(new UaNode(Root, NodeClass.Object, new UaQualifiedName(1, "AuthorizedRoot"), default, options: Options(UaRolePermissions.All)));
         server.AddressSpace.AddNode(Variable(Value, UaRolePermissions.All));
         server.AddressSpace.AddNode(Variable(Other, UaRolePermissions.All));
@@ -304,17 +338,26 @@ public sealed class AuthorizationTransportTests
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
         var newId = new UaNodeId("NewChild", 1);
-        var create = new AddNodesRequest { NodesToAdd = new[] { new AddNodesItem
+        var create = new AddNodesRequest
+        {
+            NodesToAdd = new[] { new AddNodesItem
         {
             ParentNodeId = new UaExpandedNodeId(new UaNodeId(Root.StringIdentifier!), server.ApplicationUri),
             ReferenceTypeId = UaNodeIds.HasComponent, RequestedNewNodeId = new UaExpandedNodeId(newId),
             BrowseName = new UaQualifiedName(1, "NewChild"), NodeClass = NodeClass.Object,
             NodeAttributes = UaMessageEncoding.EncodeExtension(new ObjectAttributes())
-        } } };
-        var add = new AddReferencesRequest { ReferencesToAdd = new[] { new AddReferencesItem
-            { SourceNodeId = Root, ReferenceTypeId = UaNodeIds.HasComponent, IsForward = true, TargetNodeId = new UaExpandedNodeId(Other) } } };
-        var remove = new DeleteReferencesRequest { ReferencesToDelete = new[] { new DeleteReferencesItem
-            { SourceNodeId = Root, ReferenceTypeId = UaNodeIds.HasComponent, IsForward = true, TargetNodeId = new UaExpandedNodeId(Value), DeleteBidirectional = true } } };
+        } }
+        };
+        var add = new AddReferencesRequest
+        {
+            ReferencesToAdd = new[] { new AddReferencesItem
+            { SourceNodeId = Root, ReferenceTypeId = UaNodeIds.HasComponent, IsForward = true, TargetNodeId = new UaExpandedNodeId(Other) } }
+        };
+        var remove = new DeleteReferencesRequest
+        {
+            ReferencesToDelete = new[] { new DeleteReferencesItem
+            { SourceNodeId = Root, ReferenceTypeId = UaNodeIds.HasComponent, IsForward = true, TargetNodeId = new UaExpandedNodeId(Value), DeleteBidirectional = true } }
+        };
         var delete = new DeleteNodesRequest { NodesToDelete = new[] { new DeleteNodesItem { NodeId = Value, DeleteTargetReferences = true } } };
         Volatile.Write(ref allowed, false);
         Assert.That((await client.AddNodesAsync(create, timeout.Token)).Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
@@ -353,8 +396,11 @@ public sealed class AuthorizationTransportTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var first = (await client.BrowseAsync(new BrowseRequest { RequestedMaxReferencesPerNode = 1,
-            NodesToBrowse = new[] { Browse(Root) } }, timeout.Token)).Results![0];
+        var first = (await client.BrowseAsync(new BrowseRequest
+        {
+            RequestedMaxReferencesPerNode = 1,
+            NodesToBrowse = new[] { Browse(Root) }
+        }, timeout.Token)).Results![0];
         Assert.That(first.ContinuationPoint, Has.Length.EqualTo(16));
         Assert.That(server.AddressSpace.DeleteNode(new DeleteNodesItem { NodeId = Root, DeleteTargetReferences = true }), Is.EqualTo(UaStatusCodes.Good));
         server.AddressSpace.AddNode(new UaNode(Root, NodeClass.Object, new UaQualifiedName(1, "Replacement"), default));
@@ -394,42 +440,56 @@ public sealed class AuthorizationTransportTests
         {
             ClientDescription = new ApplicationDescription { ApplicationUri = SecurityHandshakeFixture.ClientUri },
             ClientCertificate = fixture.ClientOptions(mode).ApplicationCertificateChain.ToArray(),
-            ClientNonce = RandomNumberGenerator.GetBytes(UaBasic256Sha256Parameters.SessionNonceLength), RequestedSessionTimeout = 30000
+            ClientNonce = RandomNumberGenerator.GetBytes(UaBasic256Sha256Parameters.SessionNonceLength),
+            RequestedSessionTimeout = 30000
         }, timeout.Token);
         peer.AuthenticationToken = created.AuthenticationToken;
         var activated = (ActivateSessionResponse)await peer.RequestAsync(Activation(fixture, created, created.ServerNonce!, "operator", "password"), timeout.Token);
         Assert.That(activated.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         var subscription = (CreateSubscriptionResponse)await peer.RequestAsync(new CreateSubscriptionRequest
-            { RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 300, PublishingEnabled = true }, timeout.Token);
+        { RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 300, PublishingEnabled = true }, timeout.Token);
         var monitored = (CreateMonitoredItemsResponse)await peer.RequestAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription.SubscriptionId, TimestampsToReturn = TimestampsToReturn.Both,
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId { NodeId = Value, AttributeId = UaAttributeIds.Value },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters { ClientHandle = 1, QueueSize = 4, SamplingInterval = 20, DiscardOldest = true } } }
         }, timeout.Token);
         Assert.That(monitored.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var sent = (PublishResponse)await peer.RequestAsync(new PublishRequest(), timeout.Token);
         Assert.That(((DataChangeNotification)UaMessageEncoding.DecodeExtension(sent.NotificationMessage.NotificationData!.Single())!).MonitoredItems!.Single().Value.Value!.Value.GetInt32(), Is.EqualTo(42));
-        var first = ((BrowseResponse)await peer.RequestAsync(new BrowseRequest { RequestedMaxReferencesPerNode = 1,
-            NodesToBrowse = new[] { Browse(Root) } }, timeout.Token)).Results![0];
+        var first = ((BrowseResponse)await peer.RequestAsync(new BrowseRequest
+        {
+            RequestedMaxReferencesPerNode = 1,
+            NodesToBrowse = new[] { Browse(Root) }
+        }, timeout.Token)).Results![0];
         Assert.That(first.ContinuationPoint, Has.Length.EqualTo(16));
         var failed = await peer.RequestAsync(Activation(fixture, created, activated.ServerNonce!, "guest", "wrong"), timeout.Token);
         Assert.That(failed.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
-        var replay = await peer.RequestAsync(new RepublishRequest { SubscriptionId = subscription.SubscriptionId,
-            RetransmitSequenceNumber = sent.NotificationMessage.SequenceNumber }, timeout.Token);
+        var replay = await peer.RequestAsync(new RepublishRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            RetransmitSequenceNumber = sent.NotificationMessage.SequenceNumber
+        }, timeout.Token);
         Assert.That(replay.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(((RepublishResponse)replay).NotificationMessage.NotificationData![0].Body, Is.EqualTo(sent.NotificationMessage.NotificationData![0].Body));
         var second = ((BrowseNextResponse)await peer.RequestAsync(new BrowseNextRequest { ContinuationPoints = new[] { first.ContinuationPoint! } }, timeout.Token)).Results![0];
         Assert.That(second.References!.Single().NodeId.NodeId, Is.EqualTo(Other));
-        first = ((BrowseResponse)await peer.RequestAsync(new BrowseRequest { RequestedMaxReferencesPerNode = 1,
-            NodesToBrowse = new[] { Browse(Root) } }, timeout.Token)).Results![0];
+        first = ((BrowseResponse)await peer.RequestAsync(new BrowseRequest
+        {
+            RequestedMaxReferencesPerNode = 1,
+            NodesToBrowse = new[] { Browse(Root) }
+        }, timeout.Token)).Results![0];
         var guest = (ActivateSessionResponse)await peer.RequestAsync(Activation(fixture, created, activated.ServerNonce!, "guest", "password"), timeout.Token);
         Assert.That(guest.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         var denied = ((ReadResponse)await peer.RequestAsync(ReadValue(), timeout.Token)).Results![0];
         Assert.That(denied.StatusCode, Is.EqualTo(UaStatusCodes.BadUserAccessDenied));
         Assert.That(denied.Value, Is.Null);
-        Assert.That((await peer.RequestAsync(new RepublishRequest { SubscriptionId = subscription.SubscriptionId,
-            RetransmitSequenceNumber = sent.NotificationMessage.SequenceNumber }, timeout.Token)).ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.BadMessageNotAvailable));
+        Assert.That((await peer.RequestAsync(new RepublishRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            RetransmitSequenceNumber = sent.NotificationMessage.SequenceNumber
+        }, timeout.Token)).ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.BadMessageNotAvailable));
         Assert.That(((BrowseNextResponse)await peer.RequestAsync(new BrowseNextRequest { ContinuationPoints = new[] { first.ContinuationPoint! } }, timeout.Token)).Results![0].StatusCode,
             Is.EqualTo(UaStatusCodes.BadContinuationPointInvalid));
         var restored = await peer.RequestAsync(Activation(fixture, created, guest.ServerNonce!, "operator", "password"), timeout.Token);
@@ -447,8 +507,11 @@ public sealed class AuthorizationTransportTests
         using var receiver = fixture.ServerCertificate.GetRSAPublicKey()!;
         return new ActivateSessionRequest
         {
-            ClientSignature = new SignatureData { Algorithm = UaBasic256Sha256Parameters.AsymmetricSignatureUri,
-                Signature = applicationKey.SignData(created.ServerCertificate!.Concat(nonce).ToArray(), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1) },
+            ClientSignature = new SignatureData
+            {
+                Algorithm = UaBasic256Sha256Parameters.AsymmetricSignatureUri,
+                Signature = applicationKey.SignData(created.ServerCertificate!.Concat(nonce).ToArray(), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            },
             UserIdentityToken = UaMessageEncoding.EncodeExtension(UaUserNameToken.Encrypt(new UaUserNameIdentity
             { UserName = user, PasswordUtf8 = System.Text.Encoding.UTF8.GetBytes(password) },
                 new UserTokenPolicy { PolicyId = "username", SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256 },
@@ -475,8 +538,11 @@ public sealed class AuthorizationTransportTests
         UaNodeId observedMethod = default;
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var server = new UaServer { Authorization = new UaAuthorizationOptions
-            { ResolveRoles = _ => Volatile.Read(ref instanceAllowed) ? new[] { instanceRole } : new[] { declarationRole } } };
+        await using var server = new UaServer
+        {
+            Authorization = new UaAuthorizationOptions
+            { ResolveRoles = _ => Volatile.Read(ref instanceAllowed) ? new[] { instanceRole } : new[] { declarationRole } }
+        };
         server.AddressSpace.AddNode(new UaNode(type, NodeClass.ObjectType, new UaQualifiedName(1, "AuthorizedMethodType"), default));
         server.AddressSpace.AddReference(UaNodeIds.BaseObjectType, UaNodeIds.HasSubtype, type);
         server.AddressSpace.AddNode(new UaNode(Root, NodeClass.Object, new UaQualifiedName(1, "Instance"), default, typeDefinition: type));
@@ -535,7 +601,7 @@ public sealed class AuthorizationTransportTests
     /// 权限默认保持不变，只有本测试显式声明的节点才要求宿主附加角色。
     /// </summary>
     private static UaNodeOptions Options(PermissionType permissions) => new()
-        { RolePermissions = new[] { new RolePermissionType { RoleId = Role, Permissions = permissions } } };
+    { RolePermissions = new[] { new RolePermissionType { RoleId = Role, Permissions = permissions } } };
 
     /// <summary>
     /// 独立变量值精确可读写，被拒绝的写操作能够通过宿主读回观察副作用。
@@ -547,5 +613,5 @@ public sealed class AuthorizationTransportTests
     /// 正向组件浏览只选择测试的业务子节点，避免无关标准关系影响分页断言。
     /// </summary>
     private static BrowseDescription Browse(UaNodeId id) => new()
-        { NodeId = id, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = UaBrowseResultMasks.All };
+    { NodeId = id, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = UaBrowseResultMasks.All };
 }

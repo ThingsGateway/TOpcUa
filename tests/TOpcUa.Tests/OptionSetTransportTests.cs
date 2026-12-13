@@ -144,9 +144,14 @@ public sealed class OptionSetTransportTests
                 Fields = descriptor.EnumMembers.Select(member => new EnumField { Name = member.Name, Value = member.Value, DisplayName = member.DisplayName }).ToArray()
             } : null : new StructureDefinition
             {
-                BaseDataType = UaNodeIds.Structure, DefaultEncodingId = descriptor.BinaryEncodingId,
-                Fields = descriptor.Fields.Select(field => new StructureField { Name = field.Name, DataType = field.DataTypeId,
-                    ValueRank = field.IsArray ? field.ArrayRank : UaValueRanks.Scalar }).ToArray()
+                BaseDataType = UaNodeIds.Structure,
+                DefaultEncodingId = descriptor.BinaryEncodingId,
+                Fields = descriptor.Fields.Select(field => new StructureField
+                {
+                    Name = field.Name,
+                    DataType = field.DataTypeId,
+                    ValueRank = field.IsArray ? field.ArrayRank : UaValueRanks.Scalar
+                }).ToArray()
             };
             server.AddressSpace.AddNode(new UaNode(descriptor.DataTypeId, NodeClass.DataType, new UaQualifiedName(1, descriptor.Name),
                 new UaLocalizedText(descriptor.Name), dataTypeDefinition: definition));
@@ -174,8 +179,11 @@ public sealed class OptionSetTransportTests
                 server.AddressSpace.AddReference(descriptor.DataTypeId, UaNodeIds.HasProperty, propertyId);
             }
         }
-        var encoded = model.EncodePacket(new OptionSetsModel.PacketValue { Long = OptionSetsModel.LongFlagsValue.High | (OptionSetsModel.LongFlagsValue)2,
-            Extended = new OptionSetsModel.ExtendedFlagsValue { Value = new byte[] { 128 } } });
+        var encoded = model.EncodePacket(new OptionSetsModel.PacketValue
+        {
+            Long = OptionSetsModel.LongFlagsValue.High | (OptionSetsModel.LongFlagsValue)2,
+            Extended = new OptionSetsModel.ExtendedFlagsValue { Value = new byte[] { 128 } }
+        });
         server.AddressSpace.AddNode(new UaNode(ValueId, NodeClass.Variable, new UaQualifiedName(1, "Value"), new UaLocalizedText("Value"),
             model.PacketDataTypeId, new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, encoded)), writable: true));
     }
@@ -185,8 +193,11 @@ public sealed class OptionSetTransportTests
     /// </summary>
     private static async Task<UaExtensionObject> ReadAsync(UaClient client, CancellationToken cancellationToken)
     {
-        var read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = ValueId, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         Assert.That(read.Results, Has.Length.EqualTo(1));
         Assert.That(read.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.Good));
         return (UaExtensionObject)read.Results[0].Value!.Value.Value!;

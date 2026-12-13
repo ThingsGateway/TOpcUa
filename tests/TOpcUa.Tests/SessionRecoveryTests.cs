@@ -70,37 +70,62 @@ public sealed class SessionRecoveryTests
         var calls = 0;
         await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, clock)
         {
-            Security = new UaServerSecurityOptions { ApplicationCertificate = serverCertificate,
+            Security = new UaServerSecurityOptions
+            {
+                ApplicationCertificate = serverCertificate,
                 ApplicationCertificateChain = CertificateFixture.EncodeChain(serverCertificate, _issuer.Issuer),
-                CertificateValidator = validator, SecurityMode = mode, SecurityPolicyUri = policy },
+                CertificateValidator = validator,
+                SecurityMode = mode,
+                SecurityPolicyUri = policy
+            },
             UserNameValidator = (name, value) =>
             {
                 Interlocked.Increment(ref calls);
                 return name == "recovery-user" && value.SequenceEqual(password);
             },
-            UserCertificateAuthentication = new UaUserCertificateAuthentication { CertificateValidator = validator,
+            UserCertificateAuthentication = new UaUserCertificateAuthentication
+            {
+                CertificateValidator = validator,
                 Validator = certificate =>
                 {
                     Interlocked.Increment(ref calls);
                     return certificate.RawDataMemory.Span.SequenceEqual(userCertificate.RawDataMemory.Span);
-                } }
+                }
+            }
         };
         AddValue(server);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
-        var security = new UaClientSecurityOptions { ApplicationCertificate = clientCertificate,
+        var security = new UaClientSecurityOptions
+        {
+            ApplicationCertificate = clientCertificate,
             ApplicationCertificateChain = CertificateFixture.EncodeChain(clientCertificate, _issuer.Issuer),
             ServerCertificate = CertificateFixture.EncodeChain(serverCertificate, _issuer.Issuer),
-            ServerApplicationUri = SecurityHandshakeFixture.ServerUri, CertificateValidator = validator, SecurityMode = mode, SecurityPolicyUri = policy };
+            ServerApplicationUri = SecurityHandshakeFixture.ServerUri,
+            CertificateValidator = validator,
+            SecurityMode = mode,
+            SecurityPolicyUri = policy
+        };
         var user = identity == UserTokenType.UserName ? new UaUserNameIdentity { UserName = "recovery-user", PasswordUtf8 = password } : null;
         var certificateIdentity = identity == UserTokenType.Certificate ? new UaUserCertificateIdentity { Certificate = userCertificate } : null;
-        await using var original = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, Security = security,
-            UserIdentity = user, CertificateIdentity = certificateIdentity, TimeProvider = clock };
+        await using var original = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            Security = security,
+            UserIdentity = user,
+            CertificateIdentity = certificateIdentity,
+            TimeProvider = clock
+        };
         await original.ConnectAsync(endpoint, timeout.Token);
         await original.OpenSessionAsync(timeout.Token);
         var token = original.AuthenticationToken;
-        var subscription = await original.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 10,
-            RequestedLifetimeCount = 1000, RequestedMaxKeepAliveCount = 10, PublishingEnabled = true }, timeout.Token);
+        var subscription = await original.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 10,
+            RequestedLifetimeCount = 1000,
+            RequestedMaxKeepAliveCount = 10,
+            PublishingEnabled = true
+        }, timeout.Token);
         var item = await original.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
             SubscriptionId = subscription.SubscriptionId,
@@ -122,13 +147,19 @@ public sealed class SessionRecoveryTests
             if (!offline)
             {
                 Assert.That(original.AuthenticationToken, Is.EqualTo(token));
-                var replay = await original.RepublishAsync(new() { SubscriptionId = subscription.SubscriptionId,
-                    RetransmitSequenceNumber = initial.NotificationMessage.SequenceNumber }, timeout.Token);
+                var replay = await original.RepublishAsync(new()
+                {
+                    SubscriptionId = subscription.SubscriptionId,
+                    RetransmitSequenceNumber = initial.NotificationMessage.SequenceNumber
+                }, timeout.Token);
                 Assert.That(replay.NotificationMessage.SequenceNumber, Is.EqualTo(initial.NotificationMessage.SequenceNumber));
                 Assert.That(replay.NotificationMessage.PublishTime, Is.EqualTo(initial.NotificationMessage.PublishTime));
                 Assert.That(replay.NotificationMessage.NotificationData!.Single().Body, Is.EqualTo(body));
-                var write = await original.WriteAsync(new() { NodesToWrite = new[] { new WriteValue { NodeId = ValueId,
-                    AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromUInt64(ulong.MaxValue - 1)) } } }, timeout.Token);
+                var write = await original.WriteAsync(new()
+                {
+                    NodesToWrite = new[] { new WriteValue { NodeId = ValueId,
+                    AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromUInt64(ulong.MaxValue - 1)) } }
+                }, timeout.Token);
                 Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
                 var changed = await original.PublishAsync(new(), timeout.Token);
                 for (var attempt = 0; changed.NotificationMessage.NotificationData is not { Length: > 0 } && attempt < 8; attempt++)
@@ -158,8 +189,14 @@ public sealed class SessionRecoveryTests
         if (offline)
         {
             await original.DisposeAsync();
-            next = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, Security = security,
-                UserIdentity = user, CertificateIdentity = certificateIdentity, TimeProvider = clock };
+            next = new UaClient
+            {
+                ApplicationUri = SecurityHandshakeFixture.ClientUri,
+                Security = security,
+                UserIdentity = user,
+                CertificateIdentity = certificateIdentity,
+                TimeProvider = clock
+            };
             await next.ConnectAsync(endpoint, timeout.Token);
             await next.RecoverSessionAsync(recovery, timeout.Token);
         }
@@ -167,13 +204,19 @@ public sealed class SessionRecoveryTests
         await using (next)
         {
             Assert.That(next.AuthenticationToken, Is.EqualTo(token));
-            var replay = await next.RepublishAsync(new RepublishRequest { SubscriptionId = subscription.SubscriptionId,
-                RetransmitSequenceNumber = initial.NotificationMessage.SequenceNumber }, timeout.Token);
+            var replay = await next.RepublishAsync(new RepublishRequest
+            {
+                SubscriptionId = subscription.SubscriptionId,
+                RetransmitSequenceNumber = initial.NotificationMessage.SequenceNumber
+            }, timeout.Token);
             Assert.That(replay.NotificationMessage.SequenceNumber, Is.EqualTo(initial.NotificationMessage.SequenceNumber));
             Assert.That(replay.NotificationMessage.NotificationData!.Single().Body, Is.EqualTo(body));
             await RequireValueAsync(next, ulong.MaxValue, timeout.Token);
-            var write = await next.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue { NodeId = ValueId,
-                AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromUInt64(ulong.MaxValue - 1)) } } }, timeout.Token);
+            var write = await next.WriteAsync(new WriteRequest
+            {
+                NodesToWrite = new[] { new WriteValue { NodeId = ValueId,
+                AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromUInt64(ulong.MaxValue - 1)) } }
+            }, timeout.Token);
             Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
             await RequireValueAsync(next, ulong.MaxValue - 1, timeout.Token);
             if (!offline)
@@ -202,19 +245,32 @@ public sealed class SessionRecoveryTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using var fixture = new SecurityHandshakeFixture();
         var user = new UaUserNameIdentity { UserName = "challenge-user", PasswordUtf8 = "challenge-password"u8.ToArray() };
-        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock) { Security = fixture.ServerOptions(mode),
-            UserNameValidator = (name, password) => name == "challenge-user" && password.SequenceEqual("challenge-password"u8) };
+        await using var server = new UaServer(SecurityHandshakeFixture.ServerUri, fixture.Clock)
+        {
+            Security = fixture.ServerOptions(mode),
+            UserNameValidator = (name, password) => name == "challenge-user" && password.SequenceEqual("challenge-password"u8)
+        };
         AddValue(server);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
-        await using var original = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock,
-            Security = fixture.ClientOptions(mode), UserIdentity = user };
+        await using var original = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
+            Security = fixture.ClientOptions(mode),
+            UserIdentity = user
+        };
         await original.ConnectAsync(endpoint, timeout.Token);
         await original.OpenSessionAsync(timeout.Token);
         using var stale = original.CaptureSessionRecovery();
         await using var current = await original.ReconnectAsync(timeout.Token);
-        await using var rejected = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock,
-            Security = fixture.ClientOptions(mode), UserIdentity = user };
+        await using var rejected = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
+            Security = fixture.ClientOptions(mode),
+            UserIdentity = user
+        };
         await rejected.ConnectAsync(endpoint, timeout.Token);
         var failure = await Assert.ThrowsAsync<UaException>(async () => await rejected.RecoverSessionAsync(stale, timeout.Token));
         Assert.That(failure!.StatusCode, Is.EqualTo(UaStatusCodes.BadApplicationSignatureInvalid));
@@ -244,22 +300,35 @@ public sealed class SessionRecoveryTests
         {
             Security = fixture.ServerOptions(mode),
             UserNameValidator = (name, actual) => (name == "first" || name == "second") && actual.SequenceEqual(password),
-            UserCertificateAuthentication = new UaUserCertificateAuthentication { CertificateValidator = userValidator,
+            UserCertificateAuthentication = new UaUserCertificateAuthentication
+            {
+                CertificateValidator = userValidator,
                 Validator = certificate => certificate.RawDataMemory.Span.SequenceEqual(firstUser.RawDataMemory.Span)
-                    || certificate.RawDataMemory.Span.SequenceEqual(secondUser.RawDataMemory.Span) }
+                    || certificate.RawDataMemory.Span.SequenceEqual(secondUser.RawDataMemory.Span)
+            }
         };
         AddValue(server);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
-        await using var original = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock,
-            Security = fixture.ClientOptions(mode), UserIdentity = type == UserTokenType.UserName ? new UaUserNameIdentity { UserName = "first", PasswordUtf8 = password } : null,
-            CertificateIdentity = type == UserTokenType.Certificate ? new UaUserCertificateIdentity { Certificate = firstUser } : null };
+        await using var original = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
+            Security = fixture.ClientOptions(mode),
+            UserIdentity = type == UserTokenType.UserName ? new UaUserNameIdentity { UserName = "first", PasswordUtf8 = password } : null,
+            CertificateIdentity = type == UserTokenType.Certificate ? new UaUserCertificateIdentity { Certificate = firstUser } : null
+        };
         await original.ConnectAsync(endpoint, timeout.Token);
         await original.OpenSessionAsync(timeout.Token);
         using var recovery = original.CaptureSessionRecovery();
-        await using var second = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock,
-            Security = fixture.ClientOptions(mode), UserIdentity = type == UserTokenType.UserName ? new UaUserNameIdentity { UserName = "second", PasswordUtf8 = password } : null,
-            CertificateIdentity = type == UserTokenType.Certificate ? new UaUserCertificateIdentity { Certificate = secondUser } : null };
+        await using var second = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
+            Security = fixture.ClientOptions(mode),
+            UserIdentity = type == UserTokenType.UserName ? new UaUserNameIdentity { UserName = "second", PasswordUtf8 = password } : null,
+            CertificateIdentity = type == UserTokenType.Certificate ? new UaUserCertificateIdentity { Certificate = secondUser } : null
+        };
         await second.ConnectAsync(endpoint, timeout.Token);
         var denied = await Assert.ThrowsAsync<UaException>(async () => await second.RecoverSessionAsync(recovery, timeout.Token));
         Assert.That(denied!.StatusCode, Is.EqualTo(UaStatusCodes.BadIdentityChangeNotSupported));
@@ -296,10 +365,15 @@ public sealed class SessionRecoveryTests
         attacker.AuthenticationToken = recovery.Metadata.AuthenticationToken;
         using var key = otherCertificate.GetRSAPrivateKey()!;
         var proof = key.SignData(recovery.Metadata.ServerCertificate!.Concat(recovery.Metadata.ServerNonce!).ToArray(), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        var denied = await attacker.RequestAsync(new ActivateSessionRequest { ClientSignature = new SignatureData
+        var denied = await attacker.RequestAsync(new ActivateSessionRequest
         {
-            Algorithm = UaBasic256Sha256Parameters.AsymmetricSignatureUri, Signature = proof
-        }, UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" }) }, timeout.Token);
+            ClientSignature = new SignatureData
+            {
+                Algorithm = UaBasic256Sha256Parameters.AsymmetricSignatureUri,
+                Signature = proof
+            },
+            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" })
+        }, timeout.Token);
         Assert.That(denied.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.BadCertificateInvalid));
         await RequireValueAsync(original, ulong.MaxValue, timeout.Token);
         await using var correct = await original.ReconnectAsync(timeout.Token);
@@ -439,8 +513,11 @@ public sealed class SessionRecoveryTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         using var store = new UaMemoryHistoryStore();
-        await using var server = new UaServer { HistoryStore = store,
-            HistoryOptions = new UaHistoryOptions { PageSize = 1, MaximumContinuationPoints = 1 } };
+        await using var server = new UaServer
+        {
+            HistoryStore = store,
+            HistoryOptions = new UaHistoryOptions { PageSize = 1, MaximumContinuationPoints = 1 }
+        };
         server.AddressSpace.AddNode(new UaNode(ValueId, NodeClass.Variable, new UaQualifiedName(1, "RecoveryHistory"),
             new UaLocalizedText("RecoveryHistory"), UaNodeIds.UInt64, new UaDataValue(UaVariant.FromUInt64(0)), options: new UaNodeOptions
             { AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite, Historizing = true }));
@@ -451,21 +528,30 @@ public sealed class SessionRecoveryTests
         await original.ConnectAsync(endpoint, timeout.Token);
         await original.OpenSessionAsync(timeout.Token);
         var origin = DateTime.UtcNow.AddMinutes(-1);
-        var inserted = await original.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[]
+        var inserted = await original.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[]
         {
             UaMessageEncoding.EncodeExtension(new UpdateDataDetails { NodeId = ValueId, PerformInsertReplace = PerformUpdateType.Insert,
                 UpdateValues = Enumerable.Range(1, 3).Select(index => new UaDataValue(UaVariant.FromUInt64((ulong)index), SourceTimestamp: origin.AddSeconds(index))).ToArray() })
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         Assert.That(inserted.Results!.Single().OperationResults, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good, UaStatusCodes.Good }));
-        var history = new HistoryReadRequest { TimestampsToReturn = TimestampsToReturn.Source,
+        var history = new HistoryReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Source,
             HistoryReadDetails = UaMessageEncoding.EncodeExtension(new ReadRawModifiedDetails { StartTime = origin, EndTime = origin.AddSeconds(4) }),
-            NodesToRead = new[] { new HistoryReadValueId { NodeId = ValueId } } };
+            NodesToRead = new[] { new HistoryReadValueId { NodeId = ValueId } }
+        };
         var firstHistory = (await original.HistoryReadAsync(history, timeout.Token)).Results!.Single();
         Assert.That(firstHistory.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(firstHistory.ContinuationPoint, Has.Length.EqualTo(16));
         Assert.That(((HistoryData)UaMessageEncoding.DecodeExtension(firstHistory.HistoryData)!).DataValues!.Single().Value!.Value.GetUInt64(), Is.EqualTo(1));
-        var browse = new BrowseRequest { NodesToBrowse = new[] { new BrowseDescription { NodeId = UaNodeIds.ObjectsFolder,
-            BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HierarchicalReferences, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All } } };
+        var browse = new BrowseRequest
+        {
+            NodesToBrowse = new[] { new BrowseDescription { NodeId = UaNodeIds.ObjectsFolder,
+            BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HierarchicalReferences, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All } }
+        };
         var full = (await original.BrowseAsync(browse, timeout.Token)).Results!.Single().References!;
         Assert.That(full.Length, Is.GreaterThan(1));
         browse.RequestedMaxReferencesPerNode = 1;
@@ -521,10 +607,15 @@ public sealed class SessionRecoveryTests
         using var before = client.CaptureSessionRecovery();
         using var key = fixture.ClientCertificate.GetRSAPrivateKey()!;
         var signature = key.SignData(before.Metadata.ServerCertificate!.Concat(before.Metadata.ServerNonce!).ToArray(), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        await client.ActivateSessionAsync(new ActivateSessionRequest { ClientSignature = new SignatureData
+        await client.ActivateSessionAsync(new ActivateSessionRequest
         {
-            Algorithm = UaBasic256Sha256Parameters.AsymmetricSignatureUri, Signature = signature
-        }, UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" }) }, timeout.Token);
+            ClientSignature = new SignatureData
+            {
+                Algorithm = UaBasic256Sha256Parameters.AsymmetricSignatureUri,
+                Signature = signature
+            },
+            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" })
+        }, timeout.Token);
         await using var recovered = await client.ReconnectAsync(timeout.Token);
         Assert.That(recovered.AuthenticationToken, Is.EqualTo(client.AuthenticationToken));
         await RequireValueAsync(recovered, ulong.MaxValue, timeout.Token);
@@ -551,16 +642,22 @@ public sealed class SessionRecoveryTests
         {
             ClientDescription = new ApplicationDescription { ApplicationUri = SecurityHandshakeFixture.ClientUri },
             ClientCertificate = fixture.ClientOptions(mode).ApplicationCertificateChain.ToArray(),
-            ClientNonce = RandomNumberGenerator.GetBytes(UaBasic256Sha256Parameters.SessionNonceLength), RequestedSessionTimeout = 60000
+            ClientNonce = RandomNumberGenerator.GetBytes(UaBasic256Sha256Parameters.SessionNonceLength),
+            RequestedSessionTimeout = 60000
         }, timeout.Token);
         first.AuthenticationToken = created.AuthenticationToken;
         second.AuthenticationToken = created.AuthenticationToken;
         using var key = fixture.ClientCertificate.GetRSAPrivateKey()!;
         var signature = key.SignData(created.ServerCertificate!.Concat(created.ServerNonce!).ToArray(), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        var activate = new ActivateSessionRequest { ClientSignature = new SignatureData
+        var activate = new ActivateSessionRequest
         {
-            Algorithm = UaBasic256Sha256Parameters.AsymmetricSignatureUri, Signature = signature
-        }, UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" }) };
+            ClientSignature = new SignatureData
+            {
+                Algorithm = UaBasic256Sha256Parameters.AsymmetricSignatureUri,
+                Signature = signature
+            },
+            UserIdentityToken = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = "anonymous" })
+        };
         Assert.That((await second.RequestAsync(activate, timeout.Token)).ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.BadSessionNotActivated));
         Assert.That((await first.RequestAsync(activate, timeout.Token)).ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         var read = (ReadResponse)await first.RequestAsync(ReadValue(), timeout.Token);
@@ -604,8 +701,12 @@ public sealed class SessionRecoveryTests
         AddValue(server);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, token);
-        await using var original = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri,
-            TimeProvider = identity.Clock, Security = identity.ClientOptions(mode) };
+        await using var original = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = identity.Clock,
+            Security = identity.ClientOptions(mode)
+        };
         await original.ConnectAsync(endpoint, token);
         await original.OpenSessionAsync(token);
         var stream = new UaPublishStream(original.CaptureSession());
@@ -618,13 +719,22 @@ public sealed class SessionRecoveryTests
         {
             var first = await original.PublishAsync(new(), token);
             Assert.That(first.NotificationMessage.SequenceNumber, Is.EqualTo(1u));
-            await original.WriteAsync(new() { NodesToWrite = [new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value,
-                Value = new(UaVariant.FromUInt64(80)) }] }, token);
-            var acknowledged = await original.PublishAsync(new() { SubscriptionAcknowledgements =
-                [new() { SubscriptionId = group.SubscriptionId, SequenceNumber = 1 }] }, token);
+            await original.WriteAsync(new()
+            {
+                NodesToWrite = [new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value,
+                Value = new(UaVariant.FromUInt64(80)) }]
+            }, token);
+            var acknowledged = await original.PublishAsync(new()
+            {
+                SubscriptionAcknowledgements =
+                [new() { SubscriptionId = group.SubscriptionId, SequenceNumber = 1 }]
+            }, token);
             Assert.That(acknowledged.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
-            await original.WriteAsync(new() { NodesToWrite = [new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value,
-                Value = new(UaVariant.FromUInt64(81)) }] }, token);
+            await original.WriteAsync(new()
+            {
+                NodesToWrite = [new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value,
+                Value = new(UaVariant.FromUInt64(81)) }]
+            }, token);
             await using var reader = stream.ReadAllAsync(token).GetAsyncEnumerator();
             var gap = await Assert.ThrowsAsync<UaException>(async () => await reader.MoveNextAsync());
             Assert.That(gap!.StatusCode, Is.EqualTo(UaStatusCodes.BadMessageNotAvailable));
@@ -641,8 +751,11 @@ public sealed class SessionRecoveryTests
         Assert.That(active.SubscriptionId == group.SubscriptionId, Is.EqualTo(scenario is "reactivate" or "transfer"));
         Assert.That((await new UaSubscriptionClient(current).GetMonitoredItemsAsync(active.SubscriptionId, token)).ClientHandles.ToArray(),
             Is.EqualTo(new uint[] { 71 }));
-        var write = await current.WriteAsync(new() { NodesToWrite = [new() { NodeId = ValueId,
-            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromUInt64(83)) }] }, token);
+        var write = await current.WriteAsync(new()
+        {
+            NodesToWrite = [new() { NodeId = ValueId,
+            AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromUInt64(83)) }]
+        }, token);
         Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         await using (var reader = recovered.Stream.ReadAllAsync(token).GetAsyncEnumerator())
         {
@@ -677,8 +790,12 @@ public sealed class SessionRecoveryTests
         AddValue(server);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, token);
-        await using var original = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri,
-            TimeProvider = identity.Clock, Security = identity.ClientOptions(mode) };
+        await using var original = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = identity.Clock,
+            Security = identity.ClientOptions(mode)
+        };
         await original.ConnectAsync(endpoint, token);
         await original.OpenSessionAsync(token);
         var stream = new UaPublishStream(original.CaptureSession());
@@ -691,8 +808,12 @@ public sealed class SessionRecoveryTests
         Assert.That(removed.Results, Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good }));
         if (closeSession) await original.CloseSessionAsync(new() { DeleteSubscriptions = false }, token);
 
-        await using var other = new UaClient { ApplicationUri = SecurityHandshakeFixture.ClientUri,
-            TimeProvider = identity.Clock, Security = identity.ClientOptions(mode) };
+        await using var other = new UaClient
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = identity.Clock,
+            Security = identity.ClientOptions(mode)
+        };
         await other.ConnectAsync(endpoint, token);
         await other.OpenSessionAsync(token);
         var otherStream = new UaPublishStream(other.CaptureSession());
@@ -724,8 +845,13 @@ public sealed class SessionRecoveryTests
 
     /// <summary>为可写的恢复测试节点登记一个立即采样的监视项，以客户端句柄区分组的实际绑定。</summary>
     private static Task<UaRecoverableSubscription> RegisterValueAsync(UaPublishStream stream, uint handle, CancellationToken token)
-        => stream.CreateSubscriptionAsync(new() { RequestedPublishingInterval = 20, RequestedLifetimeCount = 1000,
-            RequestedMaxKeepAliveCount = 10, PublishingEnabled = true }, [new() { ItemToMonitor = new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value },
+        => stream.CreateSubscriptionAsync(new()
+        {
+            RequestedPublishingInterval = 20,
+            RequestedLifetimeCount = 1000,
+            RequestedMaxKeepAliveCount = 10,
+            PublishingEnabled = true
+        }, [new() { ItemToMonitor = new() { NodeId = ValueId, AttributeId = UaAttributeIds.Value },
             MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { ClientHandle = handle, SamplingInterval = 0, QueueSize = 4, DiscardOldest = true } }],
             cancellationToken: token);
 

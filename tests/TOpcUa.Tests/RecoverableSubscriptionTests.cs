@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+
 using NUnit.Framework;
+
 using TOpcUa.Protocol;
 
 namespace TOpcUa.Tests;
@@ -54,12 +56,16 @@ public sealed class RecoverableSubscriptionTests
             calls.Add(handle);
             if (retry && handle == 4 && calls.Count == 6) throw new UaException(UaStatusCodes.BadTimeout, "The service timed out.");
             var status = retry || handle == 1 ? UaStatusCodes.Good : handle == 2 ? UaStatusCodes.BadUserAccessDenied : UaStatusCodes.BadNodeIdUnknown;
-            return Task.FromResult<IUaServiceResponse>(new CreateMonitoredItemsResponse { ResponseHeader = new(), Results =
-                [new() { StatusCode = status, MonitoredItemId = status == UaStatusCodes.Good ? 100 + handle : 0 }] });
+            return Task.FromResult<IUaServiceResponse>(new CreateMonitoredItemsResponse
+            {
+                ResponseHeader = new(),
+                Results =
+                [new() { StatusCode = status, MonitoredItemId = status == UaStatusCodes.Good ? 100 + handle : 0 }]
+            });
         });
         var stream = new UaPublishStream(transport);
         var items = Enumerable.Range(1, 4).Select(static index => new MonitoredItemCreateRequest
-            { RequestedParameters = new() { ClientHandle = (uint)index } }).ToArray();
+        { RequestedParameters = new() { ClientHandle = (uint)index } }).ToArray();
         var subscription = await stream.CreateSubscriptionAsync(new(), items, 1);
         Assert.That(subscription.PendingCount, Is.EqualTo(2));
         retry = true;
@@ -115,8 +121,11 @@ public sealed class RecoverableSubscriptionTests
                 TransferSubscriptionsRequest when serviceFault => throw new UaException(status, "TransferSubscriptions is unsupported.") { IsServiceResponse = true },
                 TransferSubscriptionsRequest => new TransferSubscriptionsResponse { ResponseHeader = new(), Results = [new() { StatusCode = status }] },
                 CreateSubscriptionRequest => new CreateSubscriptionResponse { ResponseHeader = new(), SubscriptionId = ++lastId },
-                CreateMonitoredItemsRequest create => new CreateMonitoredItemsResponse { ResponseHeader = new(),
-                    Results = [new() { StatusCode = UaStatusCodes.Good, MonitoredItemId = 100 + create.SubscriptionId }] },
+                CreateMonitoredItemsRequest create => new CreateMonitoredItemsResponse
+                {
+                    ResponseHeader = new(),
+                    Results = [new() { StatusCode = UaStatusCodes.Good, MonitoredItemId = 100 + create.SubscriptionId }]
+                },
                 _ => throw new InvalidOperationException("Unexpected subscription operation.")
             });
         });

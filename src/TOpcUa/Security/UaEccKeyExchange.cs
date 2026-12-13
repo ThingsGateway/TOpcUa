@@ -79,8 +79,11 @@ internal sealed class UaEccKeyExchange : UaEphemeralKeyExchange
         if (nonce.IndexOfAnyExcept((byte)0) < 0)
             throw new UaException(UaStatusCodes.BadNonceInvalid, "The remote ECC nonce is the point at infinity.");
         var coordinateLength = nonce.Length / 2;
-        var parameters = new ECParameters { Curve = _policy.Curve,
-            Q = new ECPoint { X = nonce[..coordinateLength].ToArray(), Y = nonce[coordinateLength..].ToArray() } };
+        var parameters = new ECParameters
+        {
+            Curve = _policy.Curve,
+            Q = new ECPoint { X = nonce[..coordinateLength].ToArray(), Y = nonce[coordinateLength..].ToArray() }
+        };
         try
         {
             parameters.Validate();

@@ -21,14 +21,17 @@ public sealed class HistoryValueSequenceTests
     [TestCase(true)]
     public void RawValuesPreserveReferencesAndPublicBodyChanges(bool segmented)
     {
-        var input = new HistoryData { DataValues = new[]
+        var input = new HistoryData
+        {
+            DataValues = new[]
         {
             new UaDataValue(UaVariant.FromInt32(7), SourceTimestamp: DateTime.UnixEpoch, SourcePicoseconds: 35),
             new UaDataValue(new UaVariant(UaBuiltInType.ByteString, new byte[] { 2, 4, 8 })),
             new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject,
                 UaMessageEncoding.EncodeExtension(new Argument { Name = "nested" }))),
             new UaDataValue(new UaVariant(UaBuiltInType.Double, new[] { double.NaN, -0.0 }, true, new[] { 1, 2 }))
-        } };
+        }
+        };
         var encoded = UaMessageEncoding.EncodeExtension(input);
         if (segmented) encoded = SegmentedExtensionBody.Split(encoded);
         var retained = new List<UaDataValue>();
@@ -48,9 +51,9 @@ public sealed class HistoryValueSequenceTests
         ((byte[])retained[1].Value!.Value.Value!)[0] = 99;
         Assert.That(((byte[])independent.DataValues![1].Value!.Value.Value!)[0], Is.EqualTo(2));
         var replacement = UaMessageEncoding.EncodeExtension(new HistoryData
-            { DataValues = new[] { new UaDataValue(UaVariant.FromInt32(9)) } }).Body!;
+        { DataValues = new[] { new UaDataValue(UaVariant.FromInt32(9)) } }).Body!;
         var mutable = UaMessageEncoding.EncodeExtension(new HistoryData
-            { DataValues = new[] { new UaDataValue(UaVariant.FromInt32(7)) } });
+        { DataValues = new[] { new UaDataValue(UaVariant.FromInt32(7)) } });
         if (segmented) mutable = SegmentedExtensionBody.Split(mutable);
         replacement.CopyTo(mutable.Body!, 0);
         UaProtocolCodec.ReadHistoryDataSequence(mutable, static (_, value) => Assert.That(value.Value!.Value.GetInt32(), Is.EqualTo(9)));
@@ -66,8 +69,11 @@ public sealed class HistoryValueSequenceTests
     {
         const int length = 80 * 1024;
         var nested = UaMessageEncoding.EncodeExtension(new Argument { Name = new string('a', length) });
-        var encoded = UaMessageEncoding.EncodeExtension(new HistoryData { DataValues = new[]
-            { new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, nested)) } });
+        var encoded = UaMessageEncoding.EncodeExtension(new HistoryData
+        {
+            DataValues = new[]
+            { new UaDataValue(new UaVariant(UaBuiltInType.ExtensionObject, nested)) }
+        });
         var parent = UaMessageEncoding.CopyExtensionBody(UaBinaryEncodingIds.HistoryData, encoded.Body!);
         Assert.That(parent.DeferredBody!.TryGetSequence(out var sequence), Is.True);
         Assert.That(sequence.IsSingleSegment, Is.False);
@@ -108,7 +114,7 @@ public sealed class HistoryValueSequenceTests
         {
             DataValues = values < 0 ? null : Enumerable.Range(0, values).Select(static index => new UaDataValue(UaVariant.FromInt32(index))).ToArray(),
             ModificationInfos = infos < 0 ? null : Enumerable.Range(0, infos).Select(static index => new ModificationInfo
-                { ModificationTime = DateTime.UnixEpoch.AddTicks(index), UpdateType = (HistoryUpdateType)(index + 1), UserName = index == 0 ? null : "operator" }).ToArray()
+            { ModificationTime = DateTime.UnixEpoch.AddTicks(index), UpdateType = (HistoryUpdateType)(index + 1), UserName = index == 0 ? null : "operator" }).ToArray()
         };
         var calls = new List<string>();
         var counts = UaProtocolCodec.ReadHistoryModifiedDataSequence(UaMessageEncoding.EncodeExtension(input),
@@ -171,8 +177,11 @@ public sealed class HistoryValueSequenceTests
     [TestCase("NegativeLength")]
     public void InvalidModifiedBodyIsRejected(string failure)
     {
-        var value = UaMessageEncoding.EncodeExtension(new HistoryModifiedData { DataValues = new[] { new UaDataValue(UaVariant.FromInt32(7)) },
-            ModificationInfos = new[] { new ModificationInfo { UserName = "user" } } });
+        var value = UaMessageEncoding.EncodeExtension(new HistoryModifiedData
+        {
+            DataValues = new[] { new UaDataValue(UaVariant.FromInt32(7)) },
+            ModificationInfos = new[] { new ModificationInfo { UserName = "user" } }
+        });
         value = failure switch
         {
             "Identity" => value with { EncodingId = new UaNodeId(UaBinaryEncodingIds.HistoryData) },
@@ -201,7 +210,8 @@ public sealed class HistoryValueSequenceTests
         });
         if (quota == "Allocation") value = UaMessageEncoding.EncodeExtension(new HistoryModifiedData
         {
-            DataValues = new UaDataValue[32], ModificationInfos = Array.Empty<ModificationInfo>()
+            DataValues = new UaDataValue[32],
+            ModificationInfos = Array.Empty<ModificationInfo>()
         });
         var limits = quota switch
         {
@@ -351,8 +361,13 @@ public sealed class HistoryValueSequenceTests
             {
                 var response = await client.HistoryReadAsync(new HistoryReadRequest
                 {
-                    HistoryReadDetails = UaExtensionObject.FromModel(new ReadRawModifiedDetails { IsReadModified = true,
-                        StartTime = origin, EndTime = origin.AddSeconds(count), NumValuesPerNode = (uint)pageSize }),
+                    HistoryReadDetails = UaExtensionObject.FromModel(new ReadRawModifiedDetails
+                    {
+                        IsReadModified = true,
+                        StartTime = origin,
+                        EndTime = origin.AddSeconds(count),
+                        NumValuesPerNode = (uint)pageSize
+                    }),
                     TimestampsToReturn = TimestampsToReturn.Both,
                     NodesToRead = new[] { new HistoryReadValueId { NodeId = node, ContinuationPoint = point } }
                 }, timeout.Token);

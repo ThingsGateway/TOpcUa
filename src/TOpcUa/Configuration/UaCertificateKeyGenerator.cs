@@ -44,9 +44,17 @@ internal static class UaCertificateKeyGenerator
         while (p == q || BigInteger.Abs(p - q).GetBitLength() < bits / 2 - 100);
         if (p < q) (p, q) = (q, p);
         var modulus = p * q; var d = Inverse(PublicExponent, (p - 1) * (q - 1));
-        var parameters = new RSAParameters { Modulus = Bytes(modulus, halfBytes * 2), Exponent = Bytes(PublicExponent, 3),
-            D = Bytes(d, halfBytes * 2), P = Bytes(p, halfBytes), Q = Bytes(q, halfBytes), DP = Bytes(d % (p - 1), halfBytes),
-            DQ = Bytes(d % (q - 1), halfBytes), InverseQ = Bytes(Inverse(q, p), halfBytes) };
+        var parameters = new RSAParameters
+        {
+            Modulus = Bytes(modulus, halfBytes * 2),
+            Exponent = Bytes(PublicExponent, 3),
+            D = Bytes(d, halfBytes * 2),
+            P = Bytes(p, halfBytes),
+            Q = Bytes(q, halfBytes),
+            DP = Bytes(d % (p - 1), halfBytes),
+            DQ = Bytes(d % (q - 1), halfBytes),
+            InverseQ = Bytes(Inverse(q, p), halfBytes)
+        };
         try { token.ThrowIfCancellationRequested(); return RSA.Create(parameters); }
         finally
         {

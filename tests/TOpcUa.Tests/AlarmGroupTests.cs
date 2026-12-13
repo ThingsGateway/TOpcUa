@@ -51,8 +51,14 @@ public sealed class AlarmGroupTests
         Assert.That(group.GetMemberIds(), Is.Empty);
         server.AddressSpace.AddReference(group.NodeId, UaNodeIds.AlarmGroupMember, alarm.NodeId);
         Assert.That(group.GetMemberIds(), Is.EqualTo(new[] { alarm.NodeId }));
-        Assert.That(server.AddressSpace.DeleteReference(new() { SourceNodeId = group.NodeId, ReferenceTypeId = UaNodeIds.AlarmGroupMember,
-            IsForward = true, TargetNodeId = new(alarm.NodeId), DeleteBidirectional = true }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(server.AddressSpace.DeleteReference(new()
+        {
+            SourceNodeId = group.NodeId,
+            ReferenceTypeId = UaNodeIds.AlarmGroupMember,
+            IsForward = true,
+            TargetNodeId = new(alarm.NodeId),
+            DeleteBidirectional = true
+        }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(group.GetMemberIds(), Is.Empty);
         Assert.That(group.AddMember(alarm), Is.True);
         Assert.That(group.GetMemberIds(), Is.EqualTo(new[] { alarm.NodeId }));
@@ -64,8 +70,12 @@ public sealed class AlarmGroupTests
     public async Task MemberTypesAndReferenceSubtypesMatchTheActualGroupContract(bool suppression)
     {
         await using var server = new UaServer();
-        var group = server.Conditions.CreateGroup(new UaAlarmGroupOptions { NodeId = new("typed-group", 1), Name = "typed-group",
-            TypeDefinition = suppression ? UaNodeIds.AlarmSuppressionGroupType : UaNodeIds.AlarmGroupType });
+        var group = server.Conditions.CreateGroup(new UaAlarmGroupOptions
+        {
+            NodeId = new("typed-group", 1),
+            Name = "typed-group",
+            TypeDefinition = suppression ? UaNodeIds.AlarmSuppressionGroupType : UaNodeIds.AlarmGroupType
+        });
         var boolean = new UaNode(new UaNodeId("maintenance", 1), NodeClass.Variable, new UaQualifiedName(1, "maintenance"),
             new UaLocalizedText("maintenance"), UaNodeIds.Boolean, new UaDataValue(UaVariant.FromBoolean(true)), typeDefinition: UaNodeIds.BaseDataVariableType);
         var text = new UaNode(new UaNodeId("wrong-input", 1), NodeClass.Variable, new UaQualifiedName(1, "wrong-input"),
@@ -77,8 +87,14 @@ public sealed class AlarmGroupTests
         Assert.That(Assert.Throws<UaException>(() => group.AddMember(UaNodeIds.Server))!.StatusCode, Is.EqualTo(UaStatusCodes.BadTypeDefinitionInvalid));
         var alarm = server.Conditions.Create(new UaConditionOptions { NodeId = new("typed-member", 1), Name = "typed-member" });
         Assert.That(group.AddMember(alarm), Is.True);
-        var references = server.AddressSpace.Browse(new BrowseDescription { NodeId = group.NodeId, BrowseDirection = BrowseDirection.Forward,
-            ReferenceTypeId = UaNodeIds.AlarmGroupMember, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All });
+        var references = server.AddressSpace.Browse(new BrowseDescription
+        {
+            NodeId = group.NodeId,
+            BrowseDirection = BrowseDirection.Forward,
+            ReferenceTypeId = UaNodeIds.AlarmGroupMember,
+            IncludeSubtypes = true,
+            ResultMask = UaBrowseResultMasks.All
+        });
         Assert.That(references, Has.Length.EqualTo(suppression ? 2 : 1));
         Assert.That(references.All(value => value.ReferenceTypeId == (suppression ? UaNodeIds.AlarmSuppressionGroupMember : UaNodeIds.AlarmGroupMember)), Is.True);
         group.Remove();

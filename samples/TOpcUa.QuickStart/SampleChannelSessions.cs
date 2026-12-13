@@ -49,20 +49,30 @@ internal static class SampleChannelSessions
 
     /// <summary>空认证传输只负责创建；返回的令牌随后绑定新的固定Session传输，不切换客户端默认认证。</summary>
     private static ValueTask<CreateSessionResponse> CreateAsync(UaClient client, string name, CancellationToken cancellationToken)
-        => client.CreateSessionTransport().CreateSessionAsync(new() {
+        => client.CreateSessionTransport().CreateSessionAsync(new()
+        {
             ClientDescription = new() { ApplicationUri = client.ApplicationUri, ApplicationName = new("Channel sessions"), ApplicationType = ApplicationType.Client },
-            EndpointUrl = client.Endpoint!.AbsoluteUri, SessionName = name, RequestedSessionTimeout = 60000 }, cancellationToken);
+            EndpointUrl = client.Endpoint!.AbsoluteUri,
+            SessionName = name,
+            RequestedSessionTimeout = 60000
+        }, cancellationToken);
 
     /// <summary>此示例的None端点显式使用匿名令牌；安全通道上的应用签名由低层Session调用方提供。</summary>
     private static ValueTask<ActivateSessionResponse> ActivateAsync(IUaServiceTransport transport, CancellationToken cancellationToken)
-        => transport.ActivateSessionAsync(new() { UserIdentityToken = UaMessageEncoding.EncodeExtension(
-            new AnonymousIdentityToken { PolicyId = "anonymous" }) }, cancellationToken);
+        => transport.ActivateSessionAsync(new()
+        {
+            UserIdentityToken = UaMessageEncoding.EncodeExtension(
+            new AnonymousIdentityToken { PolicyId = "anonymous" })
+        }, cancellationToken);
 
     /// <summary>关闭前后均核对标准逐项状态和准确业务值，连接在线不能代替服务成功。</summary>
     private static async Task RequireSetpointAsync(IUaServiceTransport transport, CancellationToken cancellationToken)
     {
-        var response = await transport.ReadAsync(new() { NodesToRead = new[] { new ReadValueId {
-            NodeId = SampleModel.SetpointId, AttributeId = UaAttributeIds.Value } } }, cancellationToken);
+        var response = await transport.ReadAsync(new()
+        {
+            NodesToRead = new[] { new ReadValueId {
+            NodeId = SampleModel.SetpointId, AttributeId = UaAttributeIds.Value } }
+        }, cancellationToken);
         var value = response.Results!.Single();
         if (value.StatusCode != UaStatusCodes.Good || value.Value?.GetDouble() != 42.5)
             throw new InvalidOperationException("The session did not read Setpoint 42.5.");

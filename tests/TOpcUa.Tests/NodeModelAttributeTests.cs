@@ -115,8 +115,11 @@ public sealed class NodeModelAttributeTests
         var target = (await Translate("After")).Targets!.Single();
         Assert.That(target.TargetId.NodeId, Is.EqualTo(Signal));
         Assert.That(target.RemainingPathIndex, Is.EqualTo(uint.MaxValue));
-        var result = await _client.BrowseAsync(new BrowseRequest { NodesToBrowse = new[] { new BrowseDescription
-            { NodeId = Root, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = UaBrowseResultMasks.All } } }, _timeout.Token);
+        var result = await _client.BrowseAsync(new BrowseRequest
+        {
+            NodesToBrowse = new[] { new BrowseDescription
+            { NodeId = Root, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = UaNodeIds.HasComponent, ResultMask = UaBrowseResultMasks.All } }
+        }, _timeout.Token);
         var reference = result.Results!.Single().References!.Single();
         Assert.That(reference.BrowseName, Is.EqualTo(new UaQualifiedName(1, "After")));
         Assert.That(reference.DisplayName, Is.EqualTo(display));
@@ -143,9 +146,12 @@ public sealed class NodeModelAttributeTests
     {
         Assert.That(await Write(View, UaAttributeIds.ContainsNoLoops, UaVariant.FromBoolean(true)), Is.EqualTo(UaStatusCodes.Good));
         _server.AddressSpace.AddReference(Root, UaNodeIds.Organizes, View);
-        var result = await _client.BrowseAsync(new BrowseRequest { View = new ViewDescription { ViewId = View },
+        var result = await _client.BrowseAsync(new BrowseRequest
+        {
+            View = new ViewDescription { ViewId = View },
             NodesToBrowse = new[] { new BrowseDescription { NodeId = Root, BrowseDirection = BrowseDirection.Forward,
-                ReferenceTypeId = UaNodeIds.HierarchicalReferences, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All } } }, _timeout.Token);
+                ReferenceTypeId = UaNodeIds.HierarchicalReferences, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All } }
+        }, _timeout.Token);
         Assert.That(result.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(result.Results![0].References!.Select(item => item.NodeId.NodeId), Is.EquivalentTo(new[] { Signal, View }));
         Assert.That(await Write(View, UaAttributeIds.ContainsNoLoops, UaVariant.FromBoolean(false)), Is.EqualTo(UaStatusCodes.Good));
@@ -211,34 +217,43 @@ public sealed class NodeModelAttributeTests
     }
 
     /// <summary>元数据与事件操作的角色各自独立，关闭编辑许可不影响错误后业务恢复。</summary>
-    private static UaNodeOptions Options() => new() { WriteMask = (uint)Writable, UserWriteMask = (uint)Writable,
+    private static UaNodeOptions Options() => new()
+    {
+        WriteMask = (uint)Writable,
+        UserWriteMask = (uint)Writable,
         RolePermissions = new[] { new RolePermissionType { RoleId = Reader, Permissions = PermissionType.Browse | PermissionType.Read | PermissionType.Write | PermissionType.ReceiveEvents },
-            new RolePermissionType { RoleId = Editor, Permissions = PermissionType.WriteAttribute } } };
+            new RolePermissionType { RoleId = Editor, Permissions = PermissionType.WriteAttribute } }
+    };
 
     /// <summary>单属性写请求不附带状态和时间戳，逐项结果来自实际属性合同。</summary>
     private async Task<uint> Write(UaNodeId node, uint attribute, UaVariant value) => (await _client.WriteAsync(new WriteRequest
-        { NodesToWrite = new[] { new WriteValue { NodeId = node, AttributeId = attribute, Value = new UaDataValue(value) } } }, _timeout.Token)).Results!.Single();
+    { NodesToWrite = new[] { new WriteValue { NodeId = node, AttributeId = attribute, Value = new UaDataValue(value) } } }, _timeout.Token)).Results!.Single();
 
     /// <summary>读取不返回响应时标，原子拒绝断言比较稳定属性内容。</summary>
     private async Task<UaDataValue> Read(UaNodeId node, uint attribute) => (await _client.ReadAsync(new ReadRequest
-        { TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = new[] { new ReadValueId { NodeId = node, AttributeId = attribute } } }, _timeout.Token)).Results!.Single();
+    { TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = new[] { new ReadValueId { NodeId = node, AttributeId = attribute } } }, _timeout.Token)).Results!.Single();
 
     /// <summary>路径解析使用完整限定名及实际组件引用，不按NodeId字符串猜测目标。</summary>
     private async Task<BrowsePathResult> Translate(string name) => (await _client.TranslateBrowsePathsToNodeIdsAsync(new TranslateBrowsePathsToNodeIdsRequest
-        { BrowsePaths = new[] { new BrowsePath { StartingNode = Root, RelativePath = new RelativePath { Elements = new[]
-            { new RelativePathElement { ReferenceTypeId = UaNodeIds.HasComponent, TargetName = new UaQualifiedName(1, name) } } } } } }, _timeout.Token)).Results!.Single();
+    {
+        BrowsePaths = new[] { new BrowsePath { StartingNode = Root, RelativePath = new RelativePath { Elements = new[]
+            { new RelativePathElement { ReferenceTypeId = UaNodeIds.HasComponent, TargetName = new UaQualifiedName(1, name) } } } } }
+    }, _timeout.Token)).Results!.Single();
 
     /// <summary>每周期保活让无事件状态也能通过线上空正文观察。</summary>
     private async Task<uint> Subscribe() => (await _client.CreateSubscriptionAsync(new CreateSubscriptionRequest
-        { RequestedPublishingInterval = 10, RequestedMaxKeepAliveCount = 1, RequestedLifetimeCount = 300, PublishingEnabled = true }, _timeout.Token)).SubscriptionId;
+    { RequestedPublishingInterval = 10, RequestedMaxKeepAliveCount = 1, RequestedLifetimeCount = 300, PublishingEnabled = true }, _timeout.Token)).SubscriptionId;
 
     /// <summary>事件项只选择严重程度，准确核对关闭与恢复期间哪条正文被交付。</summary>
     private async Task<MonitoredItemCreateResult> Monitor(uint subscription, UaNodeId notifier) => (await _client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
-        { SubscriptionId = subscription, ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId
+    {
+        SubscriptionId = subscription,
+        ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new ReadValueId
             { NodeId = notifier, AttributeId = UaAttributeIds.EventNotifier }, MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new MonitoringParameters
             { ClientHandle = 1, QueueSize = 4, DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(new EventFilter { SelectClauses = new[]
                 { new SimpleAttributeOperand { TypeDefinitionId = UaNodeIds.BaseEventType, AttributeId = UaAttributeIds.Value,
-                    BrowsePath = new[] { new UaQualifiedName(0, "Severity") } } } }) } } } }, _timeout.Token)).Results!.Single();
+                    BrowsePath = new[] { new UaQualifiedName(0, "Severity") } } } }) } } }
+    }, _timeout.Token)).Results!.Single();
 
     /// <summary>事件真实来源是对象自身，视图经HasNotifier成为上游通知器。</summary>
     private int Report(ushort severity) => _server.ReportEvent(new UaEvent(UaNodeIds.BaseEventType, Root, "Root",

@@ -24,18 +24,26 @@ public sealed class ConfigurationFileAuditTests
         var selected = new[] { Field(UaNodeIds.BaseEventType, "EventType"), Field(UaNodeIds.BaseEventType, "SourceNode"), Field(UaNodeIds.AuditEventType, "Status"),
             Field(UaNodeIds.AuditEventType, "ClientAuditEntryId"), Field(UaNodeIds.AuditEventType, "ClientUserId"), Field(UaNodeIds.ConfigurationUpdatedAuditEventType, "OldVersion"),
             Field(UaNodeIds.ConfigurationUpdatedAuditEventType, "NewVersion"), Field(UaNodeIds.AuditEventType, "ClientApplicationUri") };
-        var monitored = await client.CreateMonitoredItemsAsync(new() { SubscriptionId = subscription.SubscriptionId, TimestampsToReturn = TimestampsToReturn.Neither,
+        var monitored = await client.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier }, MonitoringMode = MonitoringMode.Reporting,
                 RequestedParameters = new() { QueueSize = 32, ClientHandle = 1, DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(new EventFilter { SelectClauses = selected,
                     WhereClause = new() { Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.OfType, FilterOperands = new[] {
-                        UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new(UaBuiltInType.NodeId, UaNodeIds.ConfigurationUpdatedAuditEventType) }) } } } } }) } } } }, timeout.Token);
+                        UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new(UaBuiltInType.NodeId, UaNodeIds.ConfigurationUpdatedAuditEventType) }) } } } } }) } } }
+        }, timeout.Token);
         Assert.That(monitored.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         var handle = await fixture.Remote.Files.OpenFileAsync(fixture.Remote.NodeId, UaFileOpenMode.Write | UaFileOpenMode.EraseExisting, timeout.Token);
         await fixture.Remote.Files.WriteFileAsync(fixture.Remote.NodeId, handle, ConfigurationFileProvider.Encode(ConfigurationFileProvider.UpdatedVersion, "urn:configuration:audited"), timeout.Token);
-        var called = await client.CallAsync(new() { RequestHeader = new() { AuditEntryId = "configuration-file-commit" }, MethodsToCall = new[] { new CallMethodRequest {
+        var called = await client.CallAsync(new()
+        {
+            RequestHeader = new() { AuditEntryId = "configuration-file-commit" },
+            MethodsToCall = new[] { new CallMethodRequest {
             ObjectId = fixture.Remote.NodeId, MethodId = UaConfigurationFileIds.InstanceCloseAndUpdate, InputArguments = new[] {
                 UaVariant.FromUInt32(handle), UaVariant.FromUInt32(ConfigurationFileProvider.InitialVersion),
-                new(UaBuiltInType.ExtensionObject, ConfigurationFileFixture.Targets().Select(value => UaMessageEncoding.EncodeExtension(value)).ToArray(), true), new(UaBuiltInType.Double, 0d), new(UaBuiltInType.Double, 0d) } } } }, timeout.Token);
+                new(UaBuiltInType.ExtensionObject, ConfigurationFileFixture.Targets().Select(value => UaMessageEncoding.EncodeExtension(value)).ToArray(), true), new(UaBuiltInType.Double, 0d), new(UaBuiltInType.Double, 0d) } } }
+        }, timeout.Token);
         Assert.That(called.Results!.Single().StatusCode, Is.EqualTo(rejected ? UaStatusCodes.Uncertain : UaStatusCodes.Good));
         UaEventFields? fields = null;
         while (fields == null)

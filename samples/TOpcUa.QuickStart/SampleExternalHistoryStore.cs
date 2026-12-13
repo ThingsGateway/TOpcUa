@@ -31,7 +31,8 @@ internal sealed class SampleExternalHistoryStore : IUaHistoryStore, IUaEventHist
     /// <summary>能力目录只公开本提供器实际实现的只读数据、事件和四种聚合。</summary>
     public UaHistoryCapabilities Capabilities { get; } = new()
     {
-        AccessHistoryData = true, AccessHistoryEvents = true,
+        AccessHistoryData = true,
+        AccessHistoryEvents = true,
         AggregateFunctions = [UaNodeIds.AggregateFunctionCount, UaNodeIds.AggregateFunctionMinimum,
             UaNodeIds.AggregateFunctionMaximum, UaNodeIds.AggregateFunctionAverage]
     };

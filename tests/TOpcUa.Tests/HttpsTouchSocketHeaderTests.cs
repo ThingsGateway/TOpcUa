@@ -177,9 +177,12 @@ public sealed class HttpsTouchSocketHeaderTests
         using var http = fixture.CreateClient();
         await using var client = new UaHttpsClient(fixture.Endpoint, http);
         await client.OpenSessionAsync(budget.Token);
-        var write = new WriteRequest { RequestHeader = new() { RequestHandle = 89, AuthenticationToken = client.AuthenticationToken },
+        var write = new WriteRequest
+        {
+            RequestHeader = new() { RequestHandle = 89, AuthenticationToken = client.AuthenticationToken },
             NodesToWrite = new[] { new WriteValue { NodeId = HttpsTouchSocketClientFixture.ValueId,
-                AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(999)) } } };
+                AttributeId = UaAttributeIds.Value, Value = new(UaVariant.FromInt32(999)) } }
+        };
         var body = UaMessageEncoding.EncodeMessage(write);
         await using (var wire = new HttpsWireConnection())
         {
@@ -201,8 +204,11 @@ public sealed class HttpsTouchSocketHeaderTests
             }
             Assert.That(await wire.Stream.ReadAsync(new byte[1], budget.Token), Is.Zero);
         }
-        var read = new ReadRequest { NodesToRead = new[] { new ReadValueId
-        { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value } } };
+        var read = new ReadRequest
+        {
+            NodesToRead = new[] { new ReadValueId
+        { NodeId = HttpsTouchSocketClientFixture.ValueId, AttributeId = UaAttributeIds.Value } }
+        };
         Assert.That(HttpsClientTests.Value(await client.ReadAsync(read, budget.Token)), Is.EqualTo(19));
         var result = await client.WriteAsync(write, budget.Token);
         Assert.That(result.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));

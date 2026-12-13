@@ -41,8 +41,12 @@ public sealed class UaHttpsTlsBinding
     public bool ValidateServerCertificate(object sender, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors)
     {
         if (errors != SslPolicyErrors.None || certificate == null) return false;
-        var host = sender switch { SslStream stream => stream.TargetHostName,
-            HttpRequestMessage request when request.RequestUri == _endpoint => request.RequestUri.IdnHost, _ => null };
+        var host = sender switch
+        {
+            SslStream stream => stream.TargetHostName,
+            HttpRequestMessage request when request.RequestUri == _endpoint => request.RequestUri.IdnHost,
+            _ => null
+        };
         if (!string.Equals(host, _endpoint.IdnHost, StringComparison.OrdinalIgnoreCase)) return false;
         ReadOnlyMemory<byte> supplied = certificate is X509Certificate2 leaf ? leaf.RawDataMemory : certificate.GetRawCertData();
         if (!supplied.Span.SequenceEqual(_serverCertificate)) return false;

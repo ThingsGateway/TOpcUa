@@ -4,8 +4,6 @@ using System.Globalization;
 using System.Text.Json;
 using System.Threading;
 
-using TouchSocket.Core;
-
 using TOpcUa.Protocol;
 
 namespace TOpcUa;

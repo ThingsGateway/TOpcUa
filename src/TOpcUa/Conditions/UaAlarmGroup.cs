@@ -106,8 +106,14 @@ public sealed class UaAlarmGroup
         {
             var version = space.ModelVersion;
             var mutation = space.ModelMutationStamp;
-            var members = space.Browse(new BrowseDescription { NodeId = NodeId, BrowseDirection = BrowseDirection.Forward,
-                ReferenceTypeId = UaNodeIds.AlarmGroupMember, IncludeSubtypes = true, ResultMask = UaBrowseResultMasks.All });
+            var members = space.Browse(new BrowseDescription
+            {
+                NodeId = NodeId,
+                BrowseDirection = BrowseDirection.Forward,
+                ReferenceTypeId = UaNodeIds.AlarmGroupMember,
+                IncludeSubtypes = true,
+                ResultMask = UaBrowseResultMasks.All
+            });
             Require();
             if (version != space.ModelVersion || mutation != space.ModelMutationStamp) continue;
             if (members.Length > MaximumMembers) throw new UaException(UaStatusCodes.BadResourceUnavailable, "The alarm group member capacity has been exceeded.");

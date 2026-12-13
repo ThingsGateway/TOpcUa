@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 
@@ -54,10 +53,16 @@ public sealed class CSharpModelGenerationTests
         var external = new CSharpExternalModel(Namespaces);
         var value = new CSharpModel.FrameValue
         {
-            Sequence = ulong.MaxValue, TinyCode = (CSharpModel.TinyValue)(-1), ShortCode = (CSharpModel.ShortValue)(-2),
-            StateCode = (CSharpModel.StateValue)(-3), WideCode = CSharpModel.WideValue.Minimum,
-            Nested = new CSharpExternalModel.ExternalValue { Counter = 42 }, Blobs = new byte[]?[] { null, Array.Empty<byte>() },
-            HasLabel = true, Label = null, HasMode = false
+            Sequence = ulong.MaxValue,
+            TinyCode = (CSharpModel.TinyValue)(-1),
+            ShortCode = (CSharpModel.ShortValue)(-2),
+            StateCode = (CSharpModel.StateValue)(-3),
+            WideCode = CSharpModel.WideValue.Minimum,
+            Nested = new CSharpExternalModel.ExternalValue { Counter = 42 },
+            Blobs = new byte[]?[] { null, Array.Empty<byte>() },
+            HasLabel = true,
+            Label = null,
+            HasMode = false
         };
         const string golden = "01000000FFFFFFFFFFFFFFFFFFFEFFFDFFFFFF00000000000000802A00000002000000FFFFFFFF00000000FFFFFFFF";
         var encoded = model.EncodeFrame(value);
@@ -160,8 +165,12 @@ public sealed class CSharpModelGenerationTests
         Assert.That(model.Storage.Fields[4].ArrayRank, Is.EqualTo(2));
         var original = new CSharpModel.StorageValue
         {
-            Bytes = null, ByteArray = Array.Empty<byte>(), Status = UaStatusCodes.BadNodeIdUnknown, Xml = "<值 />",
-            Grid = new UaMatrix(new[] { 1.0, -2.0 }, new[] { 1, 2 }), Alias = uint.MaxValue
+            Bytes = null,
+            ByteArray = Array.Empty<byte>(),
+            Status = UaStatusCodes.BadNodeIdUnknown,
+            Xml = "<值 />",
+            Grid = new UaMatrix(new[] { 1.0, -2.0 }, new[] { 1, 2 }),
+            Alias = uint.MaxValue
         };
         var body = model.EncodeStorage(original);
         var registry = new UaComplexTypeRegistry();
@@ -461,8 +470,10 @@ public sealed class CSharpModelGenerationTests
         Assert.That(Convert.ToUInt64(mask), Is.EqualTo(1UL << (width - 1)));
         Assert.That(generated.EnumUnderlyingType!.SpecialType, Is.EqualTo(storage switch
         {
-            "byte" => SpecialType.System_Byte, "ushort" => SpecialType.System_UInt16,
-            "uint" => SpecialType.System_UInt32, _ => SpecialType.System_UInt64
+            "byte" => SpecialType.System_Byte,
+            "ushort" => SpecialType.System_UInt16,
+            "uint" => SpecialType.System_UInt32,
+            _ => SpecialType.System_UInt64
         }));
     }
 

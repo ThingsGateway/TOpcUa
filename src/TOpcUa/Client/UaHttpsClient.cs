@@ -169,8 +169,16 @@ public sealed class UaHttpsClient : IUaServiceTransport, IUaSessionSource, IAsyn
             _createTransport = createTransport;
             _transportProfile = transportProfile ?? (transport.ServiceMapping == UaHttpServiceMapping.WebApi ? UaWebApiCatalog.ProfileUri
                 : transport.MessageEncoding == UaServiceMessageEncoding.Json ? UaHttpsServerTransport.JsonTransportProfileUri : UaHttpsServerTransport.TransportProfileUri);
-            _options = options with { PreferredLocales = (string[])options.PreferredLocales.Clone(), UserIdentity = null,
-                Security = null, CertificateIdentity = null, CertificateUserSecurity = null, TlsBinding = null, Transport = transport with { } };
+            _options = options with
+            {
+                PreferredLocales = (string[])options.PreferredLocales.Clone(),
+                UserIdentity = null,
+                Security = null,
+                CertificateIdentity = null,
+                CertificateUserSecurity = null,
+                TlsBinding = null,
+                Transport = transport with { }
+            };
             _userName = options.UserIdentity?.UserName;
             _password = options.UserIdentity?.PasswordUtf8.ToArray();
             _identity = application;
@@ -250,11 +258,19 @@ public sealed class UaHttpsClient : IUaServiceTransport, IUaSessionSource, IAsyn
                     ?? _certificatePolicy?.SessionNonceLength ?? UaBasic256Sha256Parameters.SessionNonceLength);
                 created = await _management.CreateSessionAsync(new CreateSessionRequest
                 {
-                    ClientDescription = new() { ApplicationUri = _options.ApplicationUri, ApplicationType = ApplicationType.Client,
-                        ProductUri = "urn:TOpcUa", ApplicationName = new("TOpcUa") },
-                    EndpointUrl = Endpoint.AbsoluteUri, SessionName = _options.SessionName ?? _options.ApplicationUri,
+                    ClientDescription = new()
+                    {
+                        ApplicationUri = _options.ApplicationUri,
+                        ApplicationType = ApplicationType.Client,
+                        ProductUri = "urn:TOpcUa",
+                        ApplicationName = new("TOpcUa")
+                    },
+                    EndpointUrl = Endpoint.AbsoluteUri,
+                    SessionName = _options.SessionName ?? _options.ApplicationUri,
                     RequestHeader = new() { AdditionalHeader = _userName == null ? default : _identity?.Policy.UserNameKeyRequest ?? default },
-                    ClientNonce = nonce, ClientCertificate = clientCertificate, RequestedSessionTimeout = _options.RequestedSessionTimeout,
+                    ClientNonce = nonce,
+                    ClientCertificate = clientCertificate,
+                    RequestedSessionTimeout = _options.RequestedSessionTimeout,
                     MaxResponseMessageSize = (uint)_options.Transport.Limits.MaxMessageLength
                 }, linked.Token).ConfigureAwait(false);
                 _pendingCleanup = created.AuthenticationToken;
@@ -289,8 +305,11 @@ public sealed class UaHttpsClient : IUaServiceTransport, IUaSessionSource, IAsyn
                         ? UaSessionSignatureData.CreateUnsecuredUser(_certificatePolicy!, created.ServerCertificate, nonce, created.ServerNonce)
                         : SessionProof(false, true, _identity.Encoded, created.ServerCertificate, nonce, created.ServerNonce);
                     userSignature = _certificatePolicy!.SignApplication(_userCertificate, userProof.Prefix.Span, userProof.Nonce.Span);
-                    encodedIdentity = UaMessageEncoding.EncodeExtension(new X509IdentityToken { PolicyId = confirmed.PolicyId,
-                        CertificateData = _userCertificate.RawDataMemory.ToArray() });
+                    encodedIdentity = UaMessageEncoding.EncodeExtension(new X509IdentityToken
+                    {
+                        PolicyId = confirmed.PolicyId,
+                        CertificateData = _userCertificate.RawDataMemory.ToArray()
+                    });
                 }
                 else if (_userName == null)
                     encodedIdentity = UaMessageEncoding.EncodeExtension(new AnonymousIdentityToken { PolicyId = confirmed.PolicyId });
@@ -305,8 +324,10 @@ public sealed class UaHttpsClient : IUaServiceTransport, IUaSessionSource, IAsyn
                 }
                 var activated = await transport.ActivateSessionAsync(new ActivateSessionRequest
                 {
-                    LocaleIds = _options.PreferredLocales, UserIdentityToken = encodedIdentity,
-                    ClientSignature = clientSignature, UserTokenSignature = userSignature
+                    LocaleIds = _options.PreferredLocales,
+                    UserIdentityToken = encodedIdentity,
+                    ClientSignature = clientSignature,
+                    UserTokenSignature = userSignature
                 }, linked.Token).ConfigureAwait(false);
                 try
                 {
@@ -591,9 +612,14 @@ public sealed class UaHttpsClient : IUaServiceTransport, IUaSessionSource, IAsyn
             identity = userToken;
         }
         else identity = new AnonymousIdentityToken { PolicyId = activation.TokenPolicy.PolicyId };
-        return new() { RequestHeader = new() { AdditionalHeader = _userName == null ? default : _identity?.Policy.UserNameKeyRequest ?? default },
-            LocaleIds = _options.PreferredLocales, ClientSignature = signature, UserTokenSignature = userSignature,
-            UserIdentityToken = UaMessageEncoding.EncodeExtension(identity) };
+        return new()
+        {
+            RequestHeader = new() { AdditionalHeader = _userName == null ? default : _identity?.Policy.UserNameKeyRequest ?? default },
+            LocaleIds = _options.PreferredLocales,
+            ClientSignature = signature,
+            UserTokenSignature = userSignature,
+            UserIdentityToken = UaMessageEncoding.EncodeExtension(identity)
+        };
     }
 
     /// <summary>最新挑战和ECC用户名公钥均须验证后才发布，不能保留成功包络中的损坏证明作为后继输入。</summary>
@@ -615,10 +641,13 @@ public sealed class UaHttpsClient : IUaServiceTransport, IUaSessionSource, IAsyn
 
     /// <summary>明确的协议认证拒绝没有提交新身份；通信失败和损坏成功响应不在此集合，必须停止使用不确定认证。</summary>
     private static bool IsActivationRejection(Exception error)
-        => error is UaException { StatusCode: UaStatusCodes.BadIdentityTokenInvalid or UaStatusCodes.BadIdentityTokenRejected
+        => error is UaException
+        {
+            StatusCode: UaStatusCodes.BadIdentityTokenInvalid or UaStatusCodes.BadIdentityTokenRejected
             or UaStatusCodes.BadUserAccessDenied or UaStatusCodes.BadUserSignatureInvalid or UaStatusCodes.BadApplicationSignatureInvalid
             or UaStatusCodes.BadNonceInvalid or UaStatusCodes.BadSecurityPolicyRejected or UaStatusCodes.BadCertificateInvalid
-            or UaStatusCodes.BadCertificateUriInvalid or UaStatusCodes.BadCertificateUntrusted or UaStatusCodes.BadCertificateTimeInvalid };
+            or UaStatusCodes.BadCertificateUriInvalid or UaStatusCodes.BadCertificateUntrusted or UaStatusCodes.BadCertificateTimeInvalid
+        };
 
     /// <summary>显式关闭也绑定原会话，等待门和排空期间的取消计入调用方的总预算。</summary>
     private async ValueTask<T> CloseCoreAsync<T>(IUaServiceRequest request, UaResponseDecoder<T> decoder,
@@ -767,7 +796,8 @@ public sealed class UaHttpsClient : IUaServiceTransport, IUaSessionSource, IAsyn
         {
             await _management.CloseSessionAsync(new CloseSessionRequest
             {
-                RequestHeader = new() { AuthenticationToken = token }, DeleteSubscriptions = true
+                RequestHeader = new() { AuthenticationToken = token },
+                DeleteSubscriptions = true
             }, cancellationToken).ConfigureAwait(false);
         }
         catch (UaException error) when (error.StatusCode is UaStatusCodes.BadSessionClosed or UaStatusCodes.BadSessionIdInvalid)

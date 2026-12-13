@@ -31,10 +31,21 @@ public sealed class AddressSpaceTests
         space.AddReference(parent, UaNodeIds.HasComponent, child);
         var deleted = forward ? child : parent;
         var survivor = forward ? parent : child;
-        Assert.That(space.DeleteReference(new() { SourceNodeId = deleted, ReferenceTypeId = UaNodeIds.HasComponent,
-            IsForward = !forward, TargetNodeId = new UaExpandedNodeId(survivor), DeleteBidirectional = false }), Is.EqualTo(UaStatusCodes.Good));
-        var browse = new BrowseDescription { NodeId = survivor, ReferenceTypeId = UaNodeIds.HasComponent,
-            BrowseDirection = BrowseDirection.Both, ResultMask = UaBrowseResultMasks.All };
+        Assert.That(space.DeleteReference(new()
+        {
+            SourceNodeId = deleted,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            IsForward = !forward,
+            TargetNodeId = new UaExpandedNodeId(survivor),
+            DeleteBidirectional = false
+        }), Is.EqualTo(UaStatusCodes.Good));
+        var browse = new BrowseDescription
+        {
+            NodeId = survivor,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            BrowseDirection = BrowseDirection.Both,
+            ResultMask = UaBrowseResultMasks.All
+        };
         if (recreate)
         {
             Assert.That(space.DeleteNode(new() { NodeId = deleted, DeleteTargetReferences = false }), Is.EqualTo(UaStatusCodes.Good));
@@ -55,8 +66,13 @@ public sealed class AddressSpaceTests
         AddObject(space, 100, "Parent");
         AddObject(space, 101, "Child");
         space.AddReference(parent, UaNodeIds.HasComponent, child);
-        Assert.That(space.DeleteReference(new() { SourceNodeId = child, ReferenceTypeId = UaNodeIds.HasComponent,
-            IsForward = false, TargetNodeId = new UaExpandedNodeId(parent) }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.DeleteReference(new()
+        {
+            SourceNodeId = child,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            IsForward = false,
+            TargetNodeId = new UaExpandedNodeId(parent)
+        }), Is.EqualTo(UaStatusCodes.Good));
         Assert.Throws<UaException>(() => space.ApplyUpdate(new UaAddressSpaceUpdate(removedNodes: new[] { child },
             addedReferences: new[] { new UaModelReference(parent, UaNodeIds.HasComponent, child) })));
         Assert.That(space.Browse(new BrowseDescription { NodeId = parent, ReferenceTypeId = UaNodeIds.HasComponent }), Has.Length.EqualTo(1));
@@ -80,16 +96,27 @@ public sealed class AddressSpaceTests
         var expected = Enumerable.Range(101, 64).Select(static id => new UaNodeId((uint)id, 1)).ToArray();
         foreach (var child in expected) space.AddReference(parent, UaNodeIds.HasComponent, child);
         Assert.That(space.Browse(query).Select(static item => item.NodeId.NodeId), Is.EqualTo(expected));
-        Assert.That(space.DeleteReference(new() { SourceNodeId = parent, ReferenceTypeId = UaNodeIds.HasComponent,
-            TargetNodeId = new UaExpandedNodeId(expected[0]), IsForward = true, DeleteBidirectional = false }), Is.EqualTo(UaStatusCodes.Good));
+        Assert.That(space.DeleteReference(new()
+        {
+            SourceNodeId = parent,
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            TargetNodeId = new UaExpandedNodeId(expected[0]),
+            IsForward = true,
+            DeleteBidirectional = false
+        }), Is.EqualTo(UaStatusCodes.Good));
         space.AddReference(parent, UaNodeIds.HasComponent, expected[0]);
         Assert.That(space.Browse(query), Has.Length.EqualTo(64));
         Assert.That(space.DeleteNode(new() { NodeId = expected[1], DeleteTargetReferences = false }), Is.EqualTo(UaStatusCodes.Good));
         AddObject(space, 102, "Recreated");
         space.AddReference(parent, UaNodeIds.HasComponent, expected[1]);
         Assert.That(space.Browse(query), Has.Length.EqualTo(64));
-        var inverse = new BrowseDescription { NodeId = expected[1], ReferenceTypeId = UaNodeIds.HasComponent,
-            BrowseDirection = BrowseDirection.Inverse, ResultMask = UaBrowseResultMasks.All };
+        var inverse = new BrowseDescription
+        {
+            NodeId = expected[1],
+            ReferenceTypeId = UaNodeIds.HasComponent,
+            BrowseDirection = BrowseDirection.Inverse,
+            ResultMask = UaBrowseResultMasks.All
+        };
         Assert.That(space.Browse(inverse).Select(static item => item.NodeId.NodeId), Is.EqualTo(new[] { parent }));
         Assert.That(space.DeleteNode(new() { NodeId = parent, DeleteTargetReferences = true }), Is.EqualTo(UaStatusCodes.Good));
         Assert.That(space.Browse(inverse), Is.Empty);

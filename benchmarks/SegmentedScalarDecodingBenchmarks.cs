@@ -108,24 +108,32 @@ public class SegmentedScalarDecodingBenchmarks
     /// <summary>标量直接转为无分配校验值，浮点数按原始位比较，GUID保留完整值的哈希。</summary>
     private long ReadCandidate(ref UaBinaryReader reader) => Shape switch
     {
-        "Int16" => reader.ReadInt16(), "UInt16" => reader.ReadUInt16(),
-        "Int32" => reader.ReadInt32(), "UInt32" => reader.ReadUInt32(),
-        "Int64" => reader.ReadInt64(), "UInt64" => unchecked((long)reader.ReadUInt64()),
+        "Int16" => reader.ReadInt16(),
+        "UInt16" => reader.ReadUInt16(),
+        "Int32" => reader.ReadInt32(),
+        "UInt32" => reader.ReadUInt32(),
+        "Int64" => reader.ReadInt64(),
+        "UInt64" => unchecked((long)reader.ReadUInt64()),
         "Float" => BitConverter.SingleToInt32Bits(reader.ReadFloat()),
         "Double" => BitConverter.DoubleToInt64Bits(reader.ReadDouble()),
-        "DateTime" => reader.ReadDateTime().Ticks, "Guid" => reader.ReadGuid().GetHashCode(),
+        "DateTime" => reader.ReadDateTime().Ticks,
+        "Guid" => reader.ReadGuid().GetHashCode(),
         _ => throw new InvalidOperationException("Unknown segmented scalar shape.")
     };
 
     /// <summary>使用对应官方标量入口，校验方式与候选一致且不装箱。</summary>
     private long ReadOfficial(Opc.Ua.BinaryDecoder reader) => Shape switch
     {
-        "Int16" => reader.ReadInt16(null), "UInt16" => reader.ReadUInt16(null),
-        "Int32" => reader.ReadInt32(null), "UInt32" => reader.ReadUInt32(null),
-        "Int64" => reader.ReadInt64(null), "UInt64" => unchecked((long)reader.ReadUInt64(null)),
+        "Int16" => reader.ReadInt16(null),
+        "UInt16" => reader.ReadUInt16(null),
+        "Int32" => reader.ReadInt32(null),
+        "UInt32" => reader.ReadUInt32(null),
+        "Int64" => reader.ReadInt64(null),
+        "UInt64" => unchecked((long)reader.ReadUInt64(null)),
         "Float" => BitConverter.SingleToInt32Bits(reader.ReadFloat(null)),
         "Double" => BitConverter.DoubleToInt64Bits(reader.ReadDouble(null)),
-        "DateTime" => reader.ReadDateTime(null).ToDateTime().Ticks, "Guid" => ((Guid)reader.ReadGuid(null)).GetHashCode(),
+        "DateTime" => reader.ReadDateTime(null).ToDateTime().Ticks,
+        "Guid" => ((Guid)reader.ReadGuid(null)).GetHashCode(),
         _ => throw new InvalidOperationException("Unknown segmented scalar shape.")
     };
 }

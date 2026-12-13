@@ -33,12 +33,15 @@ internal static class SampleAggregateMonitoring
         var start = DateTime.UtcNow;
         var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
         {
-            RequestedPublishingInterval = 100, RequestedMaxKeepAliveCount = 10, RequestedLifetimeCount = 100,
+            RequestedPublishingInterval = 100,
+            RequestedMaxKeepAliveCount = 10,
+            RequestedLifetimeCount = 100,
             PublishingEnabled = true
         }, cancellationToken);
         var created = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription.SubscriptionId, TimestampsToReturn = TimestampsToReturn.Both,
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new ReadValueId { NodeId = SignalId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,
@@ -70,7 +73,7 @@ internal static class SampleAggregateMonitoring
         }
         if (!complete) throw new InvalidOperationException("Aggregate monitoring did not return a completed interval.");
         var deleted = await client.DeleteSubscriptionsAsync(new DeleteSubscriptionsRequest
-            { SubscriptionIds = new[] { subscription.SubscriptionId } }, cancellationToken);
+        { SubscriptionIds = new[] { subscription.SubscriptionId } }, cancellationToken);
         if (deleted.Results is not { Length: 1 } statuses || statuses[0] != UaStatusCodes.Good)
             throw new InvalidOperationException("Aggregate monitoring subscription cleanup failed.");
     }

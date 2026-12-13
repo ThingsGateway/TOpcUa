@@ -36,10 +36,13 @@ internal sealed class UaImportedNamespaceMetadata
         var previous = Volatile.Read(ref _defaults);
         if (previous != null && Same(previous.Roles, roles) && Same(previous.Users, users) && Same(previous.Restrictions, restrictions)) return previous.Snapshot;
         roles = Copy(roles); users = Copy(users); restrictions = Copy(restrictions);
-        var snapshot = new UaNamespaceMetadataSnapshot(new() { NamespaceUri = _namespaceUri,
+        var snapshot = new UaNamespaceMetadataSnapshot(new()
+        {
+            NamespaceUri = _namespaceUri,
             DefaultRolePermissions = roles is { } declared ? UaNamespaceMetadataClient.Roles(declared) : null,
             DefaultUserRolePermissions = users is { } user ? UaNamespaceMetadataClient.Roles(user) : null,
-            DefaultAccessRestrictions = restrictions is { } access ? (Protocol.AccessRestrictionType)UaNamespaceMetadataClient.Scalar<ushort>(access, UaBuiltInType.UInt16) : null });
+            DefaultAccessRestrictions = restrictions is { } access ? (Protocol.AccessRestrictionType)UaNamespaceMetadataClient.Scalar<ushort>(access, UaBuiltInType.UInt16) : null
+        });
         Volatile.Write(ref _defaults, new(roles, users, restrictions, snapshot));
         return snapshot;
     }

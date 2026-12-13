@@ -151,17 +151,24 @@ public sealed class UserManagementTransportTests
         await using var admin = Client(fixture, "admin"); await Open(admin, endpoint, timeout.Token);
         var subscription = await Subscribe(admin, timeout.Token);
         var selected = new[] { Field("MethodId"), Field("InputArguments"), Field("StatusCodeId") };
-        var monitored = await admin.CreateMonitoredItemsAsync(new() { SubscriptionId = subscription, TimestampsToReturn = TimestampsToReturn.Neither,
+        var monitored = await admin.CreateMonitoredItemsAsync(new()
+        {
+            SubscriptionId = subscription,
+            TimestampsToReturn = TimestampsToReturn.Neither,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier }, MonitoringMode = MonitoringMode.Reporting,
                 RequestedParameters = new() { QueueSize = 16, ClientHandle = 41, DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(new EventFilter {
                     SelectClauses = selected, WhereClause = new() { Elements = new[] { new ContentFilterElement { FilterOperator = FilterOperator.OfType,
-                        FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new(UaBuiltInType.NodeId, UaNodeIds.AuditUpdateMethodEventType) }) } } } } }) } } } }, timeout.Token);
+                        FilterOperands = new[] { UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new(UaBuiltInType.NodeId, UaNodeIds.AuditUpdateMethodEventType) }) } } } } }) } } }
+        }, timeout.Token);
         Assert.That(monitored.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         await new UaUserManagementClient(admin).AddUserAsync("created", UserManagementTests.InitialPassword, default, null, timeout.Token);
         await new UaUserManagementClient(admin).ModifyUserAsync("created", true, UserManagementTests.NextPassword, false, default, true, "changed", timeout.Token);
         await new UaUserManagementClient(admin).ChangePasswordAsync(UserManagementTests.InitialPassword, UserManagementTests.NextPassword, timeout.Token);
-        var malformed = await admin.CallAsync(new() { MethodsToCall = new[] { new CallMethodRequest { ObjectId = UaUserManagementIds.InstanceId,
-            MethodId = UaUserManagementIds.ChangePasswordInstanceId, InputArguments = new[] { UserManagementTests.S("secret-old"), UserManagementTests.S("secret-new"), UserManagementTests.S("secret-extra") } } } }, timeout.Token);
+        var malformed = await admin.CallAsync(new()
+        {
+            MethodsToCall = new[] { new CallMethodRequest { ObjectId = UaUserManagementIds.InstanceId,
+            MethodId = UaUserManagementIds.ChangePasswordInstanceId, InputArguments = new[] { UserManagementTests.S("secret-old"), UserManagementTests.S("secret-new"), UserManagementTests.S("secret-extra") } } }
+        }, timeout.Token);
         Assert.That(malformed.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.BadTooManyArguments));
         var events = new List<EventFieldList>();
         while (events.Count < 4)
@@ -189,19 +196,36 @@ public sealed class UserManagementTransportTests
     /// <summary>密码UTF8缓冲仅作为本例调用方拥有的输入，不进入配置或审计事件。</summary>
     private static UaClient Client(SecurityHandshakeFixture fixture, string? name, string password = UserManagementTests.InitialPassword,
         MessageSecurityMode mode = MessageSecurityMode.SignAndEncrypt, string policy = UaSecurityPolicies.Basic256Sha256)
-        => new() { ApplicationUri = SecurityHandshakeFixture.ClientUri, TimeProvider = fixture.Clock, Security = mode == MessageSecurityMode.None ? null : fixture.ClientOptions(mode, policy),
-            UserIdentity = name == null ? null : new() { UserName = name, PasswordUtf8 = UaUserCredential.Utf8.GetBytes(password) } };
+        => new()
+        {
+            ApplicationUri = SecurityHandshakeFixture.ClientUri,
+            TimeProvider = fixture.Clock,
+            Security = mode == MessageSecurityMode.None ? null : fixture.ClientOptions(mode, policy),
+            UserIdentity = name == null ? null : new() { UserName = name, PasswordUtf8 = UaUserCredential.Utf8.GetBytes(password) }
+        };
     /// <summary>每个判断建立在真实成功激活后，不以TCP连接代替会话认证。</summary>
     private static async Task Open(UaClient client, string endpoint, CancellationToken token) { await client.ConnectAsync(endpoint, token); await client.OpenSessionAsync(token); }
     /// <summary>只读取业务值逐项结果，坏状态不能借服务头成功隐藏。</summary>
-    private static async Task<UaDataValue> Read(UaClient client, CancellationToken token) => (await client.ReadAsync(new() { NodesToRead = new[] {
-        new ReadValueId { NodeId = Value, AttributeId = UaAttributeIds.Value } } }, token)).Results!.Single();
+    private static async Task<UaDataValue> Read(UaClient client, CancellationToken token) => (await client.ReadAsync(new()
+    {
+        NodesToRead = new[] {
+        new ReadValueId { NodeId = Value, AttributeId = UaAttributeIds.Value } }
+    }, token)).Results!.Single();
     /// <summary>订阅生命周期足以覆盖整例，脱离会话后仍占容量，必须由实际账户撤销回收。</summary>
-    private static async Task<uint> Subscribe(UaClient client, CancellationToken token) => (await client.CreateSubscriptionAsync(new() {
-        RequestedPublishingInterval = 20, RequestedLifetimeCount = 3000, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, token)).SubscriptionId;
+    private static async Task<uint> Subscribe(UaClient client, CancellationToken token) => (await client.CreateSubscriptionAsync(new()
+    {
+        RequestedPublishingInterval = 20,
+        RequestedLifetimeCount = 3000,
+        RequestedMaxKeepAliveCount = 1,
+        PublishingEnabled = true
+    }, token)).SubscriptionId;
     /// <summary>状态检查拒绝任意网络异常或超时作为账户管理成功的证据。</summary>
     private static async Task Failure(Func<Task> operation, uint status) => Assert.That((await Assert.ThrowsAsync<UaException>(async () => await operation()))!.StatusCode, Is.EqualTo(status));
     /// <summary>审计字段以标准声明限定，普通同名数据不会被选为证明。</summary>
-    private static SimpleAttributeOperand Field(string name) => new() { TypeDefinitionId = UaNodeIds.AuditUpdateMethodEventType,
-        AttributeId = UaAttributeIds.Value, BrowsePath = new[] { new UaQualifiedName(0, name) } };
+    private static SimpleAttributeOperand Field(string name) => new()
+    {
+        TypeDefinitionId = UaNodeIds.AuditUpdateMethodEventType,
+        AttributeId = UaAttributeIds.Value,
+        BrowsePath = new[] { new UaQualifiedName(0, name) }
+    };
 }

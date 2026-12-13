@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -23,8 +22,13 @@ public sealed class OwnedProgramProtocolTests
     public async Task ParentOwnedProgramsPreserveTheirProtocolAndCompletedRemovalEvents(bool automatic)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        await using var server = new UaServer(); var model = new OwnedProgramTestModel(server, new UaProgramOptions {
-            NodeId = new("owned-tcp-defaults", 1), Name = "Defaults", AutoDelete = automatic, TransitionHandler = ProgramTestModel.Results });
+        await using var server = new UaServer(); var model = new OwnedProgramTestModel(server, new UaProgramOptions
+        {
+            NodeId = new("owned-tcp-defaults", 1),
+            Name = "Defaults",
+            AutoDelete = automatic,
+            TransitionHandler = ProgramTestModel.Results
+        });
         var root = model.Create(); root.Activate(); var program = model.Get(root);
         var stateField = ProgramTestModel.Resolve(server, program.NodeId, new UaQualifiedName(0, "CurrentState"), new UaQualifiedName(0, "Id"));
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint(); await server.StartAsync(endpoint, timeout.Token);
@@ -33,24 +37,41 @@ public sealed class OwnedProgramProtocolTests
         var inactive = await Assert.ThrowsAsync<UaException>(async () => await controls.StartAsync(program.NodeId, cancellationToken: timeout.Token));
         Assert.That(inactive!.StatusCode, Is.EqualTo(UaStatusCodes.BadNotExecutable));
         Assert.That(program.Current.Active, Is.False); var failedTime = program.Diagnostic.LastMethodCallTime;
-        var entered = await client.CallAsync(new CallRequest { MethodsToCall = new[] {
-            new CallMethodRequest { ObjectId = root.NodeId, MethodId = model.Outer.MethodId } } }, timeout.Token);
+        var entered = await client.CallAsync(new CallRequest
+        {
+            MethodsToCall = new[] {
+            new CallMethodRequest { ObjectId = root.NodeId, MethodId = model.Outer.MethodId } }
+        }, timeout.Token);
         Assert.That(entered.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good)); Assert.That(entered.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(program.Current.StateId, Is.EqualTo(UaNodeIds.ProgramStateMachineTypeReady));
         Assert.That(program.Diagnostic.LastMethodCallTime, Is.EqualTo(failedTime));
         Assert.That((await Read(client, stateField.NodeId, UaAttributeIds.Value, timeout.Token)).Value?.Value, Is.EqualTo(UaNodeIds.ProgramStateMachineTypeReady));
-        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest { RequestedPublishingInterval = 10,
-            RequestedLifetimeCount = 300, RequestedMaxKeepAliveCount = 1, PublishingEnabled = true }, timeout.Token);
+        var subscription = await client.CreateSubscriptionAsync(new CreateSubscriptionRequest
+        {
+            RequestedPublishingInterval = 10,
+            RequestedLifetimeCount = 300,
+            RequestedMaxKeepAliveCount = 1,
+            PublishingEnabled = true
+        }, timeout.Token);
         Assert.That(subscription.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
-        var filter = new EventFilter { WhereClause = new ContentFilter { Elements = new[] {
+        var filter = new EventFilter
+        {
+            WhereClause = new ContentFilter
+            {
+                Elements = new[] {
             new ContentFilterElement { FilterOperator = FilterOperator.OfType, FilterOperands = new[] {
-                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, UaNodeIds.ProgramTransitionEventType) }) } } } },
+                UaMessageEncoding.EncodeExtension(new LiteralOperand { Value = new UaVariant(UaBuiltInType.NodeId, UaNodeIds.ProgramTransitionEventType) }) } } }
+            },
             SelectClauses = new[] { Field(UaNodeIds.BaseEventType, "SourceNode"), Field(UaNodeIds.TransitionEventType, "Transition", "Id"),
-                Field(UaNodeIds.BaseEventType, "EventId") } };
-        var monitor = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest { SubscriptionId = subscription.SubscriptionId,
+                Field(UaNodeIds.BaseEventType, "EventId") }
+        };
+        var monitor = await client.CreateMonitoredItemsAsync(new CreateMonitoredItemsRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest { ItemToMonitor = new() { NodeId = UaNodeIds.Server, AttributeId = UaAttributeIds.EventNotifier },
                 MonitoringMode = MonitoringMode.Reporting, RequestedParameters = new() { ClientHandle = EventHandle, QueueSize = 16,
-                    DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) } } } }, timeout.Token);
+                    DiscardOldest = true, Filter = UaMessageEncoding.EncodeExtension(filter) } } }
+        }, timeout.Token);
         Assert.That(monitor.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good)); Assert.That(monitor.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         await controls.StartAsync(program.NodeId, cancellationToken: timeout.Token);
         var started = await PublishEvents(client, timeout.Token);
@@ -74,8 +95,11 @@ public sealed class OwnedProgramProtocolTests
             Assert.That((await Read(client, output.NodeId, UaAttributeIds.Value, timeout.Token)).Value?.GetUInt32(), Is.EqualTo(73));
             var deletable = ProgramTestModel.Resolve(server, program.NodeId, new UaQualifiedName(0, "Deletable"));
             Assert.That((await Read(client, deletable.NodeId, UaAttributeIds.Value, timeout.Token)).Value?.GetBoolean(), Is.False);
-            var deleted = await client.DeleteNodesAsync(new DeleteNodesRequest { NodesToDelete = new[] {
-                new DeleteNodesItem { NodeId = program.NodeId, DeleteTargetReferences = true } } }, timeout.Token);
+            var deleted = await client.DeleteNodesAsync(new DeleteNodesRequest
+            {
+                NodesToDelete = new[] {
+                new DeleteNodesItem { NodeId = program.NodeId, DeleteTargetReferences = true } }
+            }, timeout.Token);
             Assert.That(deleted.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
             Assert.That(deleted.Results, Is.EqualTo(new[] { UaStatusCodes.BadNoDeleteRights }));
             Assert.That(root.Current.Active, Is.True); Assert.That(program.Current.StateId, Is.EqualTo(UaNodeIds.ProgramStateMachineTypeHalted));
@@ -87,8 +111,11 @@ public sealed class OwnedProgramProtocolTests
         Assert.That(events.Select(item => item.EventFields![1].Value), Is.EqualTo(new[] {
             UaNodeIds.ProgramStateMachineTypeReadyToRunning, UaNodeIds.ProgramStateMachineTypeRunningToHalted }));
         var final = events[^1].EventFields![2].Value; Assert.That((byte[])final!, Is.Not.Empty);
-        var replay = await client.RepublishAsync(new RepublishRequest { SubscriptionId = subscription.SubscriptionId,
-            RetransmitSequenceNumber = finished.Sequence }, timeout.Token);
+        var replay = await client.RepublishAsync(new RepublishRequest
+        {
+            SubscriptionId = subscription.SubscriptionId,
+            RetransmitSequenceNumber = finished.Sequence
+        }, timeout.Token);
         Assert.That(replay.ResponseHeader.ServiceResult, Is.EqualTo(UaStatusCodes.Good));
         var replayed = replay.NotificationMessage.NotificationData!.Select(value => UaMessageEncoding.DecodeExtension(value)).OfType<EventNotificationList>()
             .SelectMany(item => item.Events!).Last();
@@ -123,6 +150,10 @@ public sealed class OwnedProgramProtocolTests
     }
 
     /// <summary>标准事件字段使用真实类型及限定路径，避免把模型通知计为程序转换。</summary>
-    private static SimpleAttributeOperand Field(UaNodeId type, params string[] path) => new() { TypeDefinitionId = type,
-        AttributeId = UaAttributeIds.Value, BrowsePath = path.Select(name => new UaQualifiedName(0, name)).ToArray() };
+    private static SimpleAttributeOperand Field(UaNodeId type, params string[] path) => new()
+    {
+        TypeDefinitionId = type,
+        AttributeId = UaAttributeIds.Value,
+        BrowsePath = path.Select(name => new UaQualifiedName(0, name)).ToArray()
+    };
 }

@@ -71,8 +71,14 @@ public sealed class DiagnosticInfoStorageTests
         const long allocationBudget = count * 56L + 4096;
         var output = new ArrayBufferWriter<byte>();
         var writer = new UaBinaryWriter(output);
-        var source = new UaDiagnosticInfo { SymbolicId = int.MinValue, NamespaceUri = int.MaxValue,
-            LocalizedText = -1, Locale = 0, InnerStatusCode = uint.MaxValue };
+        var source = new UaDiagnosticInfo
+        {
+            SymbolicId = int.MinValue,
+            NamespaceUri = int.MaxValue,
+            LocalizedText = -1,
+            Locale = 0,
+            InnerStatusCode = uint.MaxValue
+        };
         for (var index = 0; index < count; index++) writer.WriteDiagnosticInfo(source);
         var bytes = output.WrittenSpan.ToArray();
         _ = DecodeSum(bytes, count);

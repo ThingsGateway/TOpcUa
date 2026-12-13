@@ -146,7 +146,8 @@ internal sealed class UaNodeSetBinding
                     }
                     _references.Add(new(node.Key, type, expanded.NodeId)
                     {
-                        TargetNamespaceUri = expanded.NamespaceUri, TargetServerIndex = expanded.ServerIndex,
+                        TargetNamespaceUri = expanded.NamespaceUri,
+                        TargetServerIndex = expanded.ServerIndex,
                         IsInverse = !Boolean(reference, "IsForward", true)
                     });
                     continue;
@@ -195,9 +196,14 @@ internal sealed class UaNodeSetBinding
     {
         var nodeClass = source.Name.LocalName switch
         {
-            "UAObject" => NodeClass.Object, "UAVariable" => NodeClass.Variable, "UAMethod" => NodeClass.Method,
-            "UAObjectType" => NodeClass.ObjectType, "UAVariableType" => NodeClass.VariableType,
-            "UAReferenceType" => NodeClass.ReferenceType, "UADataType" => NodeClass.DataType, "UAView" => NodeClass.View,
+            "UAObject" => NodeClass.Object,
+            "UAVariable" => NodeClass.Variable,
+            "UAMethod" => NodeClass.Method,
+            "UAObjectType" => NodeClass.ObjectType,
+            "UAVariableType" => NodeClass.VariableType,
+            "UAReferenceType" => NodeClass.ReferenceType,
+            "UADataType" => NodeClass.DataType,
+            "UAView" => NodeClass.View,
             _ => throw new UaException(UaStatusCodes.BadNodeClassInvalid, "The NodeSet contains an unknown node class.")
         };
         var name = BrowseName(UaNodeSet.Required(source, "BrowseName"));
@@ -213,13 +219,19 @@ internal sealed class UaNodeSetBinding
             value = value with { Dimensions = dimensions.Select(static item => checked((int)item)).ToArray() };
         var options = new UaNodeOptions
         {
-            Description = Text(source, "Description"), WriteMask = UInt32(source, "WriteMask"), UserWriteMask = UInt32(source, "UserWriteMask"),
-            IsAbstract = Boolean(source, "IsAbstract"), Symmetric = Boolean(source, "Symmetric"), InverseName = Text(source, "InverseName"),
-            ContainsNoLoops = Boolean(source, "ContainsNoLoops"), ArrayDimensions = dimensions,
+            Description = Text(source, "Description"),
+            WriteMask = UInt32(source, "WriteMask"),
+            UserWriteMask = UInt32(source, "UserWriteMask"),
+            IsAbstract = Boolean(source, "IsAbstract"),
+            Symmetric = Boolean(source, "Symmetric"),
+            InverseName = Text(source, "InverseName"),
+            ContainsNoLoops = Boolean(source, "ContainsNoLoops"),
+            ArrayDimensions = dimensions,
             AccessLevel = source.Attribute("AccessLevel") is { } access ? (AccessLevelType)XmlConvert.ToByte(access.Value) : null,
             UserAccessLevel = source.Attribute("UserAccessLevel") is { } userAccess ? (AccessLevelType)XmlConvert.ToByte(userAccess.Value) : null,
             MinimumSamplingInterval = source.Attribute("MinimumSamplingInterval") is { } interval ? XmlConvert.ToDouble(interval.Value) : 0,
-            Historizing = Boolean(source, "Historizing"), Executable = Boolean(source, "Executable", true),
+            Historizing = Boolean(source, "Historizing"),
+            Executable = Boolean(source, "Executable", true),
             UserExecutable = Boolean(source, "UserExecutable", Boolean(source, "Executable", true)),
             RolePermissions = ReadRolePermissions(source.Element(UaNodeSet.Namespace + "RolePermissions")),
             UserRolePermissions = ReadRolePermissions(source.Element(UaNodeSet.Namespace + "UserRolePermissions")),
@@ -261,8 +273,11 @@ internal sealed class UaNodeSetBinding
         {
             if (item.Name != UaNodeSet.Namespace + "RolePermission" || item.HasElements || permissions.Count == UaRolePermissions.MaximumRoles)
                 throw new UaException(UaStatusCodes.BadNodeAttributesInvalid, "The NodeSet role permission declaration is invalid.");
-            permissions.Add(new RolePermissionType { RoleId = Id(item.Value),
-                Permissions = item.Attribute("Permissions") is { } value ? (PermissionType)XmlConvert.ToUInt32(value.Value) : default });
+            permissions.Add(new RolePermissionType
+            {
+                RoleId = Id(item.Value),
+                Permissions = item.Attribute("Permissions") is { } value ? (PermissionType)XmlConvert.ToUInt32(value.Value) : default
+            });
         }
         return permissions.ToArray();
     }
@@ -305,11 +320,16 @@ internal sealed class UaNodeSetBinding
         {
             if (fields.Any(static field => field.Attribute("Value") == null))
                 throw new UaException(UaStatusCodes.BadDecodingError, "Every NodeSet enumeration field requires a value.");
-            result = new EnumDefinition { Fields = fields.Select(static field => new EnumField
+            result = new EnumDefinition
             {
-                Name = UaNodeSet.Required(field, "Name"), Value = XmlConvert.ToInt64(UaNodeSet.Required(field, "Value")),
-                DisplayName = Text(field, "DisplayName"), Description = Text(field, "Description")
-            }).ToArray() };
+                Fields = fields.Select(static field => new EnumField
+                {
+                    Name = UaNodeSet.Required(field, "Name"),
+                    Value = XmlConvert.ToInt64(UaNodeSet.Required(field, "Value")),
+                    DisplayName = Text(field, "DisplayName"),
+                    Description = Text(field, "Description")
+                }).ToArray()
+            };
         }
         else
         {
@@ -326,11 +346,13 @@ internal sealed class UaNodeSetBinding
             foreach (var field in fields)
                 all.Add(new StructureField
                 {
-                    Name = UaNodeSet.Required(field, "Name"), DataType = field.Attribute("DataType") is { } fieldType ? Id(fieldType.Value) : UaNodeIds.BaseDataType,
+                    Name = UaNodeSet.Required(field, "Name"),
+                    DataType = field.Attribute("DataType") is { } fieldType ? Id(fieldType.Value) : UaNodeIds.BaseDataType,
                     ValueRank = field.Attribute("ValueRank") is { } fieldRank ? XmlConvert.ToInt32(fieldRank.Value) : UaValueRanks.Scalar,
                     ArrayDimensions = Dimensions((string?)field.Attribute("ArrayDimensions")),
                     IsOptional = subtyped ? Boolean(field, "AllowSubTypes") : Boolean(field, "IsOptional"),
-                    MaxStringLength = UInt32(field, "MaxStringLength"), Description = Text(field, "Description")
+                    MaxStringLength = UInt32(field, "MaxStringLength"),
+                    Description = Text(field, "Description")
                 });
             if (all.Select(static field => field.Name).Distinct(StringComparer.Ordinal).Count() != all.Count)
                 throw new UaException(UaStatusCodes.BadDecodingError, "The NodeSet data type contains duplicate inherited fields.");
@@ -338,10 +360,15 @@ internal sealed class UaNodeSetBinding
             var encoding = outgoing.Where(item => item.ReferenceType == UaNodeIds.HasEncoding
                 && _nodes.TryGetValue(item.Target, out var target) && BrowseName(UaNodeSet.Required(target, "BrowseName")).Name == UaXmlNames.DefaultBinary)
                 .Select(static item => item.Target).SingleOrDefault();
-            result = new StructureDefinition { BaseDataType = parent, DefaultEncodingId = encoding, Fields = all.ToArray(),
+            result = new StructureDefinition
+            {
+                BaseDataType = parent,
+                DefaultEncodingId = encoding,
+                Fields = all.ToArray(),
                 StructureType = union ? subtyped ? StructureType.UnionWithSubtypedValues : StructureType.Union
                     : subtyped ? StructureType.StructureWithSubtypedValues : optional
-                        ? StructureType.StructureWithOptionalFields : StructureType.Structure };
+                        ? StructureType.StructureWithOptionalFields : StructureType.Structure
+            };
         }
         active.Remove(id);
         _definitions[id] = result;
@@ -378,8 +405,10 @@ internal sealed class UaNodeSetBinding
         var index = _mapping[source.NamespaceIndex];
         return source.Kind switch
         {
-            0 => new UaNodeId(source.NumericIdentifier, index), 1 => new UaNodeId(source.StringIdentifier!, index),
-            2 => new UaNodeId(source.GuidIdentifier, index), _ => new UaNodeId(source.OpaqueIdentifier.Span, index)
+            0 => new UaNodeId(source.NumericIdentifier, index),
+            1 => new UaNodeId(source.StringIdentifier!, index),
+            2 => new UaNodeId(source.GuidIdentifier, index),
+            _ => new UaNodeId(source.OpaqueIdentifier.Span, index)
         };
     }
 

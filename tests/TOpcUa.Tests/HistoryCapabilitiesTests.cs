@@ -108,8 +108,12 @@ public sealed class HistoryCapabilitiesTests
     {
         using var store = new UaMemoryHistoryStore();
         var ids = new[] { UaNodeIds.AggregateFunctionAverage };
-        var provider = new DeclaredDataHistoryStore(store, new UaHistoryCapabilities { AccessHistoryData = true,
-            AggregateFunctions = ids, MaxReturnDataValues = providerLimit });
+        var provider = new DeclaredDataHistoryStore(store, new UaHistoryCapabilities
+        {
+            AccessHistoryData = true,
+            AggregateFunctions = ids,
+            MaxReturnDataValues = providerLimit
+        });
         var space = new UaAddressSpace("urn:history-snapshot");
         var captured = UaServerCapabilitiesModel.Install(space, new UaSubscriptionOptions(), new UaHistoryOptions { PageSize = 5 }, provider, maximumSessions: 16);
         ids[0] = UaNodeIds.AggregateFunctionMaximum;
@@ -203,34 +207,48 @@ public sealed class HistoryCapabilitiesTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using var store = new UaMemoryHistoryStore();
         await HistoryStoreTests.Update(store, PerformUpdateType.Insert, Enumerable.Range(1, 6).Select(index => HistoryStoreTests.Value(index, index * 10)).ToArray());
-        var provider = new DeclaredDataHistoryStore(store, new UaHistoryCapabilities { AccessHistoryData = true, MaxReturnDataValues = 2,
-            AggregateFunctions = new[] { UaNodeIds.AggregateFunctionAverage } });
+        var provider = new DeclaredDataHistoryStore(store, new UaHistoryCapabilities
+        {
+            AccessHistoryData = true,
+            MaxReturnDataValues = 2,
+            AggregateFunctions = new[] { UaNodeIds.AggregateFunctionAverage }
+        });
         await using var server = new UaServer { HistoryStore = provider, HistoryOptions = new UaHistoryOptions { PageSize = 5 } };
         server.AddressSpace.AddNode(new UaNode(HistoryStoreTests.NodeId, NodeClass.Variable, new UaQualifiedName(1, "HistoryValue"),
             new UaLocalizedText("HistoryValue"), UaNodeIds.Int32, options: new UaNodeOptions
-                { AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite }));
+            { AccessLevel = AccessLevelType.CurrentRead | AccessLevelType.HistoryRead | AccessLevelType.HistoryWrite }));
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var metadata = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = new[]
+        var metadata = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[]
         {
             new ReadValueId { NodeId = UaNodeIds.HistoryServerCapabilitiesMaxReturnDataValues, AttributeId = UaAttributeIds.Value },
             new ReadValueId { NodeId = UaNodeIds.HistoryServerCapabilitiesInsertDataCapability, AttributeId = UaAttributeIds.Value }
-        } }, timeout.Token);
+        }
+        }, timeout.Token);
         var metadataValues = metadata.Results!;
         Assert.That(metadataValues.Select(value => value.StatusCode), Is.EqualTo(new[] { UaStatusCodes.Good, UaStatusCodes.Good }));
         Assert.That(metadataValues[0].Value!.Value.GetUInt32(), Is.EqualTo(2));
         Assert.That(metadataValues[1].Value!.Value.GetBoolean(), Is.False);
-        var failed = await client.HistoryUpdateAsync(new HistoryUpdateRequest { HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(
+        var failed = await client.HistoryUpdateAsync(new HistoryUpdateRequest
+        {
+            HistoryUpdateDetails = new[] { UaMessageEncoding.EncodeExtension(
             new UpdateDataDetails { NodeId = HistoryStoreTests.NodeId, PerformInsertReplace = PerformUpdateType.Replace,
-                UpdateValues = new[] { HistoryStoreTests.Value(1, 999) } }) } }, timeout.Token);
+                UpdateValues = new[] { HistoryStoreTests.Value(1, 999) } }) }
+        }, timeout.Token);
         Assert.That(failed.Results![0].StatusCode, Is.EqualTo(UaStatusCodes.BadHistoryOperationUnsupported));
         provider.Capabilities = new UaHistoryCapabilities { AccessHistoryData = true, MaxReturnDataValues = 1 };
-        var request = new HistoryReadRequest { TimestampsToReturn = TimestampsToReturn.Both,
+        var request = new HistoryReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Both,
             HistoryReadDetails = UaMessageEncoding.EncodeExtension(HistoryStoreTests.Range(0, 7)),
-            NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryStoreTests.NodeId } } };
+            NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryStoreTests.NodeId } }
+        };
         for (var page = 0; page < 3; page++)
         {
             var result = (await client.HistoryReadAsync(request, timeout.Token)).Results!.Single();
@@ -241,11 +259,17 @@ public sealed class HistoryCapabilitiesTests
             Assert.That(result.ContinuationPoint?.Length ?? 0, Is.EqualTo(page < 2 ? 16 : 0));
             request.NodesToRead![0].ContinuationPoint = result.ContinuationPoint;
         }
-        var write = await client.WriteAsync(new WriteRequest { NodesToWrite = new[] { new WriteValue
-            { NodeId = UaNodeIds.HistoryServerCapabilitiesInsertDataCapability, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromBoolean(true)) } } }, timeout.Token);
+        var write = await client.WriteAsync(new WriteRequest
+        {
+            NodesToWrite = new[] { new WriteValue
+            { NodeId = UaNodeIds.HistoryServerCapabilitiesInsertDataCapability, AttributeId = UaAttributeIds.Value, Value = new UaDataValue(UaVariant.FromBoolean(true)) } }
+        }, timeout.Token);
         Assert.That(write.Results, Is.EqualTo(new[] { UaStatusCodes.BadNotWritable }));
-        var after = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.HistoryServerCapabilitiesInsertDataCapability, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var after = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.HistoryServerCapabilitiesInsertDataCapability, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(after.Results!.Single().Value!.Value.GetBoolean(), Is.False);
     }
 
@@ -268,8 +292,11 @@ public sealed class HistoryCapabilitiesTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var read = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.HistoryServerCapabilitiesAccessHistoryDataCapability, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var read = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.HistoryServerCapabilitiesAccessHistoryDataCapability, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(read.Results!.Single().StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(read.Results!.Single().Value!.Value.GetBoolean(), Is.True);
     }
@@ -283,7 +310,7 @@ public sealed class HistoryCapabilitiesTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using var store = new UaMemoryHistoryStore();
         var provider = new DeclaredEventHistoryStore(store, new UaHistoryCapabilities
-            { AccessHistoryData = true, AccessHistoryEvents = true, MaxReturnDataValues = 1, MaxReturnEventValues = 2 });
+        { AccessHistoryData = true, AccessHistoryEvents = true, MaxReturnDataValues = 1, MaxReturnEventValues = 2 });
         await using var server = new UaServer { HistoryStore = provider, HistoryOptions = new UaHistoryOptions { PageSize = 5 } };
         server.AddressSpace.AddNode(new UaNode(HistoryEventTests.NotifierId, NodeClass.Object, new UaQualifiedName(1, "HistoryEvents"),
             new UaLocalizedText("HistoryEvents"), eventNotifier: EventNotifierType.HistoryRead | EventNotifierType.HistoryWrite));
@@ -295,11 +322,18 @@ public sealed class HistoryCapabilitiesTests
         await using var client = new UaClient();
         await client.ConnectAsync(endpoint, timeout.Token);
         await client.OpenSessionAsync(timeout.Token);
-        var published = await client.ReadAsync(new ReadRequest { TimestampsToReturn = TimestampsToReturn.Neither,
-            NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.HistoryServerCapabilitiesMaxReturnEventValues, AttributeId = UaAttributeIds.Value } } }, timeout.Token);
+        var published = await client.ReadAsync(new ReadRequest
+        {
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new ReadValueId { NodeId = UaNodeIds.HistoryServerCapabilitiesMaxReturnEventValues, AttributeId = UaAttributeIds.Value } }
+        }, timeout.Token);
         Assert.That(published.Results!.Single().Value!.Value.GetUInt32(), Is.EqualTo(2));
-        var request = new HistoryReadRequest { HistoryReadDetails = UaMessageEncoding.EncodeExtension(HistoryEventTests.Details()),
-            TimestampsToReturn = TimestampsToReturn.Neither, NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryEventTests.NotifierId } } };
+        var request = new HistoryReadRequest
+        {
+            HistoryReadDetails = UaMessageEncoding.EncodeExtension(HistoryEventTests.Details()),
+            TimestampsToReturn = TimestampsToReturn.Neither,
+            NodesToRead = new[] { new HistoryReadValueId { NodeId = HistoryEventTests.NotifierId } }
+        };
         var first = (await client.HistoryReadAsync(request, timeout.Token)).Results!.Single();
         Assert.That(first.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(((HistoryEvent)UaMessageEncoding.DecodeExtension(first.HistoryData)!).Events!.Select(HistoryEventTests.Message),
@@ -316,7 +350,7 @@ public sealed class HistoryCapabilitiesTests
     /// 浏览只取正向标准关系，结果包含真实类型和身份以便核对声明与实例的区别。
     /// </summary>
     private static ReferenceDescription[] Browse(UaAddressSpace space, UaNodeId id, UaNodeId reference) => space.Browse(new BrowseDescription
-        { NodeId = id, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = reference, ResultMask = UaBrowseResultMasks.All });
+    { NodeId = id, BrowseDirection = BrowseDirection.Forward, ReferenceTypeId = reference, ResultMask = UaBrowseResultMasks.All });
 
     /// <summary>
     /// 读取必须先核对完整品质，不将缺失节点的空值当成默认能力。

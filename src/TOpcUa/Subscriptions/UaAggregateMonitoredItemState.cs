@@ -177,11 +177,14 @@ internal sealed class UaAggregateMonitoredItemState
     /// </summary>
     internal UaExtensionObject CreateResult() => UaMessageEncoding.EncodeExtension(new AggregateFilterResult
     {
-        RevisedStartTime = StartTime, RevisedProcessingInterval = ProcessingInterval,
+        RevisedStartTime = StartTime,
+        RevisedProcessingInterval = ProcessingInterval,
         RevisedAggregateConfiguration = new AggregateConfiguration
         {
-            TreatUncertainAsBad = _configuration.TreatUncertainAsBad, PercentDataBad = _configuration.PercentDataBad,
-            PercentDataGood = _configuration.PercentDataGood, UseSlopedExtrapolation = _configuration.UseSlopedExtrapolation
+            TreatUncertainAsBad = _configuration.TreatUncertainAsBad,
+            PercentDataBad = _configuration.PercentDataBad,
+            PercentDataGood = _configuration.PercentDataGood,
+            UseSlopedExtrapolation = _configuration.UseSlopedExtrapolation
         }
     });
 
@@ -190,11 +193,15 @@ internal sealed class UaAggregateMonitoredItemState
     /// </summary>
     internal AggregateFilter CreateFilter() => new()
     {
-        AggregateType = _function, StartTime = _requestedStart, ProcessingInterval = ProcessingInterval,
+        AggregateType = _function,
+        StartTime = _requestedStart,
+        ProcessingInterval = ProcessingInterval,
         AggregateConfiguration = new AggregateConfiguration
         {
-            TreatUncertainAsBad = _configuration.TreatUncertainAsBad, PercentDataBad = _configuration.PercentDataBad,
-            PercentDataGood = _configuration.PercentDataGood, UseSlopedExtrapolation = _configuration.UseSlopedExtrapolation
+            TreatUncertainAsBad = _configuration.TreatUncertainAsBad,
+            PercentDataBad = _configuration.PercentDataBad,
+            PercentDataGood = _configuration.PercentDataGood,
+            UseSlopedExtrapolation = _configuration.UseSlopedExtrapolation
         }
     };
 

@@ -3,9 +3,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Opc.Ua;
-using Opc.Ua.Client;
-
 namespace TOpcUa.InteropReference;
 
 /// <summary>官方Session通过公开重连入口恢复新服务器会话，生成服务接口独占消费订阅，避免其它Publish泵代收通知。</summary>

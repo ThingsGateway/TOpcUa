@@ -38,17 +38,23 @@ internal static class SampleEndpointConfiguration
                     || endpoint.UserIdentityTokens.Any(static token => token.TokenType == UserTokenType.Anonymous)))
                 throw new InvalidOperationException("The endpoint or identity configuration did not match the server.");
             var expected = 50d + index;
-            var written = await writer.WriteAsync(new() { NodesToWrite = new[] { new WriteValue
+            var written = await writer.WriteAsync(new()
+            {
+                NodesToWrite = new[] { new WriteValue
             {
                 NodeId = SampleModel.SetpointId, AttributeId = UaAttributeIds.Value,
                 Value = new UaDataValue(UaVariant.FromDouble(expected))
-            } } }, cancellationToken);
+            } }
+            }, cancellationToken);
             if (written.Results?.Single() != UaStatusCodes.Good)
                 throw new InvalidOperationException("The configured endpoint write failed.");
-            var read = await reader.ReadAsync(new() { NodesToRead = new[] { new ReadValueId
+            var read = await reader.ReadAsync(new()
+            {
+                NodesToRead = new[] { new ReadValueId
             {
                 NodeId = SampleModel.SetpointId, AttributeId = UaAttributeIds.Value
-            } } }, cancellationToken);
+            } }
+            }, cancellationToken);
             if (read.Results?.Single() is not { StatusCode: UaStatusCodes.Good, Value: { } value }
                 || value.GetDouble() != expected)
                 throw new InvalidOperationException("The endpoints did not share the same address space.");
@@ -62,23 +68,30 @@ internal static class SampleEndpointConfiguration
         using var credential = new SampleUserName();
         await using var server = new UaServer(SampleModel.ApplicationUri)
         {
-            AllowAnonymous = false, AllowUnsecuredUserName = true, UserNameValidator = SampleUserName.Validate
+            AllowAnonymous = false,
+            AllowUnsecuredUserName = true,
+            UserNameValidator = SampleUserName.Validate
         };
         SampleModel.Install(server);
         await server.StartAsync(endpoint, cancellationToken);
         var selection = await UaEndpointSelector.DiscoverAsync(new[] { endpoint }, new()
         {
-            SecurityPolicies = new[] { UaSecurityPolicies.None }, SecurityModes = new[] { MessageSecurityMode.None },
-            UserTokenType = UserTokenType.UserName, AllowUnsecuredUserName = true,
+            SecurityPolicies = new[] { UaSecurityPolicies.None },
+            SecurityModes = new[] { MessageSecurityMode.None },
+            UserTokenType = UserTokenType.UserName,
+            AllowUnsecuredUserName = true,
             ServerApplicationUri = SampleModel.ApplicationUri
         }, cancellationToken);
         await using var client = new UaClient { UserIdentity = credential.ClientIdentity, AllowUnsecuredUserName = true };
         await client.ConnectAsync(selection.ConnectUrl.AbsoluteUri, cancellationToken);
         await client.OpenSessionAsync(cancellationToken);
-        var read = await client.ReadAsync(new() { NodesToRead = new[] { new ReadValueId
+        var read = await client.ReadAsync(new()
+        {
+            NodesToRead = new[] { new ReadValueId
         {
             NodeId = SampleModel.SetpointId, AttributeId = UaAttributeIds.Value
-        } } }, cancellationToken);
+        } }
+        }, cancellationToken);
         if (read.Results?.Single().StatusCode != UaStatusCodes.Good)
             throw new InvalidOperationException("The explicit None username session could not read the value.");
         Console.WriteLine("PASS: explicit None username session; anonymous disabled.");

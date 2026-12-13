@@ -24,10 +24,16 @@ public sealed class HttpsServerLifecycleTests
         using var certificates = new SecurityHandshakeFixture();
         using var application = certificates.Certificates.CreateApplication(SecurityHandshakeFixture.ServerUri, host: "localhost");
         await using var fixture = new HttpsServerFixture(new(SecurityHandshakeFixture.ServerUri, certificates.Clock)
-        { Security = new() { ApplicationCertificate = application,
-            ApplicationCertificateChain = CertificateFixture.EncodeChain(application, certificates.Certificates.Issuer),
-            CertificateValidator = certificates.Validator, SecurityMode = MessageSecurityMode.SignAndEncrypt,
-            SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256 } });
+        {
+            Security = new()
+            {
+                ApplicationCertificate = application,
+                ApplicationCertificateChain = CertificateFixture.EncodeChain(application, certificates.Certificates.Issuer),
+                CertificateValidator = certificates.Validator,
+                SecurityMode = MessageSecurityMode.SignAndEncrypt,
+                SecurityPolicyUri = UaSecurityPolicies.Basic256Sha256
+            }
+        });
         await fixture.StartAsync();
         Assert.Throws<InvalidOperationException>(() => fixture.Server.EnableServerConfiguration());
         Assert.Throws<InvalidOperationException>(() => fixture.Server.EnableUserManagement());
@@ -113,7 +119,8 @@ public sealed class HttpsServerLifecycleTests
         { RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 100, RequestedLifetimeCount = 300, PublishingEnabled = true }, session);
         var monitored = (CreateMonitoredItemsResponse)await fixture.ExchangeAsync(new CreateMonitoredItemsRequest
         {
-            SubscriptionId = subscription.SubscriptionId, TimestampsToReturn = TimestampsToReturn.Both,
+            SubscriptionId = subscription.SubscriptionId,
+            TimestampsToReturn = TimestampsToReturn.Both,
             ItemsToCreate = new[] { new MonitoredItemCreateRequest
             {
                 ItemToMonitor = new() { NodeId = HttpsServerFixture.ValueId, AttributeId = UaAttributeIds.Value }, MonitoringMode = MonitoringMode.Reporting,

@@ -25,7 +25,8 @@ public sealed class PublicationSelectionAllocationTests
         var options = new UaSubscriptionOptions();
         var state = new UaSubscriptionState(1, default, new CreateSubscriptionRequest
         {
-            PublishingEnabled = true, MaxNotificationsPerPublish = ItemCount
+            PublishingEnabled = true,
+            MaxNotificationsPerPublish = ItemCount
         }, options, clock.GetTimestamp());
         var nodes = new UaNode[ItemCount];
         var items = new UaMonitoredItemState[ItemCount];

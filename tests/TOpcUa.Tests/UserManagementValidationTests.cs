@@ -38,9 +38,14 @@ public sealed class UserManagementValidationTests
     public async Task InvalidPasswordsPreserveTheOldCredentialAndAllowAnExactBoundarySuccessor(string category, string password)
     {
         Assert.That(category, Is.Not.Empty);
-        await using var server = new UaServer(); var users = server.EnableUserManagement(new() { MinimumPasswordLength = 8, MaximumPasswordLength = 9,
-            PasswordIterations = UaUserCredential.MinimumIterations, PasswordOptions = PasswordOptionsMask.RequiresUpperCaseCharacters | PasswordOptionsMask.RequiresLowerCaseCharacters
-                | PasswordOptionsMask.RequiresDigitCharacters | PasswordOptionsMask.RequiresSpecialCharacters });
+        await using var server = new UaServer(); var users = server.EnableUserManagement(new()
+        {
+            MinimumPasswordLength = 8,
+            MaximumPasswordLength = 9,
+            PasswordIterations = UaUserCredential.MinimumIterations,
+            PasswordOptions = PasswordOptionsMask.RequiresUpperCaseCharacters | PasswordOptionsMask.RequiresLowerCaseCharacters
+                | PasswordOptionsMask.RequiresDigitCharacters | PasswordOptionsMask.RequiresSpecialCharacters
+        });
         users.AddUser("operator", "Ab1!xxxx");
         UserManagementTests.Failure(() => users.ModifyUser("operator", true, password, false, default, false, null), UaStatusCodes.BadOutOfRange);
         Assert.That(UserManagementTests.Proof(users, "operator", "Ab1!xxxx").Check(), Is.EqualTo(UaStatusCodes.Good));
@@ -58,8 +63,11 @@ public sealed class UserManagementValidationTests
     public async Task SpecialCharacterPolicyAcceptsUnicodeNonAlphanumericsWithoutMisclassifyingSupplementaryLetters(string password, bool accepted)
     {
         await using var server = new UaServer();
-        var users = server.EnableUserManagement(new() { PasswordIterations = UaUserCredential.MinimumIterations,
-            PasswordOptions = PasswordOptionsMask.RequiresSpecialCharacters });
+        var users = server.EnableUserManagement(new()
+        {
+            PasswordIterations = UaUserCredential.MinimumIterations,
+            PasswordOptions = PasswordOptionsMask.RequiresSpecialCharacters
+        });
         if (accepted) users.AddUser("unicode", password);
         else
         {
@@ -95,8 +103,13 @@ public sealed class UserManagementValidationTests
     public void PasswordVerificationMatchesAnIndependentFrozenVectorAndDoesNotAcceptInvalidUtf8()
     {
         var salt = Enumerable.Range(0, UaUserCredential.SaltLength).Select(value => (byte)value).ToArray();
-        var record = new UaStoredUser { UserName = "vector", Salt = salt, Iterations = UaUserCredential.MinimumIterations,
-            Hash = Convert.FromHexString("0116FE3D8C2B41CF68BA490294F72D241A4AA6E7492F13840C0AF35D462FE50C") };
+        var record = new UaStoredUser
+        {
+            UserName = "vector",
+            Salt = salt,
+            Iterations = UaUserCredential.MinimumIterations,
+            Hash = Convert.FromHexString("0116FE3D8C2B41CF68BA490294F72D241A4AA6E7492F13840C0AF35D462FE50C")
+        };
         Assert.That(UaUserCredential.Verify(record, "Initial123!"u8, UserManagementTests.Options()), Is.True);
         Assert.That(UaUserCredential.Verify(record, "Wrong123!"u8, UserManagementTests.Options()), Is.False);
         Assert.That(UaUserCredential.Verify(record, new byte[] { 0xc0, 0xaf }, UserManagementTests.Options()), Is.False);

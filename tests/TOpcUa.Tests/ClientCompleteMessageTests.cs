@@ -7,6 +7,8 @@ using NUnit.Framework;
 using TOpcUa.Protocol;
 using TOpcUa.Verification;
 
+using TouchSocket.Core;
+
 namespace TOpcUa.Tests;
 
 /// <summary>显式完成消息模式保留请求取消、真实发送期限和后继连接的独立合同。</summary>
@@ -338,8 +340,10 @@ public sealed class ClientCompleteMessageTests
         await client.OpenSessionAsync(timeout.Token);
         var created = await client.CreateSubscriptionAsync(new()
         {
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 3,
-            RequestedLifetimeCount = 30, PublishingEnabled = true
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 3,
+            RequestedLifetimeCount = 30,
+            PublishingEnabled = true
         }, timeout.Token);
         var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, timeout.Token);
         ((TcpClientChannel)client.Channel!).SetDataHandlingAdapter(adapter);
@@ -358,8 +362,10 @@ public sealed class ClientCompleteMessageTests
         Assert.That(deleted.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
         var replacement = await client.CreateSubscriptionAsync(new()
         {
-            RequestedPublishingInterval = 20, RequestedMaxKeepAliveCount = 3,
-            RequestedLifetimeCount = 30, PublishingEnabled = true
+            RequestedPublishingInterval = 20,
+            RequestedMaxKeepAliveCount = 3,
+            RequestedLifetimeCount = 30,
+            PublishingEnabled = true
         }, timeout.Token);
         Assert.That(replacement.SubscriptionId, Is.Not.EqualTo(created.SubscriptionId));
         Assert.That(client.Channel!.Online, Is.True);
@@ -370,10 +376,12 @@ public sealed class ClientCompleteMessageTests
         Assert.That(final.Results, Is.EqualTo(new[] { UaStatusCodes.Good }));
     }
 
-    /// <summary>外部承载入口只接线到真实 TCP 通道，原对端仍执行 HEL、OPN 和服务序号验证。</summary>
+    /// <summary>外部承载自行绑定协议回调与流解析器，真实 TCP 对端验证 HEL、OPN 和服务序号。</summary>
     private static async Task ConnectAsync(UaClient client, ClientCompletionChannel channel, UaTcpTestServer peer,
         CancellationToken cancellationToken)
     {
+        channel.Handler = client;
+        channel.Config.SetSingleStreamDataHandlingAdapter(() => (SingleStreamDataHandlingAdapter)client.GetDataAdapter());
         var connecting = client.ConnectWebSocketAsync(new Uri(peer.Endpoint), channel,
             static (_, _, _) => throw new InvalidOperationException("Reconnection is not used by this fixture."), cancellationToken).AsTask();
         var accepting = peer.AcceptAsync(cancellationToken);
