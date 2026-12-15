@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -34,20 +35,17 @@ internal class TcpSessionClientChannel : TcpSessionClient, IClientChannel
         return await Transport.CloseAsync(reason, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>远端 FIN 后继续交付管道内已经收到的完整帧。</summary>
-    protected override Task ReceiveLoopAsync(ITransport transport) => base.ReceiveLoopAsync(new UaDrainingReceiveTransport(transport));
-
-    /// <summary>停止通知前等待传输退出，避免回收仍被接收任务使用的资源。</summary>
+    /// <summary>传输退出后取消本连接的剩余等待，再通知协议处理器。</summary>
     protected override async Task OnTcpClosed(ClosedEventArgs e)
     {
-        await Transport.CloseAsync(e.Message, CancellationToken.None).ConfigureAwait(false);
         WaitHandlePool.CancelAll();
         if (Handler != null) await Handler.ChannelStoppedAsync(this).ConfigureAwait(false);
         await base.OnTcpClosed(e).ConfigureAwait(false);
     }
 
     /// <summary>服务端优先处理帧，反向交接后的客户端仅接收尚未消费的输入。</summary>
-    protected override async Task OnTcpReceived(ReceivedDataEventArgs e)
+    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
+    protected override async ValueTask OnTcpReceived(ReceivedDataEventArgs e)
     {
         await base.OnTcpReceived(e).ConfigureAwait(false);
         if (!e.Handled && Handler != null) await ChannelReceived.DispatchAsync(Handler, this, e).ConfigureAwait(false);

@@ -21,16 +21,19 @@ public sealed class CheckpointBufferTests
 
     /// <summary>小快照重复保存只需内存存储的独占副本，完整内容保持稳定。</summary>
     [Test]
-    public void RepeatedSmallCheckpointsKeepAStableBodyAndAllocationBudget()
+    public async Task RepeatedSmallCheckpointsKeepAStableBodyAndAllocationBudget()
     {
         var store = new UaMemoryDurableSubscriptionStore();
-        using var manager = CreateManager(store, new HandshakeClock(), 1024, 64 * 1024 * 1024, out _);
-        Save(manager, 8);
-        var expected = store.LoadAsync().GetAwaiter().GetResult();
+        var (created, _) = await CreateManagerAsync(store, new HandshakeClock(), 1024, 64 * 1024 * 1024);
+        using var manager = created;
+        await SaveAsync(manager, 8);
+        var expected = await store.LoadAsync();
+        var measurementThread = Environment.CurrentManagedThreadId;
         var start = GC.GetAllocatedBytesForCurrentThread();
-        Save(manager, 32);
+        await SaveAsync(manager, 32);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - start;
-        Assert.That(store.LoadAsync().GetAwaiter().GetResult().ToArray(), Is.EqualTo(expected.ToArray()));
+        Assert.That(Environment.CurrentManagedThreadId, Is.EqualTo(measurementThread));
+        Assert.That((await store.LoadAsync()).ToArray(), Is.EqualTo(expected.ToArray()));
         Assert.That(allocated, Is.LessThanOrEqualTo(32L * (expected.Length + 24 + 768)),
             "Repeated small checkpoints must fit one owned store copy per save.");
     }
@@ -42,7 +45,8 @@ public sealed class CheckpointBufferTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var clock = new HandshakeClock();
         var store = new ControlledDurableStore();
-        using var manager = CreateManager(store, clock, 512, 64 * 1024, out var node);
+        var (created, node) = await CreateManagerAsync(store, clock, 512, 64 * 1024);
+        using var manager = created;
         await manager.SaveCheckpointAsync(timeout.Token);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -78,7 +82,8 @@ public sealed class CheckpointBufferTests
     {
         var store = new UaMemoryDurableSubscriptionStore();
         var clock = new HandshakeClock();
-        using var manager = CreateManager(store, clock, 128, 4 * 1024 * 1024, out var node);
+        var (created, node) = await CreateManagerAsync(store, clock, 128, 4 * 1024 * 1024);
+        using var manager = created;
         await manager.SaveCheckpointAsync();
         var expected = await store.LoadAsync();
         node.UpdateValue(Value(3 * 1024 * 1024));
@@ -115,7 +120,8 @@ public sealed class CheckpointBufferTests
     {
         var store = new UaMemoryDurableSubscriptionStore();
         var clock = new HandshakeClock();
-        using var manager = CreateManager(store, clock, 128, 64 * 1024 * 1024, out var node);
+        var (created, node) = await CreateManagerAsync(store, clock, 128, 64 * 1024 * 1024);
+        using var manager = created;
         await manager.SaveCheckpointAsync();
         var originalLength = (await store.LoadAsync()).Length;
         node.UpdateValue(Value(1024 * 1024));
@@ -140,17 +146,17 @@ public sealed class CheckpointBufferTests
     }
 
     /// <summary>通过标准创建、持久化和监控入口建立具有真实排队正文的检查点。</summary>
-    private static UaSubscriptionManager CreateManager(IUaDurableSubscriptionStore store, HandshakeClock clock,
-        int size, int maximumSnapshotBytes, out UaNode node)
+    private static async ValueTask<(UaSubscriptionManager Manager, UaNode Node)> CreateManagerAsync(IUaDurableSubscriptionStore store,
+        HandshakeClock clock, int size, int maximumSnapshotBytes)
     {
-        var manager = new UaSubscriptionManager(Model(size, out node), clock, Options(),
+        var manager = new UaSubscriptionManager(Model(size, out var node), clock, Options(),
             durableOptions: new UaDurableSubscriptionOptions
             {
                 Store = store,
                 CheckpointInterval = int.MaxValue,
                 MaximumSnapshotBytes = maximumSnapshotBytes
             });
-        manager.RestoreAsync().GetAwaiter().GetResult();
+        await manager.RestoreAsync();
         var id = manager.Create(new CreateSubscriptionRequest
         {
             RequestHeader = new() { AuthenticationToken = Session },
@@ -171,7 +177,7 @@ public sealed class CheckpointBufferTests
         }).Results!.Single();
         Assert.That(item.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         manager.ProcessDueWork();
-        return manager;
+        return (manager, node);
     }
 
     /// <summary>测试使用相同模型声明和独立实时值，恢复只比较应当稳定的模型签名。</summary>
@@ -191,8 +197,8 @@ public sealed class CheckpointBufferTests
     private static UaDataValue Value(int size) => new(new UaVariant(UaBuiltInType.ByteString, new byte[size]));
 
     /// <summary>内存存储同步完成全部工作，当前线程分配计量覆盖真实保存入口。</summary>
-    private static void Save(UaSubscriptionManager manager, int count)
+    private static async ValueTask SaveAsync(UaSubscriptionManager manager, int count)
     {
-        for (var index = 0; index < count; index++) manager.SaveCheckpointAsync().GetAwaiter().GetResult();
+        for (var index = 0; index < count; index++) await manager.SaveCheckpointAsync();
     }
 }

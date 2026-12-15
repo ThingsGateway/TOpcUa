@@ -7,6 +7,8 @@
     <PackageVersion>$(Version)</PackageVersion>
     <!-- 产品库随构建生成 NuGet 包，可通过全局属性显式关闭。 -->
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <!-- 这两个运行时包跟随 TouchSocket 的当前发布版本，预发布依赖仍在打包输出中告警。 -->
+    <WarningsNotAsErrors Condition="('$(MSBuildProjectName)' == 'TOpcUa' Or '$(MSBuildProjectName)' == 'TOpcUa.Https') And $(TouchSocketVersion.Contains('-'))">$(WarningsNotAsErrors);NU5104</WarningsNotAsErrors>
     <!-- 独立构建使用 SDK 的包输出目录；联调构建可复用相邻的本地包源。 -->
     <PackageOutputPath Condition="'$(PackageOutputPath)' == '' AND '$(OpcUaArtifacts)' != ''">$(OpcUaArtifacts)\packages</PackageOutputPath>
     <PackageOutputPath Condition="'$(PackageOutputPath)' == '' AND Exists('$(MSBuildThisFileDirectory)..\nupkgs')">$(MSBuildThisFileDirectory)..\nupkgs</PackageOutputPath>
@@ -35,7 +37,7 @@
 
   <!-- 编译期运行 Roslynator 检查，不向 NuGet 消费者传播分析器依赖。 -->
   <ItemGroup>
-    <PackageReference Include="Roslynator.Analyzers" Version="5.0.1">
+    <PackageReference Include="Roslynator.Analyzers" Version="5.1.0">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>

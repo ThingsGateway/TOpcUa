@@ -120,18 +120,20 @@ public sealed class HistoryWorstQualityTests
     /// <summary>大正文品质查询的固定预算只允许引用快照和结果页，不能恢复逐值解码。</summary>
     [TestCase(false)]
     [TestCase(true)]
-    public void QualityQueriesAvoidDecodingEveryByteString(bool second)
+    public async Task QualityQueriesAvoidDecodingEveryByteString(bool second)
     {
         using var store = new UaMemoryHistoryStore();
         var values = Enumerable.Range(0, 1024).Select(static index => Value(index, UaStatusCodes.Good)).ToArray();
-        var inserted = HistoryStoreTests.Update(store, PerformUpdateType.Insert, values).GetAwaiter().GetResult();
+        var inserted = await HistoryStoreTests.Update(store, PerformUpdateType.Insert, values);
         Assert.That(inserted.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
         var details = Details(second, false);
         details.EndTime = HistoryStoreTests.Origin.AddSeconds(1023);
-        ReadRepeated(store, details, 12);
+        await ReadRepeatedAsync(store, details, 12);
+        var measurementThread = Environment.CurrentManagedThreadId;
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var status = ReadRepeated(store, details, 16);
+        var status = await ReadRepeatedAsync(store, details, 16);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(Environment.CurrentManagedThreadId, Is.EqualTo(measurementThread));
         Assert.That(status, Is.EqualTo(UaStatusCodes.Good));
         Assert.That(allocated, Is.LessThan(16 * 24_576), "Quality aggregation should allocate only snapshots and result pages.");
     }
@@ -150,13 +152,13 @@ public sealed class HistoryWorstQualityTests
     };
 
     /// <summary>只累计结果状态，计量中不构造输入或断言对象。</summary>
-    private static uint ReadRepeated(UaMemoryHistoryStore store, ReadProcessedDetails details, int count)
+    private static async ValueTask<uint> ReadRepeatedAsync(UaMemoryHistoryStore store, ReadProcessedDetails details, int count)
     {
         uint status = 0;
         for (var index = 0; index < count; index++)
         {
-            using var reader = store.OpenReaderAsync(HistoryStoreTests.NodeId, details).GetAwaiter().GetResult();
-            status |= reader.ReadAsync(1).GetAwaiter().GetResult().DataValues[0].Value!.Value.GetStatusCode();
+            using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, details);
+            status |= (await reader.ReadAsync(1)).DataValues[0].Value!.Value.GetStatusCode();
         }
         return status;
     }

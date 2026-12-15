@@ -184,16 +184,21 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
     /// </summary>
     public ValueTask<HistoryUpdateResult> UpdateAsync(HistoryUpdateDetails details, UaHistoryUpdateContext context,
         CancellationToken cancellationToken = default)
+        => ValueTask.FromResult(Update(details, context, cancellationToken));
+
+    /// <summary>同步执行历史更新，文件日志重放沿用相同的校验、提交和状态码。</summary>
+    internal HistoryUpdateResult Update(HistoryUpdateDetails details, UaHistoryUpdateContext context,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(details);
         cancellationToken.ThrowIfCancellationRequested();
         if (context.ModificationTime.Kind != DateTimeKind.Utc || context.ModificationTime <= MinimumTimestamp)
             throw new ArgumentException("History modification times must be valid UTC values.", nameof(context));
-        if (details is UpdateStructureDataDetails annotations) return UpdateAnnotationsAsync(annotations, context, cancellationToken);
+        if (details is UpdateStructureDataDetails annotations) return UpdateAnnotations(annotations, context, cancellationToken);
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return ValueTask.FromResult(details switch
+            return details switch
             {
                 UpdateDataDetails update => UpdateValues(update, context, cancellationToken),
                 UpdateEventDetails update => UpdateEvents(update, context, null, cancellationToken),
@@ -201,7 +206,7 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
                 DeleteRawModifiedDetails delete => DeleteRange(delete, context, cancellationToken),
                 DeleteEventDetails delete => DeleteEvents(delete, context, cancellationToken),
                 _ => new HistoryUpdateResult { StatusCode = UaStatusCodes.BadHistoryOperationUnsupported }
-            });
+            };
         }
     }
 
@@ -412,15 +417,20 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
     /// </summary>
     public ValueTask<HistoryUpdateResult> UpdateAnnotationsAsync(UpdateStructureDataDetails details, UaHistoryUpdateContext context,
         CancellationToken cancellationToken = default)
+        => ValueTask.FromResult(UpdateAnnotations(details, context, cancellationToken));
+
+    /// <summary>校验注释操作及时间，再在同一锁内逐项提交有效记录。</summary>
+    private HistoryUpdateResult UpdateAnnotations(UpdateStructureDataDetails details, UaHistoryUpdateContext context,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(details);
         cancellationToken.ThrowIfCancellationRequested();
         if (context.ModificationTime.Kind != DateTimeKind.Utc || context.ModificationTime <= MinimumTimestamp)
             throw new ArgumentException("History modification times must be valid UTC values.", nameof(context));
         if (details.PerformInsertReplace is not (PerformUpdateType.Insert or PerformUpdateType.Replace or PerformUpdateType.Update or PerformUpdateType.Remove))
-            return ValueTask.FromResult(new HistoryUpdateResult { StatusCode = UaStatusCodes.BadHistoryOperationInvalid });
+            return new HistoryUpdateResult { StatusCode = UaStatusCodes.BadHistoryOperationInvalid };
         if (details.UpdateValues is not { Length: > 0 and <= 10000 } values)
-            return ValueTask.FromResult(new HistoryUpdateResult { StatusCode = details.UpdateValues?.Length > 10000 ? UaStatusCodes.BadTooManyOperations : UaStatusCodes.BadNothingToDo });
+            return new HistoryUpdateResult { StatusCode = details.UpdateValues?.Length > 10000 ? UaStatusCodes.BadTooManyOperations : UaStatusCodes.BadNothingToDo };
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -431,7 +441,7 @@ public class UaMemoryHistoryStore : IUaHistoryStore, IUaAnnotationHistoryStore, 
                 try { results[index] = UpdateAnnotation(details.NodeId, values[index], details.PerformInsertReplace, context); }
                 catch (UaException exception) { results[index] = exception.StatusCode; }
             }
-            return ValueTask.FromResult(new HistoryUpdateResult { OperationResults = results });
+            return new HistoryUpdateResult { OperationResults = results };
         }
     }
 

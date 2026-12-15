@@ -15,5 +15,5 @@ public interface IClientChannel : IUaChannel
     Task ConnectAsync(CancellationToken cancellationToken);
 
     /// <summary>通过流适配器构包，输入保持有效直到发送完成。</summary>
-    Task SendAsync(IRequestInfo request, CancellationToken cancellationToken);
+    ValueTask SendAsync(IRequestInfo request, CancellationToken cancellationToken);
 }

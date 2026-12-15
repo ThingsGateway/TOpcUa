@@ -156,17 +156,19 @@ public sealed class HistoryDeltaEndpointTests
 
     /// <summary>固定分配预算覆盖纯数值窗口，正文仍逐条校验而不保存整窗数据值数组。</summary>
     [Test]
-    public void QueryDoesNotMaterializeTheWholeWindow()
+    public async Task QueryDoesNotMaterializeTheWholeWindow()
     {
         using var store = new UaMemoryHistoryStore();
         var values = Enumerable.Range(0, 1024).Select(static index => Number(index, index)).ToArray();
-        var inserted = HistoryStoreTests.Update(store, PerformUpdateType.Insert, values).GetAwaiter().GetResult();
+        var inserted = await HistoryStoreTests.Update(store, PerformUpdateType.Insert, values);
         Assert.That(inserted.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
         var details = Details(0, 1024);
-        ReadRepeated(store, details, 12);
+        await ReadRepeatedAsync(store, details, 12);
+        var measurementThread = Environment.CurrentManagedThreadId;
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var result = ReadRepeated(store, details, 16);
+        var result = await ReadRepeatedAsync(store, details, 16);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(Environment.CurrentManagedThreadId, Is.EqualTo(measurementThread));
         Assert.That(result, Is.EqualTo(1023));
         Assert.That(allocated, Is.LessThan(16 * MaximumBytesPerQuery), "Delta should allocate the snapshot and endpoints without materializing the whole window.");
     }
@@ -245,13 +247,13 @@ public sealed class HistoryDeltaEndpointTests
     }
 
     /// <summary>计量循环只读取差值，输入及断言对象均位于分配窗口外。</summary>
-    private static int ReadRepeated(UaMemoryHistoryStore store, ReadProcessedDetails details, int count)
+    private static async ValueTask<int> ReadRepeatedAsync(UaMemoryHistoryStore store, ReadProcessedDetails details, int count)
     {
         var value = 0;
         for (var index = 0; index < count; index++)
         {
-            using var reader = store.OpenReaderAsync(HistoryStoreTests.NodeId, details).GetAwaiter().GetResult();
-            value = reader.ReadAsync(1).GetAwaiter().GetResult().DataValues[0].Value!.Value.GetInt32();
+            using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, details);
+            value = (await reader.ReadAsync(1)).DataValues[0].Value!.Value.GetInt32();
         }
         return value;
     }

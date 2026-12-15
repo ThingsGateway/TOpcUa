@@ -91,6 +91,13 @@ public sealed class UaContentFileProvider : IUaFileSystemProvider
     /// <summary>更新后继打开看到的内容，原读者快照不变，活动写者存在时明确拒绝外部更新。</summary>
     public ValueTask UpdateContentAsync(ReadOnlyMemory<byte> content, CancellationToken cancellationToken = default)
     {
+        UpdateContent(content, cancellationToken);
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>在当前调用内发布内容快照，允许挂载方持有登记锁校验并更新同一挂载。</summary>
+    internal void UpdateContent(ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
         if (content.Length > MaximumBytes) throw new UaException(UaStatusCodes.BadOutOfRange, "The content exceeds its byte limit.");
         lock (_gate)
@@ -99,7 +106,6 @@ public sealed class UaContentFileProvider : IUaFileSystemProvider
             _content = content.ToArray();
             _modified = DateTime.UtcNow;
         }
-        return ValueTask.CompletedTask;
     }
 
     /// <summary>提交回调成功才发布该写者独占的完整正文；失败保留原正文及写者许可。</summary>

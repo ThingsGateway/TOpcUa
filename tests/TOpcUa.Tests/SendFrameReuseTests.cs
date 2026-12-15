@@ -32,7 +32,8 @@ public sealed class SendFrameReuseTests
         {
             await using var client = new UaClient();
             await peer.ConnectAsync(client, timeout.Token);
-            var adapter = new UaSendBarrierAdapter(1, true, operation.Token, timeout.Token);
+            using var resumeChunk = new ManualResetEventSlim();
+            var adapter = new UaSendBarrierAdapter(1, true, operation.Token, resumeChunk, timeout.Token);
             ((TcpClientChannel)client.Channel!).SetDataHandlingAdapter(adapter);
             var pending = Task.Run(async () => await client.GetEndpointsAsync(
                 new GetEndpointsRequest { EndpointUrl = "failed-frame" }, operation.Token));
@@ -43,7 +44,7 @@ public sealed class SendFrameReuseTests
             }
             finally
             {
-                adapter.Release.TrySetResult();
+                resumeChunk.Set();
             }
             var error = await Assert.CatchAsync<Exception>(async () => await pending.WaitAsync(timeout.Token));
             if (cancel)

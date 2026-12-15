@@ -51,9 +51,11 @@ public sealed class HistoryStoreTests
             EndTime = Origin.AddSeconds(count + 1)
         }, Context);
         await store.UpdateAsync(update, Context);
+        var measurementThread = Environment.CurrentManagedThreadId;
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var result = store.UpdateAsync(delete, Context).GetAwaiter().GetResult();
+        var result = await store.UpdateAsync(delete, Context);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(Environment.CurrentManagedThreadId, Is.EqualTo(measurementThread));
         Assert.That(result.OperationResults, Has.Length.EqualTo(count));
         Assert.That(result.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
         Assert.That(allocated, Is.LessThanOrEqualTo(count * bytesPerArchivedValueBudget + resultBudget));

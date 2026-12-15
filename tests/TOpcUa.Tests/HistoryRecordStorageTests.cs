@@ -17,7 +17,7 @@ public sealed class HistoryRecordStorageTests
     [TestCase(false)]
     [TestCase(true)]
     [NonParallelizable]
-    public void BatchDeletionStoresAuditMetadataOnce(bool range)
+    public async Task BatchDeletionStoresAuditMetadataOnce(bool range)
     {
         const int count = 512;
         const int bytesPerRecord = 56;
@@ -51,14 +51,16 @@ public sealed class HistoryRecordStorageTests
         };
         for (var warmup = 0; warmup < 2; warmup++)
         {
-            store.UpdateAsync(insert, HistoryStoreTests.Context).GetAwaiter().GetResult();
-            store.UpdateAsync(delete, HistoryStoreTests.Context).GetAwaiter().GetResult();
-            store.UpdateAsync(purge, HistoryStoreTests.Context).GetAwaiter().GetResult();
+            await store.UpdateAsync(insert, HistoryStoreTests.Context);
+            await store.UpdateAsync(delete, HistoryStoreTests.Context);
+            await store.UpdateAsync(purge, HistoryStoreTests.Context);
         }
-        store.UpdateAsync(insert, HistoryStoreTests.Context).GetAwaiter().GetResult();
+        await store.UpdateAsync(insert, HistoryStoreTests.Context);
+        var measurementThread = Environment.CurrentManagedThreadId;
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var result = store.UpdateAsync(delete, HistoryStoreTests.Context).GetAwaiter().GetResult();
+        var result = await store.UpdateAsync(delete, HistoryStoreTests.Context);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(Environment.CurrentManagedThreadId, Is.EqualTo(measurementThread));
         Assert.That(result.StatusCode, Is.EqualTo(UaStatusCodes.Good));
         if (!range)
         {
@@ -66,9 +68,9 @@ public sealed class HistoryRecordStorageTests
             Assert.That(result.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
         }
         Assert.That(allocated, Is.LessThanOrEqualTo(count * bytesPerRecord + fixedBytes));
-        using var reader = store.OpenReaderAsync(HistoryStoreTests.NodeId,
-            HistoryStoreTests.Range(0, count + 1, modified: true)).GetAwaiter().GetResult();
-        var page = reader.ReadAsync(count).GetAwaiter().GetResult();
+        using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId,
+            HistoryStoreTests.Range(0, count + 1, modified: true));
+        var page = await reader.ReadAsync(count);
         Assert.That(page.DataValues.Select(static value => value.Value!.Value.GetInt32()), Is.EqualTo(Enumerable.Range(1, count)));
         Assert.That(page.ModificationInfos!.Select(static item => item.UserName), Is.All.EqualTo(HistoryStoreTests.Context.UserName));
         Assert.That(page.ModificationInfos!.Select(static item => item.ModificationTime), Is.All.EqualTo(HistoryStoreTests.Context.ModificationTime));

@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -73,20 +74,35 @@ internal class TcpClientChannel(ChannelOptions options) : TcpClient, IClientChan
         catch (Exception error) { Logger?.LogWarning(error, "Failed to complete UA TCP send queue."); }
     }
 
-    /// <summary>远端 FIN 后继续交付管道内已经收到的完整帧。</summary>
-    protected override Task ReceiveLoopAsync(ITransport transport) => base.ReceiveLoopAsync(new UaDrainingReceiveTransport(transport));
+    /// <summary>接收已排空时停止等待发送许可，无需等待正在构包的发送方释放底层锁。</summary>
+    internal CancellationToken RequestClosedToken { get; private set; }
+
+    /// <summary>远端 FIN 后先交付已缓冲的完整帧，再通知排队请求退出，主动关闭仍由传输令牌唤醒。</summary>
+    protected override async Task ReceiveLoopAsync(ITransport transport)
+    {
+        using var closed = CancellationTokenSource.CreateLinkedTokenSource(transport.ClosedToken);
+        RequestClosedToken = closed.Token;
+        try
+        {
+            await base.ReceiveLoopAsync(transport).ConfigureAwait(false);
+        }
+        finally
+        {
+            await closed.CancelAsync().ConfigureAwait(false);
+        }
+    }
 
     /// <summary>底层读写和接收关闭均完成后，取消等待并退役协议状态。</summary>
     protected override async Task OnTcpClosed(ClosedEventArgs e)
     {
-        await Transport.CloseAsync(e.Message, CancellationToken.None).ConfigureAwait(false);
         if (Volatile.Read(ref _receiveClose) is { } completion) await completion.Task.ConfigureAwait(false);
         if (Handler != null) await Handler.ChannelStoppedAsync(this).ConfigureAwait(false);
         await base.OnTcpClosed(e).ConfigureAwait(false);
     }
 
     /// <summary>前置观察器及协议处理完成后，适配器才可回收本次借用输入。</summary>
-    protected override async Task OnTcpReceived(ReceivedDataEventArgs e)
+    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
+    protected override async ValueTask OnTcpReceived(ReceivedDataEventArgs e)
     {
         await base.OnTcpReceived(e).ConfigureAwait(false);
         if (!e.Handled && Handler != null) await ChannelReceived.DispatchAsync(Handler, this, e).ConfigureAwait(false);

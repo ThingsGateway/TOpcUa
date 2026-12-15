@@ -1,6 +1,6 @@
 # 独立 TouchSocket HTTPS 服务器
 
-例子由 TouchSocket 4.3.11 直接承载 `UaServer`，以原生 HTTP 插件复用源生成 Binary/Compact JSON 服务与 AddressSpace，无需网关、ASP.NET Core 或额外 TCP 端口。
+例子由 TouchSocket 直接承载 `UaServer`，以原生 HTTP 插件复用源生成 Binary/Compact JSON 服务与 AddressSpace，无需网关、ASP.NET Core 或额外 TCP 端口。
 
 `wss-uacp`、`wss-json`、`wss-openapi <WSS端点> <tls.pfx> [密码]` 使用同一个 TouchSocket 原生宿主发布三种准确子协议，配套 QuickStart 分别为 `wss-uacp-client`、`wss-json-client`、`wss-openapi-client`。完整独立进程命令和反向 WSS 示例见 [WebSocket](https://common.thingsgateway.cn/docs/opcua/transports/)。每次重启恢复业务初值 42。
 

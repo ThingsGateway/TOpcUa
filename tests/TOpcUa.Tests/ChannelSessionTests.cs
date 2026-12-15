@@ -441,7 +441,8 @@ public sealed class ChannelSessionTests
         await using var client = new UaClient { TimeProvider = clock }; await client.ConnectAsync(endpoint, timeout.Token); await client.OpenSessionAsync(timeout.Token);
         var created = await Create(client, timeout.Token, sessionTimeout: 1000); var other = client.CreateSessionTransport(created.AuthenticationToken);
         await Activate(other, created, fixture, MessageSecurityMode.None, timeout.Token);
-        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, timeout.Token);
+        using var resumeChunk = new ManualResetEventSlim();
+        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, resumeChunk, timeout.Token);
         var holding = client.CallAsync(Call(0), timeout.Token).AsTask();
         Task<CallResponse>? queued = null, sentinel = null; Task? change = null;
         try
@@ -459,7 +460,7 @@ public sealed class ChannelSessionTests
             await afterClose.Task.WaitAsync(timeout.Token);
             if (action == "close") Assert.That(server.HasSession(created.AuthenticationToken), Is.False);
         }
-        finally { resumeFirst.TrySetResult(); adapter.Release.TrySetResult(); }
+        finally { resumeFirst.TrySetResult(); resumeChunk.Set(); }
         Assert.That((await holding).Results!.Single().OutputArguments!.Single().GetInt32(), Is.Zero);
         Assert.That((await Assert.ThrowsAsync<UaException>(async () => await queued!))!.StatusCode,
             Is.EqualTo(action == "reactivate" ? UaStatusCodes.BadSessionNotActivated : UaStatusCodes.BadSessionClosed));

@@ -36,32 +36,43 @@ internal sealed class CandidateServer : IAsyncDisposable
     /// <summary>HTTPS 握手只接受本轮固定的客户端叶，发现请求允许不携带证书。</summary>
     private X509Certificate2? _tlsPeer;
 
-    /// <summary>构造计量外的固定模型；部分初始化失败时回收已取得的资源。</summary>
-    private CandidateServer(string workload, TransportSecurity security)
+    /// <summary>接管未启动服务器及其本轮独占的存储和凭据。</summary>
+    private CandidateServer(UaServer server, CandidateSecurity? identity, UaMemoryHistoryStore? history, UaFileDurableSubscriptionStore? durable)
     {
-        _identity = security.IsProtected ? new CandidateSecurity(security, true) : null;
+        _server = server;
+        _identity = identity;
+        _history = history;
+        _durable = durable;
+    }
+
+    /// <summary>准备计量外的固定模型；构造失败时按所有权顺序释放部分资源。</summary>
+    private static async ValueTask<CandidateServer> CreateAsync(string workload, TransportSecurity security)
+    {
+        var identity = security.IsProtected ? new CandidateSecurity(security, true) : null;
+        UaFileDurableSubscriptionStore? durable = null;
+        UaMemoryHistoryStore? history = null;
         try
         {
-            _durable = PersistenceContract.IsWorkload(workload)
+            durable = PersistenceContract.IsWorkload(workload)
                 ? new UaFileDurableSubscriptionStore(System.IO.Path.Combine(PersistenceContract.DataRoot, "subscriptions.bin")) : null;
-            _history = HistoryContract.IsWorkload(workload) ? new UaMemoryHistoryStore(new UaHistoryOptions
+            history = HistoryContract.IsWorkload(workload) ? new UaMemoryHistoryStore(new UaHistoryOptions
             {
                 MaximumNodes = 2,
                 MaximumValuesPerNode = HistoryContract.SampleCount
                     * (HistoryContract.IsMutation(workload) ? 3 : HistoryContract.IsModified(workload) ? 2 : 1)
             }) : null;
-            _server = new UaServer(TransportContract.ServerUri)
+            var server = new UaServer(TransportContract.ServerUri)
             {
                 MaximumSessions = TransportContract.SessionCapacity,
                 MaximumListenerClients = TransportContract.ChannelCapacity,
-                Security = _identity?.CreateServerOptions(),
+                Security = identity?.CreateServerOptions(),
                 UserNameValidator = security.Identity == "UserName" ? static (name, password) =>
                     name == TransportSecurity.UserName && password.SequenceEqual(TransportSecurity.Password) : null,
-                UserCertificateAuthentication = _identity?.CreateUserAuthentication(),
-                HistoryStore = _history,
-                DurableSubscriptions = _durable == null ? null : new UaDurableSubscriptionOptions
+                UserCertificateAuthentication = identity?.CreateUserAuthentication(),
+                HistoryStore = history,
+                DurableSubscriptions = durable == null ? null : new UaDurableSubscriptionOptions
                 {
-                    Store = _durable,
+                    Store = durable,
                     MaximumLifetimeInHours = 24,
                     CheckpointInterval = 1000,
                     MaximumSnapshotBytes = 64 * 1024 * 1024
@@ -78,12 +89,16 @@ internal sealed class CandidateServer : IAsyncDisposable
                     MaximumMonitoredItems = TransportContract.TotalMonitoredItemCapacity
                 }
             };
+            return new CandidateServer(server, identity, history, durable);
         }
         catch
         {
-            if (_durable != null) _durable.DisposeAsync().GetAwaiter().GetResult();
-            _history?.Dispose();
-            _identity?.Dispose();
+            try { if (durable != null) await durable.DisposeAsync().ConfigureAwait(false); }
+            finally
+            {
+                history?.Dispose();
+                identity?.Dispose();
+            }
             throw;
         }
     }
@@ -91,7 +106,7 @@ internal sealed class CandidateServer : IAsyncDisposable
     /// <summary>安装原始业务模型并等待端口监听成功；失败同样关闭本次服务器。</summary>
     internal static async Task<CandidateServer> StartAsync(string endpoint, string workload, TransportSecurity security, CancellationToken cancellationToken)
     {
-        var instance = new CandidateServer(workload, security);
+        var instance = await CreateAsync(workload, security).ConfigureAwait(false);
         try
         {
             instance._server.Diagnostics.Enabled = TransportContract.DiagnosticsEnabled;

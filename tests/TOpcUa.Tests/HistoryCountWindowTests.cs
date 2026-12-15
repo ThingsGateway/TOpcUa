@@ -105,33 +105,35 @@ public sealed class HistoryCountWindowTests
 
     /// <summary>固定四值窗口的快照与分配预算不随全库一万条正文增长。</summary>
     [Test]
-    public void NarrowWindowStaysWithinSnapshotAndAllocationBudget()
+    public async Task NarrowWindowStaysWithinSnapshotAndAllocationBudget()
     {
         using var store = new UaMemoryHistoryStore();
         var values = Enumerable.Range(0, 10000).Select(static index => HistoryStoreTests.Value(index, index)).ToArray();
-        var inserted = HistoryStoreTests.Update(store, PerformUpdateType.Insert, values).GetAwaiter().GetResult();
+        var inserted = await HistoryStoreTests.Update(store, PerformUpdateType.Insert, values);
         Assert.That(inserted.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
         var details = HistoryAggregateTests.Details(UaNodeIdValues.AggregateFunctionCount);
         details.StartTime = HistoryStoreTests.Origin.AddSeconds(5000);
         details.EndTime = HistoryStoreTests.Origin.AddSeconds(5004);
-        ReadWindows(store, details, 8);
+        await ReadWindowsAsync(store, details, 8);
+        var measurementThread = Environment.CurrentManagedThreadId;
         var start = GC.GetAllocatedBytesForCurrentThread();
-        var sum = ReadWindows(store, details, 32);
+        var sum = await ReadWindowsAsync(store, details, 32);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+        Assert.That(Environment.CurrentManagedThreadId, Is.EqualTo(measurementThread));
         Assert.That(sum, Is.EqualTo(128));
         Assert.That(allocated, Is.LessThanOrEqualTo(32L * 8192), "A four-value window must not allocate a whole-series snapshot.");
-        using var reader = store.OpenReaderAsync(HistoryStoreTests.NodeId, details).GetAwaiter().GetResult();
+        using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, details);
         Assert.That(reader.RetainedBytes, Is.LessThan(4096), "The cursor must not retain unrelated archived payloads.");
     }
 
     /// <summary>内存提供器同步完成两个ValueTask，每次计量都释放所拥有的快照。</summary>
-    private static int ReadWindows(UaMemoryHistoryStore store, ReadProcessedDetails details, int count)
+    private static async ValueTask<int> ReadWindowsAsync(UaMemoryHistoryStore store, ReadProcessedDetails details, int count)
     {
         var sum = 0;
         for (var index = 0; index < count; index++)
         {
-            using var reader = store.OpenReaderAsync(HistoryStoreTests.NodeId, details).GetAwaiter().GetResult();
-            sum += reader.ReadAsync(1).GetAwaiter().GetResult().DataValues.Single().Value!.Value.GetInt32();
+            using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, details);
+            sum += (await reader.ReadAsync(1)).DataValues.Single().Value!.Value.GetInt32();
         }
         return sum;
     }

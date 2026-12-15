@@ -22,7 +22,8 @@ public sealed class ClientSendDeadlineTests
         await using var client = new UaClient { OperationTimeout = 1500 };
         await peer.ConnectAsync(client, timeout.Token);
         var channel = (TcpClientChannel)client.Channel!;
-        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, timeout.Token);
+        using var resumeChunk = new ManualResetEventSlim();
+        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, resumeChunk, timeout.Token);
         channel.SetDataHandlingAdapter(adapter);
         var receiving = peer.ServeEndpointsUntilAsync("after-deadline", timeout.Token);
         var first = Task.Run(async () => await client.GetEndpointsAsync(new() { EndpointUrl = "blocked-sender" }, timeout.Token));
@@ -36,7 +37,7 @@ public sealed class ClientSendDeadlineTests
         }
         finally
         {
-            adapter.Release.TrySetResult();
+            resumeChunk.Set();
             observation.Cancel();
         }
         var firstFailure = await ObserveAsync(first, timeout.Token);
@@ -66,7 +67,8 @@ public sealed class ClientSendDeadlineTests
         using var peer = new UaTcpTestServer();
         await using var client = new UaClient();
         await peer.ConnectAsync(client, timeout.Token);
-        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, timeout.Token);
+        using var resumeChunk = new ManualResetEventSlim();
+        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, resumeChunk, timeout.Token);
         ((TcpClientChannel)client.Channel!).SetDataHandlingAdapter(adapter);
         var receiving = peer.ServeEndpointsUntilAsync("after-snapshot", timeout.Token);
         var first = Task.Run(async () => await client.GetEndpointsAsync(new() { EndpointUrl = "snapshot-blocker" }, timeout.Token));
@@ -87,7 +89,7 @@ public sealed class ClientSendDeadlineTests
         }
         finally
         {
-            adapter.Release.TrySetResult();
+            resumeChunk.Set();
         }
         Assert.That((await first.WaitAsync(timeout.Token)).Endpoints![0].EndpointUrl, Is.EqualTo("snapshot-blocker"));
         Assert.That((await queued!.WaitAsync(timeout.Token)).Endpoints![0].EndpointUrl, Is.EqualTo("original-snapshot"));
@@ -112,7 +114,8 @@ public sealed class ClientSendDeadlineTests
         await using var client = new UaClient();
         await peer.ConnectAsync(client, timeout.Token);
         var channel = (TcpClientChannel)client.Channel!;
-        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, timeout.Token);
+        using var resumeChunk = new ManualResetEventSlim();
+        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, resumeChunk, timeout.Token);
         channel.SetDataHandlingAdapter(adapter);
         var first = Task.Run(async () => await client.GetEndpointsAsync(new() { EndpointUrl = "closed-blocker" }, timeout.Token));
         Task<GetEndpointsResponse>? queued = null;
@@ -126,7 +129,7 @@ public sealed class ClientSendDeadlineTests
         }
         finally
         {
-            adapter.Release.TrySetResult();
+            resumeChunk.Set();
             observation.Cancel();
         }
         var firstError = await ObserveAsync(first, timeout.Token);
@@ -148,7 +151,8 @@ public sealed class ClientSendDeadlineTests
         using var peer = new UaTcpTestServer();
         await using var client = new UaClient { OperationTimeout = 1000 };
         await peer.ConnectAsync(client, timeout.Token);
-        var request = new UaDeadlineEncodingRequest(timeout.Token);
+        using var resumeEncoding = new ManualResetEventSlim();
+        var request = new UaDeadlineEncodingRequest(resumeEncoding, timeout.Token);
         var receiving = peer.ServeEndpointsUntilAsync("after-slow-encoding", timeout.Token);
         var pending = Task.Run(async () => await client.InvokeAsync(request, UaProtocolCodec.ReadGetEndpointsResponse, timeout.Token));
         try
@@ -159,7 +163,7 @@ public sealed class ClientSendDeadlineTests
         }
         finally
         {
-            request.Release.TrySetResult();
+            resumeEncoding.Set();
         }
         var error = await ObserveAsync(pending, timeout.Token);
         var following = await client.GetEndpointsAsync(new() { EndpointUrl = "after-slow-encoding" }, timeout.Token);
@@ -183,7 +187,8 @@ public sealed class ClientSendDeadlineTests
         await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient { OperationTimeout = 1500 };
         await client.ConnectAsync(endpoint, timeout.Token);
-        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, timeout.Token);
+        using var resumeChunk = new ManualResetEventSlim();
+        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, resumeChunk, timeout.Token);
         ((TcpClientChannel)client.Channel!).SetDataHandlingAdapter(adapter);
         var first = Task.Run(async () => await client.OpenSecureChannelAsync(new OpenSecureChannelRequest
         {
@@ -206,7 +211,7 @@ public sealed class ClientSendDeadlineTests
         }
         finally
         {
-            adapter.Release.TrySetResult();
+            resumeChunk.Set();
             observation.Cancel();
         }
         var firstFailure = await ObserveAsync(first, timeout.Token);

@@ -222,7 +222,7 @@ public sealed class UaFileHistoryStore : UaMemoryHistoryStore
                 ?? throw new InvalidDataException("The history journal contains invalid update details.");
             reader.EnsureEnd();
             ValidateNamespace(details);
-            var result = UpdateAsync(details, context).GetAwaiter().GetResult();
+            var result = Update(details, context);
             if ((result.StatusCode & UaStatusCodeMasks.BadSeverity) != 0)
                 throw new InvalidDataException("The history journal operation cannot be restored under the configured limits.");
             if (result.OperationResults != null)

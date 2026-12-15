@@ -160,20 +160,25 @@ internal sealed class UaContentFileStream : Stream
         }
     }
 
-    /// <summary>同步Stream消费者也完整提交；关闭实现主动异步切到无同步上下文，避免宿主回调死锁。</summary>
+    /// <summary>同步 Stream 调用直接归还只读流，写入流等待宿主完成正文提交。</summary>
     protected override void Dispose(bool disposing)
     {
-        if (disposing) DisposeAsync().AsTask().GetAwaiter().GetResult();
+        if (disposing)
+        {
+            var closing = DisposeAsync();
+            if (!closing.IsCompletedSuccessfully)
+                closing.AsTask().GetAwaiter().GetResult();
+        }
         base.Dispose(disposing);
     }
 
-    /// <summary>先发布关闭任务再执行外部回调，不在生命周期门内运行宿主代码。</summary>
+    /// <summary>只读流在调用内归还许可，写入流先发布关闭任务再脱离调用方上下文执行宿主回调。</summary>
     /// <remarks>关闭后禁止普通写入；容量恰好等于有效长度时移交底层数组，其余情况保留裁切后的独占正文。</remarks>
     private async Task CloseCoreAsync()
     {
-        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         if ((_mode & UaFileOpenMode.Write) != 0)
         {
+            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
             _pending ??= _buffer.TryGetBuffer(out var buffer) && buffer.Offset == 0 && buffer.Count == buffer.Array!.Length
                 ? buffer.Array! : _buffer.ToArray();
             await _owner.CommitAsync(_pending).ConfigureAwait(false);

@@ -17,14 +17,18 @@ internal sealed class UaDeadlineEncodingRequest : IUaServiceRequest
     /// <summary>进入公开同步编码方法后发布阶段，业务调用不得提前返回。</summary>
     internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>测试决定编码可结束的时点，不以固定睡眠推定进入阶段。</summary>
-    internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>测试拥有的同步信号，编码线程只在预算内等候放行。</summary>
+    private readonly ManualResetEventSlim _release;
 
     /// <summary>失败用例最终也能解除自己的同步编码等待。</summary>
     private readonly CancellationToken _timeout;
 
     /// <summary>仅约束测试拥有的同步扩展调用寿命。</summary>
-    internal UaDeadlineEncodingRequest(CancellationToken timeout) => _timeout = timeout;
+    internal UaDeadlineEncodingRequest(ManualResetEventSlim release, CancellationToken timeout)
+    {
+        _release = release;
+        _timeout = timeout;
+    }
 
     /// <summary>无覆盖头编码同样遵守本次公开实现。</summary>
     public void Encode(ref UaBinaryWriter writer) => Encode(ref writer, RequestHeader);
@@ -33,7 +37,7 @@ internal sealed class UaDeadlineEncodingRequest : IUaServiceRequest
     public void Encode(ref UaBinaryWriter writer, RequestHeader requestHeader)
     {
         Entered.TrySetResult();
-        Release.Task.WaitAsync(_timeout).GetAwaiter().GetResult();
+        _release.Wait(_timeout);
         UaProtocolCodec.WriteGetEndpointsRequest(ref writer, new GetEndpointsRequest { EndpointUrl = "expired-during-encoding" }, requestHeader);
     }
 }

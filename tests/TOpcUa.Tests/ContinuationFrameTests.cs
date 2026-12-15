@@ -137,7 +137,7 @@ public sealed class ContinuationFrameTests
         finally
         {
             release.TrySetResult();
-            await receiving.WaitAsync(timeout.Token);
+            await receiving.AsTask().WaitAsync(timeout.Token);
         }
         Assert.That(observed!.Content.IsEmpty, Is.True);
         Assert.That(count, Is.EqualTo(disposeDuringCallback ? 1 : 2));

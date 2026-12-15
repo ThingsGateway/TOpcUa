@@ -33,12 +33,12 @@ public sealed class HistoryAggregateTests
     [TestCase(UaNodeIdValues.AggregateFunctionAverage, 511.5)]
     [TestCase(UaNodeIdValues.AggregateFunctionVariancePopulation, 87381.25)]
     [NonParallelizable]
-    public void StatisticsUseOnePassOverOwnedRecords(uint function, double expected)
+    public async Task StatisticsUseOnePassOverOwnedRecords(uint function, double expected)
     {
         const int count = 1024;
         using var store = new UaMemoryHistoryStore();
         var values = Enumerable.Range(0, count).Select(static index => HistoryStoreTests.Value(index, index)).ToArray();
-        var inserted = HistoryStoreTests.Update(store, PerformUpdateType.Insert, values).GetAwaiter().GetResult();
+        var inserted = await HistoryStoreTests.Update(store, PerformUpdateType.Insert, values);
         Assert.That(inserted.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
         var details = Details(function);
         details.StartTime = HistoryStoreTests.Origin;
@@ -47,17 +47,19 @@ public sealed class HistoryAggregateTests
         var value = 0d;
         for (var warmup = 0; warmup < 12; warmup++)
         {
-            using var reader = store.OpenReaderAsync(HistoryStoreTests.NodeId, details).GetAwaiter().GetResult();
-            reader.ReadAsync(1).GetAwaiter().GetResult();
+            using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, details);
+            await reader.ReadAsync(1);
         }
+        var measurementThread = Environment.CurrentManagedThreadId;
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var iteration = 0; iteration < 16; iteration++)
         {
-            using var reader = store.OpenReaderAsync(HistoryStoreTests.NodeId, details).GetAwaiter().GetResult();
-            var page = reader.ReadAsync(1).GetAwaiter().GetResult();
+            using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, details);
+            var page = await reader.ReadAsync(1);
             value = page.DataValues[0].Value!.Value.GetDouble();
         }
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(Environment.CurrentManagedThreadId, Is.EqualTo(measurementThread));
         Assert.That(value, Is.EqualTo(expected).Within(1e-7));
         Assert.That(allocated, Is.LessThan(16 * 24_576L));
     }

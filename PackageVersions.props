@@ -1,8 +1,8 @@
 <Project>
   <PropertyGroup>
     <!-- 运行时、示例与隔离基准宿主共用依赖版本，外置生成工程可独立导入。 -->
-    <TUtilityVersion>2.1.8</TUtilityVersion>
-    <TouchSocketVersion>4.3.11</TouchSocketVersion>
+    <TUtilityVersion>2.1.9</TUtilityVersion>
+    <TouchSocketVersion>5.0.0-beta.510</TouchSocketVersion>
     <NET11Version>11.0.1</NET11Version>
     <NET10Version>10.0.16</NET10Version>
     <!-- 官方包仅用于隔离对照，统一版本以避免传递依赖选中另一份同名程序集。 -->

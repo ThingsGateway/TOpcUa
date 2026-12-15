@@ -138,21 +138,23 @@ public sealed class HistoryEndpointAggregateTests
     /// <summary>公开查询保留快照与一个端点正文，禁止重新物化整个窗口的字节数组。</summary>
     [TestCase(false)]
     [TestCase(true)]
-    public void LargeWindowsDoNotDecodeEveryPayload(bool last)
+    public async Task LargeWindowsDoNotDecodeEveryPayload(bool last)
     {
         using var store = new UaMemoryHistoryStore();
         var values = Enumerable.Range(0, 1024).Select(static index => HistoryStoreTests.Value(index, 0)
             with
         { Value = new UaVariant(UaBuiltInType.ByteString, new byte[256]) }).ToArray();
-        var inserted = HistoryStoreTests.Update(store, PerformUpdateType.Insert, values).GetAwaiter().GetResult();
+        var inserted = await HistoryStoreTests.Update(store, PerformUpdateType.Insert, values);
         Assert.That(inserted.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
         var details = Details(last, false);
         details.EndTime = HistoryStoreTests.Origin.AddSeconds(1023);
         details.ProcessingInterval = 0;
-        ReadRepeated(store, details, 12);
+        await ReadRepeatedAsync(store, details, 12);
+        var measurementThread = Environment.CurrentManagedThreadId;
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var length = ReadRepeated(store, details, 16);
+        var length = await ReadRepeatedAsync(store, details, 16);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(Environment.CurrentManagedThreadId, Is.EqualTo(measurementThread));
         Assert.That(length, Is.EqualTo(16 * 256));
         Assert.That(allocated, Is.LessThan(16 * 24_576), "Only the snapshot, endpoint payload, and result page should be allocated.");
     }
@@ -175,13 +177,13 @@ public sealed class HistoryEndpointAggregateTests
     };
 
     /// <summary>直接累计公开读取得到的正文长度，计量区间不执行断言及结果物化。</summary>
-    private static int ReadRepeated(UaMemoryHistoryStore store, ReadProcessedDetails details, int count)
+    private static async ValueTask<int> ReadRepeatedAsync(UaMemoryHistoryStore store, ReadProcessedDetails details, int count)
     {
         var length = 0;
         for (var index = 0; index < count; index++)
         {
-            using var reader = store.OpenReaderAsync(HistoryStoreTests.NodeId, details).GetAwaiter().GetResult();
-            var page = reader.ReadAsync(1).GetAwaiter().GetResult();
+            using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, details);
+            var page = await reader.ReadAsync(1);
             length += ((byte[])page.DataValues[0].Value!.Value.Value!).Length;
         }
         return length;

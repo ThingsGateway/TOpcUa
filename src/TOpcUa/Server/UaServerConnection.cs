@@ -459,6 +459,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     /// <summary>
     /// 执行并记录一个已登记服务；所有异常均转换为故障响应或连接关闭结果。
     /// </summary>
+    /// <remarks>常规请求结束时由异步方法恢复调用者上下文；会话外请求与传输故障在退场前显式清除上下文。</remarks>
     private async Task ExecuteRequestAsync(uint requestId, IUaServiceRequest request, UaServerRequest state,
         Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask>? writeResponse = null)
     {
@@ -561,7 +562,8 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
             pooledRead?.Dispose();
             deferredCall?.DeferredResponse?.Complete(deferredCall.Results, false);
             state.SessionlessAuthorization?.Retire(); state.SessionlessAuthorization = null; state.SessionlessIdentity = null;
-            _currentRequest.Value = null;
+            if (transportFailure != null || tcpSessionless != null || _sessionlessAdmitted)
+                _currentRequest.Value = null;
             tcpSessionless?.Exit(this);
             _sessionlessAuthorization?.Retire();
             _sessionlessAuthorization = null;

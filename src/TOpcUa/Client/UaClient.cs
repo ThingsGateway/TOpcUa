@@ -1171,7 +1171,7 @@ public sealed class UaClient : SafetyAsyncDisposableObject, IUaServiceTransport,
         {
             if (request is OpenSecureChannelRequest open)
             {
-                await WaitForRequestGateAsync(_openGate, wait, expires, cancellationToken, channel.ClosedToken).ConfigureAwait(false);
+                await WaitForRequestGateAsync(_openGate, wait, expires, cancellationToken, RequestClosedToken(channel)).ConfigureAwait(false);
                 opening = true;
                 if (open.SecurityMode != (Security?.SecurityMode ?? MessageSecurityMode.None) || open.ClientProtocolVersion != 0
                     || open.RequestType != (_secure.ChannelId == 0 ? SecurityTokenRequestType.Issue : SecurityTokenRequestType.Renew))
@@ -1407,11 +1407,11 @@ public sealed class UaClient : SafetyAsyncDisposableObject, IUaServiceTransport,
     private async ValueTask SendServiceAsync(IClientChannel channel, UaTcpMessageType type, uint requestId, ByteBlock bodyBuffer,
         TUtility.AsyncWaitLease<UaTcpMessage> wait, long expires, bool completeMessage, CancellationToken cancellationToken)
     {
-        await WaitForRequestGateAsync(_sendGate, wait, expires, cancellationToken, channel.ClosedToken).ConfigureAwait(false);
+        await WaitForRequestGateAsync(_sendGate, wait, expires, cancellationToken, RequestClosedToken(channel)).ConfigureAwait(false);
         try
         {
             var bodyLength = bodyBuffer.Length;
-            if (_transportFault != null || !channel.Online || channel.ClosedToken.IsCancellationRequested)
+            if (_transportFault != null || !channel.Online || RequestClosedToken(channel).IsCancellationRequested)
                 throw new UaException(UaStatusCodes.BadSecureChannelClosed, "UA transport is not available for message submission.", _transportFault);
             if (bodyLength > _secure.MaximumMessageLength)
                 throw new UaException(UaStatusCodes.BadRequestTooLarge, "UA request exceeds the peer message limit.");
@@ -1470,6 +1470,10 @@ public sealed class UaClient : SafetyAsyncDisposableObject, IUaServiceTransport,
             _sendGate.Release();
         }
     }
+
+    /// <summary>主动 TCP 连接以接收排空为排队终点，其他通道沿用各自的关闭令牌。</summary>
+    private static CancellationToken RequestClosedToken(IClientChannel channel) =>
+        channel is TcpClientChannel { RequestClosedToken: { CanBeCanceled: true } token } ? token : channel.ClosedToken;
 
     /// <summary>发送与开通排队共用原请求期限；无争用直接取得许可，仅真实等待时使用信号量的有界等待。</summary>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]

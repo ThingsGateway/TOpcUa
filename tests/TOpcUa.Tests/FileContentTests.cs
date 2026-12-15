@@ -89,6 +89,9 @@ public sealed class FileContentTests
             var bytes = new byte[2];
             Assert.That(await reader.ReadAsync(bytes, timeout.Token), Is.EqualTo(2));
             Assert.That(bytes, Is.EqualTo(new byte[] { 1, 2 }));
+            var closing = reader.DisposeAsync();
+            Assert.That(closing.IsCompletedSuccessfully, Is.True);
+            await closing;
         }
         await using (var writer = await provider.OpenAsync("", UaFileOpenMode.Write | UaFileOpenMode.Append, timeout.Token))
         {

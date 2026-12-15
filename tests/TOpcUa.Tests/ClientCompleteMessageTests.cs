@@ -67,7 +67,8 @@ public sealed class ClientCompleteMessageTests
         using var peer = new UaTcpTestServer();
         await using var client = new UaClient { CompleteMessageOnCancellation = true };
         await peer.ConnectAsync(client, timeout.Token);
-        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, timeout.Token);
+        using var resumeChunk = new ManualResetEventSlim();
+        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, resumeChunk, timeout.Token);
         ((TcpClientChannel)client.Channel!).SetDataHandlingAdapter(adapter);
         var receiving = peer.ServeEndpointsUntilAsync(Followup, timeout.Token);
         var blocker = Task.Run(async () => await client.GetEndpointsAsync(new() { EndpointUrl = "blocker" }, timeout.Token));
@@ -80,7 +81,7 @@ public sealed class ClientCompleteMessageTests
             var error = await Assert.CatchAsync<OperationCanceledException>(async () => await cancelled.WaitAsync(timeout.Token));
             Assert.That(error!.CancellationToken, Is.EqualTo(operation.Token));
         }
-        finally { adapter.Release.TrySetResult(); }
+        finally { resumeChunk.Set(); }
         await blocker;
         await client.GetEndpointsAsync(new() { EndpointUrl = Followup }, timeout.Token);
         var received = await receiving;
@@ -99,12 +100,13 @@ public sealed class ClientCompleteMessageTests
         using var peer = new UaTcpTestServer();
         await using var client = new UaClient { CompleteMessageOnCancellation = true };
         await peer.ConnectAsync(client, timeout.Token);
-        var adapter = new UaSendBarrierAdapter(targetChunk, true, CancellationToken.None, timeout.Token);
+        using var resumeChunk = new ManualResetEventSlim();
+        var adapter = new UaSendBarrierAdapter(targetChunk, true, CancellationToken.None, resumeChunk, timeout.Token);
         ((TcpClientChannel)client.Channel!).SetDataHandlingAdapter(adapter);
         var length = singleChunk ? UaTcpTestServer.PayloadCapacity : 2 * UaTcpTestServer.PayloadCapacity + 1;
         var sending = Task.Run(async () => await client.GetEndpointsAsync(RequestWithBodyLength(length), timeout.Token));
         try { await adapter.Entered.Task.WaitAsync(timeout.Token); }
-        finally { adapter.Release.TrySetResult(); }
+        finally { resumeChunk.Set(); }
         var error = await Assert.ThrowsAsync<UaException>(async () => await sending.WaitAsync(timeout.Token));
         Assert.That(error!.StatusCode, Is.EqualTo(UaStatusCodes.BadSecureChannelClosed));
         Assert.That(client.Channel!.Online, Is.False);
@@ -142,13 +144,14 @@ public sealed class ClientCompleteMessageTests
         await using var client = new UaClient { CompleteMessageOnCancellation = true, OperationTimeout = 3000 };
         using var channel = new ClientCompletionChannel(peer.Endpoint);
         await ConnectAsync(client, channel, peer, timeout.Token);
-        var request = new UaDeadlineEncodingRequest(timeout.Token);
+        using var resumeEncoding = new ManualResetEventSlim();
+        var request = new UaDeadlineEncodingRequest(resumeEncoding, timeout.Token);
         var sending = Task.Run(async () => await client.InvokeAsync(request, UaProtocolCodec.ReadGetEndpointsResponse, timeout.Token));
         try
         {
             await request.Entered.Task.WaitAsync(timeout.Token);
             await Task.Delay(2000, timeout.Token);
-            request.Release.TrySetResult();
+            resumeEncoding.Set();
             await channel.Entered.Task.WaitAsync(timeout.Token);
             var sendCanceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             using var canceled = channel.ActiveSendToken.Register(static state => ((TaskCompletionSource)state!).TrySetResult(), sendCanceled);
@@ -160,7 +163,7 @@ public sealed class ClientCompleteMessageTests
         }
         finally
         {
-            request.Release.TrySetResult();
+            resumeEncoding.Set();
             channel.Release.TrySetResult();
         }
     }
@@ -300,7 +303,8 @@ public sealed class ClientCompleteMessageTests
         using var peer = new UaTcpTestServer();
         await using var client = new UaClient { CompleteMessageOnCancellation = true };
         await peer.ConnectAsync(client, timeout.Token);
-        var adapter = new UaSendBarrierAdapter(1, true, operation.Token, timeout.Token);
+        using var resumeChunk = new ManualResetEventSlim();
+        var adapter = new UaSendBarrierAdapter(1, true, operation.Token, resumeChunk, timeout.Token);
         ((TcpClientChannel)client.Channel!).SetDataHandlingAdapter(adapter);
         var sending = Task.Run(async () =>
         {
@@ -319,7 +323,7 @@ public sealed class ClientCompleteMessageTests
             await adapter.Entered.Task.WaitAsync(timeout.Token);
             operation.Cancel();
         }
-        finally { adapter.Release.TrySetResult(); }
+        finally { resumeChunk.Set(); }
         var error = await Assert.CatchAsync<OperationCanceledException>(async () => await sending.WaitAsync(timeout.Token));
         Assert.That(error!.CancellationToken, Is.EqualTo(operation.Token));
         Assert.That(client.Channel!.Online, Is.False);
@@ -345,7 +349,8 @@ public sealed class ClientCompleteMessageTests
             RequestedLifetimeCount = 30,
             PublishingEnabled = true
         }, timeout.Token);
-        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, timeout.Token);
+        using var resumeChunk = new ManualResetEventSlim();
+        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, resumeChunk, timeout.Token);
         ((TcpClientChannel)client.Channel!).SetDataHandlingAdapter(adapter);
         var publishing = Task.Run(async () => await client.PublishAsync(new(), operation.Token));
         try
@@ -353,7 +358,7 @@ public sealed class ClientCompleteMessageTests
             await adapter.Entered.Task.WaitAsync(timeout.Token);
             operation.Cancel();
         }
-        finally { adapter.Release.TrySetResult(); }
+        finally { resumeChunk.Set(); }
         var error = await Assert.CatchAsync<OperationCanceledException>(async () => await publishing.WaitAsync(timeout.Token));
         Assert.That(error!.CancellationToken, Is.EqualTo(operation.Token));
         server.Subscriptions.ProcessDueWork();

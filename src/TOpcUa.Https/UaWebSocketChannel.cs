@@ -240,7 +240,7 @@ internal sealed class UaWebSocketChannel : SafetyDestructionDisposableObject, IC
         => SendAsync(sequence.IsSingleSegment ? sequence.First : sequence.ToArray(), cancellationToken);
 
     /// <summary>WebSocket发送只接受UA核心已经构建的完整分块。</summary>
-    public Task SendAsync(IRequestInfo requestInfo, CancellationToken cancellationToken = default)
+    public ValueTask SendAsync(IRequestInfo requestInfo, CancellationToken cancellationToken = default)
         => throw new NotSupportedException("The UA WebSocket channel accepts complete UACP byte chunks only.");
 
     /// <summary>仅借用完整分块到发送完成，保留取消和实际断线，不创建虚假的 TCP 发送结果。</summary>

@@ -29,8 +29,12 @@ public sealed class HistoryPersistenceTests
             var deleted = (DeleteAtTimeDetails)details;
             captured.Add(deleted);
             Assert.That(context, Is.EqualTo(HistoryStoreTests.Context));
-            using var reader = store.OpenReaderAsync(HistoryStoreTests.NodeId, HistoryStoreTests.Range(0, 3)).GetAwaiter().GetResult();
-            var values = reader.ReadAsync(10).GetAwaiter().GetResult().DataValues;
+            var opening = store.OpenReaderAsync(HistoryStoreTests.NodeId, HistoryStoreTests.Range(0, 3));
+            Assert.That(opening.IsCompletedSuccessfully, Is.True);
+            using var reader = opening.Result;
+            var reading = reader.ReadAsync(10);
+            Assert.That(reading.IsCompletedSuccessfully, Is.True);
+            var values = reading.Result.DataValues;
             Assert.That(values.Select(static value => value.Value!.Value.GetInt32()),
                 Is.EqualTo(captured.Count <= 2 ? new[] { 10, 20 } : new[] { 20 }));
             if (captured.Count == 1)
@@ -98,8 +102,12 @@ public sealed class HistoryPersistenceTests
             calls++;
             captured = (UpdateEventDetails)details;
             Assert.That(context, Is.EqualTo(HistoryStoreTests.Context));
-            using var reader = store.OpenEventReaderAsync(HistoryEventTests.NotifierId, HistoryEventTests.Details(), server.AddressSpace).GetAwaiter().GetResult();
-            var page = reader.ReadAsync(10).GetAwaiter().GetResult();
+            var opening = store.OpenEventReaderAsync(HistoryEventTests.NotifierId, HistoryEventTests.Details(), server.AddressSpace);
+            Assert.That(opening.IsCompletedSuccessfully, Is.True);
+            using var reader = opening.Result;
+            var reading = reader.ReadAsync(10);
+            Assert.That(reading.IsCompletedSuccessfully, Is.True);
+            var page = reading.Result;
             Assert.That(page.Events!.Select(HistoryEventTests.Message), Is.EqualTo(exists ? new[] { "original" } : Array.Empty<string>()));
         };
         var update = Update(mode, exists);

@@ -59,9 +59,17 @@
     <PackageReference Include="System.Text.Json" Version="$(NET11Version)" />
     <PackageReference Include="System.Formats.Asn1" Version="$(NET11Version)" />
     <!-- Foundation 历史包不能覆盖对照用的冻结源码 DLL；此排除仅作用于隔离基准工程。 -->
-    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Types" Version="$(OpcUaOfficialVersion)" ExcludeAssets="compile;runtime" PrivateAssets="all" />
-    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Core" Version="$(OpcUaOfficialVersion)" ExcludeAssets="compile;runtime" PrivateAssets="all" />
-    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Core.Types" Version="$(OpcUaOfficialVersion)" ExcludeAssets="compile;runtime" PrivateAssets="all" />
-    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Security.Certificates" Version="$(OpcUaOfficialVersion)" ExcludeAssets="compile;runtime" PrivateAssets="all" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Types" Version="2.0.4" ExcludeAssets="compile;runtime" PrivateAssets="all">
+      <IncludeAssets>build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Core" Version="2.0.4" ExcludeAssets="compile;runtime" PrivateAssets="all">
+      <IncludeAssets>build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Core.Types" Version="2.0.4" ExcludeAssets="compile;runtime" PrivateAssets="all">
+      <IncludeAssets>build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Security.Certificates" Version="2.0.4" ExcludeAssets="compile;runtime" PrivateAssets="all">
+      <IncludeAssets>build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
   </ItemGroup>
 </Project>

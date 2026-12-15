@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
 using TouchSocket.Core;
@@ -36,29 +37,18 @@ internal sealed class UaTcpDataHandleAdapter : UaTcpStreamAdapter
     }
 
     /// <summary>整个接收分发完成后清除借用引用，异步观察器完成之前输入仍由传输保持有效。</summary>
-    protected override Task GoReceivedAsync(ReadOnlyMemory<byte> memory, IRequestInfo requestInfo)
+    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
+    protected override async ValueTask GoReceivedAsync(ReadOnlyMemory<byte> memory, IRequestInfo requestInfo)
     {
         var message = (UaTcpMessage)requestInfo;
-        Task received;
         try
         {
-            received = base.GoReceivedAsync(memory, requestInfo);
+            await base.GoReceivedAsync(memory, requestInfo).ConfigureAwait(false);
         }
-        catch
+        finally
         {
             message.ReleaseContent();
-            throw;
         }
-        if (!received.IsCompleted) return CompleteReceiveAsync(received, message);
-        message.ReleaseContent();
-        return received;
-    }
-
-    /// <summary>等待全部异步回调结束后解除输入引用，异常出口同样释放。</summary>
-    private static async Task CompleteReceiveAsync(Task received, UaTcpMessage message)
-    {
-        try { await received.ConfigureAwait(false); }
-        finally { message.ReleaseContent(); }
     }
 
     /// <summary>关闭适配器时解除工作区引用，仍在执行的回调由消息自身保持数组有效。</summary>

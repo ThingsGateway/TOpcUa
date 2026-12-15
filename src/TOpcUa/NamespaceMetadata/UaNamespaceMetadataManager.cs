@@ -352,7 +352,7 @@ public sealed class UaNamespaceMetadataManager
                     {
                         if (_stopped || !IsCurrent(registration))
                             throw new UaException(UaStatusCodes.BadInvalidState, "The namespace metadata is no longer current.");
-                        content.UpdateContentAsync(bytes, token).GetAwaiter().GetResult();
+                        content.UpdateContent(bytes, token);
                     }
                 }
             };

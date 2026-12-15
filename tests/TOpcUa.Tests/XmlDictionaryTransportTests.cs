@@ -149,17 +149,14 @@ public sealed class XmlDictionaryTransportTests
     }
 
     /// <summary>
-    /// 字典是可选服务器能力，类型系统不存在和空目录均返回空结果，不伪造声明。
+    /// 默认服务器的 XML 类型系统存在，未安装字典时返回空目录。
     /// </summary>
-    [TestCase(false, TestName = "XmlDictionaryTransport_MissingTypeSystemIsEmpty")]
-    [TestCase(true, TestName = "XmlDictionaryTransport_EmptyTypeSystemIsEmpty")]
-    public async Task MissingOrEmptyTypeSystemIsAnEmptyInventory(bool install)
+    [Test]
+    public async Task XmlDictionaryTransport_EmptyTypeSystemIsEmpty()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var server = new UaServer();
-        if (install)
-            server.AddressSpace.AddNode(new UaNode(UaNodeIds.XmlSchemaTypeSystem, NodeClass.Object,
-                new UaQualifiedName(0, "XML Schema"), new UaLocalizedText("XML Schema")));
+        Assert.That(server.AddressSpace.TryGetNode(UaNodeIds.XmlSchemaTypeSystem, out _), Is.True);
         var endpoint = SecurityHandshakeFixture.AllocateEndpoint();
         await server.StartAsync(endpoint, timeout.Token);
         await using var client = new UaClient();
@@ -167,6 +164,32 @@ public sealed class XmlDictionaryTransportTests
         await client.OpenSessionAsync(timeout.Token);
         using var loader = new UaComplexTypeLoader(client);
         Assert.That(await loader.LoadXmlDictionariesAsync(timeout.Token), Is.Empty);
+    }
+
+    /// <summary>模拟未提供 XML 类型系统的服务器，验证未知节点响应返回空目录。</summary>
+    [Test]
+    public async Task XmlDictionaryTransport_MissingTypeSystemIsEmpty()
+    {
+        var transport = new UaTypeDiscoveryTransport((request, _) =>
+        {
+            if (request is ReadRequest read)
+            {
+                Assert.That(read.NodesToRead!.Single().NodeId, Is.EqualTo(UaNodeIds.NamespaceArray));
+                return Task.FromResult<IUaServiceResponse>(new ReadResponse
+                {
+                    Results = new[] { new UaDataValue(new UaVariant(UaBuiltInType.String, new[] { UaBinarySchema.UaNamespaceUri })) }
+                });
+            }
+
+            Assert.That(request, Is.TypeOf<BrowseRequest>());
+            Assert.That(((BrowseRequest)request).NodesToBrowse!.Single().NodeId, Is.EqualTo(UaNodeIds.XmlSchemaTypeSystem));
+            return Task.FromResult<IUaServiceResponse>(new BrowseResponse
+            {
+                Results = new[] { new BrowseResult { StatusCode = UaStatusCodes.BadNodeIdUnknown } }
+            });
+        });
+        using var loader = new UaComplexTypeLoader(transport);
+        Assert.That(await loader.LoadXmlDictionariesAsync(), Is.Empty);
     }
 
     /// <summary>
@@ -221,7 +244,6 @@ public sealed class XmlDictionaryTransportTests
     private static void Install(UaServer server)
     {
         var space = server.AddressSpace;
-        space.AddNode(new UaNode(UaNodeIds.XmlSchemaTypeSystem, NodeClass.Object, new UaQualifiedName(0, "XML Schema"), new UaLocalizedText("XML Schema")));
         space.AddNode(new UaNode(Packet, NodeClass.DataType, new UaQualifiedName(1, "Packet"), new UaLocalizedText("Packet"),
             dataTypeDefinition: new StructureDefinition
             {

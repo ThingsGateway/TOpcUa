@@ -88,7 +88,8 @@ public sealed class ClientSendTests
         await using var client = new UaClient();
         await peer.ConnectAsync(client, timeout.Token);
         var channel = (TcpClientChannel)client.Channel!;
-        var adapter = new UaSendBarrierAdapter(targetChunk, true, operation.Token, timeout.Token);
+        using var resumeChunk = new ManualResetEventSlim();
+        var adapter = new UaSendBarrierAdapter(targetChunk, true, operation.Token, resumeChunk, timeout.Token);
         channel.SetDataHandlingAdapter(adapter);
         var bodyLength = singleChunk ? UaTcpTestServer.PayloadCapacity : 2 * UaTcpTestServer.PayloadCapacity + 1;
         var sending = Task.Run(async () => await client.GetEndpointsAsync(RequestWithBodyLength(bodyLength), operation.Token));
@@ -110,7 +111,7 @@ public sealed class ClientSendTests
         }
         finally
         {
-            adapter.Release.TrySetResult();
+            resumeChunk.Set();
         }
         if (cancel)
         {
@@ -143,7 +144,8 @@ public sealed class ClientSendTests
         using var peer = new UaTcpTestServer();
         await using var client = new UaClient();
         await peer.ConnectAsync(client, timeout.Token);
-        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, timeout.Token);
+        using var resumeChunk = new ManualResetEventSlim();
+        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, resumeChunk, timeout.Token);
         var channel = (TcpClientChannel)client.Channel!;
         channel.SetDataHandlingAdapter(adapter);
         var receiving = peer.ServeEndpointsUntilAsync(Followup, timeout.Token);
@@ -162,7 +164,7 @@ public sealed class ClientSendTests
         }
         finally
         {
-            adapter.Release.TrySetResult();
+            resumeChunk.Set();
         }
         Assert.That((await first).Endpoints![0].EndpointUrl, Is.EqualTo("first"));
         var followup = await client.GetEndpointsAsync(new GetEndpointsRequest { EndpointUrl = Followup }, timeout.Token);
@@ -212,7 +214,8 @@ public sealed class ClientSendTests
         using var peer = new UaTcpTestServer();
         await using var client = new UaClient();
         await peer.ConnectAsync(client, timeout.Token);
-        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, timeout.Token);
+        using var resumeChunk = new ManualResetEventSlim();
+        var adapter = new UaSendBarrierAdapter(1, false, CancellationToken.None, resumeChunk, timeout.Token);
         ((TcpClientChannel)client.Channel!).SetDataHandlingAdapter(adapter);
         var receiving = peer.ServeEndpointsUntilAsync(Followup, timeout.Token);
         var bodyLength = smallBuffer ? 256 : singleChunk ? UaTcpTestServer.PayloadCapacity : 2 * UaTcpTestServer.PayloadCapacity + 1;
@@ -233,7 +236,7 @@ public sealed class ClientSendTests
         }
         finally
         {
-            adapter.Release.TrySetResult();
+            resumeChunk.Set();
         }
         var responses = await Task.WhenAll(pending).WaitAsync(timeout.Token);
         for (var index = 0; index < responses.Length; index++)

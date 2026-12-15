@@ -153,9 +153,11 @@ public sealed class HistoryEncodedValueTests
         using (var warm = new UaFileHistoryStore(Path.Combine(_directory, "warm.bin"), Namespaces))
             await warm.UpdateAsync(update, HistoryStoreTests.Context);
         using var store = new UaFileHistoryStore(Path.Combine(_directory, "measured.bin"), Namespaces);
+        var measurementThread = Environment.CurrentManagedThreadId;
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var result = store.UpdateAsync(update, HistoryStoreTests.Context).GetAwaiter().GetResult();
+        var result = await store.UpdateAsync(update, HistoryStoreTests.Context);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(Environment.CurrentManagedThreadId, Is.EqualTo(measurementThread));
         Assert.That(result.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
         Assert.That(allocated, Is.LessThanOrEqualTo(count * (payloadBytes + overheadBudget)));
         using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, HistoryStoreTests.Range(0, count + 1));

@@ -48,10 +48,8 @@ internal sealed class UaSendBarrierAdapter : UaTcpStreamAdapter
     /// </summary>
     internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>
-    /// 调用方安排取消及排队请求后解除屏障。
-    /// </summary>
-    internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>借用测试拥有的同步信号，取消及排队交错就绪后继续构包。</summary>
+    private readonly ManualResetEventSlim _release;
 
     /// <summary>
     /// 已进入发送回调的分块数，包含当前暂停的分块。
@@ -61,11 +59,12 @@ internal sealed class UaSendBarrierAdapter : UaTcpStreamAdapter
     /// <summary>
     /// 固定目标与测试预算，测试接收只允许小型完整帧。
     /// </summary>
-    internal UaSendBarrierAdapter(int target, bool fail, CancellationToken operation, CancellationToken deadline)
+    internal UaSendBarrierAdapter(int target, bool fail, CancellationToken operation, ManualResetEventSlim release, CancellationToken deadline)
     {
         _target = target;
         _fail = fail;
         _operation = operation;
+        _release = release;
         _deadline = deadline;
         MaxPackageSize = UaTcpTestServer.ChunkLength;
     }
@@ -78,7 +77,7 @@ internal sealed class UaSendBarrierAdapter : UaTcpStreamAdapter
         if (Interlocked.Increment(ref _observed) == _target)
         {
             Entered.TrySetResult();
-            Release.Task.WaitAsync(_deadline).GetAwaiter().GetResult();
+            _release.Wait(_deadline);
             if (_fail)
             {
                 _operation.ThrowIfCancellationRequested();

@@ -139,32 +139,34 @@ public sealed class HistoryCountMetadataTests
 
     /// <summary>公开读取路径只保留快照与结果页开销，固定窗口不能重新引入逐值载荷解码。</summary>
     [Test]
-    public void CountQueriesKeepAllocationWithinSnapshotAndPageBudget()
+    public async Task CountQueriesKeepAllocationWithinSnapshotAndPageBudget()
     {
         using var store = new UaMemoryHistoryStore();
         var values = Enumerable.Range(0, 1024).Select(static index => HistoryStoreTests.Value(index, 0)
             with
         { Value = new UaVariant(UaBuiltInType.ByteString, new byte[256]) }).ToArray();
-        var inserted = HistoryStoreTests.Update(store, PerformUpdateType.Insert, values).GetAwaiter().GetResult();
+        var inserted = await HistoryStoreTests.Update(store, PerformUpdateType.Insert, values);
         Assert.That(inserted.OperationResults, Is.All.EqualTo(UaStatusCodes.Good));
         var details = HistoryAggregateTests.Details(UaNodeIdValues.AggregateFunctionCount);
         details.EndTime = HistoryStoreTests.Origin.AddSeconds(1024);
-        ReadCountPages(store, details, 8);
+        await ReadCountPagesAsync(store, details, 8);
+        var measurementThread = Environment.CurrentManagedThreadId;
         var start = GC.GetAllocatedBytesForCurrentThread();
-        var result = ReadCountPages(store, details, 32);
+        var result = await ReadCountPagesAsync(store, details, 32);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+        Assert.That(Environment.CurrentManagedThreadId, Is.EqualTo(measurementThread));
         Assert.That(result, Is.EqualTo(32 * 1024));
         Assert.That(allocated, Is.LessThanOrEqualTo(32L * 32 * 1024), "Count queries must not decode each archived payload.");
     }
 
     /// <summary>内存provider的两个ValueTask同步完成，计量不跨线程且每个游标及时释放。</summary>
-    private static int ReadCountPages(UaMemoryHistoryStore store, ReadProcessedDetails details, int count)
+    private static async ValueTask<int> ReadCountPagesAsync(UaMemoryHistoryStore store, ReadProcessedDetails details, int count)
     {
         var total = 0;
         for (var index = 0; index < count; index++)
         {
-            using var reader = store.OpenReaderAsync(HistoryStoreTests.NodeId, details).GetAwaiter().GetResult();
-            var page = reader.ReadAsync(1).GetAwaiter().GetResult();
+            using var reader = await store.OpenReaderAsync(HistoryStoreTests.NodeId, details);
+            var page = await reader.ReadAsync(1);
             total += page.DataValues.Single().Value!.Value.GetInt32();
         }
         return total;

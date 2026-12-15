@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -76,7 +77,8 @@ internal sealed class TcpServiceChannel<TClient> : TcpService<TClient>, IUaChann
     }
 
     /// <summary>观察器和协议分派共用已经完成校验的稳定帧。</summary>
-    protected override async Task OnTcpReceived(TClient client, ReceivedDataEventArgs e)
+    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
+    protected override async ValueTask OnTcpReceived(TClient client, ReceivedDataEventArgs e)
     {
         await base.OnTcpReceived(client, e).ConfigureAwait(false);
         if (!e.Handled && Handler != null) await ChannelReceived.DispatchAsync(Handler, client, e).ConfigureAwait(false);
