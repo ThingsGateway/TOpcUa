@@ -1,6 +1,7 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="TargetFramework">
   <PropertyGroup>
     <!-- 编译期生成只服务基准宿主，不打包或进入产品运行时依赖。 -->
+    <!-- VS 合并还原与发布时，分析器必须使用自己的框架，不能继承宿主的发布框架。 -->
     <TargetFramework>netstandard2.0</TargetFramework>
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
