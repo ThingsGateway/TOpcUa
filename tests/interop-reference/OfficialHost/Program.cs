@@ -114,22 +114,20 @@ internal static class Program
     }
 
     /// <summary>
-    /// 核对实际加载的各层官方程序集与本任务隔离编译产物完全一致。
+    /// 将实际加载的程序集与验证脚本从官方 NuGet 包读取的摘要比对。
     /// </summary>
     private static void VerifyAssembly(string loaded, string name)
     {
-        var artifacts = Environment.GetEnvironmentVariable("OPCUA_ARTIFACTS")
-            ?? throw new InvalidOperationException("Reference output paths are not configured.");
-        var expected = Path.GetFullPath(Path.Combine(artifacts, "..", "reference", "bin", name, "Release", "net10.0", name + ".dll"));
-        using var original = File.OpenRead(expected);
+        var expected = Environment.GetEnvironmentVariable($"OPCUA_INTEROP_{name}_SHA256")
+            ?? throw new InvalidOperationException($"The package hash for {name} is not configured.");
         using var actual = File.OpenRead(loaded);
-        var hash = SHA256.HashData(actual);
-        if (!hash.AsSpan().SequenceEqual(SHA256.HashData(original)))
+        var hash = Convert.ToHexString(SHA256.HashData(actual));
+        if (!string.Equals(hash, expected, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException("The loaded official assembly does not match the frozen source build.");
+            throw new InvalidOperationException($"The loaded {name} assembly does not match the official NuGet package.");
         }
 
-        Console.WriteLine($"Reference: {name}; SHA256={Convert.ToHexString(hash)}");
+        Console.WriteLine($"Reference: {name}; SHA256={hash}");
     }
 
     /// <summary>

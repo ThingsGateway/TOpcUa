@@ -4,24 +4,27 @@
     <TargetFramework>net10.0</TargetFramework>
     <!-- 固定参考的包审计仍输出警告，不因上游包告警阻止对比宿主构建。 -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1903</WarningsNotAsErrors>
-    <!-- 官方宿主由隔离脚本提供专用构建属性，VS 中仅展示项目，不参与整套解决方案还原。 -->
-    <RestoreProjectStyle Condition="'$(BuildingInsideVisualStudio)' == 'true'">None</RestoreProjectStyle>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <!-- 与候选使用相同宿主级原生开关，官方构建期生成器继续按自身目标框架编译。 -->
     <PublishAot Condition="'$(UaNativePublish)' == 'true'">true</PublishAot>
   </PropertyGroup>
+  <Import Project="..\..\..\OfficialHost.props" />
+  <ItemGroup>
+    <!-- 传输负载挂载服务器文件系统，并直接观察服务端监控队列。 -->
+    <Using Include="Opc.Ua.Server.FileSystem" />
+    <Using Include="Opc.Ua.Server.MonitoredItem" Alias="MonitoredItem" />
+    <!-- 导入标准节点集并以 OPC UA 的标准命名空间校验响应。 -->
+    <Using Include="Opc.Ua.Export.UANodeSet" Alias="UANodeSet" />
+    <Using Include="Opc.Ua.Namespaces" Alias="Namespaces" />
+  </ItemGroup>
   <ItemGroup>
     <!-- 官方宿主不引用新运行时或Foundation，协议、图和会话由冻结官方实现承担。 -->
     <Compile Include="..\Common\*.cs" Link="Measurement\%(Filename)%(Extension)" />
-    <!-- 直接编译固定参考源码的持久队列和存储，不复制或修改官方实现。 -->
-    <Compile Include="..\..\..\..\opencode\UA-.NETStandard\samples\Quickstarts.Servers\DurableSubscription\*.cs" Link="OfficialDurable\%(Filename)%(Extension)" />
-    <Compile Include="..\..\..\..\opencode\UA-.NETStandard\samples\Quickstarts.Servers\EventIds.cs" Link="OfficialDurable\EventIds.cs" />
-    <ProjectReference Include="..\..\..\..\opencode\UA-.NETStandard\src\Opc.Ua.Server\Opc.Ua.Server.csproj" />
-    <ProjectReference Include="..\..\..\..\opencode\UA-.NETStandard\src\Opc.Ua.Client\Opc.Ua.Client.csproj" />
-    <!-- HTTPS 与 WSS 必须使用官方真实监听器和通道。 -->
-    <ProjectReference Include="..\..\..\..\opencode\UA-.NETStandard\src\Opc.Ua.Bindings.Https\Opc.Ua.Bindings.Https.csproj" />
-    <!-- 官方依赖采用冻结构建规则，基准生成器继续使用本仓库的编译期工程设置。 -->
+    <!-- 持久订阅使用官方示例包的队列与存储，HTTPS 和 WSS 使用同版本的传输绑定。 -->
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Quickstarts.Servers" Version="$(OpcUaOfficialVersion)" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Bindings.Https" Version="$(OpcUaOfficialVersion)" />
+    <!-- 共享负载生成器仅在编译期运行。 -->
     <ProjectReference Include="..\..\Generators\TOpcUa.BenchmarkGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <AdditionalFiles Include="..\Common\AggregateBenchmarks.xml" />
     <AdditionalFiles Include="..\Common\StaticTransportModels.xml" />

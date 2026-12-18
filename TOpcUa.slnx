@@ -11,7 +11,7 @@
   <Folder Name="/tests/interop/">
     <Project Path="tests/interop-independent/IndependentHost/IndependentHost.csproj" />
     <Project Path="tests/reference-apps/IndependentAppProbe/IndependentAppProbe.csproj" />
-    <!-- 官方对照宿主需要独立检出源码，按需显式构建。 -->
+    <!-- 官方对照宿主由互操作脚本按需构建。 -->
     <Project Path="tests/interop-reference/OfficialHost/OfficialHost.csproj">
       <Build Project="false" />
     </Project>
@@ -36,7 +36,6 @@
     <File Path="benchmarks/reference/BenchmarkHost.targets" />
     <File Path="benchmarks/reference/Reference.props" />
     <File Path="benchmarks/reference/Reference.targets" />
-    <File Path="benchmarks/transport/ReferenceHost.props" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/TOpcUa.Hosted/TOpcUa.Hosted.csproj" />
@@ -58,6 +57,7 @@
     <File Path=".gitignore" />
     <File Path="Directory.Build.props" />
     <File Path="Directory.Build.targets" />
+    <File Path="OfficialHost.props" />
     <File Path="OpcUaVersion.props" />
     <File Path="PackNuget.props" />
     <File Path="README.md" />

@@ -1,6 +1,6 @@
 # 使用官方参考应用
 
-此工具启动 UA-.NETStandard 的 `ConsoleReferenceClient` 和 `ConsoleReferenceServer`，分别与 TOpcUa 服务器和客户端通信。安装 Python 3 和 .NET 10 SDK，按[互操作指南](../interop-reference/README.md)准备官方源码，然后在 TOpcUa 仓库根目录运行下列命令。
+此工具启动 UA-.NETStandard 的 `ConsoleReferenceClient` 和 `ConsoleReferenceServer`，分别与 TOpcUa 服务器和客户端通信。安装 Python 3 和 .NET 10 SDK，将 [OPC Foundation 源码](https://github.com/OPCFoundation/UA-.NETStandard) 检出到 `../opencode/UA-.NETStandard`，使用[参考版本清单](../../eng/baseline/protocol-data.json) 中的 `referenceCommit` 并保持工作区干净。然后在 TOpcUa 仓库根目录运行下列命令。
 
 ```sh
 python tests/reference-apps/verify.py

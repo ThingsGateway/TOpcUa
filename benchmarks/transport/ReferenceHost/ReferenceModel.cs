@@ -87,7 +87,7 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
                     if (node is DataTypeState type && type.NodeId.TryGetValue(out uint number)
                         && (number == 1001 || number >= 1006))
                         type.DataTypeDefinition = ExtensionObject.Null;
-            foreach (var node in nodes) await AddPredefinedNodeAsync(SystemContext, node, cancellationToken);
+            foreach (var node in nodes) await AddPredefinedNodeAsync(SystemContext, node, PredefinedNodeRegistration.TopLevel, cancellationToken);
             var modelNs = NamespaceIndexes[1];
             for (var clientIndex = 0; clientIndex < FanoutContract.ClientCount; clientIndex++)
             {
@@ -107,7 +107,7 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
                     Timestamp = DateTimeUtc.Now
                 };
                 value.AddReference(ReferenceTypeIds.Organizes, true, ObjectIds.ObjectsFolder);
-                await AddPredefinedNodeAsync(SystemContext, value, cancellationToken);
+                await AddPredefinedNodeAsync(SystemContext, value, PredefinedNodeRegistration.TopLevel, cancellationToken);
             }
         }
         if (_workload == "RecoveryNotifications" || MonitorContract.IsWorkload(_workload))
@@ -124,7 +124,7 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
             TypeDefinitionId = ObjectTypeIds.FolderType
         };
         values.AddReference(ReferenceTypeIds.Organizes, true, ObjectIds.ObjectsFolder);
-        await AddPredefinedNodeAsync(SystemContext, values, cancellationToken);
+        await AddPredefinedNodeAsync(SystemContext, values, PredefinedNodeRegistration.TopLevel, cancellationToken);
         for (var index = 0; index < FanoutContract.ModelNodeCount; index++)
         {
             var name = TransportContract.VariableName(index);
@@ -163,7 +163,7 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
                 };
             }
             variable.AddReference(ReferenceTypeIds.Organizes, true, values.NodeId);
-            await AddPredefinedNodeAsync(SystemContext, variable, cancellationToken);
+            await AddPredefinedNodeAsync(SystemContext, variable, PredefinedNodeRegistration.TopLevel, cancellationToken);
         }
         if (LiveAggregateContract.IsWorkload(_workload))
         {
@@ -182,7 +182,7 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
                 Timestamp = DateTimeUtc.Now
             };
             signal.AddReference(ReferenceTypeIds.Organizes, true, ObjectIds.ObjectsFolder);
-            await AddPredefinedNodeAsync(SystemContext, signal, cancellationToken);
+            await AddPredefinedNodeAsync(SystemContext, signal, PredefinedNodeRegistration.TopLevel, cancellationToken);
             if (_workload == "LiveAggregate.AnnotationCount")
             {
                 // 官方计算器收到的每个数据样本都是独立注释数组，禁止借用父变量数值。
@@ -201,7 +201,7 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
                     Timestamp = DateTimeUtc.Now
                 };
                 signal.AddChild(annotations);
-                await AddPredefinedNodeAsync(SystemContext, annotations, cancellationToken);
+                await AddPredefinedNodeAsync(SystemContext, annotations, PredefinedNodeRegistration.TopLevel, cancellationToken);
             }
         }
         var calculator = new BaseObjectState(null)
@@ -318,7 +318,7 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
             };
             calculator.AddChild(barrier);
         }
-        await AddPredefinedNodeAsync(SystemContext, calculator, cancellationToken);
+        await AddPredefinedNodeAsync(SystemContext, calculator, PredefinedNodeRegistration.TopLevel, cancellationToken);
         if (TransportContract.IsEventWorkload(_workload))
             for (var clientIndex = 0; clientIndex < FanoutContract.ClientCount; clientIndex++)
                 await InstallEventsAsync(ns, clientIndex, cancellationToken);
@@ -328,11 +328,11 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
         if (HistoryContract.IsWorkload(_workload))
         {
             _history = new ReferenceHistoryModel(ns, _workload);
-            if (_history.Events != null) await AddPredefinedNodeAsync(SystemContext, _history.Events, cancellationToken);
+            if (_history.Events != null) await AddPredefinedNodeAsync(SystemContext, _history.Events, PredefinedNodeRegistration.TopLevel, cancellationToken);
             else
             {
-                await AddPredefinedNodeAsync(SystemContext, _history.Raw!, cancellationToken);
-                await AddPredefinedNodeAsync(SystemContext, _history.Aggregate!, cancellationToken);
+                await AddPredefinedNodeAsync(SystemContext, _history.Raw!, PredefinedNodeRegistration.TopLevel, cancellationToken);
+                await AddPredefinedNodeAsync(SystemContext, _history.Aggregate!, PredefinedNodeRegistration.TopLevel, cancellationToken);
             }
         }
         await AddReverseReferencesAsync(externalReferences, cancellationToken);
@@ -392,7 +392,7 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
         method.OutputArguments = Arguments(method, BrowseNames.OutputArguments, ns, Array.Empty<Argument>());
         method.OnCallMethod2 = (context, _, _, inputs, _) => { alarm.Change(context, inputs[0].GetBoolean()); return ServiceResult.Good; };
         source.AddChild(method);
-        await AddPredefinedNodeAsync(SystemContext, source, cancellationToken);
+        await AddPredefinedNodeAsync(SystemContext, source, PredefinedNodeRegistration.TopLevel, cancellationToken);
         await AddRootNotifierAsync(source, cancellationToken);
     }
 
@@ -449,7 +449,7 @@ internal sealed class ReferenceModel : AsyncCustomNodeManager
             return ServiceResult.Good;
         };
         source.AddChild(method);
-        await AddPredefinedNodeAsync(SystemContext, source, cancellationToken);
+        await AddPredefinedNodeAsync(SystemContext, source, PredefinedNodeRegistration.TopLevel, cancellationToken);
         await AddRootNotifierAsync(source, cancellationToken);
     }
 

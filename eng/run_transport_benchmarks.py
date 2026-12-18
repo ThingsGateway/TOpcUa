@@ -21,7 +21,7 @@ import xml.etree.ElementTree as ET
 sys.dont_write_bytecode = True
 from run_benchmarks import fingerprint, source_inputs
 from run_dotnet import task_root
-from verify import execute
+from verify import execute, official_package_inputs
 from transport_families import family_cases, family_ids, case_key, base_workload
 
 
@@ -267,13 +267,6 @@ def file_map(folder):
     return {str(path.relative_to(folder)): fingerprint(path)["sha256"] for path in sorted(folder.rglob("*")) if path.is_file()}
 
 
-def reference_inputs(reference):
-    """冻结官方真实编译输入，排除checkout已有bin/obj而保留其生成器和嵌入资源声明。"""
-    extensions = {".cs", ".csproj", ".props", ".targets", ".xml", ".json", ".csv", ".resx", ".uanodes"}
-    return [fingerprint(path) for path in sorted(reference.rglob("*"))
-            if path.is_file() and path.suffix.lower() in extensions and not {".git", "bin", "obj", ".vs"}.intersection(path.relative_to(reference).parts)]
-
-
 def cases(workload, batch):
     """声明全部合法业务单元；浏览和方法各为一个完整服务，不套用读写的变量批量。"""
     result = []
@@ -501,12 +494,6 @@ def run():
     scratch = task_root()
     output = scratch / "transport-benchmarks" / (args.runtime.lower() + "-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8])
     output.mkdir(parents=True)
-    reference = root.parent / "opencode/UA-.NETStandard"
-    baseline = json.loads((root / "eng/baseline/protocol-data.json").read_text(encoding="utf-8"))
-    commit = subprocess.check_output(["git", "-C", str(reference), "rev-parse", "HEAD"], text=True).strip()
-    changes = subprocess.check_output(["git", "-C", str(reference), "status", "--porcelain"], text=True)
-    if commit != baseline["referenceCommit"] or changes.strip():
-        raise ValueError("The official checkout is not the frozen clean reference commit.")
     environment = os.environ.copy()
     environment.update(DOTNET_ADD_GLOBAL_TOOLS_TO_PATH="false", DOTNET_CLI_TELEMETRY_OPTOUT="true", DOTNET_NOLOGO="true",
                        DOTNET_gcServer="0", OPCUA_TASK_ROOT=str(scratch), DOTNET_CLI_HOME=str(scratch / "cli-home"),
@@ -524,11 +511,11 @@ def run():
         security_contract = list({json.dumps(item["security"], sort_keys=True): item["security"] for item in contract}.values())
     record = {"status": "running", "scope": "Explicit real transport, service, model, connection, session and security dimensions; each operation consumes and validates complete responses",
               "families": selected_families or [],
-              "runtime": args.runtime, "referenceCommit": commit, "operations": args.operations, "repetitions": args.repetitions,
+              "runtime": args.runtime, "operations": args.operations, "repetitions": args.repetitions,
               "serverDiagnostics": "enabled-and-protocol-verified",
               "contract": contract, "securityContract": security_contract, "directions": DIRECTIONS, "steps": [], "runs": [],
               "continueOnFailure": args.continue_on_failure,
-              "sourceBefore": source_inputs(root), "referenceBefore": reference_inputs(reference), "commands": {},
+              "sourceBefore": source_inputs(root), "commands": {},
               "environment": {name: value for name, value in environment.items() if name.startswith(("DOTNET_", "COMPlus_"))}}
     if args.timeout_minutes <= 0:
         parser.error("--timeout-minutes must be positive")
@@ -540,9 +527,6 @@ def run():
         for owner, project in [("candidate", "CandidateHost/CandidateTransportHost"), ("official", "ReferenceHost/ReferenceTransportHost")]:
             arguments = ["publish" if args.runtime == "Aot" else "build", f"benchmarks/transport/{project}.csproj", "-c", "Release",
                          "-nr:false", "-p:UseSharedCompilation=false"]
-            if owner == "official":
-                arguments.extend(["-p:DirectoryBuildPropsPath=" + str(root / "benchmarks/transport/ReferenceHost.props"),
-                                  "-p:DirectoryBuildTargetsPath=" + str(root / "benchmarks/reference/Reference.targets")])
             if args.runtime == "Aot":
                 arguments.extend(["-r", "win-x64", "--self-contained", "true", "-p:UaNativePublish=true", "-o", str(output / (owner + "-publish"))])
             record["steps"].append(execute(root, command + arguments, output / (owner + "-build.log"), 900, environment))
@@ -554,11 +538,10 @@ def run():
             if not before or file_map(frozen) != before:
                 raise ValueError("A transport runtime changed while it was being frozen.")
             record.setdefault("runtimeFiles", {})[owner] = before
-            if args.runtime == "Jit" and owner == "official":
-                for path in frozen.glob("Opc.Ua.*.dll"):
-                    expected = scratch / "reference/bin" / path.stem / "Release/net10.0" / path.name
-                    if not expected.is_file() or fingerprint(path)["sha256"] != fingerprint(expected)["sha256"]:
-                        raise ValueError("The official host resolved a different reference assembly: " + path.name)
+            if owner == "official":
+                # 原生发布直接链接包内程序集，JIT 还需核对运行目录中的副本。
+                record["referenceCommit"], record["referenceBefore"] = official_package_inputs(
+                    root, scratch / f"artifacts/obj/{name}/project.assets.json", frozen if args.runtime == "Jit" else None)
                 if any(frozen.glob("TOpcUa*.dll")) or any(frozen.glob("TGateway.*.dll")):
                     raise ValueError("The official standalone host unexpectedly depends on the new runtime.")
             record["commands"][owner] = [str(frozen / (name + ".exe"))] if args.runtime == "Aot" else [dotnet, "exec", str(frozen / (name + ".dll"))]
@@ -578,15 +561,15 @@ def run():
                         record["runs"].append(run_case(output, record["commands"], environment, case, args.operations,
                             repetition, client, server, args.runtime, budget, args.continue_on_failure,
                             pki_template=pki, security=security))
-        expected = {(case_key(item), repetition, client, server, security["policy"], security["mode"], security["identity"])
+        # 普通负载在运行时展开安全组合，家族负载自带安全配置，两者都按实际写入记录的完整身份比对。
+        expected = {(case_key(dict(item, security=security)), repetition, client, server)
                     for item in contract for repetition in range(1, args.repetitions + 1) for client, server in DIRECTIONS
                     for security in ([item["security"]] if "security" in item else security_contract)}
-        actual = [(case_key(item), item["repetition"], item["client"], item["server"],
-                   item["security"]["policy"], item["security"]["mode"], item["security"]["identity"]) for item in record["runs"]]
+        actual = [(case_key(item), item["repetition"], item["client"], item["server"]) for item in record["runs"]]
         if len(actual) != len(expected) or len(set(actual)) != len(actual) or set(actual) != expected:
             raise ValueError("The transport directions do not match the complete declared contract.")
         record["sourceAfter"] = source_inputs(root)
-        record["referenceAfter"] = reference_inputs(reference)
+        record["referenceAfter"] = [fingerprint(Path(item["path"])) for item in record["referenceBefore"]]
         if record["sourceAfter"] != record["sourceBefore"] or record["referenceAfter"] != record["referenceBefore"]:
             raise ValueError("Transport source inputs changed during execution.")
         for owner, before in record["runtimeFiles"].items():

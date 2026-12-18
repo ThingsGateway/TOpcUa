@@ -2,12 +2,19 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
-    <!-- 官方宿主由隔离脚本提供专用构建属性，VS 中仅展示项目，不参与整套解决方案还原。 -->
-    <RestoreProjectStyle Condition="'$(BuildingInsideVisualStudio)' == 'true'">None</RestoreProjectStyle>
   </PropertyGroup>
+  <!-- 互操作宿主独立加载官方客户端和服务器，避免引入被测运行时。 -->
+  <Import Project="..\..\..\OfficialHost.props" />
   <ItemGroup>
-    <!-- 官方宿主独立运行，不引用新驱动或 Foundation，避免同名程序集及进程内适配干扰互操作。 -->
-    <ProjectReference Include="..\..\..\..\opencode\UA-.NETStandard\src\Opc.Ua.Server\Opc.Ua.Server.csproj" />
-    <ProjectReference Include="..\..\..\..\opencode\UA-.NETStandard\src\Opc.Ua.Client\Opc.Ua.Client.csproj" />
+    <!-- 新版订阅通知使用客户端监控项和状态，避免与服务端及 Classic 同名类型冲突。 -->
+    <Using Include="Opc.Ua.Client.Subscriptions" />
+    <Using Include="Opc.Ua.Client.Subscriptions.MonitoredItems.IMonitoredItem" Alias="IMonitoredItem" />
+    <Using Include="Opc.Ua.Client.Subscriptions.ISubscription" Alias="ISubscription" />
+    <Using Include="Opc.Ua.Client.Subscriptions.SubscriptionState" Alias="SubscriptionState" />
+    <!-- 共享会话和 Classic 订阅使用客户端类型，日志使用空工厂。 -->
+    <Using Include="Microsoft.Extensions.Logging.Abstractions" />
+    <Using Include="Opc.Ua.Client.ISession" Alias="ISession" />
+    <Using Include="Opc.Ua.Client.Subscription" Alias="Subscription" />
+    <Using Include="Opc.Ua.Client.MonitoredItem" Alias="MonitoredItem" />
   </ItemGroup>
 </Project>

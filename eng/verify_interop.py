@@ -15,10 +15,10 @@ import uuid
 
 sys.dont_write_bytecode = True
 from run_dotnet import task_root
-from verify import endpoint, execute, fingerprint
+from verify import endpoint, execute, fingerprint, official_package_inputs
 
 
-# NET10实测官方冷构建约七分钟，构建预算与每组协议请求期限分别管理。
+# 官方包首次还原与构建共用预算，协议请求另设期限。
 REFERENCE_BUILD_TIMEOUT_SECONDS = 900
 
 
@@ -38,9 +38,8 @@ def wait_ready(process, address, timeout):
 
 def interop_inputs(root):
     """枚举协议、生成器、两侧宿主及执行脚本，结束时同时检测输入修改、增删。"""
-    paths = {root / "eng" / "baseline" / "protocol-data.json", *root.glob("*.props"), *root.glob("*.targets"),
-             root / "eng" / "verify_interop.py", root / "eng" / "verify.py", root / "eng" / "run_dotnet.py",
-             root / "benchmarks" / "reference" / "Reference.props", root / "benchmarks" / "reference" / "Reference.targets"}
+    paths = {*root.glob("*.props"), *root.glob("*.targets"),
+             root / "eng" / "verify_interop.py", root / "eng" / "verify.py", root / "eng" / "run_dotnet.py"}
     for directory in ["src", "schema", "tests/interop-reference", "tests/interop-independent", "samples/TOpcUa.QuickStart"]:
         for path in (root / directory).rglob("*"):
             if path.suffix in {".cs", ".csproj", ".props", ".targets", ".xml", ".bsd", ".py", ".config", ".json"} and not {"obj", "bin", "__pycache__"}.intersection(path.parts):
@@ -429,12 +428,6 @@ def verify_interop():
     if args.client_mode != "jit" and (platform.system() != "Windows" or platform.machine().upper() not in {"AMD64", "X86_64"} or args.rid != "win-x64"):
         parser.error("Native interoperation currently executes win-x64 on a Windows x64 host.")
     root = Path(__file__).resolve().parents[1]
-    reference = root.parent / "opencode" / "UA-.NETStandard"
-    frozen = json.loads((root / "eng" / "baseline" / "protocol-data.json").read_text(encoding="utf-8"))["referenceCommit"]
-    commit = subprocess.check_output(["git", "-C", str(reference), "rev-parse", "HEAD"], text=True).strip()
-    changes = subprocess.check_output(["git", "-C", str(reference), "status", "--porcelain"], text=True)
-    if commit != frozen or changes.strip():
-        raise ValueError("The official checkout must be the clean frozen reference.")
     scratch = task_root()
     environment = os.environ.copy()
     environment["OPCUA_TASK_ROOT"] = str(scratch)
@@ -455,7 +448,7 @@ def verify_interop():
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
     output = scratch / "verification" / f"interop-{stamp}"
     output.mkdir(parents=True)
-    manifest = {"status": "running", "referenceCommit": commit, "direction": args.direction, "independentClientMode": args.client_mode,
+    manifest = {"status": "running", "direction": args.direction, "independentClientMode": args.client_mode,
                 "security": args.security, "securityPolicy": args.policy, "identity": args.identity, "highLevelSession": args.session_client,
                 "sessionRecoveryRequested": args.session_recovery,
                 "subscriptionTransferRequested": args.subscription_transfer,
@@ -479,14 +472,15 @@ def verify_interop():
             shutil.copyfile(path, target)
             if fingerprint(target)["sha256"] != item["sha256"]:
                 raise ValueError("An interoperation input changed while its snapshot was copied.")
-        manifest["steps"].append(execute(root, command + ["build", "tests/interop-reference/OfficialHost/OfficialHost.csproj", "-c", "Release",
-                                                        "-p:DirectoryBuildPropsPath=" + str(root / "tests" / "interop-reference" / "ReferenceHost.props"),
-                                                        "-p:DirectoryBuildTargetsPath=" + str(root / "tests" / "interop-reference" / "ReferenceHost.targets")],
+        manifest["steps"].append(execute(root, command + ["build", "tests/interop-reference/OfficialHost/OfficialHost.csproj", "-c", "Release"],
                                          output / "official-build.log", REFERENCE_BUILD_TIMEOUT_SECONDS, environment))
         artifacts = scratch / "artifacts" / "bin"
         official = artifacts / "OfficialHost" / "Release" / "net10.0" / "OfficialHost.dll"
-        manifest["referenceAssemblies"] = [fingerprint(scratch / "reference" / "bin" / name / "Release" / "net10.0" / (name + ".dll"))
-                                           for name in ["Opc.Ua.Types", "Opc.Ua.Core", "Opc.Ua.Core.Schema", "Opc.Ua.Configuration", "Opc.Ua.Server", "Opc.Ua.Client"]]
+        # 子进程以包内原件为准，防止加载同名的其他版本。
+        manifest["referenceCommit"], manifest["referenceAssemblies"] = official_package_inputs(
+            root, scratch / "artifacts/obj/OfficialHost/project.assets.json", official.parent)
+        for assembly in manifest["referenceAssemblies"]:
+            environment[f"OPCUA_INTEROP_{Path(assembly['path']).stem}_SHA256"] = assembly["sha256"]
         if args.security != "None":
             run_secure_directions(root, output, environment, command, manifest, official, artifacts, args)
         if args.security == "None" and args.direction in {"all", "official-client"}:

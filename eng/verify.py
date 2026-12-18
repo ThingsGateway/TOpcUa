@@ -29,6 +29,33 @@ def fingerprint(path):
     return {"path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "bytes": path.stat().st_size}
 
 
+def official_package_inputs(root, assets_path, runtime):
+    """按还原清单定位官方包，核对统一版本、来源提交及 JIT 宿主实际复制的程序集。"""
+    version = ET.parse(root / "PackageVersions.props").findtext(".//OpcUaOfficialVersion")
+    assets = json.loads(assets_path.read_text(encoding="utf-8-sig"))
+    commits = set()
+    assemblies = []
+    for identity, target in assets["targets"]["net10.0"].items():
+        if not identity.startswith("OPCFoundation.NetStandard.Opc.Ua."):
+            continue
+        package, resolved = identity.split("/")
+        if resolved != version:
+            raise ValueError(f"Expected official package version {version}, got {identity}.")
+        # 优先级与 NuGet 一致，隔离还原允许从已有包缓存解析依赖。
+        relative = assets["libraries"][identity]["path"]
+        folder = next(Path(base) / relative for base in assets["packageFolders"] if (Path(base) / relative).is_dir())
+        repository = ET.parse(folder / (package.lower() + ".nuspec")).find(".//{*}repository")
+        commits.add(repository.attrib["commit"])
+        for path in target["runtime"]:
+            original = fingerprint(folder / path)
+            if runtime is not None and fingerprint(runtime / Path(path).name)["sha256"] != original["sha256"]:
+                raise ValueError(f"The official host assembly differs from {identity}: {path}")
+            assemblies.append(original)
+    if len(commits) != 1 or not assemblies:
+        raise ValueError("The official runtime packages must come from one reference commit.")
+    return commits.pop(), assemblies
+
+
 def source_inputs(root):
     """枚举源码、模型、夹具和传输宿主，结束时重新枚举以识别新增和删除。"""
     paths = {root / "TOpcUa.slnx", *root.glob("*.props"), *root.glob("*.targets")}

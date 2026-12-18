@@ -76,7 +76,7 @@ internal sealed class InteropNodeManager : AsyncCustomNodeManager
         foreach (var node in nodes)
         {
             node.AddReference(ReferenceTypeIds.Organizes, true, ObjectIds.ObjectsFolder);
-            await AddPredefinedNodeAsync(SystemContext, node, cancellationToken);
+            await AddPredefinedNodeAsync(SystemContext, node, PredefinedNodeRegistration.TopLevel, cancellationToken);
         }
 
         await InstallMethodsAsync(namespaceIndex, cancellationToken);
@@ -84,14 +84,14 @@ internal sealed class InteropNodeManager : AsyncCustomNodeManager
         if (Environment.GetEnvironmentVariable("OPCUA_INTEROP_HISTORY_SERVICES") == "true")
         {
             _history = new OfficialHistoryModel(namespaceIndex);
-            await AddPredefinedNodeAsync(SystemContext, _history.Variable, cancellationToken);
-            await AddPredefinedNodeAsync(SystemContext, _history.Notifier, cancellationToken);
-            await AddPredefinedNodeAsync(SystemContext, _history.AggregateVariable, cancellationToken);
+            await AddPredefinedNodeAsync(SystemContext, _history.Variable, PredefinedNodeRegistration.TopLevel, cancellationToken);
+            await AddPredefinedNodeAsync(SystemContext, _history.Notifier, PredefinedNodeRegistration.TopLevel, cancellationToken);
+            await AddPredefinedNodeAsync(SystemContext, _history.AggregateVariable, PredefinedNodeRegistration.TopLevel, cancellationToken);
         }
         if (Environment.GetEnvironmentVariable("OPCUA_INTEROP_EVENT_SERVICES") == "true")
         {
             var source = OfficialEventModel.Create(namespaceIndex);
-            await AddPredefinedNodeAsync(SystemContext, source, cancellationToken);
+            await AddPredefinedNodeAsync(SystemContext, source, PredefinedNodeRegistration.TopLevel, cancellationToken);
             await AddRootNotifierAsync(source, cancellationToken);
         }
         await AddReverseReferencesAsync(externalReferences, cancellationToken);
@@ -191,7 +191,7 @@ internal sealed class InteropNodeManager : AsyncCustomNodeManager
         _complexWriteCounter.ReferenceTypeId = ReferenceTypeIds.HasComponent;
         owner.AddChild(_complexWriteCounter);
         owner.AddReference(ReferenceTypeIds.Organizes, true, ObjectIds.ObjectsFolder);
-        await AddPredefinedNodeAsync(SystemContext, owner, cancellationToken);
+        await AddPredefinedNodeAsync(SystemContext, owner, PredefinedNodeRegistration.TopLevel, cancellationToken);
     }
 
     /// <summary>
@@ -217,7 +217,7 @@ internal sealed class InteropNodeManager : AsyncCustomNodeManager
             ReferenceTypeId = ReferenceTypeIds.HasEncoding,
             TypeDefinitionId = ObjectTypeIds.DataTypeEncodingType
         });
-        await AddPredefinedNodeAsync(SystemContext, node, cancellationToken);
+        await AddPredefinedNodeAsync(SystemContext, node, PredefinedNodeRegistration.TopLevel, cancellationToken);
     }
 
     /// <summary>
@@ -395,7 +395,7 @@ internal sealed class InteropNodeManager : AsyncCustomNodeManager
         }
 
         owner.AddReference(ReferenceTypeIds.Organizes, true, ObjectIds.ObjectsFolder);
-        await AddPredefinedNodeAsync(SystemContext, owner, cancellationToken);
+        await AddPredefinedNodeAsync(SystemContext, owner, PredefinedNodeRegistration.TopLevel, cancellationToken);
     }
 
     /// <summary>

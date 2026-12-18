@@ -1,0 +1,20 @@
+<Project>
+  <!-- 两个对照宿主使用同一版本的官方协议栈，依赖限于宿主进程。 -->
+  <ItemGroup>
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Server" Version="$(OpcUaOfficialVersion)" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Client" Version="$(OpcUaOfficialVersion)" />
+  </ItemGroup>
+  <!-- 官方协议类型与日志扩展仅在对照宿主中全局可见。 -->
+  <ItemGroup>
+    <Using Include="Microsoft.Extensions.Logging" />
+    <Using Include="Opc.Ua" />
+    <Using Include="Opc.Ua.Bindings" />
+    <Using Include="Opc.Ua.Client" />
+    <Using Include="Opc.Ua.Configuration" />
+    <Using Include="Opc.Ua.Encoders" />
+    <Using Include="Opc.Ua.Identity" />
+    <Using Include="Opc.Ua.Server" />
+    <Using Include="Opc.Ua.Server.Historian" />
+    <Using Include="Opc.Ua.Server.Historian.InMemory" />
+  </ItemGroup>
+</Project>
