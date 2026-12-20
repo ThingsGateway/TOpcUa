@@ -6,6 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- 诊断依赖仅属于采集工具，不进入运行时驱动或基准业务进程。 -->
-    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.21" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="4.0.2" />
   </ItemGroup>
 </Project>
