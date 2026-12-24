@@ -7,6 +7,6 @@ public sealed class UaServerDiscoveryOptions
     public required UaLocalizedText ApplicationName { get; init; }
     /// <summary>应用产品标识允许缺省，不影响BuildInfo的产品信息。</summary>
     public string? ProductUri { get; init; }
-    /// <summary>端点内应用描述只公布当前请求的实际监听；默认及FindServers公布全部监听。</summary>
+    /// <summary>发现和创建会话时优先返回本次连接匹配的端点，其应用描述只列该地址。FindServers 仍列出全部监听。</summary>
     public bool UseRequestEndpoint { get; init; }
 }

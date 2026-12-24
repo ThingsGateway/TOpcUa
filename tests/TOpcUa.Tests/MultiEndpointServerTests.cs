@@ -95,6 +95,42 @@ public sealed class MultiEndpointServerTests
         AssertReleased(first); AssertReleased(second);
     }
 
+    /// <summary>优先本次连接时，发现与建会话按同一顺序返回完整目录，未注册路径仍使用主端点。</summary>
+    [Test]
+    public async Task RequestEndpointLeadsDiscoveryAndSessionWithoutChangingOtherConnections()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var first = SecurityHandshakeFixture.AllocateEndpoint();
+        var second = DistinctEndpoint(first);
+        var alias = new UriBuilder(first) { Path = "/alias" }.Uri.AbsoluteUri;
+        var unknown = new UriBuilder(first) { Path = "/unknown" }.Uri.AbsoluteUri;
+        var configured = new[] { first, second, alias };
+        await using var server = new UaServer
+        {
+            Discovery = new() { ApplicationName = new("Discovery"), UseRequestEndpoint = true }
+        };
+        await server.StartAsync(configured, timeout.Token);
+        foreach (var address in new[] { alias, second, first, unknown })
+        {
+            await using var client = new UaClient();
+            await client.ConnectAsync(address, timeout.Token);
+            var preferred = address == unknown ? first : address;
+            var expected = configured.Where(url => url != preferred).Prepend(preferred).ToArray();
+            var servers = await client.FindServersAsync(new(), timeout.Token);
+            Assert.That(servers.Servers!.Single().DiscoveryUrls, Is.EqualTo(expected));
+            var discovery = await client.GetEndpointsAsync(new(), timeout.Token);
+            Assert.That(discovery.Endpoints!.Select(static item => item.EndpointUrl), Is.EqualTo(expected));
+            foreach (var endpoint in discovery.Endpoints!)
+                Assert.That(endpoint.Server.DiscoveryUrls, Is.EqualTo(new[] { preferred }));
+            var session = await client.CreateSessionAsync(new()
+            {
+                RequestedSessionTimeout = 60000,
+                ClientDescription = new() { ApplicationUri = "urn:discovery:probe", ApplicationType = ApplicationType.Client }
+            }, timeout.Token);
+            Assert.That(session.ServerEndpoints!.Select(static item => item.EndpointUrl), Is.EqualTo(expected));
+        }
+    }
+
     /// <summary>各物理端口均按服务器能力协商分块，超过 64 KiB 的业务值可写入并完整读回。</summary>
     [TestCase(16 * 1024)]
     [TestCase(128 * 1024)]

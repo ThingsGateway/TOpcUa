@@ -966,7 +966,7 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     {
         var include = request.ServerUris == null || request.ServerUris.Length == 0 || Array.IndexOf(request.ServerUris, _server.ApplicationUri) >= 0;
         var application = DescribeEndpoint().Server;
-        if (_https == null) application.DiscoveryUrls = _server.GetDiscoveryUrls();
+        if (_https == null) application.DiscoveryUrls = _server.GetDiscoveryUrls(_endpoint);
         return ValueTask.FromResult(new FindServersResponse { Servers = include ? new[] { application } : Array.Empty<ApplicationDescription>() });
     }
 

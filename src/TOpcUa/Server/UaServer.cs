@@ -461,14 +461,22 @@ public sealed class UaServer : SafetyAsyncDisposableObject, IUaChannelHandler
         lock (_lifecycleGate) return _userNameTokenIdentity?.Copy();
     }
 
-    /// <summary>应用发现目录包含全部已配置监听，返回独占数组供单次响应使用。</summary>
-    internal string[] GetDiscoveryUrls()
+    /// <summary>在生命周期锁内按本次连接排列发现目录。优先已匹配的监听地址，其他地址保持配置顺序。</summary>
+    /// <remarks>仅在需要前移时复制，避免一次发现改变其他连接的首选地址或服务器的主端点。</remarks>
+    private Uri[] GetDiscoveryEndpoints(Uri? requestedEndpoint)
+    {
+        if (Discovery?.UseRequestEndpoint != true || requestedEndpoint == null) return _endpoints;
+        var index = Array.IndexOf(_endpoints, requestedEndpoint);
+        if (index <= 0) return _endpoints;
+        return [_endpoints[index], .. _endpoints.AsSpan(0, index), .. _endpoints.AsSpan(index + 1)];
+    }
+
+    /// <summary>FindServers 公布全部监听，首选地址与同一连接的端点发现结果一致。</summary>
+    internal string[] GetDiscoveryUrls(Uri? requestedEndpoint)
     {
         lock (_lifecycleGate)
         {
-            var result = new string[_endpoints.Length];
-            for (var index = 0; index < result.Length; index++) result[index] = _endpoints[index].AbsoluteUri;
-            return result;
+            return Array.ConvertAll(GetDiscoveryEndpoints(requestedEndpoint), static endpoint => endpoint.AbsoluteUri);
         }
     }
 
@@ -1390,7 +1398,7 @@ public sealed class UaServer : SafetyAsyncDisposableObject, IUaChannelHandler
             var policyCount = Math.Max(1, _identities.Length);
             var result = new EndpointDescription[checked(_endpoints.Length * policyCount)];
             var index = 0;
-            foreach (var endpoint in _endpoints)
+            foreach (var endpoint in GetDiscoveryEndpoints(requestedEndpoint))
             {
                 if (_identities.Length == 0) result[index++] = CreateEndpointDescription(endpoint, null, discoveryEndpoint: requestedEndpoint);
                 else foreach (var identity in _identities)
@@ -1404,8 +1412,6 @@ public sealed class UaServer : SafetyAsyncDisposableObject, IUaChannelHandler
     private EndpointDescription CreateEndpointDescription(Uri endpoint, UaApplicationIdentity? identity,
         UaApplicationIdentity? channelIdentity = null, Uri? discoveryEndpoint = null)
     {
-        var discoveryUrls = new string[_endpoints.Length];
-        for (var index = 0; index < discoveryUrls.Length; index++) discoveryUrls[index] = _endpoints[index].AbsoluteUri;
         return new EndpointDescription
         {
             EndpointUrl = endpoint.AbsoluteUri,
@@ -1415,7 +1421,9 @@ public sealed class UaServer : SafetyAsyncDisposableObject, IUaChannelHandler
                 ProductUri = Discovery == null ? Information.ProductUri : Discovery.ProductUri,
                 ApplicationName = Discovery?.ApplicationName ?? new UaLocalizedText(Information.ProductName),
                 ApplicationType = ApplicationType.Server,
-                DiscoveryUrls = Discovery?.UseRequestEndpoint == true ? new[] { (discoveryEndpoint ?? endpoint).AbsoluteUri } : discoveryUrls
+                DiscoveryUrls = Discovery?.UseRequestEndpoint == true
+                    ? new[] { (discoveryEndpoint ?? endpoint).AbsoluteUri }
+                    : Array.ConvertAll(_endpoints, static address => address.AbsoluteUri)
             },
             ServerCertificate = (channelIdentity ?? identity ?? _userNameTokenIdentity)?.Encoded.AsSpan().ToArray(),
             SecurityMode = Security?.SecurityMode ?? MessageSecurityMode.None,
