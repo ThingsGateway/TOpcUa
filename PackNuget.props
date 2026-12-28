@@ -37,7 +37,7 @@
 
   <!-- 编译期运行 Roslynator 检查，不向 NuGet 消费者传播分析器依赖。 -->
   <ItemGroup>
-    <PackageReference Include="Roslynator.Analyzers" Version="5.1.0">
+    <PackageReference Include="Roslynator.Analyzers" Version="5.1.1">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
