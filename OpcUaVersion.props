@@ -1,6 +1,6 @@
 <Project>
   <!-- OPC UA 运行时、宿主适配库和生成器的统一发布版本。 -->
   <PropertyGroup>
-    <OpcUaVersion>1.2.6</OpcUaVersion>
+    <OpcUaVersion>1.2.7</OpcUaVersion>
   </PropertyGroup>
 </Project>
