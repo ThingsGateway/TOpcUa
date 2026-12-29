@@ -18,6 +18,9 @@ internal sealed class UaWebSocketConnection : WebSocketClientBase
     /// <summary>接收者释放前保留 TLS 读管线，避免远端 FIN 提前回收尚待消费的数据。</summary>
     private readonly TaskCompletionSource _receiverReleased = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <summary>由本次拨号独占，释放时即使传输尚未就绪也能中断 TLS 握手和 HTTP 升级。</summary>
+    private readonly CancellationTokenSource _opening = new();
+
     /// <summary>准确子协议必须由服务器在升级响应确认，不能只检查客户端请求。</summary>
     private readonly string _subProtocol;
 
@@ -49,7 +52,12 @@ internal sealed class UaWebSocketConnection : WebSocketClientBase
                 if (_options.ClientCertificate is { } certificate) ssl.ClientCertificates.Add(certificate);
             })).ConfigureAwait(false);
         using var cancellation = token.Register(static state => ((UaWebSocketConnection)state!).Dispose(), this);
-        try { await ProtectedWebSocketConnectAsync(autoReceive: false, token).ConfigureAwait(false); }
+        try
+        {
+            var opening = _opening.Token;
+            await ProtectedWebSocketConnectAsync(autoReceive: false, opening).ConfigureAwait(false);
+            opening.ThrowIfCancellationRequested();
+        }
         catch (Exception error)
         {
             ReleaseReceiver();
@@ -96,6 +104,8 @@ internal sealed class UaWebSocketConnection : WebSocketClientBase
         if (disposing)
         {
             ReleaseReceiver();
+            _opening.Cancel();
+            _opening.Dispose();
             if (!Online && Transport is { } transport) _ = transport.CloseAsync("The WSS connection was disposed during connection setup.");
         }
         base.SafetyDispose(disposing);
