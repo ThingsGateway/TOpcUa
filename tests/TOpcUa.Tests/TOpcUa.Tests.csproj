@@ -60,7 +60,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <!-- 宿主测试直接创建服务容器，由测试工程声明具体容器实现。 -->
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="$(NET11Version)" />
-    <PackageReference Include="NUnit" Version="5.0.0" />
+    <PackageReference Include="NUnit" Version="5.1.0" />
     <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" PrivateAssets="all" />
   </ItemGroup>
 </Project>
