@@ -59,47 +59,43 @@ internal sealed class UaWebSocketFrames
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         ArrayBufferWriter<byte>? fragments = null;
-        var started = false;
         var count = 0;
         try
         {
             while (true)
             {
-                if (!await InspectHeaderAsync(started ? deadline.Token : token, deadline, !started).ConfigureAwait(false))
+                if (!await InspectHeaderAsync(token, deadline, fragments == null).ConfigureAwait(false))
                 {
-                    if (started) throw new EndOfStreamException("The WebSocket message ended before its final fragment.");
+                    if (fragments != null) throw new EndOfStreamException("The WebSocket message ended before its final fragment.");
                     return null;
                 }
                 using var result = await _socket.ReadAsync(deadline.Token).ConfigureAwait(false);
                 if (result.IsCompleted) return null;
                 var frame = result.DataFrame;
-                if (frame.Opcode == WSDataType.Ping)
+                if (frame.Opcode is WSDataType.Ping or WSDataType.Pong)
                 {
-                    var pong = new WSDataFrame(frame.PayloadData) { Opcode = WSDataType.Pong, FIN = true };
-                    await _socket.SendAsync(pong, true, deadline.Token).ConfigureAwait(false);
-                    if (!started) deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                    if (frame.Opcode == WSDataType.Ping)
+                    {
+                        var pong = new WSDataFrame(frame.PayloadData) { Opcode = WSDataType.Pong, FIN = true };
+                        await _socket.SendAsync(pong, true, deadline.Token).ConfigureAwait(false);
+                    }
+                    if (fragments == null) deadline.CancelAfter(Timeout.InfiniteTimeSpan);
                     continue;
                 }
-                if (frame.Opcode == WSDataType.Pong)
-                {
-                    if (!started) deadline.CancelAfter(Timeout.InfiniteTimeSpan);
-                    continue;
-                }
-                if (frame.Opcode != (started ? WSDataType.Cont : expected))
+                if (frame.Opcode != (fragments == null ? expected : WSDataType.Cont))
                     throw new UaException(UaStatusCodes.BadDecodingError, "The WebSocket data type or continuation order does not match the UA mapping.");
                 if (++count > MaximumFragments || frame.PayloadData.Length > _maximumLength - (fragments?.WrittenCount ?? 0))
                     throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The WebSocket message exceeds its byte or fragment budget.");
-                if (!started && frame.FIN) return frame.PayloadData.ToArray();
                 if (frame.FIN)
                 {
-                    var body = GC.AllocateUninitializedArray<byte>(fragments!.WrittenCount + frame.PayloadData.Length);
+                    if (fragments == null) return frame.PayloadData.ToArray();
+                    var body = GC.AllocateUninitializedArray<byte>(fragments.WrittenCount + frame.PayloadData.Length);
                     fragments.WrittenSpan.CopyTo(body);
                     frame.PayloadData.Span.CopyTo(body.AsSpan(fragments.WrittenCount));
                     return body;
                 }
                 fragments ??= new ArrayBufferWriter<byte>(Math.Min(_maximumLength, Math.Max(256, frame.PayloadData.Length)));
                 fragments.Write(frame.PayloadData.Span);
-                started = true;
             }
         }
         finally { fragments?.Clear(); }
@@ -108,31 +104,30 @@ internal sealed class UaWebSocketFrames
     /// <summary>任何正文分配前检查原生管线头，保持未消费字节供原生 ReadAsync 继续解析。</summary>
     private async ValueTask<bool> InspectHeaderAsync(CancellationToken token, CancellationTokenSource deadline, bool startBudget)
     {
-        var budgetStarted = false;
         while (true)
         {
-            var result = await _reader.ReadAsync(token).ConfigureAwait(false);
+            var readToken = startBudget ? token : deadline.Token;
+            var result = await _reader.ReadAsync(readToken).ConfigureAwait(false);
             var buffer = result.Buffer;
             var complete = false;
-            var hasBytes = buffer.Length != 0;
             try
             {
-                if (result.IsCanceled) throw new OperationCanceledException(token);
-                if (buffer.Length == 0 && result.IsCompleted) return false;
-                if (buffer.Length != 0)
+                if (result.IsCanceled) throw new OperationCanceledException(readToken);
+                if (buffer.IsEmpty)
                 {
-                    if (startBudget && !budgetStarted)
-                    {
-                        deadline.CancelAfter(_receiveTimeout);
-                        budgetStarted = true;
-                    }
-                    complete = TryHeader(buffer);
-                    if (complete) return true;
-                    if (result.IsCompleted) throw new EndOfStreamException("The WebSocket frame header is truncated.");
+                    if (result.IsCompleted) return false;
+                    continue;
                 }
+                if (startBudget)
+                {
+                    deadline.CancelAfter(_receiveTimeout);
+                    startBudget = false;
+                }
+                complete = TryHeader(buffer);
+                if (complete) return true;
+                if (result.IsCompleted) throw new EndOfStreamException("The WebSocket frame header is truncated.");
             }
             finally { _reader.AdvanceTo(buffer.Start, complete ? buffer.Start : buffer.End); }
-            if (hasBytes) token = deadline.Token;
         }
     }
 

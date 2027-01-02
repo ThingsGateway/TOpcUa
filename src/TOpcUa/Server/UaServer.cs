@@ -702,17 +702,14 @@ public sealed class UaServer : SafetyAsyncDisposableObject, IUaChannelHandler
     /// <summary>只有实际旧通道等待关闭时才注册，排空和停止后释放调度。</summary>
     private TimerX? _certificateTimer;
 
-    /// <summary>每次身份提交均登记旧通道，本地调用或响应发送失败也不会遗漏退场。</summary>
+    /// <summary>在提交身份的生命周期锁内登记旧通道，本地调用或响应发送失败也不会遗漏退场。</summary>
     private void ScheduleReconfiguredChannels(long now)
     {
-        lock (_lifecycleGate)
-        {
-            if (_stopping) return;
-            foreach (var item in _connections)
-                RegisterReconfiguredChannel(item.Key, item.Value, now);
-            if (_certificateRetirements.Count != 0)
-                _certificateTimer ??= new TimerX(SweepReconfiguredChannels, null, CertificateChangeGraceMilliseconds, CertificateChangeGraceMilliseconds);
-        }
+        if (_stopping) return;
+        foreach (var item in _connections)
+            RegisterReconfiguredChannel(item.Key, item.Value, now);
+        if (_certificateRetirements.Count != 0)
+            _certificateTimer ??= new TimerX(SweepReconfiguredChannels, null, CertificateChangeGraceMilliseconds, CertificateChangeGraceMilliseconds);
     }
 
     /// <summary>当前显式信任代次；在线目录更新发布新验证器，不改变宿主借用的初始对象。</summary>

@@ -734,46 +734,43 @@ internal sealed class UaServerConnection : IUaServiceHandler, IAsyncDisposable
     }
 
     /// <summary>
-    /// 使用单调时间与实际通道绑定检查会话，知道认证 Token 不能代替成功的跨通道激活。
+    /// 调用方持有当前请求的会话锁。即使认证令牌匹配，仍需核对通道绑定、会话和凭据有效期。
     /// </summary>
     private void ValidateSession(RequestHeader header, bool requireActivated = true, bool refreshActivity = true)
     {
-        lock (SessionGate)
+        if (_currentRequest.Value is { SessionlessAuthorization: not null } stateless)
         {
-            if (_currentRequest.Value is { SessionlessAuthorization: not null } stateless)
-            {
-                if (stateless.SessionlessIdentity != null && _server.TimeProvider.GetUtcNow() >= stateless.SessionlessIdentity.ExpiresAt)
-                    throw new UaException(UaStatusCodes.BadIdentityTokenInvalid, "The TCP sessionless credentials have expired.");
-                return;
-            }
-            if (_sessionlessAuthorization != null)
-            {
-                if (_sessionlessIdentity != null && _server.TimeProvider.GetUtcNow() >= _sessionlessIdentity.ExpiresAt)
-                    throw new UaException(UaStatusCodes.BadIdentityTokenInvalid, "The sessionless user credentials have expired.");
-                return;
-            }
-            var session = RequestSession;
-            if (session == null || header.AuthenticationToken != session.AuthenticationToken)
-                throw new UaException(UaStatusCodes.BadSessionIdInvalid, "Invalid UA session authentication token.");
-            if (session.Retired || session.IsExpired(_server.TimeProvider))
-            {
-                ClearSession(timeout: !session.Retired);
-                throw new UaException(UaStatusCodes.BadSessionClosed, "UA session has expired.");
-            }
-            if (!IsSessionBound(session))
-                throw new UaException(UaStatusCodes.BadSecureChannelIdInvalid, "The session is bound to another secure channel.");
-            ValidateHttpsBinding(session);
-            if (requireActivated && !session.Activated)
-                throw new UaException(UaStatusCodes.BadSessionNotActivated, "UA session is not activated.");
-            if (requireActivated && session.CredentialsExpiryUtc != DateTime.MaxValue && _server.TimeProvider.GetUtcNow().UtcDateTime > session.CredentialsExpiryUtc)
-                throw new UaException(UaStatusCodes.BadIdentityTokenInvalid, "The session user credentials have expired; activate a valid identity or close the session.");
-            if (requireActivated && session.Authorization?.CertificateUser?.Check() is { } userStatus && userStatus != UaStatusCodes.Good)
-                throw new UaException(userStatus, "The session user certificate is no longer trusted; activate a valid identity or close the session.");
-            if (refreshActivity)
-            {
-                session.LastActivity = _server.TimeProvider.GetTimestamp();
-                if (_server.Diagnostics.Enabled) session.Diagnostics?.Contact();
-            }
+            if (stateless.SessionlessIdentity != null && _server.TimeProvider.GetUtcNow() >= stateless.SessionlessIdentity.ExpiresAt)
+                throw new UaException(UaStatusCodes.BadIdentityTokenInvalid, "The TCP sessionless credentials have expired.");
+            return;
+        }
+        if (_sessionlessAuthorization != null)
+        {
+            if (_sessionlessIdentity != null && _server.TimeProvider.GetUtcNow() >= _sessionlessIdentity.ExpiresAt)
+                throw new UaException(UaStatusCodes.BadIdentityTokenInvalid, "The sessionless user credentials have expired.");
+            return;
+        }
+        var session = RequestSession;
+        if (session == null || header.AuthenticationToken != session.AuthenticationToken)
+            throw new UaException(UaStatusCodes.BadSessionIdInvalid, "Invalid UA session authentication token.");
+        if (session.Retired || session.IsExpired(_server.TimeProvider))
+        {
+            ClearSession(timeout: !session.Retired);
+            throw new UaException(UaStatusCodes.BadSessionClosed, "UA session has expired.");
+        }
+        if (!IsSessionBound(session))
+            throw new UaException(UaStatusCodes.BadSecureChannelIdInvalid, "The session is bound to another secure channel.");
+        ValidateHttpsBinding(session);
+        if (requireActivated && !session.Activated)
+            throw new UaException(UaStatusCodes.BadSessionNotActivated, "UA session is not activated.");
+        if (requireActivated && session.CredentialsExpiryUtc != DateTime.MaxValue && _server.TimeProvider.GetUtcNow().UtcDateTime > session.CredentialsExpiryUtc)
+            throw new UaException(UaStatusCodes.BadIdentityTokenInvalid, "The session user credentials have expired; activate a valid identity or close the session.");
+        if (requireActivated && session.Authorization?.CertificateUser?.Check() is { } userStatus && userStatus != UaStatusCodes.Good)
+            throw new UaException(userStatus, "The session user certificate is no longer trusted; activate a valid identity or close the session.");
+        if (refreshActivity)
+        {
+            session.LastActivity = _server.TimeProvider.GetTimestamp();
+            if (_server.Diagnostics.Enabled) session.Diagnostics?.Contact();
         }
     }
 

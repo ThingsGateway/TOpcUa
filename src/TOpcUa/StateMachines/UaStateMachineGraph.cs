@@ -55,21 +55,7 @@ internal sealed class UaStateMachineGraph
         if (depth >= 32 || !ancestry.Add(typeId)) throw Limit();
         Version = space.ModelVersion;
         Mutation = space.ModelMutationStamp;
-        var type = RequireNode(space, typeId, NodeClass.ObjectType);
-        if (type.IsAbstract || !space.IsSubtypeOf(typeId, UaNodeIds.FiniteStateMachineType))
-            throw new UaException(UaStatusCodes.BadTypeDefinitionInvalid, "A state machine requires a concrete FiniteStateMachineType subtype.");
-        var visited = new HashSet<UaNodeId>();
-        for (var current = type; current.NodeId != UaNodeIds.FiniteStateMachineType;)
-        {
-            if (!visited.Add(current.NodeId) || Types.Count >= MaximumTypes)
-                throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The state machine type hierarchy is cyclic or too deep.");
-            Types.Add(current);
-            var parents = References(space, current.NodeId, UaNodeIds.HasSubtype, BrowseDirection.Inverse);
-            if (parents.Count != 1) throw Invalid("The state machine type requires exactly one base type.");
-            current = RequireNode(space, parents[0].NodeId, NodeClass.ObjectType);
-        }
-        Types.Reverse();
-        if (instanceDeclarations != null) Types.AddRange(instanceDeclarations);
+        ResolveTypeHierarchy(space, typeId, instanceDeclarations);
         var states = new Dictionary<UaQualifiedName, UaMachineState>();
         var transitions = new Dictionary<UaQualifiedName, (UaNode Node, UaNode Canonical, uint Number, bool AddedToConcrete)>();
         var children = new Dictionary<UaQualifiedName, UaNode>();
@@ -202,28 +188,7 @@ internal sealed class UaStateMachineGraph
             {
                 AddUnique(causes, References(space, ancestor.NodeId, UaNodeIds.HasCause));
                 AddUnique(guards, References(space, ancestor.NodeId, UaNodeIds.HasGuard));
-                var controlsAlarms = false;
-                foreach (var reference in space.Browse(new BrowseDescription
-                {
-                    NodeId = ancestor.NodeId,
-                    BrowseDirection = BrowseDirection.Forward,
-                    ReferenceTypeId = UaNodeIds.HasEffect,
-                    IncludeSubtypes = true,
-                    ResultMask = UaBrowseResultMasks.All
-                }))
-                {
-                    if (reference.NodeId.ServerIndex != 0 || reference.NodeId.NamespaceUri != null)
-                        throw new UaException(UaStatusCodes.BadNotSupported, "A state machine effect cannot reference a remote target.");
-                    if (space.IsReferenceSubtype(reference.ReferenceTypeId, UaNodeIds.HasEffectDisable)
-                        || space.IsReferenceSubtype(reference.ReferenceTypeId, UaNodeIds.HasEffectEnable)
-                        || space.IsReferenceSubtype(reference.ReferenceTypeId, UaNodeIds.HasEffectSuppressed)
-                        || space.IsReferenceSubtype(reference.ReferenceTypeId, UaNodeIds.HasEffectUnsuppressed)) { controlsAlarms = true; continue; }
-                    var effect = RequireNode(space, reference.NodeId.NodeId, NodeClass.ObjectType);
-                    if (!space.IsSubtypeOf(effect.NodeId, UaNodeIds.BaseEventType)) throw Invalid("A transition event effect requires a BaseEventType subtype.");
-                    if (!_generatedEvents.Contains(effect.NodeId)) throw Invalid("A transition event effect must be declared by GeneratesEvent on its machine type.");
-                    if (!events.Contains(effect)) events.Add(effect);
-                }
-                if (controlsAlarms) alarmDeclarations.Add(ancestor);
+                if (CollectEffects(space, ancestor, events)) alarmDeclarations.Add(ancestor);
             }
             for (var index = 0; index < causes.Count; index++)
             {
@@ -233,30 +198,7 @@ internal sealed class UaStateMachineGraph
             if (causes.Count > MaximumStates || guards.Count > MaximumStates || events.Count > MaximumStates)
                 throw Limit();
             if (from.State.Choice && causes.Count != 0) throw Invalid("A choice state outgoing transition cannot declare a method cause.");
-            var otherwise = false;
-            foreach (var guard in guards)
-            {
-                if (guard.NodeClass != NodeClass.Variable || !space.IsSubtypeOf(guard.TypeDefinition, UaNodeIds.GuardVariableType)
-                    || guard.DataType != UaNodeIds.LocalizedText || guard.ValueRank != UaValueRanks.Scalar)
-                    throw Invalid("A transition guard requires a GuardVariableType variable.");
-                if (space.IsSubtypeOf(guard.TypeDefinition, UaNodeIds.ExpressionGuardVariableType))
-                {
-                    UaNode? expression = null;
-                    foreach (var property in References(space, guard.NodeId, UaNodeIds.HasProperty))
-                        if (property.BrowseName == new UaQualifiedName(0, "Expression"))
-                        {
-                            if (expression != null) throw Invalid("An expression guard has ambiguous Expression properties.");
-                            expression = property;
-                        }
-                    if (expression is not { NodeClass: NodeClass.Variable, ValueRank: UaValueRanks.Scalar }
-                        || expression.DataType != UaNodeIds.ContentFilter)
-                        throw Invalid("An expression guard requires its scalar ContentFilter Expression property.");
-                }
-                if (!space.IsSubtypeOf(guard.TypeDefinition, UaNodeIds.ElseGuardVariableType)) continue;
-                if (!from.State.Choice || guards.Count != 1 || !elseStates.Add(from.State.Canonical.NodeId))
-                    throw Invalid("An Else guard must be the sole guard of one outgoing choice transition.");
-                otherwise = true;
-            }
+            var otherwise = ValidateGuards(space, from.State, guards, elseStates);
             var item = new UaMachineTransition(declaration.Node, declaration.Canonical, declaration.Number, from, to,
                 causes.ToArray(), events.ToArray(), alarmDeclarations.ToArray(), guards.ToArray(), otherwise);
             byName.Add(declaration.Node.BrowseName, item);
@@ -273,6 +215,87 @@ internal sealed class UaStateMachineGraph
         TransitionIds = new UaNodeId[OrderedTransitions.Count];
         for (var index = 0; index < TransitionIds.Length; index++) TransitionIds[index] = OrderedTransitions[index].Canonical.NodeId;
         ancestry.Remove(typeId);
+    }
+
+    /// <summary>按基类到派生类的顺序收集唯一继承链，实例声明最后参与覆盖。</summary>
+    private void ResolveTypeHierarchy(UaAddressSpace space, UaNodeId typeId, IReadOnlyList<UaNode>? instanceDeclarations)
+    {
+        var type = RequireNode(space, typeId, NodeClass.ObjectType);
+        if (type.IsAbstract || !space.IsSubtypeOf(typeId, UaNodeIds.FiniteStateMachineType))
+            throw new UaException(UaStatusCodes.BadTypeDefinitionInvalid, "A state machine requires a concrete FiniteStateMachineType subtype.");
+        var visited = new HashSet<UaNodeId>();
+        for (var current = type; current.NodeId != UaNodeIds.FiniteStateMachineType;)
+        {
+            if (!visited.Add(current.NodeId) || Types.Count >= MaximumTypes)
+                throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The state machine type hierarchy is cyclic or too deep.");
+            Types.Add(current);
+            var parents = References(space, current.NodeId, UaNodeIds.HasSubtype, BrowseDirection.Inverse);
+            if (parents.Count != 1) throw Invalid("The state machine type requires exactly one base type.");
+            current = RequireNode(space, parents[0].NodeId, NodeClass.ObjectType);
+        }
+        Types.Reverse();
+        if (instanceDeclarations != null) Types.AddRange(instanceDeclarations);
+    }
+
+    /// <summary>按引用顺序收集当前声明的事件效果，返回该声明是否还控制报警。</summary>
+    private bool CollectEffects(UaAddressSpace space, UaNode ancestor, List<UaNode> events)
+    {
+        var controlsAlarms = false;
+        foreach (var reference in space.Browse(new BrowseDescription
+        {
+            NodeId = ancestor.NodeId,
+            BrowseDirection = BrowseDirection.Forward,
+            ReferenceTypeId = UaNodeIds.HasEffect,
+            IncludeSubtypes = true,
+            ResultMask = UaBrowseResultMasks.All
+        }))
+        {
+            if (reference.NodeId.ServerIndex != 0 || reference.NodeId.NamespaceUri != null)
+                throw new UaException(UaStatusCodes.BadNotSupported, "A state machine effect cannot reference a remote target.");
+            if (space.IsReferenceSubtype(reference.ReferenceTypeId, UaNodeIds.HasEffectDisable)
+                || space.IsReferenceSubtype(reference.ReferenceTypeId, UaNodeIds.HasEffectEnable)
+                || space.IsReferenceSubtype(reference.ReferenceTypeId, UaNodeIds.HasEffectSuppressed)
+                || space.IsReferenceSubtype(reference.ReferenceTypeId, UaNodeIds.HasEffectUnsuppressed))
+            {
+                controlsAlarms = true;
+                continue;
+            }
+            var effect = RequireNode(space, reference.NodeId.NodeId, NodeClass.ObjectType);
+            if (!space.IsSubtypeOf(effect.NodeId, UaNodeIds.BaseEventType)) throw Invalid("A transition event effect requires a BaseEventType subtype.");
+            if (!_generatedEvents.Contains(effect.NodeId)) throw Invalid("A transition event effect must be declared by GeneratesEvent on its machine type.");
+            if (!events.Contains(effect)) events.Add(effect);
+        }
+        return controlsAlarms;
+    }
+
+    /// <summary>核对守卫结构，并保证同一选择状态只有一条默认转换。</summary>
+    private static bool ValidateGuards(UaAddressSpace space, UaMachineState from, List<UaNode> guards, HashSet<UaNodeId> elseStates)
+    {
+        var otherwise = false;
+        foreach (var guard in guards)
+        {
+            if (guard.NodeClass != NodeClass.Variable || !space.IsSubtypeOf(guard.TypeDefinition, UaNodeIds.GuardVariableType)
+                || guard.DataType != UaNodeIds.LocalizedText || guard.ValueRank != UaValueRanks.Scalar)
+                throw Invalid("A transition guard requires a GuardVariableType variable.");
+            if (space.IsSubtypeOf(guard.TypeDefinition, UaNodeIds.ExpressionGuardVariableType))
+            {
+                UaNode? expression = null;
+                foreach (var property in References(space, guard.NodeId, UaNodeIds.HasProperty))
+                    if (property.BrowseName == new UaQualifiedName(0, "Expression"))
+                    {
+                        if (expression != null) throw Invalid("An expression guard has ambiguous Expression properties.");
+                        expression = property;
+                    }
+                if (expression is not { NodeClass: NodeClass.Variable, ValueRank: UaValueRanks.Scalar }
+                    || expression.DataType != UaNodeIds.ContentFilter)
+                    throw Invalid("An expression guard requires its scalar ContentFilter Expression property.");
+            }
+            if (!space.IsSubtypeOf(guard.TypeDefinition, UaNodeIds.ElseGuardVariableType)) continue;
+            if (!from.Choice || guards.Count != 1 || !elseStates.Add(from.Canonical.NodeId))
+                throw Invalid("An Else guard must be the sole guard of one outgoing choice transition.");
+            otherwise = true;
+        }
+        return otherwise;
     }
 
     /// <summary>宿主可以使用最初或有效派生声明身份，规范状态始终回到首次类型声明。</summary>

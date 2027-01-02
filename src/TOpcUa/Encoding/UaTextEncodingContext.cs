@@ -158,13 +158,7 @@ public sealed class UaTextEncodingContext
                     ArgumentNullException.ThrowIfNull(descriptor);
                     if (++count > _limits.MaxArrayLength)
                         throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The JSON model type count exceeds its limit.");
-                    RequireModelIdentity(descriptor.DataTypeId, identities);
-                    if (!descriptor.BinaryEncodingId.IsNull)
-                        RequireModelIdentity(descriptor.BinaryEncodingId, identities);
-                    if (!descriptor.XmlEncodingId.IsNull)
-                        RequireModelIdentity(descriptor.XmlEncodingId, identities);
-                    if (modelIdentities != null)
-                        RegisterModelIdentities(modelIdentities, descriptor);
+                    RegisterModelIdentities(identities, modelIdentities, descriptor);
                     if (descriptor.NamespaceUri.Length != 0
                         && !string.Equals(descriptor.NamespaceUri, NamespaceUris[descriptor.DataTypeId.NamespaceIndex], StringComparison.Ordinal))
                         throw new ArgumentException("The JSON model namespace URI does not match its registered identity.", nameof(modelCodecs));
@@ -194,12 +188,7 @@ public sealed class UaTextEncodingContext
                     ArgumentNullException.ThrowIfNull(descriptor);
                     if (++count > _limits.MaxArrayLength)
                         throw new UaException(UaStatusCodes.BadEncodingLimitsExceeded, "The XML model type count exceeds its limit.");
-                    RequireModelIdentity(descriptor.DataTypeId, identities);
-                    if (!descriptor.BinaryEncodingId.IsNull)
-                        RequireModelIdentity(descriptor.BinaryEncodingId, identities);
-                    if (!descriptor.XmlEncodingId.IsNull)
-                        RequireModelIdentity(descriptor.XmlEncodingId, identities);
-                    RegisterModelIdentities(modelIdentities!, descriptor);
+                    RegisterModelIdentities(identities, modelIdentities, descriptor);
                     if (descriptor.IsAbstract || descriptor.Kind is UaTypeKind.Enumeration or UaTypeKind.ScalarAlias or UaTypeKind.IntegerOptionSet)
                         continue;
                     if (descriptor.XmlEncodingId.IsNull)
@@ -252,10 +241,15 @@ public sealed class UaTextEncodingContext
     }
 
     /// <summary>
-    /// JSON 与 XML 可共用同一描述器，跨格式相同节点却采用不同布局时在发布上下文前拒绝。
+    /// 先在当前格式内校验三个标识，再核对跨格式的相同节点是否共用同一描述器。
     /// </summary>
-    private static void RegisterModelIdentities(Dictionary<UaNodeId, UaTypeDescriptor> identities, UaTypeDescriptor descriptor)
+    private void RegisterModelIdentities(HashSet<UaNodeId> formatIdentities, Dictionary<UaNodeId, UaTypeDescriptor>? identities, UaTypeDescriptor descriptor)
     {
+        RequireModelIdentity(descriptor.DataTypeId, formatIdentities);
+        if (!descriptor.BinaryEncodingId.IsNull) RequireModelIdentity(descriptor.BinaryEncodingId, formatIdentities);
+        if (!descriptor.XmlEncodingId.IsNull) RequireModelIdentity(descriptor.XmlEncodingId, formatIdentities);
+
+        if (identities == null) return;
         RegisterModelIdentity(identities, descriptor, descriptor.DataTypeId);
         if (!descriptor.BinaryEncodingId.IsNull) RegisterModelIdentity(identities, descriptor, descriptor.BinaryEncodingId);
         if (!descriptor.XmlEncodingId.IsNull) RegisterModelIdentity(identities, descriptor, descriptor.XmlEncodingId);
@@ -578,14 +572,8 @@ public sealed class UaTextEncodingContext
         var result = new StringBuilder(text.Length);
         Span<byte> scratch = stackalloc byte[256];
         var position = 0;
-        while (position < text.Length)
+        do
         {
-            marker = text[position..].IndexOf('%');
-            if (marker < 0)
-            {
-                result.Append(text[position..]);
-                break;
-            }
             result.Append(text.Slice(position, marker));
             position += marker;
             var end = position;
@@ -615,7 +603,9 @@ public sealed class UaTextEncodingContext
                 throw new FormatException("URI percent escapes are not valid UTF-8.", exception);
             }
             position = end;
-        }
+            marker = text[position..].IndexOf('%');
+        } while (marker >= 0);
+        result.Append(text[position..]);
         return result.ToString();
     }
 

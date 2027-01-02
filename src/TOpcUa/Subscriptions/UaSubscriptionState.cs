@@ -435,18 +435,7 @@ internal sealed class UaSubscriptionState
             {
                 _nextSequence = _nextSequence == uint.MaxValue ? 1 : _nextSequence + 1;
                 if (retain)
-                {
-                    while (_retransmissionOrder.Count >= options.MaximumRetransmissionMessages || !CanRetain(charge, 0))
-                    {
-                        var sequence = _retransmissionOrder.First!.Value;
-                        var oldest = _retransmissions[sequence];
-                        _retransmissions.Remove(sequence);
-                        _retransmissionOrder.RemoveFirst();
-                        AdjustRetransmissionBytes(-oldest.Bytes);
-                        if (collect) Counters.DiscardedMessageCount = UaServerDiagnostics.Increment(Counters.DiscardedMessageCount);
-                    }
-                    StoreRetransmission(message, access!.ToArray(), charge);
-                }
+                    RetainPublishedMessage(message, access!, charge, options, collect);
                 else if (collect) Counters.DiscardedMessageCount = UaServerDiagnostics.Increment(Counters.DiscardedMessageCount);
             }
             Ready = HasNotifications();
@@ -579,6 +568,21 @@ internal sealed class UaSubscriptionState
     private bool CanRetain(long added, long released) =>
         (_maximumRetransmissionBytes == 0 || added <= _maximumRetransmissionBytes - (_retransmissionBytes - released))
         && (_retransmissionBudget?.CanReplace(released, added) ?? true);
+
+    /// <summary>已提交的通知按发送顺序腾出消息和字节额度，再保存该次发布的访问凭据快照。</summary>
+    private void RetainPublishedMessage(NotificationMessage message, List<UaNotificationAccess> access, long charge, UaSubscriptionOptions options, bool collect)
+    {
+        while (_retransmissionOrder.Count >= options.MaximumRetransmissionMessages || !CanRetain(charge, 0))
+        {
+            var sequence = _retransmissionOrder.First!.Value;
+            var oldest = _retransmissions[sequence];
+            _retransmissions.Remove(sequence);
+            _retransmissionOrder.RemoveFirst();
+            AdjustRetransmissionBytes(-oldest.Bytes);
+            if (collect) Counters.DiscardedMessageCount = UaServerDiagnostics.Increment(Counters.DiscardedMessageCount);
+        }
+        StoreRetransmission(message, access.ToArray(), charge);
+    }
 
     /// <summary>消息、权限证明、入账大小和发送次序在同一个订阅事务中登记。</summary>
     private void StoreRetransmission(NotificationMessage message, UaNotificationAccess[] access, long bytes)

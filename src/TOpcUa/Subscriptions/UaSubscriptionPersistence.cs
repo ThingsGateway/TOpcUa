@@ -178,7 +178,6 @@ internal sealed class UaSubscriptionPersistence : IDisposable
     private async ValueTask TickAsync(object? state)
     {
         try { await SaveAsync(default).ConfigureAwait(false); }
-        catch (ObjectDisposedException) { }
         catch (Exception) { }
     }
 

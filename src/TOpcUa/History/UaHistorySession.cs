@@ -180,11 +180,15 @@ internal sealed class UaHistorySession : IDisposable
             Prune();
             if (item.ContinuationPoint is { Length: > 0 } token)
             {
-                if (token.Length != 16 || !_tokens.TryGetValue(new Guid(token), out lease!)
+                const string invalidContinuation = "The history continuation does not belong to this read.";
+                if (token.Length != 16)
+                    throw new UaException(UaStatusCodes.BadContinuationPointInvalid, invalidContinuation);
+                var key = new Guid(token);
+                if (!_tokens.TryGetValue(key, out lease!)
                     || lease.Node.NodeId != item.NodeId || lease.IndexRange != item.IndexRange
                     || !lease.DataEncoding.Equals(item.DataEncoding) || lease.Timestamps != timestamps)
-                    throw new UaException(UaStatusCodes.BadContinuationPointInvalid, "The history continuation does not belong to this read.");
-                _tokens.Remove(new Guid(token));
+                    throw new UaException(UaStatusCodes.BadContinuationPointInvalid, invalidContinuation);
+                _tokens.Remove(key);
                 if (release)
                 {
                     Release(lease);

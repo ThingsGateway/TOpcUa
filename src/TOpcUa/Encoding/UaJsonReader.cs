@@ -685,11 +685,9 @@ public ref struct UaJsonReader
             }
             MarkField(ref seen, field);
             ReadPropertyValue();
-            var value = ReadString();
-            if (field == 0)
-                text = string.IsNullOrEmpty(value) ? null : value;
-            else
-                locale = string.IsNullOrEmpty(value) ? null : value;
+            var value = ReadString() is { Length: > 0 } content ? content : null;
+            if (field == 0) text = value;
+            else locale = value;
         }
         EndObject();
         return new UaLocalizedText(text, locale);

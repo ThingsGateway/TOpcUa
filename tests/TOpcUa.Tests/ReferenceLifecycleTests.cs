@@ -124,7 +124,8 @@ public sealed class ReferenceLifecycleTests
         foreach (var index in new[] { 127, 64, 0 }) current.Add(references[index]);
         Assert.That(current, Is.EqualTo(remaining.Concat(new[] { references[127], references[64], references[0] })));
         foreach (var reference in references) Assert.That(current.Contains(reference), Is.True);
-        current.RemoveAll(static reference => (reference.TargetId.GuidIdentifier.ToByteArray()[0] & 1) == 0);
+        foreach (var reference in references)
+            if ((reference.TargetId.GuidIdentifier.ToByteArray()[0] & 1) == 0) current.Remove(reference);
         Assert.That(current, Is.EqualTo(remaining.Concat(new[] { references[127], references[64], references[0] })
             .Where(static reference => (reference.TargetId.GuidIdentifier.ToByteArray()[0] & 1) != 0)));
         Assert.That(snapshot, Is.EqualTo(references));

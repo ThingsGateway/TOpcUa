@@ -107,34 +107,6 @@ internal sealed class UaReferenceCollection : IEnumerable<UaReference>
         _small = null;
     }
 
-    /// <summary>批量删除先固定候选，避免压缩大表时改变当前枚举序号。</summary>
-    internal void RemoveAll(Predicate<UaReference> matches)
-    {
-        if (_large == null)
-        {
-            if (_small == null)
-            {
-                var keepFirst = _count > 0 && !matches(_first);
-                var keepSecond = _count > 1 && !matches(_second);
-                _first = keepFirst ? _first : keepSecond ? _second : default;
-                _second = keepFirst && keepSecond ? _second : default;
-                _count = (keepFirst ? 1 : 0) + (keepSecond ? 1 : 0);
-                return;
-            }
-            var kept = 0;
-            for (var index = 0; index < _count; index++)
-                if (!matches(_small![index])) _small![kept++] = _small![index];
-            if (_small != null) Array.Clear(_small, kept, _count - kept);
-            _count = kept;
-            CompactSmall();
-            return;
-        }
-        List<UaReference>? removed = null;
-        foreach (var reference in this)
-            if (matches(reference)) (removed ??= new()).Add(reference);
-        if (removed != null) foreach (var reference in removed) Remove(reference);
-    }
-
     /// <summary>按浏览顺序查找首个满足条件的关系。</summary>
     internal bool Exists(Predicate<UaReference> matches)
     {

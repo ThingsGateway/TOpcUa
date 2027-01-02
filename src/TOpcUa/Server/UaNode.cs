@@ -596,74 +596,14 @@ public sealed class UaNode
         uint[]? dimensions = null;
         IUaEncodable? definition = null;
         UaExtensionObject encodedDefinition = default;
-        if (attribute == UaAttributeIds.RolePermissions)
+        status = attribute switch
         {
-            if (variant.Type != UaBuiltInType.ExtensionObject || !variant.IsArray || variant.Dimensions is { Length: > 1 }
-                || variant.Value != null && variant.Value is not UaExtensionObject[]) return UaStatusCodes.BadTypeMismatch;
-            var encoded = variant.Value as UaExtensionObject[] ?? Array.Empty<UaExtensionObject>();
-            if (encoded.Length > UaRolePermissions.MaximumRoles) return UaStatusCodes.BadEncodingLimitsExceeded;
-            var declarations = new RolePermissionType[encoded.Length];
-            for (var index = 0; index < declarations.Length; index++)
-            {
-                if (UaMessageEncoding.DecodeExtension(encoded[index]) is not RolePermissionType declaration) return UaStatusCodes.BadTypeMismatch;
-                declarations[index] = declaration;
-            }
-            roles = new UaRolePermissions(declarations);
-        }
-        else if (attribute == UaAttributeIds.ArrayDimensions)
-        {
-            if (variant.Type != UaBuiltInType.UInt32 || !variant.IsArray || variant.Dimensions is { Length: > 1 }
-                || variant.Value != null && variant.Value is not uint[]) return UaStatusCodes.BadTypeMismatch;
-            dimensions = ((uint[]?)variant.Value)?.AsSpan().ToArray() ?? Array.Empty<uint>();
-        }
-        else if (attribute == UaAttributeIds.DataTypeDefinition)
-        {
-            if (variant.IsArray || variant.Dimensions != null) return UaStatusCodes.BadTypeMismatch;
-            if (variant.Type != UaBuiltInType.Null)
-            {
-                if (variant.Type != UaBuiltInType.ExtensionObject || variant.Value is not UaExtensionObject body)
-                    return UaStatusCodes.BadTypeMismatch;
-                if (!body.EncodingId.IsNull)
-                {
-                    try { definition = UaMessageEncoding.DecodeExtension(body); }
-                    catch (UaException) { return UaStatusCodes.BadTypeMismatch; }
-                    if (definition is not (StructureDefinition or EnumDefinition)) return UaStatusCodes.BadTypeMismatch;
-                    encodedDefinition = UaMessageEncoding.EncodeExtension(definition);
-                }
-                else if (body.Body != null) return UaStatusCodes.BadTypeMismatch;
-            }
-        }
-        else
-        {
-            var expected = attribute switch
-            {
-                UaAttributeIds.AccessRestrictions => UaBuiltInType.UInt16,
-                UaAttributeIds.Historizing or UaAttributeIds.IsAbstract or UaAttributeIds.Symmetric or UaAttributeIds.Executable or UaAttributeIds.UserExecutable
-                    or UaAttributeIds.ContainsNoLoops
-                    => UaBuiltInType.Boolean,
-                UaAttributeIds.Description or UaAttributeIds.InverseName or UaAttributeIds.DisplayName => UaBuiltInType.LocalizedText,
-                UaAttributeIds.BrowseName => UaBuiltInType.QualifiedName,
-                UaAttributeIds.DataType => UaBuiltInType.NodeId,
-                UaAttributeIds.ValueRank => UaBuiltInType.Int32,
-                UaAttributeIds.AccessLevel or UaAttributeIds.UserAccessLevel or UaAttributeIds.EventNotifier => UaBuiltInType.Byte,
-                UaAttributeIds.MinimumSamplingInterval => UaBuiltInType.Double,
-                _ => UaBuiltInType.UInt32
-            };
-            var clearRestrictions = attribute == UaAttributeIds.AccessRestrictions && variant.Type == UaBuiltInType.Null;
-            if ((!clearRestrictions && variant.Type != expected) || variant.IsArray || variant.Dimensions != null) return UaStatusCodes.BadTypeMismatch;
-            if (attribute == UaAttributeIds.AccessRestrictions && !clearRestrictions)
-                UaAuthorizationPolicy.ValidateRestrictions((AccessRestrictionType)variant.GetUInt16());
-            if (attribute == UaAttributeIds.MinimumSamplingInterval && !ValidMinimumSamplingInterval(variant.GetDouble())) return UaStatusCodes.BadOutOfRange;
-            if (attribute is UaAttributeIds.AccessLevel or UaAttributeIds.UserAccessLevel && ((AccessLevelType)variant.GetByte() & ~SupportedAccessLevels) != 0)
-                return UaStatusCodes.BadOutOfRange;
-            if (attribute == UaAttributeIds.AccessLevelEx && (variant.GetUInt32() & ~(uint)SupportedAccessLevels) != 0)
-                return UaStatusCodes.BadNotSupported;
-            if (attribute == UaAttributeIds.EventNotifier && ((EventNotifierType)variant.GetByte()
-                & ~(EventNotifierType.SubscribeToEvents | EventNotifierType.HistoryRead | EventNotifierType.HistoryWrite)) != 0)
-                return UaStatusCodes.BadOutOfRange;
-            if (attribute == UaAttributeIds.BrowseName && !addressSpace.IsValidBrowseName((UaQualifiedName)variant.Value!))
-                return UaStatusCodes.BadBrowseNameInvalid;
-        }
+            UaAttributeIds.RolePermissions => DecodeRolePermissions(variant, out roles),
+            UaAttributeIds.ArrayDimensions => DecodeArrayDimensions(variant, out dimensions),
+            UaAttributeIds.DataTypeDefinition => DecodeDataTypeDefinition(variant, out definition, out encodedDefinition),
+            _ => ValidateScalarAttribute(addressSpace, attribute, variant)
+        };
+        if (status != UaStatusCodes.Good) return status;
 
         lock (_valueGate)
         {
@@ -743,6 +683,86 @@ public sealed class UaNode
                     metadata?.DisplayName ?? DisplayName, GetDescription(state)));
             }
         }
+        return UaStatusCodes.Good;
+    }
+
+    /// <summary>角色数组先核对配额再解码，保留空权限集与未写入权限的区别。</summary>
+    private static uint DecodeRolePermissions(in UaVariant variant, out UaRolePermissions? roles)
+    {
+        roles = null;
+        if (variant.Type != UaBuiltInType.ExtensionObject || !variant.IsArray || variant.Dimensions is { Length: > 1 }
+            || variant.Value != null && variant.Value is not UaExtensionObject[]) return UaStatusCodes.BadTypeMismatch;
+        var encoded = variant.Value as UaExtensionObject[] ?? Array.Empty<UaExtensionObject>();
+        if (encoded.Length > UaRolePermissions.MaximumRoles) return UaStatusCodes.BadEncodingLimitsExceeded;
+        var declarations = new RolePermissionType[encoded.Length];
+        for (var index = 0; index < declarations.Length; index++)
+        {
+            if (UaMessageEncoding.DecodeExtension(encoded[index]) is not RolePermissionType declaration) return UaStatusCodes.BadTypeMismatch;
+            declarations[index] = declaration;
+        }
+        roles = new UaRolePermissions(declarations);
+        return UaStatusCodes.Good;
+    }
+
+    /// <summary>复制请求中的维度数组，避免将调用方持有的可变数组直接发布到元数据。</summary>
+    private static uint DecodeArrayDimensions(in UaVariant variant, out uint[]? dimensions)
+    {
+        dimensions = null;
+        if (variant.Type != UaBuiltInType.UInt32 || !variant.IsArray || variant.Dimensions is { Length: > 1 }
+            || variant.Value != null && variant.Value is not uint[]) return UaStatusCodes.BadTypeMismatch;
+        dimensions = ((uint[]?)variant.Value)?.AsSpan().ToArray() ?? Array.Empty<uint>();
+        return UaStatusCodes.Good;
+    }
+
+    /// <summary>空值可清除定义，结构和枚举则需同时保留校验用的声明与对外编码。</summary>
+    private static uint DecodeDataTypeDefinition(in UaVariant variant, out IUaEncodable? definition, out UaExtensionObject encodedDefinition)
+    {
+        definition = null;
+        encodedDefinition = default;
+        if (variant.IsArray || variant.Dimensions != null) return UaStatusCodes.BadTypeMismatch;
+        if (variant.Type == UaBuiltInType.Null) return UaStatusCodes.Good;
+        if (variant.Type != UaBuiltInType.ExtensionObject || variant.Value is not UaExtensionObject body)
+            return UaStatusCodes.BadTypeMismatch;
+        if (body.EncodingId.IsNull) return body.Body == null ? UaStatusCodes.Good : UaStatusCodes.BadTypeMismatch;
+
+        try { definition = UaMessageEncoding.DecodeExtension(body); }
+        catch (UaException) { return UaStatusCodes.BadTypeMismatch; }
+        if (definition is not (StructureDefinition or EnumDefinition)) return UaStatusCodes.BadTypeMismatch;
+        encodedDefinition = UaMessageEncoding.EncodeExtension(definition);
+        return UaStatusCodes.Good;
+    }
+
+    /// <summary>在取值锁外核对标量的协议类型和范围，写入权限与当前节点状态留到提交时复核。</summary>
+    private static uint ValidateScalarAttribute(UaAddressSpace addressSpace, uint attribute, in UaVariant variant)
+    {
+        var expected = attribute switch
+        {
+            UaAttributeIds.AccessRestrictions => UaBuiltInType.UInt16,
+            UaAttributeIds.Historizing or UaAttributeIds.IsAbstract or UaAttributeIds.Symmetric or UaAttributeIds.Executable or UaAttributeIds.UserExecutable
+                or UaAttributeIds.ContainsNoLoops
+                => UaBuiltInType.Boolean,
+            UaAttributeIds.Description or UaAttributeIds.InverseName or UaAttributeIds.DisplayName => UaBuiltInType.LocalizedText,
+            UaAttributeIds.BrowseName => UaBuiltInType.QualifiedName,
+            UaAttributeIds.DataType => UaBuiltInType.NodeId,
+            UaAttributeIds.ValueRank => UaBuiltInType.Int32,
+            UaAttributeIds.AccessLevel or UaAttributeIds.UserAccessLevel or UaAttributeIds.EventNotifier => UaBuiltInType.Byte,
+            UaAttributeIds.MinimumSamplingInterval => UaBuiltInType.Double,
+            _ => UaBuiltInType.UInt32
+        };
+        var clearRestrictions = attribute == UaAttributeIds.AccessRestrictions && variant.Type == UaBuiltInType.Null;
+        if ((!clearRestrictions && variant.Type != expected) || variant.IsArray || variant.Dimensions != null) return UaStatusCodes.BadTypeMismatch;
+        if (attribute == UaAttributeIds.AccessRestrictions && !clearRestrictions)
+            UaAuthorizationPolicy.ValidateRestrictions((AccessRestrictionType)variant.GetUInt16());
+        if (attribute == UaAttributeIds.MinimumSamplingInterval && !ValidMinimumSamplingInterval(variant.GetDouble())) return UaStatusCodes.BadOutOfRange;
+        if (attribute is UaAttributeIds.AccessLevel or UaAttributeIds.UserAccessLevel && ((AccessLevelType)variant.GetByte() & ~SupportedAccessLevels) != 0)
+            return UaStatusCodes.BadOutOfRange;
+        if (attribute == UaAttributeIds.AccessLevelEx && (variant.GetUInt32() & ~(uint)SupportedAccessLevels) != 0)
+            return UaStatusCodes.BadNotSupported;
+        if (attribute == UaAttributeIds.EventNotifier && ((EventNotifierType)variant.GetByte()
+            & ~(EventNotifierType.SubscribeToEvents | EventNotifierType.HistoryRead | EventNotifierType.HistoryWrite)) != 0)
+            return UaStatusCodes.BadOutOfRange;
+        if (attribute == UaAttributeIds.BrowseName && !addressSpace.IsValidBrowseName((UaQualifiedName)variant.Value!))
+            return UaStatusCodes.BadBrowseNameInvalid;
         return UaStatusCodes.Good;
     }
 
